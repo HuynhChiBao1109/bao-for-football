@@ -13276,10 +13276,12 @@ function planSnapshotBallRace(input: {
       speedScale: isFirstMoment ? balance.reactionScale : 1,
     });
   });
+  // The shooter goes for the ball itself, even when the plan would have him
+  // wait for the second ball on the other side (a saved penalty).
   const shooter = plan.arrivals.find((item) => item.player.id === input.shooterId);
   if (
     shooter &&
-    !orders.has(shooter.player.id) &&
+    plan.chasers.get(shooter.player.id)?.role !== "first" &&
     !excludeIds.has(shooter.player.id) &&
     shooter.distance <= balance.shooterFollowDistance
   ) {

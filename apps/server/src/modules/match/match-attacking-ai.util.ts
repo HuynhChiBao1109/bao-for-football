@@ -385,9 +385,9 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   minimumShotXg: 0.025,
   /**
    * xG at which the shot utility reaches ~63 (1 − e⁻¹) on the 0–100 option
-   * scale: 0.02 xG ≈ 49, 0.04 ≈ 74, 0.08 ≈ 93.
+   * scale: 0.02 xG ≈ 63, 0.04 ≈ 86, 0.08 ≈ 98.
    */
-  shotXgUtilityScale: 0.03,
+  shotXgUtilityScale: 0.02,
   /** Utility lost when the carrier is still settling a pass he just received. */
   shotSettlingPenalty: 10,
   /** Radius (pitch units) of the opponents that count as closing the carrier down. */
@@ -395,9 +395,9 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   /**
    * Utility a pass gains for the chance it creates:
    * passChanceWeight × (1 − e^(−expectedChanceXg / passChanceXgScale)).
-   * 0.1 expected xG ≈ +23, 0.05 ≈ +15, 0.01 ≈ +4.
+   * 0.1 expected xG ≈ +32, 0.05 ≈ +23, 0.01 ≈ +6.
    */
-  passChanceWeight: 28,
+  passChanceWeight: 40,
   /** Passes shorter than this (metres) lose up to tooShortPassPenalty points. */
   comfortablePassMeters: 8,
   tooShortPassPenalty: 14,

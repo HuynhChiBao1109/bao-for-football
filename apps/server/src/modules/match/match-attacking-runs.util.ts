@@ -167,10 +167,10 @@ export const ATTACKING_RUN_BALANCE = Object.freeze({
   actionHysteresis: 5.5,
   maximumDeepRunners: 3,
   /** K10: a free carrier tells the runner on the shoulder of the line to go. */
-  freeCarrierPressure: 0.45,
+  freeCarrierPressure: 0.65,
   freeCarrierRunBonus: 24,
   /** Space between the line and the goal line needed for a run in behind. */
-  minimumSpaceBehind: 13,
+  minimumSpaceBehind: 9,
   laneRadius: 4.6,
 });
 
