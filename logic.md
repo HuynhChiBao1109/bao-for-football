@@ -1,382 +1,1654 @@
-You are a senior gameplay engineer specializing in 11v11 football simulation.
-
-I have a TypeScript football simulation on a 2D pitch with coordinates x: 0-100 and y: 0-100. The match is a fast arcade simulation, not real-time physics. I want you to refactor and fix the movement AI, off-ball logic, pressing logic, passing support, and shooting decision.
-
-Current problems:
-
-1. Defenders stay too deep near the goalkeeper and do not push up when the team attacks.
-2. When the opponent attacks, defenders do not press or step out aggressively enough.
-3. Fullbacks with the ball dribble too close to the touchline instead of choosing natural overlap, underlap, cross, cutback, or safe pass options.
-4. Wingers with the ball also dribble too wide toward the touchline instead of cutting inside, combining, crossing, or attacking half-spaces.
-5. When the team loses possession, the defensive team lacks pressing, 1v1 marking, cover shadows, and recovery runs.
-6. When attacking, the team lacks combination play, triangles, support runs, overlaps, underlaps, and passing lanes.
-7. Only the ball carrier moves actively. Off-ball players are too static.
-
-Main objective:
-
-Refactor the AI so every player updates movement intention every simulation tick, not only the ball carrier or players near the ball.
-
-The final behavior should feel like football:
-
-- Defenders move as a line.
-- Midfielders move as a block.
-- Attackers search for space.
-- Fullbacks overlap and underlap.
-- Wingers sometimes stay wide, sometimes cut inside.
-- Strikers make runs between defenders.
-- Midfielders create passing triangles.
-- Defensive team presses, marks, covers, and tracks runners.
-- The team shape moves together based on possession, ball zone, and tactical phase.
-
-Do not make players chase exact coordinates. Players should move toward useful tactical zones.
-
-Core architectural change:
-
-Every tick, every player must evaluate an intent.
-
-Possible intents:
-
-- DRIBBLE
-- PASS_SUPPORT
-- ATTACK_SPACE
-- OVERLAP
-- UNDERLAP
-- CUT_INSIDE
-- HOLD_WIDTH
-- HOLD_DEPTH
-- PRESS_BALL
-- COVER_SPACE
-- MARK_MAN
-- TRACK_RUNNER
-- RECOVER_SHAPE
-- HOLD_LINE
-- RECEIVE_PASS
-
-Ball proximity must affect priority, not whether the player moves.
-
-Wrong structure:
-
-if player is near ball:
-update movement
-else:
-stand still
-
-Correct structure:
-
-for every player every tick:
-evaluate possession phase
-evaluate ball zone
-evaluate role responsibility
-evaluate nearby teammates
-evaluate nearby opponents
-evaluate tactical shape
-evaluate off-ball intent
-evaluate ball-related action only as an additional priority
-combine all movement influences into final target
-
-Phase logic:
-
-There must be at least 5 tactical phases:
+# REDLOCK – Tài liệu logic mô phỏng bóng đá 11 vs 11
+
+> Tài liệu này mô tả **đúng những gì code đang làm** (đọc từ `apps/server` và `apps/web`), kèm các hằng số và công thức chính.
+> Những chỗ code chưa làm, code chết hoặc lệch với mục tiêu được ghi rõ ở mục **24. Vấn đề đã biết**.
+> Ký hiệu: `MSU` = `apps/server/src/modules/match/match-simulation.util.ts`.
+
+---
+
+## Mục lục
+
+0. [Mục tiêu dự án & nguyên tắc thiết kế](#0-mục-tiêu-dự-án--nguyên-tắc-thiết-kế)
+1. [Các chế độ chơi](#1-các-chế-độ-chơi)
+2. [Sân bóng](#2-sân-bóng)
+3. [Thời gian, tick & vòng đời trận đấu](#3-thời-gian-tick--vòng-đời-trận-đấu)
+4. [Thiết kế trái banh](#4-thiết-kế-trái-banh)
+5. [Thiết kế cầu thủ & chỉ số](#5-thiết-kế-cầu-thủ--chỉ-số)
+6. [Đội hình & xếp cầu thủ vào vị trí](#6-đội-hình--xếp-cầu-thủ-vào-vị-trí)
+7. [Chiến thuật HLV & can thiệp trong trận](#7-chiến-thuật-hlv--can-thiệp-trong-trận)
+8. [Thiết kế skill cầu thủ](#8-thiết-kế-skill-cầu-thủ)
+9. [Logic di chuyển](#9-logic-di-chuyển)
+10. [Di chuyển khi có bóng (tấn công không bóng)](#10-di-chuyển-khi-có-bóng-tấn-công-không-bóng)
+11. [Di chuyển khi mất bóng (phòng ngự, pressing, kèm người)](#11-di-chuyển-khi-mất-bóng-phòng-ngự-pressing-kèm-người)
+12. [Quyết định của người cầm bóng](#12-quyết-định-của-người-cầm-bóng)
+13. [Chuyền bóng & phối hợp](#13-chuyền-bóng--phối-hợp)
+14. [Việt vị](#14-việt-vị)
+15. [Sút bóng & thủ môn](#15-sút-bóng--thủ-môn)
+16. [Rê bóng, tắc bóng, phạm lỗi, thẻ](#16-rê-bóng-tắc-bóng-phạm-lỗi-thẻ)
+17. [Bóng chết & tình huống cố định](#17-bóng-chết--tình-huống-cố-định)
+18. [Thể lực](#18-thể-lực)
+19. [Ngẫu nhiên & tính tất định](#19-ngẫu-nhiên--tính-tất-định)
+20. [Server runtime: API, auto-tick, socket, lưu trữ](#20-server-runtime-api-auto-tick-socket-lưu-trữ)
+21. [Frontend: hiển thị trận đấu](#21-frontend-hiển-thị-trận-đấu)
+22. [Thống kê trận](#22-thống-kê-trận)
+23. [Đối chiếu yêu cầu hành vi AI](#23-đối-chiếu-yêu-cầu-hành-vi-ai)
+24. [Vấn đề đã biết, code chết & việc chưa làm](#24-vấn-đề-đã-biết-code-chết--việc-chưa-làm)
+
+---
+
+## 0. Mục tiêu dự án & nguyên tắc thiết kế
+
+### 0.1 Mục tiêu
+
+- Mô phỏng trận bóng đá **11 vs 11** trên sân 2D. Cầu thủ có **kỹ năng (skill)**, mỗi skill có hiệu ứng riêng về gameplay và hình ảnh.
+- Trận đấu **diễn ra theo từng tick**, không tính trước kết quả. Mỗi tick mới được sinh ra từ trạng thái của tick trước.
+- **HLV (người chơi) thay đổi chiến thuật ngay trong trận**. Thay đổi có hiệu lực từ tick kế tiếp và ảnh hưởng đến quyết định, đội hình và di chuyển của cầu thủ.
+- Cảm giác như **11 người cùng suy nghĩ**: mọi cầu thủ đều đánh giá ý định (intent) ở mỗi tick, không chỉ người giữ bóng.
+
+### 0.2 Nguyên tắc kỹ thuật
+
+| Nguyên tắc | Cách code thực hiện |
+|---|---|
+| Sinh từng tick | `generateNextMatchTick(previousTicks, lineups, seed)` mỗi lần trả về **đúng 1 snapshot + 1 event** |
+| Tất định | Không dùng `Math.random` ở luồng chính. Mọi phép thử dùng LCG/hash theo `tick`, `playerId` và `seed` (mục 19) |
+| Trạng thái nằm trong snapshot | Danh sách cầu thủ trong snapshot (vị trí, vận tốc, thể lực, chiến thuật, charge skill, …) là input của tick sau |
+| HLV can thiệp | `PATCH /matches/:id/tactics` ghi đè `teamTactics` / `defensiveTactics` của các cầu thủ trong runtime state (Redis) |
+| Bóng gần chỉ ảnh hưởng độ ưu tiên | Mọi cầu thủ đều có target mỗi tick. Khoảng cách tới bóng chỉ đổi trọng số và giới hạn điều chỉnh |
+
+### 0.3 Bản đồ mã nguồn
+
+| File | Trách nhiệm |
+|---|---|
+| `match/match-simulation.util.ts` (~12.9k dòng) | Vòng lặp tick, đội hình, chuyền, sút, việt vị, bóng chết, ball model, skill charge, `buildSnapshot`, `projectPlayers` |
+| `match/match-movement.util.ts` | Hằng số `MOVEMENT`, trạng thái AI, phase chiến thuật, chọn target theo vai trò, vật lý di chuyển, ổn định target |
+| `match/match-attacking-ai.util.ts` | Utility AI cho người cầm bóng (giữ, chờ, dẫn, rê, chuyền, sút) và ý định chạy chỗ của đồng đội |
+| `match/match-attacking-runs.util.ts` | Thời điểm chạy chỗ, phân làn chạy, dự đoán việt vị |
+| `match/match-attacking-structure.util.ts` | Cấu trúc tấn công: độ rộng, hỗ trợ, rest-defense, người xâm nhập vòng cấm |
+| `match/match-defensive-ai.util.ts` | Utility AI phòng ngự: pressing, cover, kèm người, chặn đường chuyền, tắc, rút về |
+| `match/match-tackle.util.ts` | Máy trạng thái tắc bóng, tắc đứng/xoạc, phạm lỗi, thẻ |
+| `match/match-skills.util.ts` | Metadata skill, công thức hiệu ứng, quỹ đạo skill |
+| `match/match-flow.util.ts` | Thời lượng action, đồng hồ, thể lực, "match flow" (điều chỉnh theo tỉ số và thời gian) |
+| `match/match.service.ts` | Bắt đầu/tiếp tục trận, auto-tick, đổi chiến thuật trong trận, kết thúc, campaign |
+| `team/team-tactics.ts` | Kiểu và chuẩn hoá chiến thuật, tỉ lệ legacy |
+| `player/player-ai.service.ts` | AI profile (tính cách) cho từng cầu thủ đặc biệt |
+| `apps/web/src/MatchView.tsx`, `hooks/useMatchMotion.ts` | Vẽ sân, nội suy chuyển động giữa các snapshot |
+
+---
+
+## 1. Các chế độ chơi
+
+### 1.1 Tổng quan
+
+| Chế độ | Trạng thái | Lối vào |
+|---|---|---|
+| **Campaign vs AI** | ✅ Hoạt động. Đây là chế độ thi đấu duy nhất có thật | Nút "Campaign" ở Club hub, hoặc `/match/ai` |
+| **Xem trận trực tiếp** | ✅ Hoạt động (dùng cho Campaign) | `/match/live/:matchId`, mở dạng modal |
+| **Training Room** (sân tập) | ⚠️ Server và client đã làm xong nhưng **không có nút mở** trong UI | Không vào được |
+| **PvP** | ⛔ Placeholder ("Đang cập nhật"), không có module server | `/match/pvp` |
+| **Shop** | ⛔ Placeholder (`ComingSoonPopup`) | Club hub |
+| **Tournament** (`tourment`) | ⛔ Module rỗng. Entity chỉ có `id` và bị đặt nhầm tên class `TeamEntity` | — |
+| **League / Championship** | ⛔ Chỉ có hằng số route, chưa đăng ký route nào | — |
+| **Gacha** | ✅ Hoạt động | Club hub, `/gacha` |
+| **Điểm danh 7 ngày** | ✅ Hoạt động. Tự mở khi có thể nhận thưởng | Club hub |
+| **Chọn CLB khởi đầu** | ✅ Bắt buộc khi chưa có đội | `/team-setup` |
+| **Đội hình / chiến thuật** | ✅ Hoạt động (`LineupPopup`) | Club hub, nút "Đội hình" |
+
+Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mode` (mặc định `casual`) và một object `gameplay` cố định (`passSpeedScale 1.05`, `interceptionRadius 1.02`, `gkBuildUpBias 1`, `tempoScale 1.05`). Hai giá trị này **không được lưu và engine không dùng**.
+
+### 1.2 Bắt đầu: chọn CLB
+
+1. Chọn giải đấu → chọn CLB (API reference công khai).
+2. Màn xác nhận hiện 3 chỉ số trung bình của CLB:
+   - Attack = TB(shoot, dribbling, speed, acceleration)
+   - Build Up = TB(pass, longPass, vision)
+   - Defense = TB(tackle, stamina, balance)
+3. `POST /api/v1/teams/club/:clubId` tạo đội USER (mỗi user chỉ được 1 đội) và copy toàn bộ cầu thủ mẫu của CLB vào `user_players`.
+4. Ngân sách khởi đầu: **360.000.000**.
 
-1. IN_POSSESSION_BUILDUP
-2. IN_POSSESSION_ATTACK
-3. DEFENSIVE_PRESS
-4. DEFENSIVE_BLOCK
-5. TRANSITION_LOST_BALL
-6. TRANSITION_WON_BALL
-
-When team has possession:
+Đội BOT do migration tạo: mỗi CLB một đội BOT, đội hình 4-4-2 (formation = 1), pressure 50.
 
-Defenders:
+### 1.3 Campaign
 
-- Push up with the team.
-- CBs should not stay near the goalkeeper.
-- CB line should move closer to midfield when the ball is in the opponent half.
-- CBs should maintain rest-defense shape, usually 2v1 or 2v2 against opponent forwards.
-- Fullbacks should support attack depending on ball side.
-- Ball-side fullback may overlap or underlap.
-- Far-side fullback should tuck inside slightly as rest defense.
-
-Midfielders:
-
-- Must move beyond the halfway line when the team attacks.
-- DM should stay behind the ball as rest defense.
-- CM should offer forward and diagonal passing lanes.
-- CAM/CM should occupy half-space between opponent midfield and defense.
-- Midfielders should not all stand behind the ball.
-- At least two passing options should be created near the ball carrier when possible.
-
-Wingers:
-
-- Ball-side winger should choose between:
-  - hold width
-  - cut inside
-  - attack half-space
-  - combine with fullback
-  - cross
-
-- Winger should not always dribble to the touchline.
-- If already near the sideline, winger should prefer cut inside, pass backward, cross, or switch play.
-- Far-side winger should attack back post or stay wide for switch depending on ball location.
-
-Striker:
-
-- Should not stand still.
-- Should move between CBs.
-- Should attack space behind the defensive line.
-- Should drop short occasionally to receive.
-- Should stay mostly onside.
-- Should not shoot from unrealistic distance.
-- Should look for pass, layoff, through run, or shot depending on distance and angle.
-
-When opponent has possession:
-
-Defenders:
-
-- Defensive line should shift together.
-- If ball enters defender's responsibility zone, nearest defender should step out to press.
-- Other defenders must cover behind the presser.
-- CBs should not all stay flat near the goalkeeper.
-- Fullbacks must press wide attackers on their side.
-- Far-side defenders tuck inside.
-- Dangerous runners must be tracked 1v1.
-- If an opponent forward enters a CB zone, one CB marks, the other covers.
-- Defenders should decide between PRESS_BALL, MARK_MAN, COVER_SPACE, TRACK_RUNNER, HOLD_LINE.
-
-Midfielders:
-
-- Ball-side midfielder presses or blocks lane.
-- Other midfielders screen central passing lanes.
-- DM protects the space in front of CBs.
-- Midfield line should move horizontally with the ball.
-- Midfielders should mark nearby opponents between the lines.
-
-Wingers:
-
-- Track opponent fullbacks.
-- Press wide buildup when ball is on their side.
-- Far-side winger compresses inward but remains available for counterattack.
-
-Striker:
-
-- Press center backs or screen passes into midfield.
-- Striker should not fully drop into defense unless tactic requires it.
-
-Pressing logic:
-
-Implement pressing as a coordinated system, not random chasing.
-
-When possession is lost:
-
-- For first 3-5 ticks, trigger counter-press.
-- Nearest 2-3 players press aggressively.
-- Nearby teammates cover passing lanes.
-- Back line pushes up slightly if safe.
-- If counter-press fails, team drops into defensive block.
-
-When defending normally:
-
-- If ball is wide, fullback/winger presses.
-- If ball is central, CM/DM/ST presses depending on zone.
-- CB only steps out if:
-  - ball is in dangerous central area
-  - opponent receives between lines
-  - nearest midfielder cannot press
-  - there is cover behind
-
-- If CB steps out, another CB or DM covers depth.
-
-1v1 marking logic:
-
-Every defensive player should evaluate nearby opponents.
-
-Marking priority:
-
-1. Opponent with ball
-2. Opponent making run behind line
-3. Opponent between midfield and defensive line
-4. Opponent free in central zone
-5. Opponent on same flank
-
-Do not assign multiple defenders to the same opponent unless the opponent has the ball in a dangerous zone.
-
-For each dangerous opponent:
-
-- nearest suitable defender marks
-- nearby teammate covers
-- another teammate blocks passing lane
-
-Off-ball attacking logic:
-
-When team attacks, every non-ball-carrier must choose useful movement:
-
-Near ball:
-
-- offer short pass
-- create triangle
-- overlap
-- underlap
-- run into half-space
-- drag marker away
-
-Medium distance:
-
-- occupy next passing lane
-- support switch
-- position between lines
-- hold rest defense
-
-Far side:
-
-- hold width
-- attack back post
-- prepare for switch
-- tuck inside if fullback overlaps
-
-Passing logic:
-
-Ball carrier should not only dribble.
-
-Every tick, ball carrier should evaluate:
-
-1. Can shoot?
-2. Is there a through pass?
-3. Is there a forward pass?
-4. Is there a safe support pass?
-5. Is there a switch pass?
-6. Should dribble into space?
-7. Should hold ball?
-
-Passing must consider:
-
-- receiver movement
-- passing lane openness
-- opponent pressure
-- receiver role
-- distance
-- direction of attack
-- tactical value
-
-Prioritize combination play:
-
-- winger + fullback overlap
-- CM + winger triangle
-- ST layoff to CM
-- DM switch to far side
-- FB pass inside instead of always dribbling wide
-
-Dribbling logic:
-
-Do not always dribble straight toward role lane or sideline.
-
-Fullback with ball:
-
-- If near touchline, do not continue wider.
-- Choose overlap only if winger is inside or passing lane is available.
-- Choose underlap if winger holds width.
-- Choose pass inside if pressured.
-- Choose cross/cutback only in final third.
-- Choose safe backward pass if trapped.
-
-Winger with ball:
-
-- If already wide, choose cut inside, cross, pass, or combine.
-- If isolated 1v1, can dribble forward.
-- If double-pressed, pass backward or inside.
-- If in final third, choose cross, cutback, or shot depending on angle.
-- Do not force movement to x=5 or x=95 every time.
-
-Shooting logic:
-
-Fix long-distance shooting.
-
-A player can shoot only if:
-
-- distance to goal is acceptable for role
-- angle is acceptable
-- there is no better pass with much higher value
-- pressure is not too high
-- ball is under control
-- player is facing generally toward goal
-
-Recommended max shooting distance on 0-100 pitch:
-
-- ST: 24-28
-- Winger: 20-24
-- CM/CAM: 18-22
-- DM/FB: 14-18
-- CB: only from very close range or set pieces
-
-Shot selection:
-
-- If central and close: shoot
-- If wide angle: prefer cross or cutback
-- If far: prefer pass or dribble
-- If under heavy pressure near box: quick shot allowed
-- If teammate has open better chance: pass
-
-Team shape rules:
-
-When attacking:
-
-- Back line should push up.
-- Distance between defensive line and midfield line should stay compact.
-- Distance between midfield and attack should not be too large.
-- Team should not stretch vertically too much.
-- Players should create passing triangles.
-
-When defending:
-
-- Team should compress toward ball side.
-- Far-side players tuck inward.
-- Back line maintains horizontal spacing.
-- Midfield line protects central lanes.
-- Pressing player must have cover.
-
-Movement smoothness:
-
-Avoid robotic coordinate snapping.
-
-Use:
-
-- target blending
-- dead zones
-- max tactical adjustment per tick
-- velocity smoothing
-- acceleration/braking
-- curved movement
-- role-specific max movement intensity
-
-Off-ball movement should be continuous but not chaotic:
-
-- small shape adjustment: 0.5-2 units per tick
-- support movement: 2-5 units per tick
-- pressing/runs: 5+ units per tick
-
-Acceptance criteria:
-
-After the fix:
-
-1. When a team attacks, CBs and FBs visibly push up instead of staying near goalkeeper.
-2. CM can move into opponent half.
-3. DM stays behind attack but not too deep.
-4. Fullbacks with ball no longer always run to the touchline.
-5. Wingers with ball can cut inside, combine, cross, or shoot instead of always going wide.
-6. When possession is lost, nearby players counter-press.
-7. Defensive team assigns markers and covers passing lanes.
-8. Off-ball players move every tick.
-9. Ball carrier has multiple passing options.
-10. Attack produces triangles, overlaps, underlaps, through runs, and switches.
-11. ST no longer shoots from unrealistic range.
-12. Shooting happens mostly near the box or from good angles.
-13. The match visually feels like 11 players thinking together, not 1 player moving and 10 players watching.
-
-Important implementation instruction:
-
-Do not simply increase speed values.
-
-The issue is decision logic, tactical intent, role zones, pressing assignment, and off-ball movement.
-
-Refactor the AI decision pipeline first, then tune movement constants.
-
-The final solution should preserve TypeScript types and keep the simulation deterministic.
+- `POST /campains/team/:teamId/normal` (idempotent) tạo **10 màn** (level 1–10).
+  - Đối thủ: 10 đội BOT đầu tiên theo `id`, trừ đội của user. Màn i gặp `botTeams[(i-1) % n]`.
+  - Thưởng: **1.000.000 × level** (tổng 55 triệu), cộng vào `teams.budget`.
+- **Không có tăng độ khó theo code.** Độ khó chỉ đến từ thứ tự đội BOT.
+- Mở khoá: chỉ **thắng** mới qua màn. Hoà hoặc thua phải đá lại. Thưởng chỉ trả **một lần** (khi level thực sự tăng).
+- Trạng thái thẻ màn: Locked (`level > campaignLevel`), Cleared, Retry Required, Unlocked.
+- Luồng client: chọn màn → `TacticsPopup` (xem trước đội hình, cần đủ 11 người) → `POST /matches/campaign/start` → mở `/match/live/:id`.
+- Khi kết thúc trận (MATCH_END), kết quả campaign `{stageCleared, unlockedLevel, rewardGranted, …}` được gắn vào event và packet `match:completed`. Overlay hiện "YOU WIN" hoặc "RETRY".
+
+### 1.4 Training Room (sân tập, chưa mở trong UI)
+
+- Không phải trận đấu: chỉ có một đội (của bạn), không đối thủ, không tính điểm. Mỗi request độc lập (stateless).
+- `GET /training-room`: cầu thủ, vị trí lưới (`x = 12 + (i%6)·15`, `y = 18 + row·16`), snapshot rỗng.
+- `POST /training-room/event` nhận `{event, selectedPlayerId, activePlayerIds, positions, tick}`.
+  - Có 15 bài tập: warmup, sprint, passing, pass_normal, pass_through, pass_lob, shooting, skill, dribble_magic, dribble_lightning, tank_tackle, free_kick_pass, free_kick_through, free_kick_lob, free_kick_shoot.
+  - Tốc độ bóng: skill 44, lightning 42, sút 38, tank 34, magic 32, chọc khe 28, chuyền 23, bổng 18.
+  - Hệ số tốc độ người: sprint ×1.45, lightning ×2.05, magic ×1.7, tank ×1.55.
+  - Tốc độ cơ bản của cầu thủ được chọn: `2.8 + pace/18`.
+
+### 1.5 Gacha
+
+- Mỗi lượt quay tốn **360.000**, trừ vào budget. Chỉ có quay đơn.
+- Tỉ lệ "SSR" cơ bản **10%**. **Bảo hiểm cứng ở lượt 80**; từ lượt 70 hiện gợi ý "Đảm bảo tiếp theo". Bộ đếm reset khi ra SSR.
+- ⚠️ **Độ hiếm chỉ là nhãn**: cầu thủ được chọn ngẫu nhiên đều trong các dòng banner cùng `bannerCode`, không phụ thuộc rarity. Quay trùng vẫn tạo bản sao mới.
+- Banner seed: `redlock-loki`, `redlock-isagi`.
+
+### 1.6 Điểm danh 7 ngày
+
+| Ngày | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| Thưởng | Cầu thủ **Loki** | 1.000.000 | 1.500.000 | 2.000.000 | 3.000.000 | 5.000.000 | Cầu thủ **Isagi Yoichi** |
+
+- Mỗi ngày (theo múi giờ Asia/Bangkok) nhận tối đa 1 lần. Không cần nhận liên tục.
+- Chu kỳ chỉ chạy một lần, không lặp lại.
+- Đã sở hữu cầu thủ thưởng thì bỏ qua.
+
+---
+
+## 2. Sân bóng
+
+### 2.1 Hệ toạ độ
+
+| Trục | Ý nghĩa | Quy đổi |
+|---|---|---|
+| `x` 0–100 | **Chiều ngang** (biên trái → biên phải) | 100 = **68 m** |
+| `y` 0–100 | **Chiều dọc**, từ khung thành này sang khung thành kia | 100 = **105 m** |
+
+- Khoảng cách tính bằng mét: `pitchDistanceMeters = hypot(dx/100·68, dy/100·105)`. Phần sút và đá phạt dùng mét; phần AI tấn công/phòng ngự phần lớn dùng đơn vị toạ độ thô.
+
+**Hướng tấn công**
+
+| | Đội nhà (home) | Đội khách (away) |
+|---|---|---|
+| Hướng tấn công | về **y = 0** | về **y = 100** |
+| `attackDirection` | −1 | +1 |
+| Vị trí GK (`ownGoalY`) | 92 | 8 |
+
+- Server **không đổi sân sau hiệp 1**. Ở hiệp 2 frontend lật trục y khi vẽ (`100 − y`).
+
+### 2.2 Các mốc trên sân
+
+| Mốc | Giá trị |
+|---|---|
+| Vạch khung thành dùng khi sút | y = 4 (home tấn công) / 96 (away tấn công) |
+| Cột dọc | x = 41.5 và 58.5. Sút **trúng đích** khi x ∈ [40.5, 59.5] và bóng tới cách vạch ≤ 3.6 |
+| Bàn thắng (frontend) | Home: y ≤ 5.6 và x ∈ 39.5–60.5. Away: y ≥ 94.4 |
+| Vùng phạt đền (để thổi penalty) | x ∈ [20, 80] và y ≤ 22 (home tấn công) / y ≥ 78 (away tấn công) |
+| Chấm penalty | (50, 12) / (50, 88) |
+| Mép vòng cấm khi xếp người đá penalty | y = 22.5 / 77.5 |
+| Một phần ba cuối sân | y ≤ 35 (home) / y ≥ 65 (away) |
+| Bóng ra ngoài | x hoặc y ≤ 4.2 hoặc ≥ 95.8 |
+| Chấm phạt góc | (4 hoặc 96, 4 hoặc 96) |
+| Phát bóng lên | (50, 9) / (50, 91) |
+| Giao bóng | Home (50, 51) + đồng đội (54, 54). Away (50, 49) + (46, 46) |
+
+### 2.3 Làn chiến thuật (chia theo chiều ngang)
+
+| Nguồn | Các làn |
+|---|---|
+| Cấu trúc tấn công | cánh trái 8 · half-space trái 31 · trung lộ 50 · half-space phải 69 · cánh phải 92. Biên làn: < 19, < 41, ≤ 59, ≤ 81 |
+| Làn chạy chỗ | left_wide 10 · left_half 34 · central 50 · right_half 66 · right_wide 90 |
+| `getWideLaneX` | 10 cho LW/LM/LB/LWB, 90 cho RW/RM/RB/RWB |
+| Hành lang trung tâm (phòng ngự) | x 31–69 |
+
+### 2.4 Hiển thị (frontend)
+
+- Mobile (≤ 980 px): sân **dọc**, tỉ lệ 10/16.
+- Desktop (≥ 981 px): sân **ngang**, tỉ lệ 105/68.
+- Vẽ đủ vạch sân, vòng tròn giữa sân, vòng cấm, khung thành, khán đài, khu kỹ thuật, đường hầm (có animation lúc nghỉ giữa hiệp).
+
+---
+
+## 3. Thời gian, tick & vòng đời trận đấu
+
+### 3.1 Hằng số thời gian
+
+| Hằng số | Giá trị |
+|---|---|
+| `SIM_TICK_MS` | **400 ms** (2.5 tick/giây) |
+| `MATCH_ACTIVE_DURATION_MS` | **360.000 ms** = 6 phút bóng lăn thực tế |
+| `MATCH_CLOCK_SECONDS` | 360 |
+| Đồng hồ hiển thị | `displaySecond = second/360 × 5400` → 0:00–90:00 (thời gian thực nhân 15) |
+| `FRAMES_PER_ACTION` | 7 (số điểm trên một quỹ đạo bóng) |
+| `TRANSITION_PHASE_TICKS` | 6 tick (~2.4 s) |
+| `SHOT_CADENCE_TICKS` | 2 |
+| `POST_CHALLENGE_CONTROL_MS` | 1600 |
+
+- Mỗi snapshot có `durationMs` riêng; đồng hồ cộng thêm `clamp(durationMs/1000, 0.12, 3)` giây.
+- **Đóng băng đồng hồ** (không cộng giờ) sau các event: FIRST_HALF_START, SECOND_HALF_START, FOUL, FREE_KICK, PENALTY, CORNER_KICK, THROW_IN, GOAL_KICK, GOAL_RESET, FIRST_HALF_END, HALF_TIME_TUNNEL.
+- OFFSIDE, PASS và GOAL **không** đóng băng đồng hồ.
+- Tổng thời gian trình chiếu thực tế ≈ 6–10 phút (test với seed 41337: từ 360 s đến 600 s).
+- **Không có bù giờ.** Enum FIRST/SECOND_HALF_STOPPAGE có định nghĩa nhưng không dùng.
+
+### 3.2 Thời lượng snapshot (ms)
+
+| Tình huống | ms | | Tình huống | ms |
+|---|---|---|---|---|
+| Còi giao bóng | 1000 | | Chuyền (mặc định) | 560 |
+| Còi hết hiệp 1 | 600 | | Sút | 650 |
+| Đường hầm | 1200 | | Tắc bóng | 680 |
+| Giao bóng hiệp 2 | 1400 | | Bóng chết mặc định | 450 |
+| Ăn mừng bàn thắng | 3000 | | Thủ môn ôm bóng | 1500 |
+| Chuẩn bị phạt góc / đá góc / kết thúc góc | 560 / 500 / 460 | | Ném biên chuẩn bị / ném | 420 / 440 |
+| Penalty chuẩn bị / sút | 600 / 520 | | Đá phạt nhanh | 620 |
+| Đá phạt có hàng rào | `clamp(1500 + quãng di chuyển dài nhất (m)·18, 1500, 2800)` | | Skill | Thunder/Kaiser 720, Eagle 650, Magic 620, Lightning 520, Tank 720 |
+
+Thời lượng action động (`getMatchActionDurationMs`, d = khoảng cách, đơn vị toạ độ):
+
+| Action | Công thức | Giới hạn (ms) |
+|---|---|---|
+| Chuyền | `(440 + 14d) × hệ số kiểu × (skill ? 0.9 : 1)` | [420, 1350] |
+| Sút | `(500 + 7d + {cứu +130, bắt +170}) × (skill ? 0.92 : 1)` | [480, 1050] |
+| Dẫn bóng | `(500 + 28d) × (skill ? 0.88 : 1)` | [520, 1100] |
+| Tắc | `(560 + 13d) × (skill ? 0.92 : 1)` | [560, 850] |
+
+Hệ số theo kiểu chuyền: short 0.95, long 1.14, through 0.96, one_touch 0.78, one_two 0.82, cross 1.12, switch 1.2, cut_back 0.86, back 0.92, lob 1.16, khác 0.98.
+
+### 3.3 Vòng đời trận
+
+1. **Tick 0:** FIRST_HALF_START. Đội nhà giao bóng (1000 ms, có còi).
+2. Khi phase = `first_half` và giây ≥ 180:
+   1. FIRST_HALF_END (600 ms)
+   2. HALF_TIME_TUNNEL (1200 ms, cầu thủ đi vào đường hầm ở x ≈ 90–97)
+   3. SECOND_HALF_START: đội khách giao bóng, cầu thủ về phần sân nhà, hồi thể lực giữa hiệp.
+3. Khi phase = `second_half` và giây ≥ 360: MATCH_END (`full_time`).
+4. **Bàn thắng:**
+   - Tick N: GOAL (cộng tỉ số).
+   - Tick N+1: GOAL_RESET (`goal_celebration`, 3000 ms; đội ghi bàn chạy về góc cờ).
+   - Tick N+2: đội thủng lưới giao bóng lại.
+   - Trong lúc ăn mừng không kiểm tra hết hiệp.
+
+### 3.4 Thứ tự xử lý trong `generateNextMatchTick`
+
+**Phần chuẩn bị (mỗi tick):**
+1. Sắp xếp các tick trước, chuyển lineup sang dạng nội bộ.
+2. `addTickSkillCharge`: nạp charge cho skill rê bóng.
+3. Nếu chưa có tick nào → FIRST_HALF_START.
+4. `nextTick = tick + 1`. `actionTick = nextTick + |seed % 997|` (offset cho mọi phép thử).
+5. `advanceTackleState` cho mọi cầu thủ. Tính giây đồng hồ.
+
+**Các nhánh, xét theo thứ tự, nhánh đầu tiên khớp sẽ trả kết quả:**
+1. **Vòng đời:** hết hiệp, đường hầm, bắt đầu hiệp 2, hết trận.
+2. Event trước là GOAL → ăn mừng.
+3. Event trước là GOAL_RESET → giao bóng lại.
+4. OFFSIDE → chuẩn bị đá phạt gián tiếp (nhanh hoặc có hàng rào).
+5. FREE_KICK → thực hiện đá phạt (có thể ghi bàn).
+6. PENALTY → sút penalty.
+7. FOUL → penalty (nếu trong vùng cấm) hoặc chuẩn bị đá phạt trực tiếp.
+8. THROW_IN / CORNER_KICK / GOAL_KICK → thực hiện quả giao bóng.
+9. Đang đá phạt góc → xử lý đánh đầu, cứu thua hoặc phá bóng.
+10. GOALKEEPER_SAVE và thủ môn giữ bóng → thủ môn ôm bóng 1500 ms.
+11. Bóng ra ngoài → phạt góc, phát bóng lên hoặc ném biên.
+12. Bóng lỏng → tranh chấp bóng lỏng.
+13. **Bóng sống (open play):**
+    1. Phòng ngự tính kế hoạch trước (người áp sát chính).
+    2. Utility AI tấn công chọn: hold, wait, carry, dribble, pass hoặc shoot.
+    3. Nếu chọn sút → `resolveDebugShotAction` (bàn thắng / cứu / trượt).
+    4. Nếu dẫn hoặc rê → tính đấu 1v1, skill rê, rồi đến lượt tắc.
+    5. Nếu chuyền → kiểm tra việt vị, rồi cắt bóng, rồi chuyền thành công.
+14. `buildSnapshot`:
+    - cập nhật số tick kiểm soát bóng và phase chiến thuật;
+    - kế hoạch phòng ngự, target cho tình huống cố định;
+    - `projectPlayers` (di chuyển + thể lực cả 22 người);
+    - vị trí bóng, thống kê.
+
+---
+
+## 4. Thiết kế trái banh
+
+### 4.1 Trạng thái được lưu
+
+```ts
+ball = {
+  x, y,                    // vị trí cuối của snapshot
+  fromX?, fromY?,          // vị trí ở snapshot trước
+  ownerPlayerId | null,    // null = bóng lỏng hoặc đang bay
+  speed,                   // tốc độ hiển thị (cho client)
+  trajectory?: {x,y}[],    // 7 điểm, client animate trong durationMs
+  skillTrajectory?: EPlayerSkill | null
+}
+```
+
+- **Không có độ cao (z), không có xoáy, không lưu vector vận tốc.** Bổng, cong hay chip chỉ thể hiện qua hình dạng quỹ đạo.
+- Một đường chuyền hay cú sút **hoàn tất trong 1 snapshot**. Không có bóng bay qua nhiều tick.
+
+### 4.2 Tốc độ
+
+| Hằng số | Giá trị |
+|---|---|
+| `MOVEMENT.passSpeed` | 34 đơn vị/s → `PASS_SPEED_UNITS_PER_TICK` ≈ **10.61** |
+| `MOVEMENT.shotSpeed` | 92 đơn vị/s → `SHOT_SPEED_UNITS_PER_TICK` ≈ **43.42** |
+| `ballFriction` | 7 (dùng khi dự đoán điểm đón bóng) |
+| Phát bóng lên | tối đa 10.61 đơn vị/tick |
+| Ném biên | tối đa ~7.96 đơn vị/tick |
+
+### 4.3 Quỹ đạo chuyền (`getMatchPassPresentation`)
+
+| Nhóm kiểu chuyền | Độ cong | Kiểu tiến độ |
+|---|---|---|
+| Bổng: long, lob, cross, switch | `clamp(len·0.055, 0.8, 3.8)` | smoothstep |
+| Nhanh: one_touch, one_two, cut_back | 0.12 | `1 − (1 − p)^1.45` |
+| Còn lại | 0.34 | `1 − (1 − p)^1.22` |
+
+- `pathBetween` dùng easing smoothstep và clamp 4–96.
+- `alignBallPathEndpoint` bẻ quỹ đạo để kết thúc đúng vị trí bóng cuối cùng.
+
+### 4.4 Gắn bóng vào chân và bóng lỏng
+
+- **Không gắn bóng** vào người sau các event: PASS, OFFSIDE, FREE_KICK, THROW_IN, CORNER_KICK, GOAL_KICK, PENALTY, BLOCK, SHOOT, GOALKEEPER_SAVE, GOAL. Các event khác thì gắn.
+- Bóng đang giữ được vẽ ở `vị trí cầu thủ + hướng chạy·0.65`.
+- Chuyền "vào chân" (`feet`): bóng snap vào vị trí người nhận.
+- **Bóng lỏng lăn** (`advanceLooseBall`):
+  - vận tốc = vị trí hiện tại − điểm quỹ đạo trước đó;
+  - nếu < 0.08 thì đứng yên;
+  - nếu không, lăn thêm `clamp(speed·0.32, 0.15, 2.6)`, clamp trong 4.1–95.9.
+- **Khoảng kiểm soát:** `BALL_CONTROL_DISTANCE = 2.4` (tranh chấp bóng lỏng). `MOVEMENT.ballControlRadius = 2.0` dùng khi dự đoán điểm đón bóng.
+- **Tầm với người nhận mỗi tick:** `roleSpeed · clamp((speed+acc)/200, 0.72, 1.1) · 0.56 · 1.3`. roleSpeed: W/ST 10.2, CM 9, FB 8.8, khác 7.6.
+
+### 4.5 Tranh chấp bóng lỏng (`resolveLooseBallContest`)
+
+- Áp dụng sau PASS, FREE_KICK, THROW_IN, CORNER, GOAL_KICK, SAVE, BLOCK, SKILL_USED, TACKLE, SLIDE_TACKLE khi bóng không có chủ.
+- Người nhận dự kiến: người được chuyền tới. Riêng sau SAVE hoặc va chạm: người gần nhất của cả hai đội.
+- Đối thủ tranh chấp: người gần nhất; GK chỉ tính nếu cách bóng ≤ 24.
+- Thứ tự thắng:
+  1. Đối thủ, nếu ≤ 2.4 và gần hơn người nhận > 0.35.
+  2. Người nhận, nếu ≤ 2.4.
+  3. Đồng đội, nếu ≤ 2.4 và gần hơn > 0.2.
+  4. Không ai thắng → bóng tiếp tục lỏng.
+- Người nhận thắng → event DRIBBLE. Đối thủ thắng → INTERCEPTION (đổi quyền kiểm soát).
+
+### 4.6 Tốc độ hiển thị (`getBallVisualSpeed`)
+
+- Thunder 10.5, Kaiser 11, Eagle 6, Magic 5.5, Lightning 8, Tank 5.5.
+- Sút, bàn thắng, cứu thua, penalty: 10.
+- Chuyền: `clamp(4.6 + (dist/thời gian)·0.055, 5, 9.5)`.
+- Mặc định 5.
+
+---
+
+## 5. Thiết kế cầu thủ & chỉ số
+
+### 5.1 Chỉ số gốc (`players`, mặc định 75; khi thiếu trong mô phỏng = 70)
+
+| Nhóm | Chỉ số |
+|---|---|
+| Chuyền | `pass`, `longPass`, `vision` |
+| Dứt điểm | `shoot` |
+| Phòng ngự | `tackle` |
+| Kỹ thuật / thể chất | `balance`, `dribbling`, `acceleration`, `speed`, `stamina` |
+| Thủ môn | `gkKeeping`, `gkReflex`, `gkDiving`, `gkReach` |
+| Khác | `height` (180), `bodyType` (NORMAL/FAT/THIN/LEAN/STOCKY), `season` (normal/icon/legend/big_match/CURRENT), `positions` JSON `[{position, rating 0..1}]`, `skills` |
+
+- ⚠️ `height` và `bodyType` **không được engine dùng**. Khả năng không chiến được suy ra từ balance, shoot, tackle, speed, … (mục 17.4).
+- Vị trí server: GK, LB, CB, RB, CDM, CM, AM, LM, RM, ST, RW, LW, SS. Web có thêm LWB, RWB, CAM, LMF, RMF, DMF, CMF, AMF, CF.
+
+### 5.2 Bản sao cầu thủ của user (`user_players`)
+
+- `exp` (cấp = `1 + floor(exp/100)`) và 5 cột bonus.
+- Bonus được cộng khi vào trận (`buildTeamRoster`):
+
+| Bonus | Cộng vào |
+|---|---|
+| `bonusPass` | pass, longPass, vision |
+| `bonusAttack` | shoot |
+| `bonusDefense` | tackle, stamina |
+| `bonusAgility` | balance, dribbling, acceleration, speed |
+| `bonusGoalkeeping` | 4 chỉ số GK |
+
+- ⚠️ Chưa có code nào cộng EXP hay điểm. Endpoint phân phối điểm `POST /players/:id/allocate` mà client gọi **không tồn tại** trên server.
+
+### 5.3 Chỉ số hiển thị trên thẻ (API `/players`)
+
+shooting = shoot · passing = pass · longPass · vision · attackingAwareness = TB(shoot, vision) · defensiveAwareness = tackle · duels = TB(tackle, balance) · pace = speed · stamina · balance · technique = TB(dribbling, vision) · determination = TB(stamina, balance) · strength = balance · standing/slidingTackle = tackle · dribbling · curve = TB(shoot, longPass) · gkParrying = gkKeeping · gkReflex · gkReach.
+
+**Điểm đội hình (`lineupRating.ts`):** tổng có trọng số theo vai trò.
+
+| Vai trò | Trọng số |
+|---|---|
+| ST | shooting .34, attackingAwareness .20, pace .18, dribbling .12, technique .08, strength .08 |
+| CB | defensiveAwareness .30, standingTackle .24, duels .20, strength .16, longPass .10 |
+| … | Đủ 11 profile theo vai trò trong file |
+
+Nhân thêm hệ số hợp vị trí: đúng vị trí → `max(0.55, effect)`; gần đúng → 0.88; sai → 0.62.
+
+### 5.4 Chỉ số dẫn xuất dùng trong AI
+
+| Tên | Công thức |
+|---|---|
+| ballControl | drib·0.5 + bal·0.28 + pass·0.22 |
+| agility | acc·0.42 + bal·0.34 + drib·0.24 |
+| confidence | (vis·0.38 + bal·0.27 + drib·0.2 + shoot·0.15) × clamp(0.9 + flair·0.08 + (risk−0.5)·0.08, 0.82, 1.1) |
+| composure | vis·0.44 + bal·0.32 + shoot·0.24 |
+| anticipation | vis·0.5 + acc·0.28 + bal·0.12 + offBallRunBias·5 |
+| offTheBall | acc·0.36 + spd·0.28 + vis·0.22 + offBallRunBias·7 |
+| longShots | shoot·0.56 + longPass·0.18 + drib·0.12 + bal·0.14 |
+| shotPower | shoot·0.68 + bal·0.18 + acc·0.14 |
+| technique (dự phòng) | drib·0.45 + pass·0.35 + bal·0.2 |
+| heading (dự phòng) | shoot·0.48 + bal·0.32 + acc·0.2 |
+
+**Chỉ số phòng ngự** (`workRate = clamp(defensiveWorkRate·58, 25, 100)`):
+- awareness = vis·0.42 + tackle·0.34 + bal·0.12 + work·0.12
+- positioning = tackle·0.42 + vis·0.27 + stamina·0.16 + work·0.15
+- marking = tackle·0.58 + bal·0.18 + vis·0.12 + work·0.12
+- aggression = tackle·0.48 + work·0.32 + riskTaking·20
+- teamwork = vis·0.34 + pass·0.24 + stamina·0.2 + work·0.22
+
+### 5.5 Chỉ số nào ảnh hưởng gì
+
+| Chỉ số | Được dùng ở |
+|---|---|
+| speed | Tốc độ tối đa (`clamp(speed/100, 0.78, 1.12)`), dự đoán chạy chỗ, rê bóng, tắc, không chiến, xếp người đá penalty/góc |
+| acceleration | Gia tốc (`10.8·clamp(acc/100, 0.8, 1.12)`), chạy chỗ, chọc khe, rê bóng |
+| stamina | Thể lực hiện tại → tốc độ, phạt khi pressing/tắc (mục 18) |
+| pass / longPass / vision | Xác suất chuyền thành công, lỗi thực hiện, chọn người đá phạt, rủi ro bị cắt bóng |
+| shoot | Tầm sút tối đa, chất lượng sút, độ chính xác, xG, chọn người đá penalty |
+| dribbling / balance | Rê qua người, giữ bóng khi bị tắc, độ chính xác khi sút trong lúc chạy |
+| tackle | Tắc bóng, cắt bóng, kèm người, chọn người đứng hàng rào |
+| gk* | Cứu thua, bắt dính, đẩy bóng, penalty |
+
+### 5.6 AI profile (tính cách cầu thủ)
+
+`player-ai.service.ts` tra profile theo slug, rồi tên đầy đủ, rồi chữ đầu của tên.
+
+| Tendency | Mặc định | Loki | Isagi | Tác dụng |
+|---|---|---|---|---|
+| defensiveWorkRate | 1 | 0.18 | 0.72 | Mức tham gia phòng ngự, khả năng được chọn pressing, tốc độ lùi về |
+| stayForwardBias | 0 | 0.88 | 0.58 | Đứng cao khi mất bóng ("tiền đạo lười") |
+| passBias | 1 | 0.54 | 1.04 | Thiên về chuyền |
+| shootBias | 1 | 1.42 | 1.34 | Thiên về sút, tăng tầm sút |
+| dribbleBias | 1 | 1.46 | 0.92 | Thiên về dẫn/rê |
+| flairBias | 0 | 0.84 | 0.42 | Ngẫu hứng |
+| riskTaking | 0.5 | 0.86 | 0.82 | Mạo hiểm (chuyền, sút, tắc) |
+| offBallRunBias | 1 | 1.18 | 1.68 | Chạy chỗ không bóng |
+| boxInfiltrationBias | 0 | 0.34 | 0.94 | Tiền vệ xâm nhập vòng cấm |
+| shootSkillChargeMultiplier | 1 | 1.24 | 1.28 | Tốc độ nạp skill sút |
+| dribbleSkillChargeMultiplier | 1 | 1.28 | 0.9 | Tốc độ nạp skill rê |
+
+**Cầu thủ đặc biệt** (`special_player.json`, đều thuộc season legend):
+
+| | Loki | Isagi Yoichi |
+|---|---|---|
+| Nguồn | Gacha | Điểm danh ngày 7 (cũng có banner) |
+| pass / longPass / vision | 85 / 82 / 91 | 88 / 84 / 99 |
+| shoot / tackle / balance | 96 / 42 / 93 | 93 / 62 / 90 |
+| dribbling / acc / speed / stamina | 98 / 99 / 99 / 88 | 91 / 88 / 87 / 92 |
+| Vị trí | CF 1, ST .97, LW/RW .94 | AM 1, SS .98 |
+| Skill | Thunder Shot + Lightning Dribble | Kaiser Shot + Eagle Eye |
+
+### 5.7 Chuẩn hoá vai trò
+
+Mỗi module tự gom vai trò về các nhóm GK / CB / FB / DM / CM / W / ST, nhưng **không thống nhất** với nhau:
+
+| Module | Cách gom |
+|---|---|
+| Movement / simulation | LB/RB → FB. AM/CAM → CM. LM/RM/LW/RW → W. **Vai trò lạ (kể cả LWB/RWB) → ST** |
+| Defensive AI | *WB → FB |
+| Run timing | *WB → FB. CF/SS → ST. Mặc định CM |
+| Attacking structure | Có riêng nhóm AM (CAM/SS). Mặc định CM |
+
+---
+
+## 6. Đội hình & xếp cầu thủ vào vị trí
+
+### 6.1 Sáu sơ đồ (toạ độ nhìn từ đội nhà; đội khách lấy `y' = 100 − y`)
+
+| Sơ đồ | Các vị trí (x, y) |
+|---|---|
+| **4-3-3** (mặc định) | GK(50,92) LB(18,77) CB(38,79) CB(62,79) RB(82,77) LCM(31,57) CM(50,53) RCM(69,57) LW(20,30) ST(50,22) RW(80,30) |
+| **4-4-2** | GK LB(18,77) CB(38,79) CB(62,79) RB(82,77) LM(18,56) LCM(40,58) RCM(60,58) RM(82,56) LST(42,25) RST(58,25) |
+| **3-5-2** | GK CB(28,78) CB(50,80) CB(72,78) LM(14,56) LCM(34,58) CM(50,53) RCM(66,58) RM(86,56) LST(42,24) RST(58,24) |
+| **3-4-3** | GK CB(28,78) CB(50,80) CB(72,78) LM(17,56) LCM(40,58) RCM(60,58) RM(83,56) LW(20,28) ST(50,22) RW(80,28) |
+| **4-5-1** | GK LB(17,76) CB(38,78) CB(62,78) RB(83,76) LM(15,48) LCM(33,57) CM(50,53) RCM(67,57) RM(85,48) ST(50,23) |
+| **5-4-1** | GK LB(10,69) CB(30,79) CB(50,81) CB(70,79) RB(90,69) LM(17,50) LCM(40,57) RCM(60,57) RM(83,50) ST(50,22) |
+
+**Vị trí cầu thủ nào được xếp vào ô nào** (`SLOT_POSITION_MAP`):
+
+| Ô | Nhận vị trí |
+|---|---|
+| GK, LB, RB, CB | Đúng vị trí đó |
+| LCM, CM, RCM | CM, CDM, AM |
+| LM | LM, LW |
+| RM | RM, RW |
+| LW | LW, LM, ST |
+| RW | RW, RM, ST |
+| ST, LST, RST | ST, SS, AM |
+
+### 6.2 Chọn người vào ô (`selectLineup`)
+
+1. Ưu tiên cầu thủ đã được lưu đúng `slotId`.
+2. Nếu không có, chọn tham lam theo `playerFitScore`:
+   - Ô GK: `positionRating·100 + gkKeeping + gkReflex`
+   - Ô khác: `positionRating·100 + shoot·0.55 + pass·0.35 + speed·0.1`
+3. Vị trí neo (anchor) = toạ độ HLV đã lưu (clamp 4–96) nếu có, không thì lấy toạ độ ô.
+4. Mỗi đội cần **tối thiểu 11 cầu thủ**.
+
+### 6.3 Trình chỉnh đội hình (Club hub)
+
+- Kéo thả cầu thủ và ô; toạ độ clamp 5–95. Cần đủ 11 người mới lưu được.
+- Vai trò bị giới hạn theo toạ độ ô (`allowedRolesAtCoordinates`):
+
+| Vùng y | Vai trò được phép |
+|---|---|
+| y ≥ 67 | LB (x < 30), RB (x > 70), CB |
+| 43 ≤ y < 67 | LM (x < 28), RM (x > 72), CDM/CM/AM tuỳ độ cao |
+| y < 43 | LW (x < 32), RW (x > 68), AM/SS hoặc ST/SS |
+
+- Server kiểm tra: không trùng người hoặc ô, vị trí hợp lệ, user sở hữu cầu thủ, ô GK phải là GK.
+- **Không đổi sơ đồ và không thay người trong trận.**
+
+### 6.4 Đội hình giao bóng
+
+- Mỗi đội về phần sân nhà: home `y = clamp(52 + anchorY·0.43, 52, 94)`; away `y = clamp(5 + anchorY·0.43, 6, 48)`.
+- Người giao bóng: ưu tiên ST/CF/SS (0) → CAM (8) → CM/CDM (12) → tiền vệ cánh/tiền đạo cánh (18) → hậu vệ biên (32) → CB (45).
+
+---
+
+## 7. Chiến thuật HLV & can thiệp trong trận
+
+### 7.1 Chín tham số chiến thuật
+
+| Trường | Nhãn UI | Giá trị | Mặc định |
+|---|---|---|---|
+| `mentality` | Nhịp độ | park_the_bus "Xe buýt", ultra_defensive, defensive, balanced, attacking, ultra_attacking, high_line "Dâng cao" | balanced |
+| `defensiveWidth` | Phòng thủ / Rộng | 1–10 | 5 |
+| `defensiveDepth` | Độ sâu | 1–10 | 5 |
+| `buildUpPlay` | Xây dựng lối chơi | long_ball, short_passing, balanced, counter_attack | balanced |
+| `chanceCreation` | Tạo cơ hội | như trên | balanced |
+| `attackingWidth` | Tấn công / Rộng | 1–10 | 5 |
+| `playersInBox` | Cầu thủ trong vòng cấm | 1–10 | 5 |
+| `corners` | Đá phạt góc | 1–5 | 3 |
+| `freeKicks` | Đá phạt | 1–5 | 3 |
+
+`normalizeTeamTactics` làm tròn và clamp các giá trị; trường thiếu thì lấy giá trị hiện tại của đội.
+
+### 7.2 Quy đổi thành số cho engine
+
+**Hệ số mentality (M):** park_the_bus −1 · ultra_defensive −0.72 · defensive −0.38 · balanced 0 · attacking 0.38 · ultra_attacking 0.72 · high_line 0.9.
+
+**Profile lối chơi:**
+
+| Lối chơi | directness | tempo | compactness | risk | shooting | dribbling |
+|---|---|---|---|---|---|---|
+| long_ball | 1 | 0.68 | 0.24 | 0.64 | 0.58 | 0.28 |
+| short_passing | 0.08 | 0.42 | 0.92 | 0.24 | 0.34 | 0.52 |
+| balanced | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 |
+| counter_attack | 0.9 | 1 | 0.36 | 0.78 | 0.72 | 0.7 |
+
+**Chiến thuật tấn công** (`getSimulationTeamAttackingTactics`). Mọi giá trị clamp 0–1. Ký hiệu: W = attackingWidth/9 (chuẩn hoá), B = playersInBox (chuẩn hoá), bu = profile buildUp, cc = profile chanceCreation, pass/shot/pressure = tỉ lệ legacy/100.
+
+```
+risk             = 0.38 + 0.26M + 0.20·cc.risk + 0.12B + 0.08·shot
+tempo            = 0.40 + 0.18M + 0.28·bu.tempo + 0.08·pressure
+directness       = 0.32 + 0.38·bu.directness + 0.20·cc.directness + 0.10·(1−pass)
+compactness      = 0.74 − 0.40W + 0.22·bu.compactness + 0.08·pass
+shootingPriority = 0.32 + 0.28·cc.shooting + 0.18B + 0.16M + 0.08·shot
+dribbleFrequency = 0.34 + 0.30·cc.dribbling + 0.12M + 0.08·(1−pass)
+carryDirectness  = 0.34 + 0.30·bu.directness + 0.24·cc.directness + 0.12M
+riskTolerance    = 0.36 + 0.30M + 0.22·cc.risk + 0.08B
+cornerCommitment = (corners−1)/4 ; freeKickCommitment = (freeKicks−1)/4
+```
+
+**Chiến thuật phòng ngự** (`getSimulationTeamDefensiveTactics`). D = độ sâu chuẩn hoá, Wd = độ rộng phòng ngự chuẩn hoá, HL = 1 nếu high_line, CA = 1 nếu buildUp là counter_attack.
+
+```
+defensiveLine     = 0.14 + 0.65D + 0.12M + 0.20HL
+pressingIntensity = 0.22 + 0.48D + 0.22M + 0.12HL
+compactness       = 0.84 − 0.46Wd − 0.06M
+markingStyle      = man nếu D ≥ 0.75 · zonal nếu D ≤ 0.3 · còn lại hybrid
+riskTolerance     = 0.26 + 0.38D + 0.28M + 0.08HL
+counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
+```
+
+**Tỉ lệ legacy** (lưu ở bảng `teams`):
+- passRatio: long 34, short 72, balanced 50, counter 38.
+- shotRatio = `chanceAttack + 18·(idx−3)/3 + 3·(box−5)`, với chanceAttack: long 58, short 44, balanced 50, counter 64.
+- pressure = `18 + 7·depth + 13·(idx−3)/3 + (high_line ? 10 : 0)`.
+
+### 7.3 Chiến thuật tác động vào đâu
+
+| Tham số | Tác động |
+|---|---|
+| risk / riskTolerance | Ngưỡng rủi ro bị cắt bóng chấp nhận được, mức độ mạo hiểm khi rê, ngưỡng tắc |
+| tempo | Điểm giữ bóng/chờ, chuyền một chạm, thời điểm nhả bóng cho người chạy chỗ |
+| directness | Giá trị chuyền tiến/xuyên tuyến, chuyền vượt tuyến từ hàng thủ, số người chạy sâu (+1), số runner (2 khi ≥ 0.68) |
+| compactness (tấn công) | Điểm giữ bóng. FB **overlap khi < 0.62**, ngược lại underlap. Độ sâu của người hỗ trợ (8–15) |
+| shootingPriority | Cộng `+8·x` vào điểm sút |
+| dribbleFrequency, carryDirectness | Điểm và quãng dẫn/rê bóng |
+| defensiveLine | Hàng thủ cách khung thành **17–34 đơn vị** |
+| pressingIntensity | Bán kính áp sát (14 + 7·p + …), bật áp sát gắt (thêm người áp sát thứ 2), chọn phase PRESS hay BLOCK |
+| compactness (phòng ngự) | Mức dồn về phía bóng và thu hẹp vào trung lộ |
+| markingStyle | Ngưỡng kèm người: man 0.2 / hybrid 0.34 / zonal 0.58 |
+| counterPress | Phản pressing chỉ "an toàn" khi ≥ 0.48 |
+| corner/freeKickCommitment | Số người dâng lên khi đá phạt: `round(2 + c·5)` |
+| playersInBox, attackingWidth | Chỉ ảnh hưởng gián tiếp qua risk, shootingPriority và compactness. Chưa thấy tác động trực tiếp vào vị trí đứng |
+
+### 7.4 Đổi chiến thuật trong trận
+
+1. Mở drawer "Điều chỉnh trong trận" (`TacticsControls`) → bấm **"Áp dụng ngay"**.
+2. Client gọi REST **`PATCH /api/v1/matches/:matchId/tactics`** (không qua socket).
+3. Server (`MatchService.updateTactics`):
+   1. Kiểm tra trận đang IN_PROGRESS và user sở hữu một trong hai đội.
+   2. Lấy runtime lock (đợi tick đang chạy xong).
+   3. Chuẩn hoá chiến thuật và tính tỉ lệ legacy.
+   4. `applyTeamTacticsToLineup`: chỉ thay `teamTactics` và `defensiveTactics` của từng cầu thủ phe đó. **Vị trí, thể lực và charge giữ nguyên.**
+   5. Ghi song song vào bảng `teams`, lineup trong `matches` và Redis runtime.
+4. Tick kế tiếp đọc lineup mới từ Redis, nên chiến thuật có hiệu lực ngay. Không tua lại. UI hiện "Đã áp dụng từ nhịp mô phỏng kế tiếp."
+
+### 7.5 Match flow: tự điều chỉnh theo tỉ số và thời gian
+
+`resolveMatchFlow` được tính cho từng đội mỗi tick, rồi cộng các delta vào chiến thuật.
+
+| Phase | Điều kiện | Ảnh hưởng chính |
+|---|---|---|
+| chase_game / all_out_attack | Đang thua. Mức khẩn `u = smoothStep(55,90,phút)·(0.46 + 0.22·cách biệt)`. all_out khi (phút ≥ 78 và u ≥ 0.55) hoặc (thua ≥ 2 bàn và phút ≥ 67) | risk +0.08+0.2u, tempo +0.06+0.18u, pressing +0.08+0.2u, shooting +0.04+0.2u, compactness −0.09u, movementTempo 1.02+0.08u, fatigue 1.03+0.18u |
+| protect_lead | Đang dẫn, phút ≥ 58 | risk ↓, tempo ↓, compactness ↑, pressing ↓, mệt ↓ |
+| counter_attack | Vừa đoạt bóng (≤ 7 tick) và bóng đã tiến ≥ 0.42 | Tăng tốc phản công (movementTempo tối đa +0.064) |
+| Hoà muộn | Phút ≥ 80 và đang hoà | Đẩy cao nhẹ |
+| balanced | Còn lại | Không đổi |
+
+- Phía phòng ngự: line += pressing·0.42, pressing += pressing, counterPress += pressing·0.82, riskTolerance += risk·0.72.
+
+---
+
+## 8. Thiết kế skill cầu thủ
+
+### 8.1 Danh sách
+
+| ID | Skill | Slug | Mã UI | Loại |
+|---|---|---|---|---|
+| 1 | **Thunder Shot** (`SHOOT_THUNDER`) | shoot-thunder | TS | Sút |
+| 2 | **Magic Dribble** (`DRIBBLE_MAGIC`) | dribble-magic | MD | Rê |
+| 3 | **Tank Tackle** (`TANK_TACKLE`) | tank-tackle | TT | Tắc |
+| 4 | **Lightning Dribble** (`LIGHTNING_DRIBBLE`) | lightning-dribble | LD | Rê |
+| 5 | **Kaiser Shot** (`KAISER_SHOT`) | kaiser-shot | KS | Sút |
+| 6 | **Eagle Eye** (`EAGLE_EYE`) | eagle-eye | EE | Chuyền |
+
+### 8.2 Hệ thống nạp (charge / "rage bar")
+
+- Mỗi skill có charge 0–100. Skill **sẵn sàng khi đạt 100**; dùng xong reset về 0.
+- Thứ tự ưu tiên khi có nhiều skill: sút Kaiser > Thunder · rê Lightning > Magic.
+
+| Skill | Nạp khi | Lượng nạp | Sẵn sàng sau |
+|---|---|---|---|
+| Magic Dribble | Mỗi tick | `round(8 × dribbleMult)` | ~13 tick (~5.2 s) |
+| Lightning Dribble | Mỗi tick | `round(9.6 × dribbleMult)` | ~10 tick (~4 s) |
+| Thunder Shot | Mỗi lần sút | `round(25 × shootMult)` | Dùng được ở cú sút thứ 5 |
+| Kaiser Shot | Mỗi lần sút | `round(22 × shootMult)` | Dùng được ở cú sút thứ 6 |
+| Eagle Eye | Mỗi quyết định chuyền | +18 | Lần chuyền thứ 6 |
+| Tank Tackle | Mỗi lần tắc | +25 | Lần tắc thứ 5 |
+
+Multiplier lấy từ AI tendency, clamp 0.6–2.
+
+### 8.3 Hiệu ứng
+
+**Công thức hiệu ứng** (`resolveSkillActivation`, trong đó attackScore = shoot + dribbling):
+
+| Skill | attackBonus | defensePenalty | Thành công rê/tắc |
+|---|---|---|---|
+| Thunder | 28 + shoot·0.16 | (reflex·0.18 + diving·0.14 + reach·0.1)·0.55 | — |
+| Magic | 12 + drib·0.1 | tackle·0.28 | drib·0.4 + spd·0.25 + r·34 > tackle − 2 |
+| Lightning | 24 + drib·0.16 + spd·0.12 | 18 + tackle·0.36 | drib·0.46 + spd·0.42 + r·42 > tackle·0.82 − 8 |
+| Tank | 0 | 24 + tP·0.18 (tP = tackle·0.48 + defenseScore·0.08) | tP + r·30 > drib·0.62 + spd·0.24 |
+| Kaiser | 32 + shoot·0.2 | (reflex·0.16 + diving·0.1 + reach·0.08)·0.62 | — |
+| Eagle Eye | 24 + attackScore·0.18 + spd·0.08 | tackle·0.2 | — |
+
+**Thunder Shot:**
+- Luôn là POWER_SHOT, đường bóng thẳng.
+- Giảm ảnh hưởng áp lực (khoảng cách +1.8, điểm áp lực ×0.68).
+- **Sút xuyên được làn bị chặn** (ngưỡng chặn 3.1 trong 13 thay vì 4.1 trong 17).
+- Chất lượng sút +0.07, bonus bàn thắng 0.16+.
+- Trần xác suất ghi bàn tới **0.72** (gần), 0.42 (> 28 m), 0.22 (> 38 m).
+- Tỉ lệ thủ môn bắt dính ×0.55. Tầm sút +4.5 m.
+
+**Kaiser Shot:**
+- KAISER_SHOT: bóng nhanh nhất (×1.34), khó cứu nhất (+0.2 độ khó), đường bóng thẳng.
+- Áp lực +1.2 / ×0.76. Trần xác suất 0.68 / 0.38 / 0.2.
+- Tỉ lệ bắt dính ×0.45.
+- **Đóng băng thủ môn:** nếu trượt lần thử bàn thắng mà bóng vẫn trúng đích, có thêm cơ hội 0.08–0.34 ghi bàn (thủ môn không phản ứng).
+
+**Magic Dribble / Lightning Dribble:**
+- Chỉ dùng khi AI chọn "dribble" và có đối thủ đối mặt hoặc áp sát (`canUseSkill`).
+- Thoát áp sát (không bị tắc) với xác suất **0.72** (Magic) hoặc **0.84** (Lightning).
+- Xác suất qua người: sàn Magic 0.48 / Lightning 0.58; trần 0.84+ / 0.92.
+- Lightning tăng tốc người cầm bóng **×1.5**.
+
+**Tank Tackle:**
+- Tầm tắc +0.45 m, mức dứt khoát +0.08, lỗi −0.045.
+- Thành công +0.12 (trần 0.91), giữ được bóng sau tắc +0.2.
+
+**Eagle Eye:**
+- Chuyền bổng hoặc chọc khe cho ST/W đang không việt vị, tới ngay sau hàng thủ (+12 với ST, +10 với W).
+- Tỉ lệ hoàn thành 0.98 và **không bị cắt**. Điểm ứng viên = lineBreak·0.42 + goalThreat·0.3 + lane·0.12 + (ST 0.18 / W 0.1).
+- ⚠️ Ở luồng chính, nhánh này gần như không chạy được (mục 24).
+
+### 8.4 Quỹ đạo và hình ảnh skill
+
+| Skill | Quỹ đạo |
+|---|---|
+| Thunder | Zigzag `sin(5πp + φ)·(1−p)·1.8` theo x, đích x = 50 ± 5 (chỉ ở luồng legacy) |
+| Magic | Cong ngang `sin(πp)·6`, đổi dấu ngẫu nhiên |
+| Lightning | ≥ 6 bước, bứt tốc `1 − (1−p)^1.45`, vòng né `sin(πp)·±4.8` + cú chạm đầu `sin(2πp)·(1−p)·1.15` |
+| Eagle Eye | Bẻ ngang `arc·5` + "quét" `sin(2πp)·2.5` và vồng `arc·7.5` theo y |
+
+- Frontend: overlay "Skill activated", thanh rage theo `skillCharges`, class CSS cho từng skill (thunder/magic/lightning/tank/kaiser/eagle).
+- ⚠️ Video `public/skills/animations/*.mp4` chưa được dùng. Mọi skill dùng chung ảnh `1.jpg`.
+- ⚠️ `SKILL_META.triggerThreshold` và danh sách vai trò được phép (`tryActivateSkill`) **không có ai gọi**. Hiện chỉ charge quyết định skill có kích hoạt hay không.
+
+---
+
+## 9. Logic di chuyển
+
+### 9.1 Nguyên tắc
+
+Mỗi snapshot, **cả 22 cầu thủ đều được tính target**. Thứ tự ưu tiên trong `projectPlayers`:
+
+1. **Vòng đời trận:** giao bóng, ăn mừng (đội ghi bàn chạy về góc cờ, tốc độ ×2.8), đường hầm, hết trận.
+2. `tackleState.recovery`: đứng lại (TACKLE_RECOVERY).
+3. `tackleState.approach`: lao vào tắc (TACKLE_APPROACH).
+4. Thủ môn đang cứu thua: đổ người / bắt bóng.
+5. **Target tình huống cố định**, hoặc khi bóng sống là **ý định tấn công** do utility AI tạo (cấu trúc + chạy chỗ). Các target này ghi đè các bước sau đối với đội đang cầm bóng.
+6. Người cầm bóng: `getTacticalTarget`.
+7. Người nhận đường chuyền: chuyền vào chân thì đứng chờ; còn lại chạy tới điểm đón (`predictBallIntercept`).
+8. Người đứng hàng rào.
+9. **Hậu vệ có nhiệm vụ** từ Defensive AI (mục 11): HOLD_LINE, TRACK_RUNNER, MARK_MAN, PRESS_BALL, COVER_SPACE, BLOCK_LANE, INTERCEPT, RETREAT.
+10. Cầu thủ tấn công có `runTiming`: HOLD_POSITION, PASS_SUPPORT, DELAY_RUN, DIAGONAL_RUN, THIRD_MAN_RUN, ATTACK_SPACE_BEHIND, CURVED_RUN, CHECK_BACK_ONSIDE, RECEIVE_PASS, DROP_SHORT.
+11. Người được chỉ định áp sát (`pressId`).
+12. Các cầu thủ tấn công còn lại: `getTacticalTarget`, sau đó `getOffsideAwareTarget` (trừ CB và GK).
+13. Các cầu thủ phòng ngự còn lại: `getTacticalTarget`.
+
+### 9.2 Phase chiến thuật (`resolveTacticalPhase`)
+
+| Phase | Điều kiện |
+|---|---|
+| `TRANSITION_WON_BALL` / `TRANSITION_LOST_BALL` | Bóng mới đổi chủ ≤ 6 tick (~2.4 s) |
+| `IN_POSSESSION_ATTACK` | Có bóng, bóng đã qua giữa sân ≥ 6 đơn vị, người cầm bóng không phải GK/CB |
+| `IN_POSSESSION_BUILDUP` | Có bóng, các trường hợp còn lại |
+| `DEFENSIVE_PRESS` | Mất bóng và (mức nguy hiểm < 0.72 hoặc pressing > 0.68) |
+| `DEFENSIVE_BLOCK` | Mất bóng, bóng gần khung thành nhà, pressing thấp |
+
+- Mức nguy hiểm: `danger = clamp((ballY − 50)/42, 0, 1)` với đội nhà, đối xứng với đội khách.
+- Vùng triển khai bóng: first_phase (tiến < 38) / progression (< 68) / final_third.
+
+### 9.3 Trạng thái AI và intent
+
+**PlayerAIState (40 trạng thái):**
+- Cơ bản: IDLE, HOLD_POSITION, MOVE_TO_SPACE, PRESS_BALL, SUPPORT_ATTACK, MARK_OPPONENT, RECEIVE_PASS, DRIBBLE, PASS_SUPPORT, ATTACK_SPACE.
+- Tấn công biên: OVERLAP, UNDERLAP, CUT_INSIDE, HOLD_WIDTH, HOLD_DEPTH.
+- Phòng ngự: COVER_SPACE, MARK_MAN, TRACK_RUNNER, RECOVER_SHAPE, HOLD_LINE, RECOVER_DEFENSE, BLOCK_LANE, INTERCEPT, RETREAT.
+- Chạy chỗ và việt vị: STAY_ONSIDE, CHECK_BACK_ONSIDE, CURVED_RUN, DELAY_RUN, ATTACK_SPACE_BEHIND, RUN_ON_SHOULDER, DIAGONAL_RUN, THIRD_MAN_RUN, BACK_POST_RUN, DROP_SHORT.
+- Thủ môn: KEEPER_DIVE, KEEPER_CATCH, KEEPER_HOLD.
+- Tắc bóng: TACKLE_APPROACH, TACKLE_COMMIT, TACKLE_RECOVERY.
+
+**Tốc độ chạy phụ thuộc vào state** (không phụ thuộc intent):
+
+| Tốc độ | State |
+|---|---|
+| **Nước rút 11.2** | PRESS_BALL, RECEIVE_PASS, MOVE_TO_SPACE, ATTACK_SPACE(+_BEHIND), RUN_ON_SHOULDER, CURVED/DIAGONAL/THIRD_MAN/BACK_POST_RUN, OVERLAP, UNDERLAP, CUT_INSIDE, TRACK_RUNNER, TACKLE_APPROACH/COMMIT |
+| **Đi bộ 4.2** | IDLE, HOLD_POSITION, HOLD_LINE, HOLD_DEPTH, TACKLE_RECOVERY |
+| **Chạy nhẹ 8.4** | Các state còn lại (COVER_SPACE, MARK_MAN, PASS_SUPPORT, RECOVER_SHAPE, RETREAT, BLOCK_LANE, DROP_SHORT, DRIBBLE, …) |
+
+**Intent** (`PlayerMoveIntent`) quyết định mức tiêu hao thể lực và dữ liệu debug. Bảng `PLAYER_SPEED_UNITS_PER_TICK` chỉ dùng cho bước dẫn bóng:
+
+| Intent | anchor | kickoff | cover | cover_space | hold_depth / line | hold_width | mark | track | recover | support / pass_support | chase | run | attack_space | overlap | underlap | cut_inside | press |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| đơn vị/tick | 1.25 | 2.6 | 2.8 | 2.95 | 1.7 | 2.15 | 3.1 | 3.7 | 3.45 | 3.6 | 4.1 | 4.6 | 4.8 | 4.85 | 4.75 | 4.7 | 4.75 |
+
+### 9.4 Vật lý di chuyển (`updatePlayerMovement`)
+
+**Hằng số `MOVEMENT`:**
+
+| walk | jog | sprint | Hệ số khi có bóng | accel | braking | turnSmoothing | arrivalRadius | stopRadius |
+|---|---|---|---|---|---|---|---|---|
+| 4.2 | 8.4 | 11.2 | 0.88 | 10.8 | 14 | 0.52 | 6.2 | 0.5 |
+
+**Từng bước:**
+1. Cách target < 0.5: snap vào target, giảm tốc `v·max(0, 1 − 14·dt)`.
+2. `maxSpeed = stateSpeed × clamp(speed/100, 0.78, 1.12) × clamp(stamina/100, 0.72, 1.05) × (có bóng ? 0.88 : 1) × multiplier`.
+3. Giảm tốc khi gần đích: `arrivalScale = clamp(dist/6.2, 0.15, 1)`.
+4. Đổi hướng:
+   - `severity = (1 − dot(hướng cũ, hướng mới))/2`
+   - tốc độ × (1 − 0.3·severity)
+   - phanh tối đa 0.68
+   - làm mượt `clamp(0.52 − 0.14·severity, 0.32, 0.62)`
+5. Giới hạn gia tốc: `accel × multiplier × dt × (1 − 0.34·severity)`. Vị trí clamp 0–100.
+6. Bước tích phân mỗi snapshot: `dt = clamp(durationMs·0.72/1000, 0.24, 0.9)` khi bóng sống, ngược lại 0.4.
+
+**Multiplier tốc độ** = 1.3 (tempo chung) × `flow.movementTempo` × các hệ số tình huống:
+
+| Tình huống | Hệ số |
+|---|---|
+| Lightning Dribble | ×1.5 |
+| Lùi về tránh việt vị | ×1.3 |
+| Đội ghi bàn ăn mừng | ×2.8 |
+| Thủ môn đang cứu thua | ×1.15 |
+| Đuổi bóng lỏng | ×1.5 |
+| Người nhận đường chuyền | ×1.08 |
+| Đội thủ khi bóng đang bay | 0.58 (đang áp sát) / 0.72 |
+| Đang áp sát | 0.78 |
+
+**Phản xạ:**
+- Đội thủ ở snapshot ngay sau khi mất bóng: vận tốc ×0.12 (mô phỏng độ trễ phản ứng).
+- Người nhận bóng vào chân: vận tốc = 0.
+
+### 9.5 Ổn định target (`stabilizeMovementDecision`)
+
+Mục tiêu: chuyển động liên tục, mượt, không giật.
+
+- **Trạng thái cam kết cao** (DRIBBLE, RECEIVE, PRESS, OVERLAP, UNDERLAP, CUT_INSIDE, các kiểu chạy, DROP_SHORT, HOLD_WIDTH, RECOVER_DEFENSE): giữ nguyên state thì `target = lerp(target cũ, target mới, 0.78 cho PRESS/RECEIVE/DRIBBLE, 0.52 cho còn lại)`.
+- **Vùng neo chiến thuật** (`getTacticalAnchorZone`):
+  - Tâm = vị trí nhà + dịch ngang theo bóng + dịch dọc theo phase.
+
+    | Phase | Dịch dọc |
+    |---|---|
+    | ATTACK | CB +6.5, FB +7.2, DM +5.2, CM +4.8 |
+    | BUILDUP | CB/FB +2, DM/CM +1.5 |
+    | PRESS | CB +2.5, FB/DM/CM +2, W/ST +1 |
+    | LOST | FB/DM/CM −1.5, W/ST −2.5 |
+    | BLOCK | ST −1.5, W/CM −1 |
+
+  - Khi có bóng, tâm bị kéo về target theo độ linh hoạt: CB 0.52–0.72, FB 0.72, DM 0.66, CM 0.82, W/ST 0.86, GK 0.18.
+  - Nửa bề ngang vùng: GK 5, CB 7, FB/W 8, DM/CM 10, ST 9. Nửa chiều sâu: GK 3, CB 5, FB 7, DM/CM 8, W 10, ST 9. Khi có bóng nhân 1.3 (ngang) và 1.45 (dọc).
+- **Chế độ chỉnh nhỏ:** khi đã ở trong vùng và ổn định, bước = `0.22·(target − vị trí) + vector giãn cách + vector mở đường chuyền + dao động ±0.3`, độ dài 0.45–1.8.
+- **Hoà trộn:**
+  - Trọng số cơ bản: vùng 0.24 · đội hình 0.34 · ý định vai trò 0.30 · hành động với bóng (0.7 khi áp sát/nhận/rê/chạy; 0.28 khi cách bóng ≤ 12; giảm dần theo khoảng cách).
+  - Các state hỗ trợ tấn công dùng 0.10 / 0.16 / 0.46 thay cho ba trọng số đầu.
+- **Giới hạn điều chỉnh mỗi tick:** độ liên quan = độ gần bóng·0.64 + cùng cánh 0.22 + có đối thủ trong 10 0.18 + …
+
+  | State | Giới hạn |
+  |---|---|
+  | Hỗ trợ khi có bóng | 5.2–9.5 |
+  | Chạy vào khoảng trống | 2.4–5.2 |
+  | Hỗ trợ / overlap / cut | 1.8–4.6 |
+  | Kèm / theo / cover / giữ vị trí | 1.15–3.8 |
+  | Còn lại | 0.5–2.5 |
+
+- **Vùng chết (dead zone):** PRESS 0.75 · HOLD_LINE/COVER/RECOVER/MARK/TRACK/HOLD_DEPTH 1.25 · hỗ trợ/chạy 1.7 · còn lại 3. Ở trong vùng thì đứng yên; target mới cách target cũ < 0.75·r thì giữ target cũ.
+- **Giãn cách:**
+  - Khoảng cách tối thiểu: CB 8.5, CM/DM 9, W/FB 10, còn lại 8 (đẩy ra 0.82 phần thiếu).
+  - Tránh đứng ngay trước hoặc sau người cầm bóng (bước ngang 0.65, lùi 0.25).
+
+### 9.6 Vùng hoạt động theo vai trò (đội nhà; đội khách lấy `100 − y`)
+
+| Vai trò | y min–max | x |
+|---|---|---|
+| GK | 88–96 | 40–60 |
+| CB | 32–88 | vị trí nhà ±16 (trong 22–78) |
+| FB | 14–86 | 5–34 / 66–95 |
+| DM | 28–78 | 18–82 |
+| CM | 16–76 (dâng thêm `round(boxInfiltrationBias·14)`, tối thiểu 10) | 18–82 |
+| W | 12–62 | 5–38 / 62–95 |
+| ST | 8–45 | 30–70 |
+
+### 9.7 Lựa chọn biến thể có tính tất định
+
+`getTacticalVariant(tick, id, n, holdSeconds)` đổi lựa chọn mỗi `round(holdSeconds·2.5)` tick, lệch pha theo `id`. Nhờ vậy cầu thủ lúc thì bám biên, lúc thì cắt vào trong, mà không cần dùng ngẫu nhiên.
+
+---
+
+## 10. Di chuyển khi có bóng (tấn công không bóng)
+
+### 10.1 Cấu trúc tấn công (`evaluateAttackingStructure`)
+
+Phân vai trò theo thứ tự ưu tiên:
+
+| Vai trò cấu trúc | Số lượng | Ai phù hợp | Target |
+|---|---|---|---|
+| **RestDefense** | 3 (nếu có ≥ 3 GK/CB/DM), còn lại 2 | GK 100, CB 90, DM 72, FB 55 | Sau bóng ≥ 18 (≥ 13 khi chuyển trạng thái) |
+| **WidthProvider** trái/phải | 1 + 1 | W 32, FB 28, CM/AM 10, ±20 nếu đúng cánh | x = 8 / 92 |
+| **BallSupport** | 1 (2 khi áp lực ≥ 0.62) | Gần bóng, DM/CM/FB +16 | Cạnh bóng ±(10.5+3), lùi 2.5 |
+| **DepthSupport** | 1 | DM/CM/FB/CB | Sau bóng 11 |
+| **Runner** | 1 (2 khi chuyển trạng thái hoặc directness ≥ 0.68) | ST 32, W 28, AM 20 | x 37/63, trước bóng 19 (25 khi chuyển trạng thái) |
+| **ForwardOption** | 1 | AM/CM/W/ST | Half-space, trước bóng 12 |
+| **BoxOccupier** | Số còn lại | ST/AM | x 35–65, trước bóng 17 |
+
+- Khoảng cách tối thiểu giữa đồng đội 7.2. Mỗi làn tối đa: cánh 2, half-space 2, trung lộ 3.
+- Cảnh báo debug: ZONE_CONGESTION, TEAMMATE_SPACING, SHAPE_MISSING.
+
+**Ý định từ utility AI** (`createAttackingIntentions`, ghi đè target):
+- Người nhận: RECEIVE (ưu tiên 100).
+- Người vừa chuyền one-two: chạy trả bóng (+18).
+- **FB cùng cánh:** OVERLAP nếu người cầm bóng ở biên (cách trung tâm ≥ 22) và compactness < 0.62, không thì UNDERLAP (trước bóng 22).
+- **THIRD_MAN_RUN:** ưu tiên CM, rồi W (trước bóng 17, hoặc 25 khi chuyển trạng thái).
+
+### 10.2 Hành vi theo vai trò (khi không có target ghi đè)
+
+**GK:** HOLD_DEPTH, cách vạch 3, nhích ngang theo bóng 0.08.
+
+**CB:**
+- Lúc triển khai từ sân nhà: tách rộng ±6.5 (khi GK hoặc CB có bóng), đứng gần làm điểm chuyền.
+- Ngoài ra **cả hàng thủ dâng lên**: `push = clamp(14 + tiến·0.38 + ổn định·0.24, 10, 34)`. Vạch hàng thủ trong khoảng y 38–78 (home).
+- CB gần bóng có thể dâng lên hỗ trợ nếu không có đối thủ quanh bóng (≥ 3.5).
+
+**DM:** Lúc triển khai làm "pivot" cạnh bóng (±7). Lúc tấn công đứng **sau bóng 7 (rest defense)**, kéo ngang 0.28.
+
+**FB:**
+- Cánh xa: HOLD_DEPTH và **thu vào trong** 0.28 (rest defense).
+- Winger cùng cánh đang bám biên → **UNDERLAP** vào half-space.
+- Ngược lại → **OVERLAP** ra biên.
+- **Khi chính FB cầm bóng:**
+  - bị kẹp biên (x ≤ 12 / ≥ 88 hoặc ≥ 2 đối thủ trong 8) → underlap vào trong, không chạy tiếp ra biên;
+  - winger đã vào trong và chưa ở 1/3 cuối → overlap;
+  - còn lại → hỗ trợ hoặc underlap.
+
+**CM:**
+- **Xâm nhập** khi đang tấn công và đến chu kỳ: số tick hoạt động trong chu kỳ 8 = `round(1 + boxInfiltrationBias·4)`. Chạy vào khe giữa hai CB đối phương, trước bóng `9 + offBallRunBias·5`, cách vạch việt vị 1.8.
+- Không xâm nhập thì PASS_SUPPORT:
+  - first_phase: cạnh người cầm bóng;
+  - progression: cùng cánh ±9–12; cánh xa kéo vào 50 ± 15;
+  - 1/3 cuối: "nhịp người thứ ba" lên trước bóng 10, còn lại đứng sau 7–9.
+
+**W:**
+- Phối hợp tuyến trên (khi ST/W/CM cầm bóng và bóng đã tiến ≥ 56): người gần nhất làm "tường" (DROP_SHORT), người thứ hai chạy **THIRD_MAN_RUN** sang phía đối diện.
+- Cánh xa ở 1/3 cuối: **BACK_POST_RUN** hoặc ATTACK_SPACE. Cánh xa ở chỗ khác: DIAGONAL_RUN hoặc HOLD_WIDTH.
+- Sát biên → **CUT_INSIDE**.
+- Biến thể cùng cánh: DROP_SHORT / CUT_INSIDE / HOLD_WIDTH / ATTACK_SPACE.
+- **Khi chính W cầm bóng:**
+  - sát biên hoặc bị ≥ 2 người áp sát → chuyền hỗ trợ hoặc cắt vào half-space (32/68);
+  - ở 1/3 cuối và gần trung lộ → tấn công kênh 40/60;
+  - thỉnh thoảng giữ độ rộng; mặc định cắt vào trong.
+
+**ST:**
+- Lùi nhận bóng (DROP_SHORT) khi bị ép hoặc theo biến thể.
+- Các kiểu chạy khác: BACK_POST_RUN, CURVED_RUN, RUN_ON_SHOULDER, ATTACK_SPACE.
+- Độ sâu chạy: back post 18, on shoulder 15, cong 13, khác 16. **Luôn dừng trước vạch việt vị 1.5.**
+- Kênh chạy: khe lớn nhất giữa các CB hoặc cột xa (x 61/39), x trong 28–72.
+
+**Chọn điểm tốt nhất** (`getCoordinatedAttackingTarget`, cho FB/W/ST/CM): chấm 6 điểm ứng viên theo khoảng trống so với đồng đội và đối thủ, độ thông thoáng đường chuyền, khoảng cách lý tưởng tới người cầm bóng (14; 18–22 khi chạy), độ tiến lên và độ lệch so với target gốc.
+
+### 10.3 Thời điểm chạy chỗ (`evaluateAttackingRunTiming`)
+
+**Thời điểm nhả bóng:** `clamp(0.2 + (1−tempo)·0.19 + (1−composure)·0.12 − áp lực·0.1, 0.16, 0.62)` giây.
+
+**Độ cao hàng thủ đối phương:** người thủ áp chót cách khung thành ≥ 28 → high; ≤ 19 → deep; còn lại balanced.
+
+**Số người được chạy sâu:** `clamp(1 + (high +1 / deep −1) + (vừa đoạt bóng & directness ≥ 0.58 ? 1 : 0), 1, 3)`, mỗi người một làn riêng.
+
+**Chất lượng người chạy:** (anticipation·0.3 + offTheBall·0.32 + accel·0.22 + composure·0.16)/100.
+
+**Kiểu chạy ưa thích:**
+
+| Vai trò | Kiểu chạy |
+|---|---|
+| ST | BehindLine / CrossFace |
+| W, FB | Wide / Diagonal |
+| CM, DM | HalfSpace / ThirdMan |
+| Gặp hàng thủ lùi sâu | FB chạy Wide, còn lại DropShort |
+
+**Các state ứng viên:** HoldPosition, OfferSupport, PrepareRun, TriggerRun, CurveRun, CheckBack, AbortRun.
+- Chấm điểm theo khoảng trống, độ tiến, chất lượng làn, timing, vai trò, mối đe doạ, trừ rủi ro việt vị.
+- Rủi ro việt vị > 0.56 với TriggerRun hoặc PrepareRun → −100.
+- Việt vị ≥ 4 tick liên tục → buộc CheckBack hoặc AbortRun.
+- **Độ bám:** giữ state tối thiểu 2 tick; muốn đổi phải hơn 5.5 điểm.
+
+**Tín hiệu gửi cho người cầm bóng:** RequestRun / TriggerRun (bóng có thể chuyền), HoldRun / DelayPass (chờ).
+
+### 10.4 Di chuyển tránh việt vị (`getOffsideAwareTarget`)
+
+Vạch an toàn = vạch việt vị hiệu lực − (ST 0.9, W 1.3, khác 2).
+
+1. Đang việt vị → lùi về (CHECK_BACK_ONSIDE hoặc DROP_SHORT).
+2. Target sẽ việt vị và chưa sẵn sàng nhận → kéo về vạch an toàn: RUN_ON_SHOULDER (ST), CURVED_RUN (W), THIRD_MAN_RUN (CM), STAY_ONSIDE.
+3. Gần vạch → `lerp(target, vạch an toàn, 0.58)` (DELAY_RUN / DIAGONAL_RUN).
+4. Đang là người nhận và hợp lệ → ATTACK_SPACE_BEHIND hoặc DIAGONAL_RUN.
+
+---
+
+## 11. Di chuyển khi mất bóng (phòng ngự, pressing, kèm người)
+
+Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhiệm vụ cho gần như mọi hậu vệ. **Movement AI** (`match-movement.util.ts`) xử lý người không có nhiệm vụ, người áp sát và giai đoạn chuyển trạng thái.
+
+### 11.1 Defensive Utility AI
+
+**Cấu hình:**
+- Thời gian dự đoán: người 0.55 s, bóng 0.42 s.
+- Ngưỡng áp sát gắt 0.82. Tầm tắc 2.35, ngưỡng xác suất tắc 0.61.
+- Kèm cách 2.6. Hành lang trung tâm 31–69. Nhiễu quyết định tối đa 0.055.
+
+**Phase phòng ngự:**
+- **counter_press:** vừa mất bóng và an toàn (counterPress ≥ 0.48, bóng chưa quá gần khung thành < 0.82, ≥ 2 hậu vệ trong 12 quanh bóng).
+- **retreat:** vừa mất bóng nhưng không an toàn; hoặc bóng rất gần khung thành (> 0.78) mà pressing < 0.72.
+- **settled:** còn lại.
+
+**Kích hoạt pressing (press triggers):**
+
+| Trigger | Điều kiện |
+|---|---|
+| poor_touch | Bóng cách chân > 2.15 hoặc bóng lỏng |
+| back_to_goal | Đang quay lưng về khung thành |
+| touchline_trap | x ≤ 9 hoặc ≥ 91 |
+| isolated_carrier | Không có đồng đội trong 13, có ≥ 1 hậu vệ trong 11 |
+| risky_pass | Đường chuyền rủi ro |
+| turnover | Vừa mất bóng |
+
+**Đánh giá mối đe doạ:**
+`gần khung thành·0.28 + ở trung lộ·0.18 + khoảng trống·0.16 + khả năng nhận bóng·0.2 + khả năng chạy·0.12 + 0.16 (người cầm bóng) + 0.1 (trong vòng cấm)`.
+
+**Người áp sát chính:**
+- Chi phí = khoảng cách + chi phí vai trò (CB 0.8, FB 0.25) + độ lệch vị trí nhà·0.025 − 0.4 (nếu đứng phía khung thành) − (aggression + stamina)·0.2.
+- Phải ở trong `14 + 7·pressing + 3·độ tiến của bóng`. Nếu không ai đủ điều kiện thì **không áp sát** (giữ khối).
+
+**Người áp sát thứ hai:** chỉ khi áp sát gắt (pressing ≥ 0.82 − risk·0.06, có ≥ 1 trigger, không ở phase retreat). Là người không phải CB gần nhất, trong 11.
+
+**Vị trí áp sát:** đứng phía khung thành cách 1.4 (người chính) hoặc 3.2 (người phụ), lệch ra phía biên để **ép người cầm bóng ra biên**.
+
+**Cover:** người gần vị trí nhà của người áp sát nhất (CB/DM/FB được ưu tiên −2.4), đứng sau và hơi lệch về phía khung thành.
+
+**Cắt bóng:** bóng lỏng hoặc đang lăn nhanh > 2.4 → hậu vệ rảnh gần nhất lao tới điểm dự đoán.
+
+**Kèm người:**
+- Duyệt mối đe doạ theo điểm giảm dần. Ngưỡng: man 0.2 / hybrid 0.34 / zonal 0.58 (hoặc runThreat ≥ 0.72 thì luôn kèm).
+- Chi phí chọn người kèm = khoảng cách + vai trò (FB kèm người ở biên −3; CB/DM kèm trung lộ −2.4; ST +4) − (marking + awareness)·2.2.
+- runThreat ≥ 0.54 hoặc receiveThreat ≥ 0.78 → **TrackRunner**, không thì **MarkOpponent**. Đứng phía khung thành cách 2.6.
+- **Mỗi đối thủ tối đa 1 người kèm.**
+
+**Người còn lại:**
+- FB phía bóng khi bóng ở biên (x ≤ 24 / ≥ 76) → BlockLane chặn đường tạt.
+- DM/CM → BlockLane đường chuyền vào mối đe doạ chưa ai kèm.
+- Còn lại → Retreat hoặc HoldShape.
+
+**Vị trí đội hình (`getShapeTarget`):**
+- Hàng thủ cách khung thành **17 + defensiveLine·17**, dịch ±7 theo bóng.
+- Dồn ngang: `(ballX − 50)·(0.18 + compactness·0.24)`.
+- Thu vào trong: `(50 − homeX)·compactness·0.16`.
+
+**Điểm utility:**
+
+| Hành động | Điểm |
+|---|---|
+| HoldShape | 0.45 + compactness·0.24 + (CB/FB 0.18) + độ lệch·0.18 − 0.7 nếu là người áp sát |
+| TrackRunner | runThreat·0.78 + threat·0.58 + awareness·0.17 + speed·0.13 (+0.62 nếu được ưu tiên) |
+| MarkOpponent | threat·0.62 + marking·0.3 + (man 0.22 / khác 0.08) (+0.58) |
+| PressBall | 0.5 + pressing·0.45 + trigger/3·0.34 + độ gần·0.34 + (chính 0.54 / phụ 0.18) + aggression·0.1 − nguy hiểm vòng cấm·(CB 0.28) |
+| Cover | 0.38 + nguy hiểm trung lộ·0.3 + teamwork·0.22 + positioning·0.2 + 0.75 nếu là người cover |
+| BlockLane | 0.36 + nguy hiểm trung lộ·0.32 + receiveThreat·0.46 + (DM 0.28, CM 0.15) |
+| Tackle | Chỉ khi ≤ 2.35 và xác suất ≥ ngưỡng: 0.82 + p·0.94 + … |
+| Intercept | Bóng đang lăn: 0.61 + reach·0.72 + awareness·0.22 |
+| Retreat | 0.28 + độ tiến·0.32 + độ lệch·0.2 + 0.92 nếu ở phase retreat |
+
+- Áp dụng cho mọi hành động: +0.075 nếu giữ hành động hiện tại; −0.28 nếu chuyển trạng thái bị cấm; mệt → −(1 − stamina)·0.2 cho Press/Track/Tackle.
+- Nhiễu và độ rung target giảm dần theo chỉ số "mental".
+
+### 11.2 Movement AI phòng ngự
+
+**Phản pressing (TRANSITION_LOST_BALL, ~6 tick):**
+- **2–3 người gần nhất** (3 nếu ≤ 3 tick) áp sát gắt, trong bán kính 32.
+- Chi phí = khoảng cách + rủi ro vị trí (CB 11, FB 5, DM 3) + phạt tiền đạo lười `(1 − workRate)·(18 ST/W | 8) + stayForward·8`.
+- Người cover phản pressing đứng cạnh và sau bóng (trong 38; CB chỉ cover khi nguy hiểm ≤ 0.65).
+- Những người còn lại **RECOVER_DEFENSE**: lùi về nhanh theo workRate, đứng phía khung thành so với bóng.
+
+**Người áp sát được chỉ định (DEFENSIVE_PRESS):**
+- 1 người; 2 người nếu bóng ở phần sân nhà và nguy hiểm ≥ 0.42.
+- Phạt theo vai trò: CB 10 (khi rất nguy hiểm) / 28; FB 7 / 12; DM 3; ST/W 2; CM 0. Như vậy **CM/DM/ST áp sát trung lộ, FB/W áp sát biên**.
+
+**Áp sát khẩn cấp:** bóng vào vùng trách nhiệm của cầu thủ.
+- CB: nguy hiểm ≥ 0.54, trong 15, bóng ở trung lộ.
+- FB: ≥ 0.42, trong 14, cùng cánh.
+- DM/CM: trong 12–16.
+- GK: trong 10.
+
+**Hàng thủ (CB/FB) di chuyển như một khối:**
+- Độ sâu hàng thủ hoà trộn giữa vị trí nhà, vị trí bóng và độ lùi theo tốc độ tấn công của đối phương; giới hạn cách khung thành 15–42.
+- Dịch ngang chung: `clamp((ballX − 50)·0.22, ±6.5)`.
+- **CB theo người chạy:** ST đối phương đã vượt hoặc đang băng qua vạch → TRACK_RUNNER.
+- **Bước lên áp sát:** chỉ người gần bóng nhất trong hàng thủ (CB ≤ 28, FB ≤ 24), khi bóng vào vùng trách nhiệm, hoặc khi bóng ở trung lộ giữa các tuyến mà có người cover phía sau, không có người chạy nguy hiểm và không có đồng đội khác ở gần.
+- Ngoài ra: HOLD_LINE / RECOVER_SHAPE, hoặc MARK_MAN nếu đối thủ đứng giữa các tuyến (trong 18).
+- FB cánh xa thu vào 0.16. FB đứng thấp hơn CB 1.5. Khoảng cách giữa các hậu vệ được hiệu chỉnh ±3.
+
+**Tiền vệ:**
+- Kèm theo ưu tiên (`getMarkPriority`): **người cầm bóng 5 > người chạy sau hàng thủ 4 > giữa các tuyến 3 > tự do ở trung lộ 2 > cùng cánh 1**.
+- Phạt 9 cho mỗi đồng đội đã nhắm cùng đối thủ (tránh kèm trùng).
+- Không kèm thì COVER_SPACE / RECOVER_SHAPE: đứng chắn giữa người cầm bóng và đối thủ ở trung lộ nhất, bù khoảng trống với tiền vệ bên cạnh.
+
+**Tiền đạo cánh:** theo FB đối phương. Cùng cánh thì thu vào half-space 28/72 và chắn.
+
+**Tiền đạo:** chắn đường chuyền vào tuyến giữa (đứng trước bóng 14 phía khung thành nhà, x 32–68), **không lùi hẳn về hàng thủ**.
+
+**"Tiền đạo lười"** (stayForward ≥ 0.45 và workRate ≤ 0.55): đứng cao chờ phản công.
+
+### 11.3 Thủ môn
+
+- Có bóng: HOLD_DEPTH, cách vạch 3. Lúc chuyển trạng thái kéo vào giữa 0.45.
+- Mất bóng: đứng x = `50 + (ballX − 50)·0.13` (42–58), sát vạch.
+- Đuổi bóng lỏng trong 18; áp sát khẩn cấp trong 10. Không bao giờ phản pressing.
+- Cứu thua: lao tới `lerp(GK, bóng, 0.82 nếu bắt / 0.68 nếu đổ người)`.
+- Chưa có hành vi "sweeper keeper".
+
+---
+
+## 12. Quyết định của người cầm bóng
+
+`resolveAttackingUtilityDecision` → `runAttackingUtilityAi` là **nơi duy nhất quyết định** người cầm bóng làm gì.
+
+### 12.1 Đánh giá tình huống
+
+- **Áp lực:** `clamp01(Σ đối thủ trong 18: (18 − gap)/18 · (1 + tốc độ áp sát) / 1.75)`.
+- **Hướng người:** `bodyAlignment = (dot(hướng mặt, hướng khung thành) + 1)/2`.
+- Đang chuyển trạng thái: ≤ 7 tick. Có cơ hội đá một chạm: event trước là PASS.
+
+### 12.2 Các lựa chọn
+
+| Lựa chọn | Khi nào được tạo |
+|---|---|
+| `hold` (giữ bóng), `wait` (chờ người chạy), `carry_ball` (dẫn bóng) | Luôn có |
+| `dribble` (rê qua người) | Có đối thủ gần (W ≤ 16, khác ≤ 13) và hết cooldown |
+| `pass` × kiểu chuyền | Mỗi đồng đội không phải GK, không việt vị, rủi ro việt vị dự đoán ≤ 0.56, rủi ro bị cắt chấp nhận được |
+| `shoot` × kiểu sút | Trong tầm, góc và tầm nhìn đủ (mục 15) |
+
+**Kiểu chuyền:**
+
+| Kiểu | Điều kiện |
+|---|---|
+| short | ≤ 31 |
+| long | ≥ 24 |
+| through | Người nhận đang chạy và đủ tốc độ, có tín hiệu TriggerRun/CurveRun, rủi ro việt vị ≤ 0.42 |
+| one_touch | Có cơ hội một chạm, ≤ 25 |
+| one_two | 5–22 và không quá lùi |
+| switch | Chuyển cánh: lệch ngang ≥ 34 và dài ≥ 30 |
+| cross | Bóng ở cao (y ≥ 68 / ≤ 32), ở biên, người nhận ở trung lộ |
+| cut_back | Sát đường biên ngang, người nhận ở trung lộ, chuyền ngược |
+| back | Chuyền về |
+
+### 12.3 Chấm điểm (0–100)
+
+- **hold:** `28 + (1−p)·10 + (1−tempo)·7 + compactness·3`.
+- **wait:** `24 + (1−p)·10 + số người đang chạy + tín hiệu DelayPass·3`.
+- **carry_ball:** `8 + khoảng trống·21 + độ tiến·18 + kỹ thuật·20 + nguy hiểm·10 + … − áp lực·23 − rủi ro mất bóng·18`.
+  - Thiên hướng dẫn theo vai trò: GK .04, CB .48, FB .72, DM .62, CM .86, AM .98, W 1, ST .76.
+- **dribble:** `12 + xác suất thành công·27 + cơ hội đấu 1v1·14 + giá trị thoát·10 + …`.
+  - Xác suất thành công = `0.36 + chất lượng rê·0.48 − chất lượng hậu vệ·0.24 − áp lực·0.13`.
+- **pass:** `8 + (hoàn thành·0.58 + làn·0.42)·18 + độ tiến·(10 + directness·8) + giữ bóng·10 + giải toả áp lực·10 + hỗ trợ·9 + chuyển cánh·8 + lợi thế người nhận·7 + phá tuyến·(11 + directness·7) + tạo cơ hội·14 + kết nối tuyến giữa·12 + timing·8 + …`.
+  - Cộng thêm: phối hợp đang diễn ra +24; áp lực ≥ 0.66 thì +22; đường chuyền nguy hiểm +10.
+  - Trừ: rủi ro bị cắt·24, rủi ro việt vị·40, phạt chuyền vượt tuyến, phạt chuyền lùi khi không bị ép.
+- **shoot:** `3 + xG·112 + tầm nhìn·8 + chân thuận·4 + … + 18 nếu xG ≥ 0.4 + shootingPriority·8 − phạt khoảng cách·24 − bị chặn·18 − góc xấu·12 − áp lực·15 − xG thấp·22`. Ngoài tầm tối đa thì nhân 0.1.
+
+**Chuyền vượt tuyến từ GK/CB/FB** (bỏ qua ≥ 2 tuyến) chỉ được phép khi người nhận rất thoáng (≥ 0.68), hoàn thành ≥ 0.64, đối thủ dâng cao, người nhận đang TriggerRun an toàn, và không có điểm chuyền an toàn ở tuyến giữa (hoặc directness ≥ 0.7). Nếu không đủ điều kiện, bị phạt khoảng 18 điểm.
+
+### 12.4 Loại bỏ và chọn
+
+- **Loại cú sút** khi:
+  - xG < 0.075;
+  - vừa nhận bóng mà không phải "cơ hội rõ ràng" (cơ hội rõ ràng = xG ≥ 0.42, tầm nhìn ≥ 0.58, góc ≥ 0.46);
+  - không phải cơ hội rõ ràng và không hơn `max(chuyền, dẫn) + 8`.
+- Nhiễu ±2.2.
+- **Cổng chuyền và dẫn:** chuyền chỉ được chọn khi bị áp lực ≥ 0.66, hoặc là đường chuyền nguy hiểm / phối hợp, hoặc hơn lựa chọn dẫn tốt nhất 8 điểm (1.5 nếu là chuyền luân chuyển an toàn).
+- **Cam kết:** dẫn/rê/giữ/chờ được giữ tối thiểu 2 tick. Đổi lựa chọn phải hơn 5 điểm. Rê xong có cooldown 5 tick.
+- **Lỗi thực hiện:** `0.04 + (1 − kỹ năng liên quan)·0.38 + mệt·0.2 + áp lực·0.3 + độ khó` (through/cross/switch +0.08; một chạm/đánh đầu/sút xa +0.09).
+
+### 12.5 Từ quyết định đến hành động
+
+| Lựa chọn AI | Hành động |
+|---|---|
+| pass | Chuyền (mục 13) |
+| carry_ball, dribble | Dẫn bóng; tính 1v1, skill rê, rồi đến lượt tắc (mục 16) |
+| wait | Đổi hướng hoặc lùi lại một chút |
+| hold, hoặc sút bị huỷ | Giữ bóng sát chân |
+| shoot | Sút (mục 15) |
+
+---
+
+## 13. Chuyền bóng & phối hợp
+
+### 13.1 Thực hiện đường chuyền (`resolveDebugPassingAction`)
+
+- **Target** = target AI chọn, cộng lệch theo lỗi thực hiện: bán kính `err·(1.1 + min(3.2, dist·0.065))`, góc ngẫu nhiên.
+- **Phase chuyền:** pressure_escape / transition / build_up / combination / chance_creation. Cự ly lý tưởng lần lượt 9 / 22 / 14 / 16 / 18.
+- Nếu tại thời điểm chuyền người nhận AI chọn bị việt vị, hệ thống chọn lại người khác không việt vị.
+- **Xác suất hoàn thành (heuristic):** `0.3 + kỹ thuật·0.38 + làn·0.22 + độ thoáng·0.12 − áp lực người nhận·0.14 − phạt cự ly − phạt kiểu`, clamp 0.05–0.98.
+  - Kỹ thuật chuyền dài = longPass·.44 + pass·.31 + vis·.25. Chuyền ngắn = pass·.58 + vis·.27 + longPass·.15.
+- Thứ tự kết quả: **việt vị → bị cắt → chuyền thành công** (bóng đến người nhận).
+
+### 13.2 Cắt bóng (`resolveDebugPassInterception`)
+
+- Hậu vệ gần làn chuyền nhất.
+- `chất lượng = clamp((tackle·.5 + spd·.3 + acc·.2) − (pass·.55 + vis·.45) + 18)/110`, tối đa 0.28.
+- `rủi ro = (làn·0.32 + chất lượng + đe doạ trực tiếp + (1 − hoàn thành)·0.3) × hệ số kiểu`.
+  - Hệ số: bổng/dài .52, chuyển cánh .42, tạt .62, chọc khe/cut-back 1.08, một chạm .9.
+  - Đe doạ trực tiếp: +0.14 nếu hậu vệ cách làn ≤ 3.5, +0.05 nếu ≤ 5.
+  - Trần rủi ro: 0.72 (chuyền ngắn/về) hoặc 0.58.
+- Bị cắt khi rủi ro ≥ 0.4 (bóng bổng) hoặc ≥ 0.5 (bóng sệt), **và** phép thử hash ≤ rủi ro. Bóng chuyển sang đối phương. Eagle Eye miễn cắt.
+
+### 13.3 Phối hợp (combination)
+
+- **One-two:** đường chuyền kiểu `one_two` tạo combination bước 1 (hết hạn sau 5 tick). Người làm "tường" nhận bóng thì bị buộc trả lại kiểu one_two (bước 2, hết hạn sau 3 tick).
+- **Tam giác:** nếu có người thứ ba hợp lệ (ST/W/CM, cách 6–30, diện tích tam giác ≥ 18, không việt vị, điểm ≥ 0.42) thì ưu tiên chuyền cho người thứ ba.
+- Người tham gia phối hợp chạy tiếp (THIRD_MAN_RUN, ATTACK_SPACE_BEHIND, DIAGONAL_RUN), được giới hạn để không việt vị.
+- Utility AI: chuyền cho người trong phối hợp +24, cho người ngoài −12.
+- **Cặp vai trò có điểm phối hợp:**
+
+| Cặp | Điểm |
+|---|---|
+| Tiền đạo – tiền đạo | .42 ở 1/3 cuối |
+| W – FB cùng cánh | .34 |
+| CM/DM – W | .28 |
+| ST nhả lại cho CM/DM | .3 |
+| DM chuyển cánh | .32 |
+| FB chuyền vào CM/DM ở half-space | .26 |
+
+---
+
+## 14. Việt vị
+
+- **Vạch việt vị:** cầu thủ phòng ngự áp chót, **tính cả GK**, có thể dự đoán theo vận tốc. Vạch hiệu lực là vạch cao hơn giữa người áp chót và bóng. Vạch an toàn = vạch hiệu lực ∓ 1.35–1.6.
+- **Vị trí việt vị:** ở phần sân đối phương, đứng trước bóng > 0.1 và vượt người áp chót > 0.1.
+- Cảnh báo "gần vạch": trong 2.8–3.2.
+- **Thời điểm kiểm tra:**
+  1. Khi tạo lựa chọn chuyền: loại người đang việt vị hoặc có rủi ro việt vị > 0.56; chọc khe cần ≤ 0.42.
+  2. **Chụp lại lúc chuyền** (`captureOffsideSnapshot`):
+     - Thời gian nhả bóng: chọc khe với người đã cam kết chạy 0.38 s, chọc khe khác 0.30 s, vào chân 0.14 s.
+     - Dự đoán vị trí bóng, hậu vệ và người nhận tại thời điểm đó.
+  3. **Khi nhận bóng:** nếu ảnh chụp cho thấy việt vị → event OFFSIDE, bóng đặt ở vị trí người nhận lúc chuyền (clamp 6–94), đối phương đá phạt gián tiếp.
+- **Rủi ro việt vị dự đoán:** việt vị 0.82 / gần vạch 0.26 / hợp lệ 0.04, cộng thêm theo khoảng cách tới vạch, chất lượng người chạy, bẫy việt vị (+0.14); CheckBack −0.24.
+- **Bẫy việt vị** được coi là đang bật khi vận tốc dâng lên trung bình của hàng thủ ≥ 1.15.
+
+---
+
+## 15. Sút bóng & thủ môn
+
+### 15.1 Tầm sút
+
+| Vai trò | GK | CB | FB | DM | CM | AM | W | ST | SS |
+|---|---|---|---|---|---|---|---|---|---|
+| Utility AI (đơn vị toạ độ) | 12 | 15 | 17 | 18 | 19 | 21 | 20 | 22 | 21 |
+| `getRoleMaxShotDistance` (mét) | 10 | 18 | 19 | 20 | 22 | 22 | 23 | 25 | 25 |
+
+- **Utility AI:** tầm = `min(38, cơ bản + longShots·0.16)`. Không tạo lựa chọn sút nếu: khoảng cách > `min(38, tầm + 1.5)`, tầm nhìn khung thành < 0.24, hoặc hướng người < 0.3 (trừ khi đá một chạm sau quả tạt hoặc ở rất gần).
+- **Mét:** tầm = `clamp(vai trò + clamp((shoot−72)/14, ±2) + clamp((shootBias−1)·1.8 + (risk−0.5)·0.8, −1, +2), 10, 27)`. Có skill sút thì +4.5 và trần 30.
+- **Kiểu sút AI:** normal, long_range (≥ 22 và chất lượng sút xa ≥ 0.66), first_time (một chạm), placed (≤ 28), power (≥ 13 hoặc bị ép), header (sau quả tạt, ≤ 22).
+- **xG (utility):** `0.008 + exp(−max(0, d−8)/13)·(0.16 + môi trường·0.58) + 0.035 (đánh đầu) − áp lực·0.1 − làn·0.12`.
+
+### 15.2 Loại cú sút và điểm nhắm
+
+**Loại cú sút** (`chooseShotType`, chọn có trọng số trong top 3):
+
+| Loại | Điểm |
+|---|---|
+| POWER | 0.28 + cự ly + (CM/ST 0.1) |
+| PLACED | 0.42 + góc·0.24 + gần |
+| LOW_DRIVEN | 0.22 + (≤ 14 m: 0.34) |
+| CHIP | 0.5 nếu thủ môn ra xa > 12 và ≤ 22 m |
+| NEAR_POST | 0.18 + ở biên |
+| FAR_POST | 0.26 + ở biên 0.34 |
+| FIRST_TIME | sau chuyền/góc 0.34 |
+| DESPERATE | 0.08 + áp lực·0.26 |
+| HEADER | dùng khi đánh đầu |
+| KAISER_SHOT | khi có Kaiser |
+
+**Vùng nhắm** (11 vùng):
+- Có: 4 góc khung thành, giữa thấp, giữa cao, cột gần, cột xa, dứt điểm chéo góc, sút sệt, sút mạnh lên cao.
+- Mỗi vùng chấm theo vị trí người sút, loại cú sút, vị trí thủ môn (phía trống, phía xa, chip khi thủ môn ra xa, tránh sút vào giữa) và áp lực.
+
+### 15.3 Độ chính xác và lỗi
+
+- **Độ chính xác** = `clamp(0.54 + shoot·0.34 + góc·0.12 + loại − áp lực·0.24 − độ lệch biên − cự ly − phạt khi đang chạy, 0.18, 0.96)`.
+  - Theo loại: PLACED +0.14, LOW +0.08, POWER −0.12, KAISER −0.08, FIRST_TIME −0.16, HEADER −0.12, DESPERATE −0.22, CHIP −0.1.
+  - Phạt khi đang chạy: tối đa 0.12; balance cao thì giảm phạt.
+- **Sai số:** bán kính `(0.8 + d·0.045 + biên·1.6 + áp lực·2.2 + (1−acc)·4.2) × hệ số loại`. POWER/KAISER/DESPERATE có thể sút quá đà. Kết quả bị giới hạn x 28–72.
+- **Tốc độ bóng sút** = `43.42 × (hệ số loại + min(d/34, 0.16))`. Hệ số: KAISER 1.34, POWER 1.28, LOW 1.22, NEAR 1.12, … CHIP 0.72.
+
+### 15.4 Ghi bàn và cứu thua
+
+- **Độ khó cứu** = `0.18 + góc·0.26 + quãng thủ môn phải di chuyển·0.22 + phản xạ cự ly gần·0.2 + tốc độ·0.18 + loại − chỉ số thủ môn`.
+  - Chỉ số thủ môn = gkKeeping·.36 + gkReflex·.34 + gkDiving·.2 + gkReach·.1.
+- **xG (sau khi sút)** = 0 nếu trượt khung thành. Ngược lại có trần: ≤ 12 m 0.52, ≤ 22 m 0.38, xa hơn 0.2.
+- **Xác suất ghi bàn** = `xG + chất lượng·0.18 + chênh lệch người sút/thủ môn + bonus không bị kèm + bonus skill − áp lực − phạt sút xa − phạt bị chặn`.
+  - Người sút = shoot·.5 + drib·.16 + vis·.08.
+  - Thủ môn = gkKeeping·.44 + reflex·.34 + diving·.22.
+  - Trần khi không có skill: > 30 m 0.08, > 24 m ~0.18, gần ~0.46.
+- Phép thử: `((tick·31 + idNgườiSút·29 + idThủMôn·13) % 100)/100 < xác suất` → GOAL.
+- **Không vào:**
+  - Bắt dính với xác suất `0.22 + bóng ở giữa·0.24 + chênh lệch tay bắt − độ khó·0.36 − tốc độ − loại` (0.04–0.62) → thủ môn ôm bóng 1500 ms.
+  - Không bắt được → **đẩy bóng** ra 1 trong 4 hướng (có thể thành phạt góc hoặc bóng lỏng).
+- Sút trượt khung thành → thủ môn đội kia có bóng (phát bóng).
+- **Đường bóng:** CHIP vồng `clamp(dist·0.2, 3.8, 7.2)`. Cong chỉ áp dụng cho FAR_POST hoặc PLACED (có điều kiện) và không có skill. Còn lại thẳng.
+
+---
+
+## 16. Rê bóng, tắc bóng, phạm lỗi, thẻ
+
+### 16.1 Áp lực, dẫn bóng, rê bóng
+
+- **Áp lực bóng:** `clamp((12 − khoảng cách người phía trước)/10 + số người phía trước·0.09 + (có người sát sau lưng ≤ 3 ? 0.08 : 0))`.
+- **Làn dẫn bóng:** thử 5 hướng lệch ngang (−8…+8), sâu 9 (1/3 cuối) hoặc 13; W/ST +0.12, CM +0.08.
+  - Ngoài ra utility AI tự chọn trong 3 làn. W ưu tiên cắt vào trong (+0.52).
+- **Năng lực rê** = `((drib·.42 + spd·.26 + acc·.22 + bal·.1)/100)·dribbleBias + flair·0.08`.
+- **Đấu 1v1** (`resolveTakeOnOutcome`):
+  - Công = drib·.44 + spd·.24 + acc·.2 + bal·.12 + bonus skill + (dribbleBias−1)·18 + flair·8.
+  - Thủ = tackle·.5 + spd·.22 + acc·.16 + bal·.12 − penalty skill.
+  - Xác suất = `0.48 + (công − thủ)/150 − (1 vs nhiều ? 0.1 : 0)`.
+  - Sàn / trần: không skill 0.28–0.76; Magic 0.48–0.84; Lightning 0.58–0.92.
+- **Khi không có skill**, kết quả rê chỉ để hiển thị. Việc giữ hay mất bóng do bước **tắc bóng** quyết định.
+
+### 16.2 Tắc bóng (`match-tackle.util.ts`)
+
+**Hằng số:** tắc đứng 2.35 m, tắc xoạc 4.65 m, bám người 11 m, "từ phía sau" khi dot ≤ −0.28.
+
+**Máy trạng thái:** `idle → approach → commit → recovery → idle`. Commit chỉ kéo dài 1 tick.
+
+**Quyết định (`evaluateTackleDecision`):**
+1. Đang hồi phục hoặc cooldown → không tắc.
+2. Cách > 11 → giữ vị trí.
+3. Cách > 4.65 → áp sát và bám (đứng trước người cầm bóng 2.2, lệch 0.75).
+4. Từ phía sau mà không phải tình huống liều → chờ (bad_angle).
+5. **Kiểu tắc:** xoạc nếu xa hơn 2.35; hoặc xoạc khẩn cấp khi nguy hiểm ≥ 0.72 và risk ≥ 0.62.
+6. **Độ dứt khoát** = `clamp(0.2 + chất lượng hậu vệ·0.2 − chất lượng người cầm bóng·0.1 + timing·0.26 + nguy hiểm·0.2 + risk·0.16 + Tank 0.08 − từ sau 0.22 − …, 0.12, 0.92)`. Phép thử > độ dứt khoát thì tiếp tục chờ.
+   - Chất lượng hậu vệ = (tackle·.54 + bal·.14 + spd·.12 + acc·.12 + stamina·.08)/100.
+   - Chất lượng người cầm bóng = (drib·.5 + bal·.22 + spd·.16 + acc·.12)/100.
+
+**Kết quả (`resolveTackleOutcome`):**
+- **Xác suất phạm lỗi:**
+  - Cơ bản: xoạc 0.13 / đứng 0.045.
+  - Cộng: từ sau 0.5 (tình huống liều 0.2), lao quá nhanh, kém chất lượng hơn, risk.
+  - Trừ: tackle·0.075, Tank 0.045.
+  - Kẹp trong [0.015, 0.72].
+- **Xác suất thành công** = `(xoạc 0.46 / đứng 0.55) + chênh lệch chất lượng·0.38 + timing·0.25 + Tank 0.12 − từ sau·0.32 − lao quá nhanh·0.1`. Kẹp [0.12, 0.84] (Tank tới 0.91).
+
+**Các nhánh:**
+
+| Kết quả | Hệ quả |
+|---|---|
+| **Phạm lỗi** | Chọn thẻ theo mức độ (dưới đây). Trong vùng phạt đền → **penalty**; ngoài vùng → **đá phạt trực tiếp** |
+| **Thành công** | Giữ được bóng với xác suất `(đứng 0.7 / xoạc 0.34) + … + Tank 0.2` (0.18–0.94). Không giữ được → bóng bật ra lỏng (lệch ngang 6 / 8.5) |
+| **Chạm bóng** | Bóng lỏng |
+| **Bị qua người** | Bóng tiến thêm 3.4 / 4.8; hậu vệ hồi phục lâu hơn |
+
+**Thẻ khi phạm lỗi:**
+- Mức độ = `clamp((xoạc 0.24 / 0.06) + từ sau·0.78 + quá đà·0.28 + nguy hiểm·0.08 − tackle·0.08, 0, 0.9)`.
+- Thẻ đỏ trực tiếp: `clamp(mức độ − 0.52, 0, 0.38)`. Thẻ vàng: `clamp(0.32 + mức độ·0.72, 0.24, 0.92)`. Thẻ vàng thứ hai thành đỏ.
+
+**Thời gian hồi:** xoạc 5 tick (+1), đứng 2 (+1). Cooldown: xoạc 8, đứng 5.
+
+**Bảo vệ sau tranh chấp:** người vừa đoạt bóng (tắc / xoạc / cắt) không bị tắc trong 1600 ms.
+
+⚠️ **Thẻ đỏ không đuổi cầu thủ khỏi sân** (chỉ lưu `card`).
+
+---
+
+## 17. Bóng chết & tình huống cố định
+
+### 17.1 Đá phạt
+
+**Đá nhanh hay dàn xếp:**
+- **Đá nhanh** khi cách khung thành ≥ 42 m và có cầu thủ trong 12 m: không hàng rào, chuẩn bị 620 ms.
+- Lỗi thường → **trực tiếp**. Việt vị → **gián tiếp**.
+
+**Người đá:**
+- Trong 34 m: shoot·.52 + vis·.2 + bal·.14 + drib·.14.
+- Xa hơn: longPass·.42 + pass·.34 + vis·.24.
+- Cộng điểm gần: `clamp(18 − d, −10, 18)·0.7`.
+
+**Hàng rào:**
+
+| Khoảng cách | ≤ 18 m | ≤ 24 m | ≤ 31 m | ≤ 38 m | Xa hơn |
+|---|---|---|---|---|---|
+| Số người | 5 | 4 | 3 | 2 | 0 |
+
+- Đứng cách bóng **9.15 m** về phía khung thành, mỗi người cách nhau 1.75 m.
+
+**Xếp người:** số người dâng lên = `round(2 + freeKickCommitment·5)`. Ưu tiên theo shoot·.34 + bal·.22 + spd·.14 + acc·.12 + vis·.1 + (ST 16, W 10, CM 6, CB 3).
+
+**Thực hiện:**
+- Được sút khi là đá phạt trực tiếp và cách 10–34 m.
+- shotScore = `clamp((34 − d)/30 + shoot/260 + vis/360 + làn·0.18 − hàng rào·0.035)`.
+- Sút khi d ≤ 22 hoặc phép thử < shotScore·0.72. Kiểu sút: cong (PLACED) nếu hàng rào ≥ 3, d ≤ 26 và có góc lệch; không thì POWER.
+- Xác suất bàn = `clamp(0.04 + shotScore·0.26 − hàng rào·0.025, 0.02, d ≤ 22 ? 0.32 : 0.18)`. Không vào thì thủ môn có bóng.
+- Không sút thì chuyền cho người có lợi thế chiến thuật.
+
+### 17.2 Penalty
+
+- **Người đá:** shoot·.52 + bal·.18 + drib·.16 + vis·.08 + (ST +10, W +5).
+- Điểm nhắm: x ∈ {42.6, 46.8, 53.2, 57.4}.
+- **Xác suất:**
+  - Trượt = `clamp(0.18 − chất lượng người sút/520, 0.04, 0.14)`.
+  - Cứu = `clamp(0.15 + (thủ môn − người sút + 10)/360, 0.08, 0.34)`.
+  - Còn lại là **bàn thắng**.
+  - Người sút = shoot·.58 + bal·.18 + drib·.14 + vis·.1. Thủ môn = gkKeeping·.42 + reflex·.32 + diving·.18 + reach·.08.
+- **Xếp người:** mọi người đứng ngoài vòng cấm (vạch chờ cách mép 5.2, tuyến 2 cách 9.2). Thủ môn đứng trên vạch.
+
+### 17.3 Ném biên, phát bóng lên
+
+- **Bóng ra biên dọc:** đội kia ném biên tại (4 hoặc 96, clamp(y, 6, 94)), người ném là người gần nhất. Có 5 vị trí hỗ trợ; đội thủ kèm sát. Bóng đi tối đa ~7.96 đơn vị.
+- **Bóng qua đường biên ngang:**
+  - Đội thủ chạm cuối hoặc thủ môn đẩy ra → **phạt góc**.
+  - Đội tấn công chạm cuối → **phát bóng lên** (GK đá cho người có vị trí nhà gần y 58 / 42, bóng đi tối đa 10.61).
+
+### 17.4 Phạt góc
+
+**Điểm rơi** (theo `tick % 4`): cột gần (43/57), cột xa, hoặc khu giữa 50 ± 6. Cách vạch 9.5–13.5.
+
+**Không chiến:**
+- Tấn công = bal·.36 + shoot·.26 + spd·.14 + acc·.12 + stamina·.08 + (ST 16, CB 12, CM 5).
+- Phòng ngự = bal·.3 + tackle·.3 + spd·.12 + acc·.1 + stamina·.08 + (CB 18, FB 8, DM 6).
+
+**Xếp người:**
+- Số người vào vòng cấm = `round(2 + cornerCommitment·5)`, chọn theo khả năng không chiến.
+- Có 1 người nhận bóng ngắn ở biên; những người còn lại đứng chốt an toàn.
+- Đội thủ kèm theo tackle + (CB 18, FB 8).
+
+**Tranh chấp:**
+- Tấn công = không chiến − khoảng cách·5.5 + 12 (người được tạt tới).
+- Phòng ngự = không chiến − khoảng cách·5.3 + 5.
+- **Phá bóng** khi `phòng ngự + phép thử·18 > tấn công + 8` (event INTERCEPTION, bóng bị phá ra xa 24).
+- Ngược lại **đánh đầu** (FIRST_TIME_SHOT):
+  - Xác suất bàn = `xG + chênh lệch tranh chấp + chênh lệch với thủ môn + (≤ 13 m 0.08) − áp lực·0.07`.
+  - Trần 0.5 (≤ 10 m) hoặc 0.36.
+  - Thủ môn bắt dính hoặc đẩy như khi bóng sống.
+- **Đường tạt:** cong `sin(πt)·7.2` vào trong, vồng 5.6.
+
+---
+
+## 18. Thể lực
+
+- **Tiêu hao mỗi giây:**
+
+  | Cường độ | Đứng yên | Đi bộ | Chạy nhẹ | Nước rút |
+  |---|---|---|---|---|
+  | Mức tiêu hao | −0.012 (hồi nhẹ) | 0.006 | 0.045 | 0.105 |
+
+- **Phân loại cường độ:**
+  - Di chuyển ≤ 0.04 → đứng yên.
+  - Intent anchor/hold_* → đi bộ.
+  - run, press, chase, attack_space, overlap, underlap, cut_inside, track, recover → nước rút.
+  - Còn lại → chạy nhẹ.
+- Nhân hệ số bền bỉ `clamp(1.12 − ((stamina gốc − 45)/55)·0.28, 0.82, 1.16)` và `fatigueLoad` từ match flow (0.72–1.35).
+- **Sàn** = `max(28, gốc·0.42)`. **Trần** = chỉ số stamina gốc.
+- **Hồi giữa hiệp:** `+clamp(gốc·0.055, 2.8, 5.5)`.
+- **Ảnh hưởng:**
+  - Tốc độ tối đa ×`clamp(stamina/100, 0.72, 1.05)`.
+  - Phạt điểm Press / Track / Tackle `(1 − stamina)·0.2`.
+  - Xác suất tắc −`(1 − stamina)·0.08`.
+  - Trạng thái mệt của utility AI: `0.72·hiện tại + 0.28·gốc`.
+
+---
+
+## 19. Ngẫu nhiên & tính tất định
+
+- **Seed trận** = `Date.now() + matchId·1009`, tạo khi bắt đầu hoặc reset trận.
+- **Offset mỗi tick:** `actionTick = tick + |seed % 997|`.
+- **LCG** (`createDeterministicSkillRandom(tick, id)`): `seed = floor(tick·1103515245 + id·12345)`, `next = (seed·1664525 + 1013904223) mod 2³²`.
+  - Seed cho từng chỗ: AI tấn công `(tick + 79, actor)`; AI phòng ngự `(tick + 211, team)`; 1v1 `(tick + 3)`; đá phạt `(tick, người đá)`; penalty `(tick, người đá)` và `(tick + 7, thủ môn)`.
+- **Phép thử hash:** ví dụ bàn thắng `((tick·31 + sId·29 + kId·13) % 100)/100`, bắt dính `((tick·43 + sId·7 + kId·31) % 100)/100`.
+- **Kết luận:** cùng timeline, cùng lineup, cùng seed thì cho cùng kết quả. Test dùng seed 41337.
+- Lựa chọn hành vi luân phiên dùng `getTacticalVariant` (theo tick và id), không dùng ngẫu nhiên.
+
+---
+
+## 20. Server runtime: API, auto-tick, socket, lưu trữ
+
+### 20.1 REST (`/api/v1/matches`)
+
+| Endpoint | Chức năng |
+|---|---|
+| `POST campaign/start` | Tạo trận mới hoặc tiếp tục trận đang dở |
+| `GET :id` | Trạng thái trận (ưu tiên dữ liệu Redis) |
+| `POST :id/next-tick` | Sinh 1 tick (debug) |
+| `POST :id/auto-tick/start` / `stop` | Bật / tắt vòng lặp tự động phía server |
+| `PATCH :id/tactics` | **Đổi chiến thuật trong trận** |
+| `POST :id/reset` | Reset hoặc đá lại |
+
+Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9 tham số và `lineup[]`.
+
+### 20.2 Vòng lặp auto-tick
+
+- Chuỗi `setTimeout` cho mỗi trận. Độ trễ = `clamp(durationMs của snapshot, 120, 10000) − thời gian xử lý`. Nhờ vậy nhịp phát bằng thời lượng thật của từng snapshot.
+- **Mỗi tick:**
+  1. Đọc Redis `match:{id}:runtime`.
+  2. Gọi `generateNextMatchTick(toàn bộ timeline, lineup, seed)`.
+  3. Nối snapshot vào timeline, ghi lại Redis.
+  4. Lưu một dòng `match_events`.
+  5. Emit socket.
+- Mỗi trận chỉ có 1 tick chạy cùng lúc. `stop` đợi tick hiện tại emit xong. Gặp lỗi thì dừng vòng lặp.
+- **Kết thúc (MATCH_END):** cập nhật DB (FINISHED, tỉ số, snapshot cuối, `endedAt`), xử lý campaign, emit `match:completed`.
+- **Reset:** dừng auto-tick, xoá Redis, xoá event và stats, tạo seed mới và `simulationRunId` mới. Các lệnh reset đồng thời được gộp làm một.
+
+### 20.3 Socket.IO
+
+- Xác thực bằng JWT. Client join room `match:{matchId}`.
+
+| Message | Hướng | Nội dung |
+|---|---|---|
+| `match:join` / `match:leave` | client → server | `{matchId}` |
+| `match:snapshot` | server → room | `{matchId, simulationRunId, frameId, tick, minute, snapshot}` |
+| `match:event` | server → room | Khi có highlight event hoặc skill |
+| `match:completed` | server → room | `{homeScore, awayScore, campaignCompletion}` |
+| `ping` | client → server | Trả `pong` |
+
+### 20.4 Nội dung snapshot (`MatchSnapshot`)
+
+| Nhóm | Trường |
+|---|---|
+| Định danh và thời gian | `simulationRunId`, `frameId`, `tick`, `durationMs`, `matchStep`, `minute`, `second` (0–360), `displaySecond` (0–5400), `clockLabel`, `phase` |
+| Tỉ số | `homeScore`, `awayScore`, `possession` |
+| Bóng | Mục 4.1 |
+| Cầu thủ | `homePlayers` / `awayPlayers`: id, vai trò, chỉ số, aiProfile, `teamTactics`, `defensiveTactics`, skills, `skillCharges`, x/y, homeX/homeY, vx/vy, target, `aiState`, `stamina`, `card`, `tackleState`, `activeSkill`, `hasBall`, `move`, `attackingIntent`, `runTiming`, `defensiveAssignment` |
+| `tactical` | phase, possessionTicks, `attackingDecision` (điểm các lựa chọn, debug), `defensiveDecision` (người áp sát, cover, trigger, threat, nhiệm vụ) |
+| Khác | `matchStats`, `restart`, `highlight` (event, label, skill, passStyle, combination, kickoffWhistle) |
+
+### 20.5 Lưu trữ
+
+- **Redis:** toàn bộ runtime (timeline, lineup, seed, runId).
+- **DB `matches`:** `latestSnapshot`, lineup, tỉ số. ⚠️ Cột `timeline` không được ghi trong lúc đá.
+- **DB `match_events`:** một dòng cho mỗi tick.
+- ⚠️ `match_player_stats` không được ghi ở luồng chính.
+
+---
+
+## 21. Frontend: hiển thị trận đấu
+
+### 21.1 Bộ đệm snapshot
+
+- Một snapshot `active` cộng hàng đợi tối đa 80 (sắp theo frameId).
+- Bỏ frame cũ và packet thuộc `simulationRunId` khác.
+- Khi mở trận, client **tự gọi `auto-tick/start`** (thử lại 3 lần, giãn `attempt·650 ms`).
+
+### 21.2 Nội suy (`useMatchMotion`)
+
+- Thời lượng frame = `clamp(durationMs, 140, 5000)`, cộng jitter `clamp(duration·0.3, 48, 120)`. Chạy bằng `requestAnimationFrame`.
+- **Cầu thủ:** nội suy tuyến tính. Ở phạt góc và penalty thì snap thẳng vào vị trí.
+- **Bóng:**
+
+  | Tình huống | Cách vẽ | Thời gian bóng bay |
+  |---|---|---|
+  | Chuyền | Giữ ở chân 10% đầu, rồi bay tới đích | `clamp(180 + dist·4, 220, 0.96·frame)` |
+  | Tắc | Đứng yên tới 30% (lúc chạm), rồi mới di chuyển | — |
+  | Sút | Đi theo `trajectory`, làm mượt Chaikin 2 lần | `clamp(240 + dist·4.2, 320, 0.9·frame)` |
+  | Skill sút | Như sút | `clamp(280 + dist·4.5, 360, 0.94·frame)`, ease-in-out |
+
+- **Đồng hồ:** nội suy `displaySecond`. 90:00 hiển thị trong 360 giây thực.
+- `onTickComplete` chuyển sang snapshot kế tiếp tại `duration − jitter`. Riêng đá phạt, giữa hiệp và tắc bóng thì đợi chuyển động chạy hết.
+
+### 21.3 Thành phần hiển thị
+
+- **Cầu thủ:** vòng tròn màu đội, số áo, tên (≤ 12 ký tự), trạng thái có bóng / được highlight / ăn mừng / xoạc / skill / thủ môn đổ người, thẻ, thanh rage cho từng skill.
+- **Overlay:** "Skill activated", "GOAL!" (kèm confetti), "WHISTLE / KICK OFF" (còi tổng hợp bằng WebAudio ở 1880 Hz và 2630 Hz).
+- **Bảng bên:**
+  - Thống kê: kiểm soát bóng, sút, sút trúng đích, chuyền, tỉ lệ chuyền, tắc, phạm lỗi, việt vị, phạt góc, cứu thua.
+  - Danh sách ghi bàn.
+  - Dòng sự kiện (tối đa 16).
+- **Nút:** "Chiến thuật" (drawer đổi chiến thuật), Stop Match, Reset Match, Đóng.
+- **Kết thúc trận:** "YOU WIN" / "RETRY", phần thưởng, "Continue Campaign" / "Retry Match".
+
+---
+
+## 22. Thống kê trận
+
+Thống kê đội được cập nhật trong `snapshot.matchStats` (`updateMatchSummary`):
+
+| Event | Ghi nhận |
+|---|---|
+| PASS | +1 chuyền, +1 chuyền thành công cho đội chuyền |
+| INTERCEPTION, OFFSIDE | +1 chuyền (không thành công) cho đội chuyền |
+| SHOOT / SAVE / GOAL | +1 sút |
+| SAVE / GOAL | +1 sút trúng đích |
+| SAVE | +1 cứu thua cho đội kia |
+| TACKLE / SLIDE_TACKLE | +1 tắc |
+| FOUL, OFFSIDE | Ghi cho đội phạm lỗi / việt vị |
+| CORNER_KICK | +1 phạt góc |
+| Bàn thắng | Thêm vào danh sách người ghi bàn, kèm phút |
+
+- **Kiểm soát bóng** = cộng `durationMs` khi bóng sống và đồng hồ không đóng băng.
+- Điểm cá nhân (`finalizeRatings`: `6 + 1.4·bàn + 0.8·kiến tạo + …`, trong khoảng 5.8–10) chỉ có ở luồng legacy `simulateMatch`, **không chạy trong trận thật**.
+
+---
+
+## 23. Đối chiếu yêu cầu hành vi AI
+
+Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactical intent mỗi tick, pressing phối hợp, kèm người, phối hợp tấn công, giới hạn tầm sút) với code hiện tại.
+
+| # | Yêu cầu | Hiện thực | Trạng thái |
+|---|---|---|---|
+| 1 | Mọi cầu thủ đánh giá intent ở mỗi tick, khoảng cách bóng chỉ đổi độ ưu tiên | `projectPlayers` tính target cho cả 22 người. Trọng số hành động với bóng và giới hạn điều chỉnh mỗi tick thay đổi theo khoảng cách bóng | ✅ |
+| 2 | Có 6 phase chiến thuật | `TacticalPhase`: BUILDUP, ATTACK, PRESS, BLOCK, LOST, WON (mục 9.2) | ✅ |
+| 3 | CB/FB dâng lên khi đội tấn công, không đứng sát thủ môn | `getAttackingBackLineDepth` (push 10–34), dịch phase ATTACK (CB +6.5, FB +7.2) | ✅ |
+| 4 | Hàng thủ giữ rest-defense 2v1 / 2v2 | RestDefense 2–3 người, đứng sau bóng ≥ 18. FB cánh xa thu vào | ✅ |
+| 5 | CM lên được phần sân đối phương, DM đứng sau bóng nhưng không quá sâu | CM xâm nhập theo chu kỳ (`boxInfiltrationBias`). DM đứng sau bóng 7 | ✅ |
+| 6 | FB cầm bóng không lao ra biên mãi; có overlap / underlap / chuyền vào trong | Bị kẹp biên thì underlap vào half-space. Utility AI phạt hướng bị chặn | ✅ |
+| 7 | W cầm bóng: cut inside, phối hợp, tạt, sút | CUT_INSIDE khi sát biên hoặc bị ép. Có tạt, cut_back, phối hợp W–FB | ✅ |
+| 8 | ST chạy giữa các CB, chạy sau lưng hàng thủ, lùi nhận bóng, giữ không việt vị | Kênh = khe CB lớn nhất. RUN_ON_SHOULDER / CURVED / BACK_POST / DROP_SHORT. Dừng trước vạch 1.5 | ✅ |
+| 9 | Phản pressing 3–5 tick với 2–3 người, đồng đội che đường chuyền | Cửa sổ 6 tick, 2–3 người áp sát, có người cover | ✅ (6 tick) |
+| 10 | Pressing phối hợp theo vùng; CB chỉ bước lên khi có cover | Người áp sát được chỉ định theo vai trò. CB bước lên chỉ khi có cover, không có người chạy nguy hiểm, bóng ở trung lộ | ✅ |
+| 11 | Kèm 1v1 theo ưu tiên, không kèm trùng | Ưu tiên 5 > 4 > 3 > 2 > 1. Mỗi đối thủ tối đa 1 người kèm, phạt trùng 9 | ✅ |
+| 12 | Người cầm bóng có nhiều lựa chọn chuyền | Mỗi đồng đội × mỗi kiểu chuyền. Cấu trúc đảm bảo 1–2 BallSupport, ForwardOption, Width | ✅ |
+| 13 | Tam giác, overlap, underlap, chạy chỗ, chuyển cánh | Có combination one-two / tam giác, THIRD_MAN_RUN, OVERLAP / UNDERLAP, kiểu chuyền switch | ✅ |
+| 14 | ST không sút từ quá xa | Tầm sút theo vai trò. Loại cú sút khi xG < 0.075 hoặc không hơn chuyền / dẫn 8 điểm | ✅ |
+| 15 | Bảng tầm sút khuyến nghị (ST 24–28, W 20–24, CM 18–22, DM/FB 14–18, CB rất gần) | Utility AI (đơn vị toạ độ): ST 22, W 20, CM 19, DM 18, FB 17, CB 15, cộng `longShots·0.16`. Mét: ST 25, W 23, CM 22, DM 20, FB 19, CB 18 | ⚠️ Gần đúng. CB vẫn có thể sút ở 15–18 |
+| 16 | Chuyển động mượt (blend, dead zone, gia tốc, phanh) | Mục 9.4–9.5 | ✅ |
+| 17 | Giữ kiểu TypeScript và tính tất định | Có (mục 19) | ✅ |
+
+---
+
+## 24. Vấn đề đã biết, code chết & việc chưa làm
+
+### 24.1 Logic chưa đúng hoặc chưa đủ
+
+1. **Thẻ đỏ không đuổi người.** Cầu thủ nhận thẻ đỏ vẫn đá tiếp.
+2. **Eagle Eye gần như không kích hoạt** ở luồng chính: khi chuyền luôn có `forcedSelection` từ utility AI nên nhánh Eagle Eye bị bỏ qua. Charge vẫn tăng.
+3. **`tryActivateSkill`** (ngưỡng kích hoạt và vai trò được phép dùng skill) **không ai gọi**. Mọi skill đã đầy charge đều dùng được với mọi vai trò.
+4. **Hai hệ tầm sút** (đơn vị toạ độ trong utility AI và mét trong `resolveDebugShotAction`). Luồng chính chỉ kiểm tra `d ≤ max(maxShotDistance, 46)`, nên logic "có đường chuyền tốt hơn" và nhịp sút trong `resolveDebugShotAction` thực tế không có tác dụng.
+5. **Rê bóng không skill** chỉ để hiển thị. Kết quả do bước tắc quyết định.
+6. **Không có bù giờ.** Không có thay người. Không đổi sơ đồ trong trận.
+7. **`playersInBox` và `attackingWidth`** chưa tác động trực tiếp tới vị trí đứng; flow chỉ chuyển 8 trường core cho AI tấn công.
+8. **Chuẩn hoá vai trò không thống nhất** giữa các module. LWB/RWB bị coi là ST trong movement. `ownGoalY` là 92 ở movement nhưng 100 ở defensive AI.
+9. **Cắt bóng tính theo vị trí neo (formation anchor)** của hậu vệ, không theo vị trí thực.
+10. `height` và `bodyType` chưa được dùng.
+
+### 24.2 Code chết (không được gọi)
+
+- `simulateMatch`, `playSimpleAction`, `pushActionFrames`, `makeAction`, `finishAction`, `finalizeRatings`, `createSeededRandom`.
+- `resolveDebugPossessionTempoAction` cùng `evaluateAttackingCombinationWindow`, `carryBallTarget`, `repositionBallTarget`. Vì vậy `MIN_OWNER_POSSESSION_TICKS`, `MIN_TEAM_POSSESSION_TICKS`, `PASS_CADENCE_TICKS` không còn tác dụng.
+- `getAttackingTarget`, `getDefensiveTarget`, `getPressTarget` và `getRoleMoveFactor` trong MSU (bản ở movement mới là bản đang dùng).
+- `updateSimulation`, `createIntervalLoop`, `createAccumulatorLoop`, `applySameTargetOffsets` trong movement.
+- `MATCH_DURATION_TICKS`, `ACTIONS_PER_HALF`. Enum `FIRST/SECOND_HALF_STOPPAGE`. matchStep `goal_reset`.
+- Các trường `normalPresserLimit` / `activePressPresserLimit` trong defensive AI.
+- `MatchRepository.savePlayerStats`.
+
+### 24.3 Metagame chưa làm
+
+- PvP, Shop, Tournament, League / Championship.
+- Training Room chưa có nút mở.
+- EXP, cấp và điểm cộng của cầu thủ (thiếu endpoint `allocate`).
+- Gacha: độ hiếm chưa ảnh hưởng tỉ lệ nhận cầu thủ.
+- Campaign chưa tăng độ khó theo màn.
+- Video skill (`public/skills/animations/*.mp4`) chưa dùng. `EventPopups` là UI chết.
+- `rankPoint` chưa được dùng.
