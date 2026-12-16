@@ -639,7 +639,13 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - Khi có bóng: `RestDefense` bám ngang theo tiền đạo đối phương. Khi mất bóng: `match-defensive-ai.util.ts`.
 - **Nghiệm thu:** lúc đối phương phất dài, hậu vệ gần nhất cách tiền đạo ≤ 5 đv (trung vị).
 
-### 9.6 Kiểm tra
+### 9.6 Phá hàng thủ đã vào vị trí – K8–K12 (logic.md 26.9)
+
+- Lý do: hàng thủ mới giữ cự ly tốt, số cú sút tụt từ 11,3 xuống khoảng 6–7 vì tấn công gần như không tạt và không chọc khe.
+- Tạt vào điểm, chọc khe vào khoảng trống, tiền đạo bứt tốc sau lưng hàng thủ.
+- **Nghiệm thu:** 10–15 cú sút, 1,2–1,9 bàn, 1–4 lần việt vị mỗi trận; hàng thủ không bị nới lỏng.
+
+### 9.7 Kiểm tra
 
 - Test theo mã case, batch 200 trận, quay UI và so trước / sau.
 

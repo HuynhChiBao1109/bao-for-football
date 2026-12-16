@@ -2305,3 +2305,17 @@ Cột "Trước" đo trên 20 trận lúc viết đặc tả. Cột "Mục tiêu
 | Tiền đạo / cánh chuyền về hậu vệ xa > 25 m | 0.85 | ≤ 0.3 |
 | Sút từ ≥ 16 m khi vòng cấm đông | 0.65 | ≤ 0.4 |
 | Cú sút / bàn thắng | 11.3 / 1.4 | 10–15 / 1.2–1.9 |
+
+### 26.9 Phá hàng thủ đã vào vị trí
+
+Khi hàng thủ giữ đúng cự ly (25.10, M10–M15), chuyền ngắn và dẫn bóng không đủ để tạo cơ hội. Đội tấn công cần ba cách sau. Tất cả tính bằng đúng mô hình cắt bóng dùng để phân xử đường chuyền, nên người chuyền thấy đúng rủi ro thật.
+
+| Mã | Tình huống | Quyết định |
+|---|---|---|
+| K8 | Bóng ở biên trong 1/3 cuối sân | **Tạt vào điểm, không tạt vào chân.** Ba điểm: cột gần, trước khung thành khoảng 10 đv, cột xa. Với mỗi người trong vòng cấm, lấy điểm mà người đó kịp chạy tới trong lúc bóng bay và có cơ hội cao nhất |
+| K9 | Bóng bổng bay qua đầu hậu vệ | Chỉ tính hậu vệ tranh được ở **điểm rơi**. Hậu vệ đứng dưới đường bay không làm quả tạt bị loại |
+| K10 | Người có bóng rảnh, có đồng đội sát vạch việt vị | Đồng đội đó **bứt tốc ra sau lưng hàng thủ** thay vì đứng chờ. Mỗi nhịp tối đa số người theo 11.x; hết cửa thì quay lại dưới vạch |
+| K11 | Có người đang bứt tốc | **Chọc khe vào khoảng trống.** Xét nhiều độ sâu và hướng lệch, lấy điểm có (xác suất tới × cơ hội ghi bàn) cao nhất; bỏ điểm mà thủ môn tới trước |
+| K12 | Bóng chọc khe bay sau lưng hậu vệ | Hậu vệ phải **xoay người** nên chậm hơn người đang chạy đà; hậu vệ đã chạy lùi sẵn thì không bị chậm |
+
+Hệ quả mong muốn: tạt, chọc khe và việt vị tăng lên; sút xa khi vòng cấm đông vẫn hiếm (K1).

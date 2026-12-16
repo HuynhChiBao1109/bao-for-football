@@ -166,6 +166,11 @@ export const ATTACKING_RUN_BALANCE = Object.freeze({
   minimumRunCommitTicks: 2,
   actionHysteresis: 5.5,
   maximumDeepRunners: 3,
+  /** K10: a free carrier tells the runner on the shoulder of the line to go. */
+  freeCarrierPressure: 0.45,
+  freeCarrierRunBonus: 24,
+  /** Space between the line and the goal line needed for a run in behind. */
+  minimumSpaceBehind: 13,
   laneRadius: 4.6,
 });
 
@@ -429,6 +434,16 @@ function evaluateRunner(input: {
   );
   const carrierCanRelease =
     bodyAngle >= 0.3 && baseLaneQuality >= 0.32 && input.input.pressure <= 0.9;
+  const goalLineY = direction < 0 ? 4 : 96;
+  const isReleasedRun =
+    input.allowDeepRun &&
+    // The line is stepping up: going now is walking into the trap.
+    !input.offsideTrapActive &&
+    currentStatus !== "offside" &&
+    bodyAngle >= 0.5 &&
+    input.input.pressure <= ATTACKING_RUN_BALANCE.freeCarrierPressure &&
+    Math.abs(goalLineY - safeY) >= ATTACKING_RUN_BALANCE.minimumSpaceBehind &&
+    (safeY - input.runner.position.y) * direction <= 7;
   const supportY = clamp(
     input.input.ball.y - direction * (8 + input.input.tactics.compactness * 7),
     4,
@@ -510,6 +525,7 @@ function evaluateRunner(input: {
 
     if (state === "TriggerRun") {
       score += input.defenseDepth === "high" ? 17 : input.defenseDepth === "deep" ? -18 : 5;
+      if (isReleasedRun) score += ATTACKING_RUN_BALANCE.freeCarrierRunBonus;
       if (!input.allowDeepRun) score -= 34;
       if (!carrierCanRelease) score -= 28;
     } else if (state === "CurveRun") {

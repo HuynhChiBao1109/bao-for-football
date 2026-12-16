@@ -200,7 +200,17 @@ test("man marking follows more opponents while zonal marking protects the shape"
 test("the back line shifts with a switch of play while keeping a shared line height", () => {
   const planAt = (x) => {
     const deepCarrier = attacker(101, "CB", x, 8, { velocity: { x: 0, y: 0 } });
-    const input = baseInput({ carrier: deepCarrier, attackers: [deepCarrier] });
+    // Organised defenders: weaker ones misjudge the line height by a few units.
+    const organised = { awareness: 98, positioning: 98, marking: 98, teamwork: 98 };
+    const input = baseInput({
+      carrier: deepCarrier,
+      attackers: [deepCarrier],
+      defenders: baseInput().defenders.map((player) => ({
+        ...player,
+        stamina: 98,
+        stats: { ...player.stats, ...organised },
+      })),
+    });
     input.ball.position = deepCarrier.position;
     input.ball.ownerPlayerId = deepCarrier.id;
     return runDefensiveUtilityAi(input, () => 0.5);

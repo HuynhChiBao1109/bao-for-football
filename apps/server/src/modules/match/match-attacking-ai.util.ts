@@ -24,6 +24,7 @@ import {
   type PossessionZone,
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
+import { CHANCE_CREATION_BALANCE, getCrossTarget, getThroughTarget } from "./match-chance-creation.util";
 import {
   estimatePassInterceptionChance,
   getMisplacedPassChance,
@@ -208,6 +209,10 @@ export type CollectAttackingSituationInput = {
   actionMemory?: AttackingActionMemory | null;
   /** Who played the ball to the carrier, and how many short exchanges came before (N26). */
   previousPasserId?: number | null;
+  /** A keeper with the ball in his hands cannot be closed down or charged down. */
+  isBallInHands?: boolean;
+  /** One-touch play: the ball is hit as it arrives (N40–N43). */
+  isFirstTouch?: boolean;
 };
 
 export type AttackingSituation = CollectAttackingSituationInput & {
@@ -458,7 +463,7 @@ export function collectAttackingSituation(
     distance(input.carrier.position, opponent.position),
   );
   const nearestOpponentDistance = distances.length ? Math.min(...distances) : 100;
-  const pressure = clamp01(
+  const openPlayPressure = clamp01(
     input.opponents.reduce((sum, opponent) => {
       const gap = distance(input.carrier.position, opponent.position);
       if (gap >= 18) return sum;
@@ -469,7 +474,8 @@ export function collectAttackingSituation(
       return sum + Math.max(0, (18 - gap) / 18) * (1 + clamp(closing / 12, 0, 0.35));
     }, 0) / 1.75,
   );
-  const closePressure = clamp01(
+  const pressure = input.isBallInHands ? openPlayPressure * 0.3 : openPlayPressure;
+  const openPlayClosePressure = clamp01(
     input.opponents.reduce((sum, opponent) => {
       const gap = distance(input.carrier.position, opponent.position);
       if (gap >= ATTACKING_AI_BALANCE.closePressureRadius) return sum;
@@ -484,6 +490,7 @@ export function collectAttackingSituation(
       );
     }, 0) / 1.1,
   );
+  const closePressure = input.isBallInHands ? 0 : openPlayClosePressure;
   const facing = getFacing(input.carrier, direction);
   const bodyAlignment = clamp01(
     (dot(facing, normalize(sub(goal, input.carrier.position))) + 1) / 2,
@@ -501,8 +508,10 @@ export function collectAttackingSituation(
     bodyAlignment,
     tactics: normalizeAttackingTactics(input.tactics),
     isTransition: input.possessionTicks <= ATTACKING_AI_BALANCE.transitionTicks,
-    isOneTouchWindow: input.latestEvent === "PASS" || input.latestEvent === "pass",
+    isOneTouchWindow:
+      Boolean(input.isFirstTouch) || input.latestEvent === "PASS" || input.latestEvent === "pass",
     isSettlingAfterReceive:
+      !input.isFirstTouch &&
       (input.latestEvent === "PASS" || input.latestEvent === "pass") &&
       ATTACKING_AI_BALANCE.minimumPossessionTimeSeconds > 0 &&
       pressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
@@ -794,9 +803,25 @@ function scoreTeamRules(
     lateralUnits: Math.abs(option.target.x - carrier.position.x),
     completion,
   });
+  // K3: a ball into a box that team-mates are attacking.
+  const isDelivery = option.passStyle === "cross" || option.passStyle === "cut_back";
+  const boxMates = situation.teammates.filter(
+    (player) =>
+      player.id !== carrier.id &&
+      Math.abs(player.position.y - situation.goal.y) <= BUILD_UP_BALANCE.boxDepth + 3 &&
+      Math.abs(player.position.x - 50) <= BUILD_UP_BALANCE.boxHalfWidth,
+  ).length;
+  const delivery =
+    isDelivery && boxMates >= 2
+      ? BUILD_UP_BALANCE.deliveryBonus + Math.min(2, boxMates - 2) * 3
+      : 0;
   return {
-    adjustment: verdict.adjustment + recycle,
-    codes: recycle > 0 ? [...verdict.codes, "K1"] : verdict.codes,
+    adjustment: verdict.adjustment + recycle + delivery,
+    codes: [
+      ...verdict.codes,
+      ...(recycle > 0 ? ["K1"] : []),
+      ...(delivery > 0 ? ["K3"] : []),
+    ],
   };
 }
 
@@ -1451,6 +1476,51 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
   };
 }
 
+/** Where the ball is played: a spot to attack (K8), space to run into (K11) or the receiver. */
+function getPassTarget(
+  situation: AttackingSituation,
+  receiver: AttackingAiPlayer,
+  style: AttackingPassStyle,
+  input: {
+    travelSeconds: number;
+    passerAccuracy: number;
+    defenders: Parameters<typeof getCrossTarget>[0]["defenders"];
+    runTiming?: AttackingRunDecision;
+  },
+): AttackingPoint {
+  const runner = {
+    position: receiver.position,
+    speed: receiver.stats.speed,
+    acceleration: receiver.stats.acceleration,
+  };
+  if (style === "cross") {
+    const spot = getCrossTarget({
+      ball: situation.ball,
+      goal: situation.goal,
+      direction: situation.direction,
+      receiver: runner,
+      passerAccuracy: input.passerAccuracy,
+      defenders: input.defenders,
+    });
+    if (spot) return spot;
+  }
+  if (style === "through" && input.runTiming) {
+    const keeper = situation.opponents.find((opponent) => normalizeRole(opponent.role) === "GK");
+    const space = getThroughTarget({
+      ball: situation.ball,
+      goal: situation.goal,
+      direction: situation.direction,
+      runner: { ...runner, position: input.runTiming.predictedRunnerPosition },
+      lineY: input.runTiming.predictedOffsideLine,
+      passerAccuracy: input.passerAccuracy,
+      defenders: input.defenders,
+      keeper: keeper?.position ?? null,
+    });
+    return space?.target ?? input.runTiming.target;
+  }
+  return predictReceiverPosition(situation, receiver, style, input.travelSeconds);
+}
+
 function createPassOption(
   situation: AttackingSituation,
   receiver: AttackingAiPlayer,
@@ -1463,12 +1533,26 @@ function createPassOption(
     0.18,
     ATTACKING_AI_BALANCE.maxPredictionSeconds,
   );
-  const target =
-    style === "through" && runTiming
-      ? runTiming.target
-      : predictReceiverPosition(situation, receiver, style, travelSeconds);
+  const passerAccuracy = isLoftedPassStyle(style)
+    ? situation.carrier.stats.longPass * 0.6 + situation.carrier.stats.vision * 0.4
+    : situation.carrier.stats.pass * 0.6 + situation.carrier.stats.vision * 0.4;
+  const defenders = situation.opponents
+    .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+    .map((opponent) => ({
+      id: opponent.id,
+      position: opponent.position,
+      velocity: opponent.velocity,
+      speed: opponent.stats.speed,
+      acceleration: opponent.stats.acceleration,
+      tackle: opponent.stats.tackle ?? 65,
+    }));
+  const target = getPassTarget(situation, receiver, style, {
+    travelSeconds,
+    passerAccuracy,
+    defenders,
+    runTiming,
+  });
   const passDistance = distance(situation.carrier.position, target);
-  const lane = evaluatePassingLane(situation, target, travelSeconds);
   const receiverSpace = evaluateReceiverSpace(situation.opponents, target);
   const movementDirection = dot(normalize(receiver.velocity), { x: 0, y: situation.direction });
   const movementValue = clamp01(
@@ -1509,26 +1593,20 @@ function createPassOption(
       : 0;
   // The same models that resolve the pass (logic.md 25.4), so the carrier sees
   // the defender who would cut it out.
-  const passerAccuracy = isLoftedPassStyle(style)
-    ? situation.carrier.stats.longPass * 0.6 + situation.carrier.stats.vision * 0.4
-    : situation.carrier.stats.pass * 0.6 + situation.carrier.stats.vision * 0.4;
   const interceptionChance = estimatePassInterceptionChance({
     from: situation.ball,
     to: target,
     receiverPosition: receiver.position,
     passStyle: style,
     passerAccuracy,
-    defenders: situation.opponents
-      .filter((opponent) => normalizeRole(opponent.role) !== "GK")
-      .map((opponent) => ({
-        id: opponent.id,
-        position: opponent.position,
-        velocity: opponent.velocity,
-        speed: opponent.stats.speed,
-        acceleration: opponent.stats.acceleration,
-        tackle: opponent.stats.tackle ?? 65,
-      })),
+    defenders,
   });
+  // K9: nobody under the flight of a cross can cut it out, and a ball into the
+  // space behind the line is judged by the race for it.
+  const lane =
+    style === "cross" || style === "through"
+      ? { safety: 1 - interceptionChance, risk: interceptionChance }
+      : evaluatePassingLane(situation, target, travelSeconds);
   const misplacedChance = getMisplacedPassChance({
     passerAccuracy,
     pressure: situation.closePressure,
@@ -1827,7 +1905,7 @@ export function estimateShotExpectedGoal(input: {
   return clamp(
     base *
       angleFactor *
-      (0.35 + 0.65 * clamp01(input.sight)) *
+      (0.35 + 0.65 * (input.style === "header" ? 0.5 + 0.5 * clamp01(input.sight) : clamp01(input.sight))) *
       (1 - 0.22 * clamp01(input.pressure)) *
       (0.7 + 0.4 * clamp01(input.finishing)) *
       (0.85 + 0.3 * clamp01(input.keeperExposure)) *
@@ -2434,7 +2512,9 @@ function getAvailablePassStyles(
   if (situation.isOneTouchWindow && gap <= 25) styles.add("one_touch");
   if (gap >= 5 && gap <= 22 && progression >= -3) styles.add("one_two");
   if (lateral >= 34 && gap >= 30) styles.add("switch");
-  if (carrierAdvanced && carrierWide && receiverCentral) styles.add("cross");
+  const receiverInBox =
+    Math.abs(receiver.position.y - situation.goal.y) <= CHANCE_CREATION_BALANCE.crossReceiverDepth;
+  if (carrierAdvanced && carrierWide && receiverCentral && receiverInBox) styles.add("cross");
   if (nearByline && carrierWide && receiverCentral && progression <= 1) styles.add("cut_back");
   if (progression <= -2) styles.add("back");
 

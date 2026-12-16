@@ -52,6 +52,8 @@ export const BUILD_UP_BALANCE = Object.freeze({
   crowdedShotMaxPenalty: 44,
   recycleBonus: 11,
   switchFromCrowdBonus: 8,
+  /** K3: cross or cut-back with at least two team-mates in the box. */
+  deliveryBonus: 9,
   /** C1–C6: limits on the best short outlet (0–1) below which the ball is cleared. */
   clearDepth: 23,
   clearHalfWidth: 34,

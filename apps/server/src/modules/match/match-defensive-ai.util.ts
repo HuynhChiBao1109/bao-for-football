@@ -1405,7 +1405,7 @@ export const DEFENSIVE_ZONE_BALANCE = Object.freeze({
    * quick switches and one-twos open gaps.
    */
   reactionSeconds: 0.3,
-  slotError: 16,
+  slotError: 10,
   slotErrorTicks: 9,
   /** M11. */
   coverDistance: 7.5,

@@ -81,6 +81,8 @@ export const PASS_INTERCEPTION_BALANCE = Object.freeze({
   laneBaseChance: 0.45,
   maxLaneChance: 0.85,
   receptionBaseChance: 0.42,
+  /** K12: ground a defender loses turning to chase a ball played behind him. */
+  throughTurnUnits: 3.2,
   /** Pitch units of advantage that turn a reception contest fully. */
   receptionDistanceScale: 5,
   maxReceptionChance: 0.75,
@@ -166,6 +168,17 @@ function qualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
   return clamp(1 + (defender.tackle - passerAccuracy) / 160, 0.7, 1.3);
 }
 
+/** K12: a defender caught square has to turn; one already running back does not. */
+function getTurnDelay(input: PassInterceptionInput, defender: InterceptionDefender) {
+  if (input.passStyle !== "through") return 0;
+  const dx = input.to.x - defender.position.x;
+  const dy = input.to.y - defender.position.y;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return 0;
+  const towardBall = (defender.velocity.x * dx + defender.velocity.y * dy) / length;
+  return PASS_INTERCEPTION_BALANCE.throughTurnUnits * (1 - clamp(towardBall / 5, 0, 1));
+}
+
 type Candidate = PassInterceptionResult & { order: number; cleanShare: number };
 
 function groundCandidate(
@@ -185,7 +198,7 @@ function groundCandidate(
 
   if (projection.t >= balance.receptionT) {
     // Reception contest: whoever is nearer the arrival point gets there first.
-    const defenderToBall = distance(start, input.to);
+    const defenderToBall = distance(start, input.to) + getTurnDelay(input, defender);
     const receiverToBall = distance(input.receiverPosition, input.to);
     const advantage = receiverToBall - defenderToBall;
     const chance =
