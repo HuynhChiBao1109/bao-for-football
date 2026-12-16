@@ -1,0 +1,294 @@
+#!/usr/bin/env node
+/**
+ * Batch match simulation (plan.md, Phase 0.1 / 0.3).
+ *
+ *   npm run sim:batch                         # 200 matches, compare with the baseline
+ *   npm run sim:batch -- --matches 40         # quicker run
+ *   npm run sim:baseline                      # re-record test/fixtures/sim-baseline.json
+ *
+ * Options:
+ *   --matches N        number of matches (default 200)
+ *   --seed S           batch seed (default 20261216); same seed => same matches
+ *   --workers K        parallel child processes (default: CPU count - 1, max 8)
+ *   --out FILE         JSON report path (default tmp/sim-report-<date>.json)
+ *   --compare FILE     baseline to compare against (default test/fixtures/sim-baseline.json)
+ *   --no-compare       skip the baseline comparison
+ *   --save-baseline    write this run as the new baseline (to --compare path)
+ *   --tolerance T      relative change that flags a metric (default 0.15)
+ *   --fail-on-diff     exit with code 1 when a metric exceeds the tolerance
+ */
+const path = require("node:path");
+const fs = require("node:fs");
+const os = require("node:os");
+const { fork, execSync } = require("node:child_process");
+
+const ROOT = path.resolve(__dirname, "..");
+process.env.NODE_PATH = ROOT;
+require("node:module").Module._initPaths();
+require("ts-node").register({ transpileOnly: true, project: path.join(ROOT, "tsconfig.json") });
+
+const LAB = path.join(ROOT, "src/modules/match/simulation-lab");
+const { runBatchMatch } = require(path.join(LAB, "sim-batch.ts"));
+const { aggregateMetrics, checkTargets, compareToBaseline } = require(
+  path.join(LAB, "sim-metrics.ts"),
+);
+
+const DEFAULT_BASELINE = path.join(ROOT, "test/fixtures/sim-baseline.json");
+
+function parseArgs(argv) {
+  const args = {
+    matches: 200,
+    seed: 20261216,
+    workers: Math.max(1, Math.min(8, (os.availableParallelism?.() ?? os.cpus().length) - 1)),
+    out: null,
+    compare: DEFAULT_BASELINE,
+    saveBaseline: false,
+    tolerance: 0.15,
+    failOnDiff: false,
+    worker: false,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const key = argv[i];
+    const next = () => argv[++i];
+    if (key === "--matches") args.matches = Number(next());
+    else if (key === "--seed") args.seed = Number(next());
+    else if (key === "--workers") args.workers = Math.max(1, Number(next()));
+    else if (key === "--out") args.out = path.resolve(next());
+    else if (key === "--compare") args.compare = path.resolve(next());
+    else if (key === "--no-compare") args.compare = null;
+    else if (key === "--save-baseline") args.saveBaseline = true;
+    else if (key === "--tolerance") args.tolerance = Number(next());
+    else if (key === "--fail-on-diff") args.failOnDiff = true;
+    else if (key === "--worker") args.worker = true;
+    else throw new Error(`Unknown option ${key}`);
+  }
+  if (!Number.isInteger(args.matches) || args.matches < 1)
+    throw new Error("--matches must be >= 1");
+  if (!Number.isFinite(args.seed)) throw new Error("--seed must be a number");
+  return args;
+}
+
+// --- worker side ------------------------------------------------------------
+
+function runWorker() {
+  process.on("message", ({ config, indices }) => {
+    for (const index of indices) {
+      process.send({ type: "record", record: runBatchMatch(config, index) });
+    }
+    process.send({ type: "done" });
+  });
+}
+
+// --- parent side ------------------------------------------------------------
+
+function runShards(config, workers) {
+  const indices = Array.from({ length: config.matches }, (_, index) => index);
+  const shardCount = Math.min(workers, indices.length);
+  const records = new Array(config.matches);
+  let completed = 0;
+  const startedAt = Date.now();
+
+  return Promise.all(
+    Array.from({ length: shardCount }, (_, shard) => {
+      const shardIndices = indices.filter((index) => index % shardCount === shard);
+      return new Promise((resolve, reject) => {
+        const child = fork(__filename, ["--worker"], {
+          stdio: ["ignore", "inherit", "inherit", "ipc"],
+        });
+        child.on("message", (message) => {
+          if (message.type === "record") {
+            records[message.record.matchup.index] = message.record;
+            completed += 1;
+            if (completed % 10 === 0 || completed === config.matches) {
+              const seconds = ((Date.now() - startedAt) / 1000).toFixed(0);
+              process.stderr.write(`  ${completed}/${config.matches} trận (${seconds}s)\n`);
+            }
+          } else if (message.type === "done") {
+            child.disconnect();
+            resolve();
+          }
+        });
+        child.on("exit", (code) => {
+          if (code) reject(new Error(`worker ${shard} exited with code ${code}`));
+        });
+        child.on("error", reject);
+        child.send({ config, indices: shardIndices });
+      });
+    }),
+  ).then(() => records);
+}
+
+function gitCommit() {
+  try {
+    return execSync("git rev-parse --short HEAD", {
+      cwd: ROOT,
+      stdio: ["ignore", "pipe", "ignore"],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
+function localDate() {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function fmt(value) {
+  if (typeof value !== "number") return String(value);
+  return Number.isInteger(value) ? String(value) : value.toFixed(3);
+}
+
+function printReport(report, diffs, baseline) {
+  const { aggregate, targets } = report;
+  console.log(
+    `\n=== Batch: ${aggregate.matches} trận, seed ${report.config.seed}, commit ${report.gitCommit ?? "?"} ===`,
+  );
+  if (aggregate.unfinishedMatches) {
+    console.log(`!! ${aggregate.unfinishedMatches} trận không tới MATCH_END`);
+  }
+
+  console.log("\n-- Mục tiêu bóng đá (plan.md 0.1) --");
+  console.table(
+    targets.map((t) => ({
+      "Chỉ số": t.label,
+      "Giá trị": fmt(t.value),
+      "Mục tiêu": `${t.min} – ${t.max}`,
+      "": t.ok ? "OK" : "LỆCH",
+    })),
+  );
+
+  console.log("-- Trung bình mỗi trận --");
+  console.table(
+    Object.fromEntries(Object.entries(aggregate.perMatch).map(([k, v]) => [k, { value: fmt(v) }])),
+  );
+  console.table(
+    Object.fromEntries(Object.entries(aggregate.ratios).map(([k, v]) => [k, { value: fmt(v) }])),
+  );
+
+  console.log("-- Kích hoạt skill / trận --");
+  console.table(
+    Object.fromEntries(
+      Object.entries(aggregate.skillActivationsPerMatch).map(([k, v]) => [
+        k,
+        { value: fmt(v), "": v === 0 ? "KHÔNG BAO GIỜ" : "" },
+      ]),
+    ),
+  );
+
+  console.log("-- Khoảng cách sút trung bình theo vai trò (m) --");
+  const roleOrder = ["ST", "W", "CM", "DM", "FB", "CB", "GK"];
+  console.table(
+    roleOrder
+      .filter((role) => aggregate.shotDistanceByRole[role])
+      .map((role) => ({
+        role,
+        shots: aggregate.shotDistanceByRole[role].shots,
+        avgMeters: aggregate.shotDistanceByRole[role].avgMeters,
+      })),
+  );
+
+  if (baseline) {
+    const sameHashes =
+      baseline.config?.seed === report.config.seed &&
+      baseline.config?.matches === report.config.matches &&
+      JSON.stringify(baseline.finalFrameHashes) === JSON.stringify(report.finalFrameHashes);
+    console.log(
+      `-- So với baseline (commit ${baseline.gitCommit ?? "?"}, ${baseline.createdAt}) --`,
+    );
+    if (
+      baseline.config?.seed === report.config.seed &&
+      baseline.config?.matches === report.config.matches
+    ) {
+      console.log(
+        sameHashes
+          ? "Hash mọi trận GIỐNG HỆT baseline (không đổi hành vi)."
+          : "Hash trận KHÁC baseline (hành vi engine đã thay đổi).",
+      );
+    } else {
+      console.log("Cấu hình (seed / số trận) khác baseline: chỉ so được chỉ số, không so hash.");
+    }
+    const exceeded = diffs.filter((d) => d.exceeded);
+    if (!exceeded.length) {
+      console.log(`Không chỉ số nào lệch quá ${report.config.tolerance * 100}%.`);
+    } else {
+      console.table(
+        exceeded.map((d) => ({
+          metric: d.metric,
+          baseline: fmt(d.baseline),
+          current: fmt(d.current),
+          change: d.change === null ? "mới" : `${(d.change * 100).toFixed(1)}%`,
+        })),
+      );
+    }
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  if (args.worker) return runWorker();
+
+  const config = { matches: args.matches, seed: args.seed };
+  const startedAt = Date.now();
+  process.stderr.write(
+    `Chạy ${config.matches} trận với ${Math.min(args.workers, config.matches)} worker...\n`,
+  );
+  const records = await runShards(config, args.workers);
+  const unfinishedMatches = records.filter((record) => !record.finished).length;
+  const aggregate = aggregateMetrics(
+    records.map((record) => record.metrics),
+    { unfinishedMatches },
+  );
+
+  const report = {
+    createdAt: new Date().toISOString(),
+    gitCommit: gitCommit(),
+    durationSeconds: Math.round((Date.now() - startedAt) / 1000),
+    config: { ...config, tolerance: args.tolerance },
+    aggregate,
+    targets: checkTargets(aggregate),
+    finalFrameHashes: records.map((record) => record.finalFrameHash),
+    matches: records.map((record) => ({
+      ...record.matchup,
+      finished: record.finished,
+      score: `${record.metrics.homeGoals}-${record.metrics.awayGoals}`,
+      shots: record.metrics.shots,
+      fouls: record.metrics.fouls,
+      frames: record.metrics.frames,
+    })),
+  };
+
+  const out = args.out ?? path.join(ROOT, "tmp", `sim-report-${localDate()}.json`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(report, null, 2));
+
+  let baseline = null;
+  let diffs = [];
+  if (args.compare && !args.saveBaseline && fs.existsSync(args.compare)) {
+    baseline = JSON.parse(fs.readFileSync(args.compare, "utf8"));
+    diffs = compareToBaseline(baseline.aggregate, aggregate, { tolerance: args.tolerance });
+  }
+
+  printReport(report, diffs, baseline);
+  console.log(`\nBáo cáo: ${out} (${report.durationSeconds}s)`);
+
+  if (args.saveBaseline) {
+    const target = args.compare ?? DEFAULT_BASELINE;
+    const { matches: _matches, ...baselineReport } = report;
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, JSON.stringify(baselineReport, null, 2) + "\n");
+    console.log(`Đã ghi baseline: ${target}`);
+  }
+
+  if (args.failOnDiff && diffs.some((d) => d.exceeded)) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -34,46 +34,88 @@
 
 ---
 
-## Phase 0 – Lưới an toàn (P0)
+## Phase 0 – Lưới an toàn (P0) — ✅ Đã xong (2026-12-16)
 
 **Mục đích:** trước khi sửa engine phải đo được trận "trông có giống bóng đá không" và phát hiện được khi một thay đổi làm hỏng hành vi.
 
-### 0.1 Bộ chạy trận hàng loạt (batch sim)
-- Viết script `apps/server/scripts/sim-batch.ts`. Script chạy N trận (mặc định 200) theo nhiều seed, gọi `generateNextMatchTick` liên tục cho tới khi hết trận, rồi xuất JSON thống kê.
-- Các chỉ số thu thập theo trung bình mỗi trận:
+### Cách dùng
 
-| Chỉ số | Khoảng mục tiêu (gợi ý, chỉnh sau) |
+| Lệnh (trong `apps/server`) | Tác dụng |
 |---|---|
-| Bàn thắng / trận | 2.2 – 3.2 |
-| Cú sút / đội | 9 – 16 |
-| Tỉ lệ sút trúng đích | 30 – 45 % |
-| Đường chuyền / đội | 250 – 550 (theo thang tick hiện tại) |
-| Tỉ lệ chuyền thành công | 75 – 88 % |
-| Việt vị / trận | 1 – 5 |
-| Phạm lỗi / trận | 10 – 25 |
-| Thẻ vàng / trận | 2 – 5 |
-| Thẻ đỏ / trận | ≤ 0.2 |
-| Kích hoạt skill / trận | ghi nhận theo từng skill, không skill nào bằng 0 |
-| Khoảng cách sút trung bình theo vai trò | ST < W < CM < DM/FB < CB |
-| Bù giờ trung bình | hiệp 1: 1–3', hiệp 2: 3–6' |
-| Tỉ lệ trận `requiresWinner` phải đá hiệp phụ / luân lưu | ~20–30 % / ~10–15 % |
-| Tỉ lệ sút luân lưu thành công | 70 – 80 % |
+| `npm run sim:batch` | Chạy 200 trận (seed 20261216), in bảng chỉ số, so với baseline, ghi `tmp/sim-report-<ngày>.json` |
+| `npm run sim:batch -- --matches 40` | Chạy nhanh. Các tuỳ chọn khác: `--seed`, `--workers`, `--out`, `--no-compare`, `--tolerance`, `--fail-on-diff` |
+| `npm run sim:baseline` | Ghi lại `test/fixtures/sim-baseline.json`. Chỉ chạy khi thay đổi hành vi là **có chủ ý** |
+| `npm run test:determinism` | Test tất định và replay |
+| `npm run test:match` | Toàn bộ test của engine trận đấu |
 
-- **Hoàn thành khi:** chạy bằng `npm run sim:batch`, xuất file vào `apps/server/tmp/sim-report-<date>.json`, và in bảng tóm tắt ra console.
+200 trận mất khoảng 75 giây với 7 worker, mỗi trận khoảng 2 giây.
 
-### 0.2 Test tất định và replay
-- Test 1: hai lần chạy cùng seed phải cho chuỗi snapshot giống hệt nhau (so hash từng tick).
-- Test 2: chạy cùng seed nhưng chèn một lần đổi chiến thuật ở tick T. Mọi snapshot trước T phải giống hệt, và các tick sau T phải khác. Test này chứng minh mục tiêu "không tính trước".
-- Thêm bảng hoặc cột `match_commands` lưu danh sách lệnh HLV, mỗi lệnh gồm `{tick, teamId, type, payload}`. Tác dụng: có thể replay một trận từ seed cộng danh sách lệnh.
-- **Hoàn thành khi:** có `test/match-determinism.test.js`, chạy xanh.
+### 0.1 Bộ chạy trận hàng loạt (batch sim) — ✅
+- `scripts/sim-batch.js` là CLI chạy song song nhiều tiến trình con.
+- Thư mục `src/modules/match/simulation-lab/` chứa:
+  - `sim-roster.ts`: sinh đội giả lập theo seed, đủ 6 sơ đồ, chỉ số 68–82, skill phân theo vai trò. Một nửa số trận dùng chiến thuật mặc định, nửa còn lại dùng chiến thuật ngẫu nhiên.
+  - `sim-runner.ts`: `replayMatch` chạy trận **giống hệt `MatchService.getNextTick`** (mỗi lần 1 frame, frame mới dựng từ toàn bộ frame trước, lệnh HLV áp ngay trước frame được đóng dấu), và có `hashMatchSnapshot`.
+  - `sim-metrics.ts`: tính chỉ số chỉ từ snapshot (đúng những gì client thấy), gộp kết quả, kiểm tra mục tiêu và so với baseline.
+  - `sim-batch.ts`: sinh trận thứ i của một batch.
+- Các chỉ số mục tiêu (gợi ý, chỉnh sau):
 
-### 0.3 Chụp mốc chuẩn (baseline)
-- Chạy batch sim trên `master` hiện tại và lưu lại làm `baseline.json`.
-- Thêm script so sánh, báo những chỉ số lệch quá ±15 % so với baseline. Script này dùng cho mọi PR thuộc Phase 1–3.
+| Chỉ số | Khoảng mục tiêu | Baseline hiện tại |
+|---|---|---|
+| Bàn thắng / trận | 2.2 – 3.2 | **0.145** ❌ |
+| Cú sút / đội | 9 – 16 | **0.155** ❌ |
+| Tỉ lệ sút trúng đích | 30 – 45 % | 85.5 % ❌ (mẫu quá nhỏ) |
+| Tỉ lệ chuyền thành công | 75 – 88 % | **63.2 %** ❌ (148 lần cắt bóng / trận) |
+| Việt vị / trận | 1 – 5 | **0** ❌ |
+| Phạm lỗi / trận | 10 – 25 | **0.115** ❌ |
+| Thẻ vàng / trận | 2 – 5 | 0.045 ❌ |
+| Thẻ đỏ / trận | ≤ 0.2 | 0.005 ✅ |
+| Tỉ lệ hoà | 20 – 32 % | **87.5 %** ❌ |
+| Kích hoạt skill / trận | không skill nào bằng 0 | Chỉ DRIBBLE_MAGIC 0.12 và LIGHTNING_DRIBBLE 0.085 có kích hoạt. **4/6 skill không bao giờ kích hoạt** ❌ |
+| Khoảng cách sút theo vai trò | ST < W < CM < DM/FB < CB | ST 9.5 m, W 12.8 m, CM 18.4 m (quá ít cú sút để kết luận) |
+| Bù giờ trung bình | hiệp 1: 1–3', hiệp 2: 3–6' | chưa có (Phase 2.7) |
+| Tỉ lệ trận `requiresWinner` phải đá hiệp phụ / luân lưu | ~20–30 % / ~10–15 % | chưa có (Phase 2.8) |
+| Tỉ lệ sút luân lưu thành công | 70 – 80 % | chưa có (Phase 2.8) |
+
+### 0.2 Test tất định và replay — ✅
+- File `test/match-determinism.test.js` có 5 test, đều xanh:
+  1. Cùng seed và cùng đội hình thì chuỗi hash từng frame giống hệt nhau.
+  2. Khác seed thì ra trận khác.
+  3. Chèn lệnh đổi chiến thuật ở frame 120: frame 0–119 **giống hệt**, frame 120 đã mang chiến thuật mới, chiến thuật đối thủ không đổi. Test này chứng minh mục tiêu "không tính trước".
+  4. Chạy qua `MatchService` thật (Redis giả lập có round-trip JSON như production), gọi `updateTactics` ở frame 120. Replay từ replay log mà service ghi lại cho ra hash **khớp từng frame** với trận live.
+  5. Frame cuối trận lưu `replayLog` vào DB cùng lúc với trạng thái FINISHED.
+- **Replay log (thay cho `match_commands`):**
+  - Cột JSON `matches.replay_log` gồm `{version, simulationSeed, homeTeamId, homeLineup, awayLineup, commands[]}`. Migration là `1787318400000-AddMatchReplayLog`.
+  - Mỗi lệnh có dạng `{type, frameId, side, payload}`, trong đó `frameId` là frame đầu tiên chịu tác dụng của lệnh.
+  - Code dùng chung nằm ở `match-commands.util.ts` (`applyMatchCommand`, `applyMatchCommandsForFrame`), nên server và replay áp lệnh cùng một cách.
+  - Replay log được ghi vào Redis khi bắt đầu hoặc reset trận, cập nhật mỗi lần đổi chiến thuật, và lưu vào DB khi đổi chiến thuật và khi kết thúc trận. Trận khôi phục giữa chừng (Redis mất dữ liệu) thì không có replay (`null`).
+  - Phase 2.1 sẽ mở rộng `MatchCommand` thêm các loại lệnh `substitution`, `formation`…
+
+### 0.3 Chụp mốc chuẩn (baseline) — ✅
+- File `test/fixtures/sim-baseline.json` (commit `c9b0edc`) gồm chỉ số gộp và hash frame cuối của từng trận trong 200 trận.
+- `npm run sim:batch` tự so với baseline:
+  - Báo **"Hash mọi trận GIỐNG HỆT"** khi hành vi không đổi. Đây là điều kiện bắt buộc cho các refactor ở Phase 4.
+  - Liệt kê các chỉ số lệch quá ±15 %.
+  - Có `--fail-on-diff` để dùng trong CI.
+- Đã kiểm tra: chạy lại ở tiến trình khác vẫn ra hash giống hệt baseline.
+
+### Phát hiện từ baseline (ảnh hưởng thứ tự Phase 1)
+1. **Engine gần như không sút:** trung bình 0.31 cú sút và 0.145 bàn mỗi trận, 87.5 % số trận hoà, hầu hết 0–0. Ngay cả fixture có sẵn trong `test/match-flow.test.js` cũng chỉ có 0–1 cú sút. Đây là vấn đề lớn nhất, nên đưa **1.3 (tầm sút)** lên làm đầu tiên và mở rộng thành "vì sao không sút" (mục 1.0).
+2. **Bóng chủ yếu được giải quyết bằng cắt bóng:** 148 lần cắt bóng và 177 lần rê bóng mỗi trận, chỉ 2.9 lần tắc bóng, gần như không có phạm lỗi, không có việt vị. Đây là bằng chứng cho mục 1.5 (cắt bóng theo vị trí neo) và 1.6.
+3. **Skill:** charge của skill rê bóng và Eagle Eye có lên 100 nhưng hầu như không được dùng. Skill sút không bao giờ nạp vì không có cú sút. Tank Tackle không bao giờ kích hoạt. Những điểm này xác nhận mục 1.2.
+4. **Thời gian:** một trận trung bình có **~591 frame** (không phải 900). Đồng hồ trận (0–360 s) tăng đúng bằng `durationMs` của mỗi frame, và auto-tick cũng đợi đúng `durationMs`. Đã sửa lại mục 2.7 và mục 10 cho đúng.
+5. **Hiệu năng runtime:** mỗi tick server ghi **toàn bộ timeline** vào Redis. Cuối trận timeline khoảng 50 MB JSON, nên mỗi tick cuối trận phải serialize khoảng 50 MB, và engine cũng nhận toàn bộ lịch sử. Đã thêm mục 1.7.
 
 ---
 
 ## Phase 1 – Sửa logic sai (P0)
+
+> Thứ tự làm đề xuất (theo baseline Phase 0): **1.0 → 1.3 → 1.5 → 1.6 → 1.2 → 1.4 → 1.1 → 1.7**.
+> Mỗi việc: chạy `npm run sim:batch` trước và sau, đưa bảng so sánh vào PR, rồi chạy `npm run sim:baseline` khi đã chấp nhận thay đổi.
+
+### 1.0 Vì sao engine gần như không sút (mới, từ baseline)
+- Trong batch, ghi lại ở mỗi frame có người cầm bóng trong 1/3 sân cuối: điểm của lựa chọn `shoot` so với các lựa chọn khác, và lý do lựa chọn `shoot` bị loại (xG < 0.075, tầm sút, kém hơn chuyền / dẫn 8 điểm, bị chặn…). Dữ liệu này đã có sẵn trong `snapshot.tactical.attackingDecision.scores`.
+- Thêm vào `sim-metrics.ts`: số lần người cầm bóng vào vòng cấm, số lần có lựa chọn sút hợp lệ, phân bố lý do bị loại.
+- **Hoàn thành khi:** biết được cổng nào đang chặn cú sút, có đề xuất sửa kèm số liệu. Phần sửa tự nó nằm ở 1.3.
 
 ### 1.1 Thẻ đỏ phải đuổi người (L24.1-1)
 - **Hiện trạng:** `match-tackle.util.ts` trả về `"red"` nhưng cầu thủ vẫn ở lại trên sân.
@@ -116,6 +158,17 @@
 - Tách thành một bước `resolveDribbleDuel(attacker, defender)` dùng `dribbling`, `agility`, `balance` (của người rê) đấu với `tackling`, `positioning`, `strength` (của người phòng ngự). Có 3 kết quả: vượt qua, mất bóng, phạm lỗi.
 - Bước tắc bóng hiện tại chỉ áp dụng khi người phòng ngự chủ động tắc. Hai bước không được trùng nhau.
 - **Test:** tỉ lệ rê thành công nằm trong khoảng 45–65 % và tăng theo chênh lệch chỉ số.
+
+### 1.7 Không lưu toàn bộ timeline vào Redis mỗi tick (mới, từ baseline)
+- **Hiện trạng:**
+  - `getNextTick` đọc rồi ghi lại toàn bộ `timeline` (~600 snapshot, ~50 MB JSON cuối trận) vào Redis ở mỗi tick.
+  - `generateNextMatchTick` nhận toàn bộ lịch sử.
+  - Test chạy qua service với round-trip JSON mất khoảng 130 giây cho một trận, so với khoảng 2 giây khi chạy trong bộ nhớ.
+- **Cách làm:**
+  1. Đo xem `generateNextMatchTick` thực sự đọc bao nhiêu frame trước. Có thể dùng `hasPostChallengeControlProtection`, cửa sổ phản pressing, combination… Chỉ cần giữ N frame cuối, kèm các bộ đếm cần thiết.
+  2. Giữ trong Redis N frame cuối cộng replay log. Toàn bộ timeline đã dựng lại được từ replay log nếu cần.
+  3. GET trận và client chỉ cần `latestSnapshot` cộng N frame cuối.
+- **Hoàn thành khi:** `npm run sim:batch` báo hash **giống hệt** baseline, và thời gian xử lý một tick không tăng theo số frame đã đá.
 
 ---
 
@@ -173,10 +226,16 @@
 
 ### 2.7 Thời lượng trận & bù giờ (đã chốt; L24.1-6)
 - **Định hướng:** giống chế độ tự động đá của FIFA Online 4 mobile. Trận chạy liên tục, đồng hồ rút gọn, người chơi xem và chỉ đạo, **không có nút tạm dừng**.
-- **Đã chốt:** giữ tỉ lệ 4 s thật cho 1 phút trận (360 s hoạt động = 90', tức 900 tick). Tách hai khái niệm:
-  - **Thời gian trận cho mỗi tick:** cố định là 6 s trận / tick. Engine và cân bằng dựa vào con số này.
-  - **Thời gian thật giữa hai tick:** hằng số `MATCH_REALTIME_PER_TICK_MS`, mặc định 400 ms. Đây là chỗ chỉnh được sau. Hằng số này tách ra từ `SIM_TICK_MS` hiện có. Phải rà lại những chỗ đang dùng `SIM_TICK_MS` như "thời gian trận", vì những chỗ đó phải giữ nguyên 6 s trận / tick.
-- Tốc độ phát **x2** (200 ms / tick) chỉ có ở trận PvE và PvP async. PvP realtime luôn ở x1. Xem lý do ở mục 10.
+- **Đã chốt:** giữ tỉ lệ 4 s thật cho 1 phút trận (360 s hoạt động = 90').
+- **Cách engine đang chạy (đo ở Phase 0):**
+  - Mỗi frame có `durationMs` riêng (thời gian diễn hoạt, khoảng 400–1 350 ms).
+  - Đồng hồ trận tăng đúng bằng `durationMs`, trừ các frame đóng băng đồng hồ.
+  - Auto-tick cũng đợi đúng `durationMs` trước frame kế tiếp.
+  - Một trận trung bình có **~591 frame**. Các hằng số của engine (tốc độ chạy, thể lực, charge) được tính theo thời gian, không theo số frame.
+- **Tốc độ phát `playbackSpeed`** (1 hoặc 2) lưu trong runtime state:
+  - Auto-tick đợi `durationMs / playbackSpeed`, và frontend phát animation nhanh tương ứng.
+  - Engine, đồng hồ trận và kết quả **không đổi**, nên replay vẫn khớp.
+  - x2 chỉ có ở trận PvE và PvP async. PvP realtime luôn ở x1. Xem lý do ở mục 10.
 - **Bù giờ:**
   - Cộng dồn thời gian chết theo hiệp, tính theo phút trận: bàn thắng ~0.5', thay người ~0.5' mỗi lần dừng, thẻ ~0.3', chấn thương ~1', các tình huống cố định kéo dài.
   - Làm tròn lên, kẹp trong khoảng 1–6' (hiệp 1 thường 1–3'). Thông báo số phút bù khi đồng hồ chạm 45' hoặc 90'.
@@ -311,9 +370,10 @@ Tách theo thứ tự ít phụ thuộc trước:
 
 | Sprint (1–2 tuần) | Nội dung |
 |---|---|
-| S1 | Phase 0 (batch sim, test tất định, baseline) + 1.4 (chuẩn hoá vai trò và hằng số) |
-| S2 | 1.1 thẻ đỏ + 1.2 cổng skill / Eagle Eye + 1.3 tầm sút |
-| S3 | 1.5 cắt bóng + 1.6 rê bóng + cân bằng lại + 4.1 xoá code chết |
+| S1 | ✅ Phase 0 (batch sim, test tất định, replay log, baseline) |
+| S2 | 1.0 chẩn đoán không sút + 1.3 tầm sút + 1.5 cắt bóng |
+| S3 | 1.6 rê bóng + 1.2 cổng skill / Eagle Eye + 1.4 chuẩn hoá vai trò + cân bằng lại |
+| S3b | 1.1 thẻ đỏ + 1.7 Redis timeline + 4.1 xoá code chết |
 | S4 | 2.1 hàng đợi lệnh + 2.6 width/box + 2.7 bù giờ + Frontend 5.1 (chiến thuật) |
 | S5 | 2.2 thay người + 2.3 đổi sơ đồ + 2.8 hiệp phụ / luân lưu + Frontend 5.1 (thay người, sơ đồ) + 5.3 |
 | S6 | 2.4 chỉ đạo + 2.5 hô hào + Phase 3.1–3.2 + Frontend 5.2, 5.4 |
@@ -346,17 +406,17 @@ Tách theo thứ tự ít phụ thuộc trước:
 | 3 | Thời lượng trận | **Như chế độ tự động đá của FIFA Online 4 mobile:** trận chạy liên tục, đồng hồ rút gọn, **có bù giờ**. Trận bắt buộc có đội thắng (`requiresWinner`) thì đá **hiệp phụ** rồi **luân lưu**, không có kết quả hoà | 2.7, 2.8 |
 | 4 | PvP | **Làm PvP async trước** (đấu với AI dùng đội hình người kia). PvP realtime làm sau | 6, 6.1 |
 | 5 | Tạm dừng trận | **Không cho tạm dừng.** Mọi can thiệp đều diễn ra khi trận đang chạy | 0.1, 2.1, 9 |
-| 6 | Tỉ lệ thời gian | **Giữ 4 s thật / 1 phút trận** (900 tick / 90'). Tách "thời gian trận" khỏi "tốc độ phát". Chỉ thêm x2 cho trận không có người đối diện (chi tiết ở dưới) | 2.7 |
+| 6 | Tỉ lệ thời gian | **Giữ 4 s thật / 1 phút trận** (360 s hoạt động / 90', khoảng 591 frame). Tách "thời gian trận" khỏi "tốc độ phát". Chỉ thêm x2 cho trận không có người đối diện (chi tiết ở dưới) | 2.7 |
 | 7 | Chế độ bắt buộc có đội thắng | **Chỉ cup / vòng loại trực tiếp.** Các chế độ khác để mặc định cho phép hoà, xem lại khi chế độ simulation hoàn thiện | 2.8 |
 | 8 | Phong cách HLV cho đội PvP | **Chưa làm.** Đội PvP async dùng AI HLV mặc định. Bổ sung style HLV ở bản cập nhật sau | 6.1 |
 
 ### Vì sao giữ 4 s / phút (khuyến nghị)
-1. **Không phải cân bằng lại.** Mọi hằng số hiện tại đều được chỉnh theo 900 tick / 90': tốc độ chạy theo tick, thể lực, charge skill, nhịp chuyền. Đổi tỉ lệ sẽ phải chỉnh lại gần như toàn bộ engine.
+1. **Không phải cân bằng lại.** Mọi hằng số hiện tại (tốc độ chạy, thể lực, charge skill, nhịp chuyền) đều được chỉnh theo 360 s hoạt động / 90'. Đổi tỉ lệ sẽ phải chỉnh lại gần như toàn bộ engine.
 2. **Hợp với mobile.** Một trận khoảng 6,5–7 phút kể cả bù giờ, hoặc khoảng 9–10 phút nếu có hiệp phụ và luân lưu. Độ dài này vừa cho một phiên chơi tự động đá.
 3. **Không tạm dừng vẫn ổn**, vì HLV không phải thao tác từng tick: lệnh thay người xếp hàng chờ tới lần bóng chết, preset chiến thuật bấm 1 lần, và có gợi ý thay người.
 4. **Tách "thời gian trận" khỏi "tốc độ phát":**
-   - Engine luôn sinh 900 tick / 90'. Thời gian thật giữa hai tick lấy từ hằng số `MATCH_REALTIME_PER_TICK_MS` (mặc định 400 ms).
-   - Muốn đổi trải nghiệm chỉ cần đổi hằng số này, không đụng tới logic.
+   - Engine luôn tính trận theo thời gian trận (360 s / 90'). Thời gian thật giữa hai frame là `durationMs / playbackSpeed`.
+   - Muốn đổi trải nghiệm chỉ cần đổi tốc độ phát, không đụng tới logic.
    - Có thể thêm **x2** cho các trận PvE hoặc PvP async, vì không có người thứ hai bị ảnh hưởng. PvP realtime luôn ở x1.
    - Không có tốc độ chậm hơn x1.
 5. **Điều kiện xem lại:** sau khi có UI HLV (Phase 5), đo xem bao lâu từ lúc HLV gửi lệnh tới lúc lệnh được áp dụng, và người chơi thấy không kịp thao tác thường xuyên đến đâu. Chỉ đổi tỉ lệ nếu người chơi thử thấy không kịp thao tác.

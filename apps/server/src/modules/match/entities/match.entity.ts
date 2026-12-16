@@ -14,6 +14,7 @@ import { CampainMatchEntity } from "src/modules/campain/entities/campain-match.e
 import { MatchEventEntity } from "./match-event.entity";
 import { MatchPlayerStatsEntity } from "./match-player-stats.entity";
 import { TeamEntity } from "src/modules/team/entities/team.entity";
+import type { MatchReplayLog } from "../match-commands.util";
 
 @Entity("matches")
 export class MatchEntity extends AbstractEntity {
@@ -65,6 +66,10 @@ export class MatchEntity extends AbstractEntity {
 
   @Column({ name: "timeline", type: "json", nullable: true })
   timeline: Record<string, unknown>[] | null;
+
+  /** Seed, kickoff lineups and coach commands: replays the match frame by frame. */
+  @Column({ name: "replay_log", type: "json", nullable: true })
+  replayLog: MatchReplayLog | null;
 
   @OneToOne(() => CampainMatchEntity, (campainMatch) => campainMatch.match, {
     onDelete: "CASCADE",

@@ -171,6 +171,7 @@ export class MatchRepository {
           awayScore: 0,
           latestSnapshot: null,
           timeline: [],
+          replayLog: null,
           homeLineup: lineups?.homeLineup ?? null,
           awayLineup: lineups?.awayLineup ?? null,
           endedAt: null,
