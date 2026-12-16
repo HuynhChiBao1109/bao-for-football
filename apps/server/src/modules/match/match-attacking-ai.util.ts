@@ -1127,7 +1127,11 @@ export function createAttackingIntentions(
     if (!player) return;
     const gapMeters = metersBetween(player.position, focus);
     intent.isUrgent =
-      (isForwardCarrier && gapMeters > MIDFIELD_BALANCE.layoffMeters) ||
+      (isForwardCarrier &&
+        gapMeters >
+          (intent.midfieldDuty === "connector"
+            ? MIDFIELD_BALANCE.connectorSprintMeters
+            : MIDFIELD_BALANCE.anchorSprintMeters)) ||
       situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
   });
   const spaced = deconflictIntentTargets(timedCandidates, situation.direction);

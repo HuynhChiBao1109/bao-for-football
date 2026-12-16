@@ -209,6 +209,8 @@ const PASS_SPEED_UNITS_PER_TICK = MOVEMENT.passSpeed * SIM_TICK_SECONDS * 0.78;
 const SHOT_SPEED_UNITS_PER_TICK = MOVEMENT.shotSpeed * SIM_TICK_SECONDS * 1.18;
 const PLAYER_MOVEMENT_TEMPO_MULTIPLIER = 1.3;
 const LOOSE_BALL_CHASE_MULTIPLIER = 1.5;
+/** N20: a midfielder sprinting up to a forward who has nobody to play to. */
+const URGENT_SUPPORT_MULTIPLIER = 1.25;
 const PASS_RECEIVE_WINDOW_SECONDS = PASS_FRAME_DURATION_MS / 1000;
 export const FRAMES_PER_ACTION = 7;
 export const ACTIONS_PER_HALF = 14;
@@ -13846,6 +13848,8 @@ function projectPlayers(input: {
               // A defender chasing a runner does not slow down for the pass (X6).
               passInFlight:
                 passInFlight && movementUrgency !== "sprint" && aiState !== "TRACK_RUNNER",
+              isUrgentSupport:
+                onAttack && movementUrgency === "sprint" && Boolean(attackingIntent?.isUrgent),
             }));
       updatePlayerMovement(movementPlayer, movementDeltaSeconds, movementSpeedMultiplier);
     }
@@ -14319,13 +14323,14 @@ function getMovementDeltaScale(input: {
   isPress: boolean;
   onAttack: boolean;
   passInFlight: boolean;
+  isUrgentSupport?: boolean;
 }) {
   if (input.isKeeperAction) return 1.15;
   if (input.isLooseBallChase) return LOOSE_BALL_CHASE_MULTIPLIER;
   if (input.isIntendedReceiver) return 1.08;
   if (input.passInFlight && !input.onAttack) return input.isPress ? 0.58 : 0.72;
   if (input.isPress) return 0.78;
-  return 1;
+  return input.isUrgentSupport ? URGENT_SUPPORT_MULTIPLIER : 1;
 }
 
 function getRoleMoveFactor(player: InternalLineupPlayer, intent: PlayerMoveIntent): number {

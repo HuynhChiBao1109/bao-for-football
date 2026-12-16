@@ -27,6 +27,9 @@ export const MIDFIELD_BALANCE = Object.freeze({
   progressDepth: 62,
   /** A forward always needs a midfielder this close to lay the ball off (N20). */
   layoffMeters: 17,
+  /** N20: beyond these gaps he sets off at full speed, before the forward is stranded. */
+  connectorSprintMeters: 13,
+  anchorSprintMeters: 23,
   /** Pocket search around the duty's base point. */
   pocketStepX: 3.5,
   pocketStepY: 3,
