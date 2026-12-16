@@ -119,6 +119,8 @@ export type AttackingRunDecision = {
   rejectedPassReason: string | null;
   scores: Array<{ state: RunTimingState; runType: TimedRunType; score: number }>;
   nextMemory: RunTimingMemory;
+  /** The runner holds a box spot (plan.md 1.8); its target overrides the structure target. */
+  attacksBox?: boolean;
 };
 
 export type AttackingRunTimingEvaluation = {
@@ -518,9 +520,11 @@ function evaluateRunner(input: {
       score += carrierCanRelease ? 7 : 1;
     } else if (state === "CheckBack") {
       score += currentStatus === "offside" ? 20 + offsideDuration * 5 : 0;
-      score += input.defenseDepth === "deep" ? 14 : 0;
+      // Against a deep block some forwards drop, but most keep pinning the
+      // line; the old +14 / +20 made almost everyone come short (Phase 7).
+      score += input.defenseDepth === "deep" ? 4 : 0;
     } else if (state === "OfferSupport") {
-      score += input.defenseDepth === "deep" ? 20 : 7;
+      score += input.defenseDepth === "deep" ? 8 : 7;
       score += input.allowDeepRun ? -7 : 10;
     } else if (state === "HoldPosition") {
       score += currentStatus === "offside" && offsideDuration < ATTACKING_RUN_BALANCE.prolongedOffsideTicks ? 15 : 4;
@@ -605,6 +609,7 @@ function evaluateRunner(input: {
 
   return {
     playerId: input.runner.id,
+    attacksBox: Boolean(input.boxSpot) && selected.state === "PrepareRun",
     state: selected.state,
     runType: selected.runType,
     lane: input.lane,

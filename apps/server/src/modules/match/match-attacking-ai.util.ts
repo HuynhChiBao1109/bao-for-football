@@ -10,6 +10,11 @@ import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
 import {
+  estimatePassInterceptionChance,
+  getMisplacedPassChance,
+  isLoftedPassStyle,
+} from "./match-pass-interception.util";
+import {
   ATTACKING_RUN_BALANCE,
   type AttackingRunDecision,
   type AttackingRunTimingEvaluation,
@@ -44,6 +49,7 @@ export type AttackingPlayerStats = {
   acceleration: number;
   speed: number;
   stamina: number;
+  tackle?: number;
   ballControl?: number;
   agility?: number;
   confidence?: number;
@@ -88,6 +94,8 @@ export type AttackingTactics = {
   riskTolerance: number;
   width?: number;
   playersInBox?: number;
+  /** Team defensive-line height 0–1 (rest-defence depth while attacking). */
+  defensiveLine?: number;
   cornerCommitment?: number;
   freeKickCommitment?: number;
   buildUpStyle?: TeamPlayStyle;
@@ -227,6 +235,8 @@ export type PassOptionMetrics = {
   progression: number;
   laneSafety: number;
   interceptionRisk: number;
+  /** Chance that the pass is cut out, from the model that resolves it. */
+  interceptionChance?: number;
   receiverSpace: number;
   receptionQuality: number;
   movementValue: number;
@@ -332,7 +342,7 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   /** Metres; hard cap on any shot, whatever the role range (plan.md 1.3). */
   shotMaximumDistance: 34,
   /** Shots below this xG are never taken. */
-  minimumShotXg: 0.015,
+  minimumShotXg: 0.025,
   /**
    * xG at which the shot utility reaches ~63 (1 − e⁻¹) on the 0–100 option
    * scale: 0.02 xG ≈ 49, 0.04 ≈ 74, 0.08 ≈ 93.
@@ -348,7 +358,20 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
    * 0.1 expected xG ≈ +23, 0.05 ≈ +15, 0.01 ≈ +4.
    */
   passChanceWeight: 28,
+  /** Passes shorter than this (metres) lose up to tooShortPassPenalty points. */
+  comfortablePassMeters: 8,
+  tooShortPassPenalty: 14,
   passChanceXgScale: 0.06,
+  /**
+   * Utility lost per unit of real interception risk: losing the ball in front
+   * of one's own goal costs far more than in the opponent's box.
+   */
+  turnoverCostOwnGoal: 62,
+  turnoverCostOpponentGoal: 26,
+  /** S1: utility moved from shooting now to carrying on when that is clearly better. */
+  carryToShootGain: 46,
+  carryToShootMinMeters: 9,
+  carryToShootClearUnits: 9,
   directPassPenalty: 18,
   directPassRequiredAdvantage: 10,
   midfieldConnectionBonus: 12,
@@ -382,6 +405,7 @@ export function normalizeAttackingTactics(
     riskTolerance: clamp01(tactics.riskTolerance ?? tactics.risk ?? 0.5),
     width: clamp01(tactics.width ?? 0.5),
     playersInBox: clamp01(tactics.playersInBox ?? 0.5),
+    defensiveLine: clamp01(tactics.defensiveLine ?? 0.5),
   };
 }
 
@@ -454,7 +478,9 @@ export function collectAttackingSituation(
     carrier: input.carrier,
     runners: input.teammates,
     defenders: input.opponents,
-    pressure,
+    // Close pressure, not area congestion: the latter is ~1 in every final
+    // third and made every runner abort his run (plan.md Phase 7).
+    pressure: closePressure,
     possessionTicks: input.possessionTicks,
     tactics: {
       tempo: base.tactics.tempo,
@@ -473,6 +499,7 @@ export function collectAttackingSituation(
     compactness: base.tactics.compactness,
     directness: base.tactics.directness,
     isTransition: base.isTransition,
+    defensiveLine: base.tactics.defensiveLine,
   });
   return { ...base, runTiming, attackingStructure };
 }
@@ -540,6 +567,25 @@ export function scoreAttackingOptions(
     ...option,
     baseScore: softCapOptionScore(scoreOption(situation, option)),
   }));
+  // S1: compare "shoot now" with "carry on, then shoot" before anything else.
+  const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
+  const carryToShoot = carryOption?.carry
+    ? evaluateCarryToShoot(situation, carryOption.carry, carryOption.target)
+    : 0;
+  if (carryOption && carryToShoot > 0) {
+    const shift = ATTACKING_AI_BALANCE.carryToShootGain * Math.min(1, carryToShoot * 1.6);
+    const bestShot = Math.max(
+      ...scored.filter((option) => option.kind === "shoot").map((option) => option.baseScore),
+      0,
+    );
+    scored.forEach((option) => {
+      if (option.kind === "shoot") option.baseScore = Math.max(0, option.baseScore - shift);
+    });
+    if (bestShot > 0) {
+      // The carry is worth the (better) shot it leads to.
+      carryOption.baseScore = Math.max(carryOption.baseScore, Math.min(94, bestShot));
+    }
+  }
   const bestPassScore = Math.max(
     ...scored.filter((option) => option.kind === "pass").map((option) => option.baseScore),
     0,
@@ -826,6 +872,7 @@ export function createAttackingIntentions(
     const timingMustOverride =
       timing.currentStatus === "offside" ||
       timing.predictedStatus === "offside" ||
+      Boolean(timing.attacksBox) ||
       ["ReceivePass", "TriggerRun", "CurveRun", "CheckBack"].includes(timing.state);
     const preserveAssignedTarget = preserveCombinationTarget || !timingMustOverride;
     return {
@@ -1233,7 +1280,36 @@ function createPassOption(
     style === "through" && runTiming
       ? (runTiming.timingQuality - 0.5) * 0.12 - runTiming.predictedOffsideRisk * 0.1
       : 0;
-  const completionProbability = clamp01(
+  // The same models that resolve the pass (logic.md 25.4), so the carrier sees
+  // the defender who would cut it out.
+  const passerAccuracy = isLoftedPassStyle(style)
+    ? situation.carrier.stats.longPass * 0.6 + situation.carrier.stats.vision * 0.4
+    : situation.carrier.stats.pass * 0.6 + situation.carrier.stats.vision * 0.4;
+  const interceptionChance = estimatePassInterceptionChance({
+    from: situation.ball,
+    to: target,
+    receiverPosition: receiver.position,
+    passStyle: style,
+    passerAccuracy,
+    defenders: situation.opponents
+      .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+      .map((opponent) => ({
+        id: opponent.id,
+        position: opponent.position,
+        velocity: opponent.velocity,
+        speed: opponent.stats.speed,
+        acceleration: opponent.stats.acceleration,
+        tackle: opponent.stats.tackle ?? 65,
+      })),
+  });
+  const misplacedChance = getMisplacedPassChance({
+    passerAccuracy,
+    pressure: situation.closePressure,
+    passDistance,
+    passStyle: style,
+  });
+  const deliveryChance = (1 - interceptionChance) * (1 - misplacedChance);
+  const perceivedCompletion = clamp01(
     0.13 +
       passerQuality * 0.42 +
       lane.safety * 0.28 +
@@ -1243,6 +1319,9 @@ function createPassOption(
       rangePenalty -
       deliveryDifficultyPenalty +
       throughTimingAdjustment,
+  );
+  const completionProbability = clamp01(
+    deliveryChance * (0.78 + perceivedCompletion * 0.22),
   );
   const lineBreakValue = clamp01(
     Math.max(0, progression) * 0.72 +
@@ -1363,6 +1442,7 @@ function createPassOption(
       progression,
       laneSafety: lane.safety,
       interceptionRisk: lane.risk,
+      interceptionChance,
       receiverSpace,
       receptionQuality,
       movementValue,
@@ -1492,9 +1572,17 @@ export function estimateShotExpectedGoal(input: {
   footFit: number;
   style: AttackingShotStyle;
 }): number {
-  const base = 0.85 * Math.exp(-input.distanceToGoal / 7.5);
-  const lateralAngle = Math.atan2(input.lateralMeters, Math.max(0.5, input.depthMeters));
-  const centrality = Math.pow(Math.max(0, Math.cos(lateralAngle)), 1.6);
+  const base = 0.95 * Math.exp(-input.distanceToGoal / 8);
+  // Shooting angle: the angle between the posts seen from the shot, relative
+  // to a central shot at the same distance; tight angles are much harder
+  // (plan.md Phase 7). The posts are the engine's (x 41.5–58.5, ≈ 11.6 m),
+  // the same goal the shot error and the UI use.
+  const halfGoal = 5.78;
+  const depth = Math.max(0.3, input.depthMeters);
+  const lateral = Math.abs(input.lateralMeters);
+  const goalAngle = Math.abs(Math.atan2(lateral + halfGoal, depth) - Math.atan2(lateral - halfGoal, depth));
+  const centralGoalAngle = 2 * Math.atan2(halfGoal, Math.max(0.3, input.distanceToGoal));
+  const angleFactor = clamp(Math.pow(goalAngle / centralGoalAngle, 1.2), 0, 1);
   const styleFactor: Record<AttackingShotStyle, number> = {
     normal: 1,
     long_range: 1,
@@ -1505,7 +1593,7 @@ export function estimateShotExpectedGoal(input: {
   };
   return clamp(
     base *
-      (0.25 + 0.75 * centrality) *
+      angleFactor *
       (0.35 + 0.65 * clamp01(input.sight)) *
       (1 - 0.22 * clamp01(input.pressure)) *
       (0.7 + 0.4 * clamp01(input.finishing)) *
@@ -1634,7 +1722,7 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     );
     const styleBonus =
       option.passStyle === "switch"
-        ? 5 + pass.switchPlayValue * 7
+        ? 2 + pass.switchPlayValue * 4
         : option.passStyle === "back"
           ? situation.closePressure * 9 + pass.possessionRetention * 3
           : option.passStyle === "one_touch"
@@ -1644,6 +1732,14 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
             : 0;
     const receiveSettlePenalty =
       situation.isSettlingAfterReceive && dangerousRunBonus === 0 && comboBonus <= 0 ? 16 : 0;
+    // Passes of a few metres to a teammate standing next to the carrier are
+    // rare in real football unless he is closed down (plan.md Phase 7).
+    const passMeters = metersBetween(situation.carrier.position, option.target);
+    const tooShortPenalty =
+      option.passStyle === "one_two" || situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold
+        ? 0
+        : clamp((ATTACKING_AI_BALANCE.comfortablePassMeters - passMeters) / ATTACKING_AI_BALANCE.comfortablePassMeters, 0, 1) *
+          ATTACKING_AI_BALANCE.tooShortPassPenalty;
     return withCurrentActionBonus(
       situation,
       option,
@@ -1667,12 +1763,14 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         dangerousRunBonus +
         pass.timingQuality * 8 +
         personalityPassBias -
-        pass.interceptionRisk * 24 -
+        pass.interceptionRisk * 12 -
+        (pass.interceptionChance ?? pass.interceptionRisk) * getTurnoverCost(situation) -
         pass.predictedOffsideRisk * 40 -
         pass.directPassPenalty -
         backwardPassPenalty -
         lowProgressPassPenalty -
         receiveSettlePenalty -
+        tooShortPenalty -
         option.executionError * 6,
     );
   }
@@ -1704,6 +1802,57 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     return score;
   }
   return 0;
+}
+
+/** What losing the ball here costs: much near the own goal, little near theirs. */
+function getTurnoverCost(situation: AttackingSituation): number {
+  const progress = clamp01(1 - Math.abs(situation.carrier.position.y - situation.goal.y) / 92);
+  const cost = lerp(
+    ATTACKING_AI_BALANCE.turnoverCostOwnGoal,
+    ATTACKING_AI_BALANCE.turnoverCostOpponentGoal,
+    progress,
+  );
+  return cost * (1.2 - situation.tactics.risk * 0.4);
+}
+
+/**
+ * S1 (logic.md 25.3): with open ground ahead a forward carries on instead of
+ * shooting from range. Returns how much better (0–1) the shot after the carry
+ * is, allowing for the risk of losing the ball on the way.
+ */
+export function evaluateCarryToShoot(
+  situation: AttackingSituation,
+  carry: NonNullable<AttackingOption["carry"]>,
+  target: AttackingPoint,
+): number {
+  const balance = ATTACKING_AI_BALANCE;
+  const meters = metersBetween(situation.carrier.position, situation.goal);
+  if (meters <= balance.carryToShootMinMeters || meters > 38) return 0;
+  if (carry.directBlockerDistance < balance.carryToShootClearUnits) return 0;
+  if (situation.closePressure >= 0.5) return 0;
+  const finishing = clamp01(
+    (situation.carrier.stats.shoot * 0.62 +
+      getComposure(situation.carrier) * 0.22 +
+      getTechnique(situation.carrier) * 0.16) /
+      100,
+  );
+  const shotFrom = (point: AttackingPoint, pressure: number) =>
+    estimateShotExpectedGoal({
+      distanceToGoal: metersBetween(point, situation.goal),
+      lateralMeters: Math.abs(point.x - situation.goal.x) * 0.68,
+      depthMeters: Math.abs(point.y - situation.goal.y) * 1.05,
+      sight: evaluateShotLaneFrom(situation, point).sight,
+      pressure,
+      finishing,
+      keeperExposure: 0.5,
+      footFit: 1,
+      style: "normal",
+    });
+  const now = shotFrom(situation.carrier.position, situation.closePressure);
+  // Defenders recover while he carries: assume more pressure there.
+  const later = shotFrom(target, clamp01(situation.closePressure + 0.25));
+  const keep = 1 - carry.turnoverRisk * 0.45;
+  return clamp01((later * keep) / Math.max(0.004, now) - 1.08);
 }
 
 function withCurrentActionBonus(

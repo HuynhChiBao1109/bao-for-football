@@ -32,6 +32,9 @@
   --rl-locker-2: #2a191c;
   --rl-red: #e10a23;
   --rl-red-ink: #ff3b4e;
+  --rl-red-hover: #f01a33;
+  --rl-on-red: #ffffff;
+  --rl-red-wash: rgb(225 10 35 / 9%);
   --rl-blood: #7a0012;
   --rl-floodlight: #f4f4f2;
   --rl-chalk: #a3999a;
@@ -42,7 +45,9 @@
 
   /* Semantic */
   --rl-gold: #e8b04b;
+  --rl-card-yellow: #f5c518;
   --rl-ok: #34c77b;
+  --rl-ok-wash: rgb(52 199 123 / 9%);
   --rl-pitch: #0d3a22;
   --rl-pitch-2: #0a2f1b;
   --rl-home: var(--rl-red);
@@ -555,12 +560,12 @@ button:not(:disabled) {
 
 .game-button-primary {
   background: var(--rl-red);
-  color: #fff;
+  color: var(--rl-on-red);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 2px 0 var(--rl-blood);
 }
 
 .game-button-primary:hover:not(:disabled) {
-  background: #f01a33;
+  background: var(--rl-red-hover);
 }
 
 .game-button-primary:active:not(:disabled) {
@@ -893,7 +898,7 @@ select.game-input option,
 .game-notice--success {
   border-color: rgb(52 199 123 / 30%);
   border-left-color: var(--rl-ok);
-  background: rgb(52 199 123 / 8%);
+  background: var(--rl-ok-wash);
   color: #c9f2dc;
 }
 
@@ -968,7 +973,7 @@ select.game-input option,
 }
 
 .game-table tbody tr[data-active='true'] {
-  background: rgb(225 10 35 / 9%);
+  background: var(--rl-red-wash);
   box-shadow: inset 3px 0 0 var(--rl-red);
 }
 
@@ -1000,7 +1005,7 @@ select.game-input option,
   padding: 16px;
   background: rgb(0 0 0 / 78%);
   backdrop-filter: blur(6px);
-  animation: rlFadeIn var(--dur-base) var(--ease-out) both;
+  animation: rlFadeIn var(--dur-base) var(--ease-out) backwards;
 }
 
 .game-modal-card {
@@ -1008,7 +1013,7 @@ select.game-input option,
   max-height: calc(100vh - 32px);
   overflow: auto;
   box-shadow: var(--shadow-lift);
-  animation: rlModalIn var(--dur-base) var(--ease-out) both;
+  animation: rlModalIn var(--dur-base) var(--ease-out) backwards;
 }
 
 .tactics-popup-backdrop,
@@ -1095,7 +1100,7 @@ select.game-input option,
 
 .team-club-card[data-active='true'] {
   border-color: var(--rl-line-red);
-  background: rgb(225 10 35 / 9%);
+  background: var(--rl-red-wash);
   box-shadow: inset 3px 0 0 var(--rl-red);
 }
 
@@ -1152,7 +1157,7 @@ select.game-input option,
 
 .team-league-card[data-active='true'] {
   border-color: var(--rl-line-red);
-  background: rgb(225 10 35 / 9%);
+  background: var(--rl-red-wash);
   box-shadow: inset 3px 0 0 var(--rl-red);
 }
 

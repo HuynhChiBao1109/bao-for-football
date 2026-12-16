@@ -57,6 +57,8 @@ export type PassInterceptionResult = {
   point: InterceptionPoint;
   kind: "lane" | "reception" | "aerial";
   chance: number;
+  /** False: he only gets a touch and the ball spins loose (logic.md 25.4, P4). */
+  isControlled: boolean;
 };
 
 export const PASS_INTERCEPTION_BALANCE = Object.freeze({
@@ -88,6 +90,28 @@ export const PASS_INTERCEPTION_BALANCE = Object.freeze({
   maxAerialChance: 0.78,
   /** Landing-zone radius in which defenders can contest a lofted pass. */
   aerialContestRadius: 9,
+  /** P3 / P4: share of cut-out passes that are controlled, rising with the time to spare. */
+  cleanLaneBase: 0.52,
+  cleanLanePerSecond: 0.9,
+  cleanReceptionShare: 0.66,
+  /** P2: a ground pass charged down by an opponent right in front of the passer. */
+  blockDistance: 3.8,
+  blockHalfWidth: 1.5,
+  blockChance: 0.22,
+  /** P5: misplaced passes. */
+  misplacedBase: 0.018,
+  misplacedSkill: 0.14,
+  misplacedPressure: 0.075,
+  misplacedLength: 0.1,
+  misplacedStyle: {
+    through: 0.035,
+    one_touch: 0.03,
+    cross: 0.06,
+    long: 0.03,
+    switch: 0.03,
+    lob: 0.04,
+  } as Record<string, number>,
+  maxMisplacedChance: 0.34,
 });
 
 const LOFTED_STYLES = new Set(["long", "switch", "lob", "cross"]);
@@ -142,7 +166,7 @@ function qualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
   return clamp(1 + (defender.tackle - passerAccuracy) / 160, 0.7, 1.3);
 }
 
-type Candidate = PassInterceptionResult & { order: number };
+type Candidate = PassInterceptionResult & { order: number; cleanShare: number };
 
 function groundCandidate(
   input: PassInterceptionInput,
@@ -175,6 +199,8 @@ function groundCandidate(
           defenderId: defender.id,
           point: { ...input.to },
           kind: "reception",
+          isControlled: true,
+          cleanShare: balance.cleanReceptionShare,
           chance: clamp(chance, 0, balance.maxReceptionChance),
           order: projection.t,
         }
@@ -190,6 +216,8 @@ function groundCandidate(
         defenderId: defender.id,
         point: projection.point,
         kind: "lane",
+        isControlled: true,
+        cleanShare: clamp(balance.cleanLaneBase + margin * balance.cleanLanePerSecond, 0.25, 0.92),
         chance: clamp(chance, 0, balance.maxLaneChance),
         order: projection.t,
       }
@@ -221,6 +249,8 @@ function aerialCandidate(
         defenderId: defender.id,
         point: { ...input.to },
         kind: "aerial",
+        isControlled: true,
+        cleanShare: 1,
         chance: clamp(chance, 0, balance.maxAerialChance),
         order: 1,
       }
@@ -245,11 +275,92 @@ export function resolvePassInterception(
 
   for (const candidate of candidates) {
     if (input.random() < candidate.chance) {
-      const { order: _order, ...result } = candidate;
-      return result;
+      const { order: _order, cleanShare, ...result } = candidate;
+      return { ...result, isControlled: cleanShare >= 1 || input.random() < cleanShare };
     }
   }
   return null;
+}
+
+/** P2: the opponent in front of the passer gets a leg in the way. */
+export function resolvePassBlock(
+  input: Pick<PassInterceptionInput, "from" | "to" | "passStyle" | "defenders" | "random">,
+): { defenderId: number; point: InterceptionPoint } | null {
+  const balance = PASS_INTERCEPTION_BALANCE;
+  if (isLoftedPassStyle(input.passStyle)) return null;
+  const length = distance(input.from, input.to);
+  if (length < 0.5) return null;
+  const heading = {
+    x: (input.to.x - input.from.x) / length,
+    y: (input.to.y - input.from.y) / length,
+  };
+  const blocker = input.defenders
+    .map((defender) => {
+      const offset = {
+        x: defender.position.x - input.from.x,
+        y: defender.position.y - input.from.y,
+      };
+      const ahead = offset.x * heading.x + offset.y * heading.y;
+      const aside = Math.abs(offset.x * heading.y - offset.y * heading.x);
+      return { defender, ahead, aside };
+    })
+    .filter(
+      (item) =>
+        item.ahead > 0.6 &&
+        item.ahead <= Math.min(balance.blockDistance, length) &&
+        item.aside <= balance.blockHalfWidth,
+    )
+    .sort((left, right) => left.ahead - right.ahead)[0];
+  if (!blocker) return null;
+  const chance = balance.blockChance * (1 - blocker.ahead / (balance.blockDistance * 1.6));
+  if (input.random() >= chance) return null;
+  return {
+    defenderId: blocker.defender.id,
+    point: {
+      x: input.from.x + heading.x * blocker.ahead,
+      y: input.from.y + heading.y * blocker.ahead,
+    },
+  };
+}
+
+/** P5: how likely the pass is over-hit, under-hit or off line. */
+export function getMisplacedPassChance(input: {
+  passerAccuracy: number;
+  /** 0–1: how close the nearest opponent is to the passer. */
+  pressure: number;
+  passDistance: number;
+  passStyle: PassInterceptionStyle | string;
+}) {
+  const balance = PASS_INTERCEPTION_BALANCE;
+  return clamp(
+    balance.misplacedBase +
+      clamp((88 - input.passerAccuracy) / 100, 0, 0.6) * balance.misplacedSkill +
+      clamp(input.pressure, 0, 1) * balance.misplacedPressure +
+      clamp((input.passDistance - 18) / 45, 0, 1) * balance.misplacedLength +
+      (balance.misplacedStyle[input.passStyle] ?? 0),
+    0.005,
+    balance.maxMisplacedChance,
+  );
+}
+
+/** P5: where a misplaced pass ends up: mostly too long or too short, partly off line. */
+export function getMisplacedPassTarget(input: {
+  from: InterceptionPoint;
+  to: InterceptionPoint;
+  random: () => number;
+}): InterceptionPoint {
+  const length = Math.max(1, distance(input.from, input.to));
+  const heading = {
+    x: (input.to.x - input.from.x) / length,
+    y: (input.to.y - input.from.y) / length,
+  };
+  const size = 3.5 + clamp(length / 45, 0, 1) * 5.5 * (0.5 + input.random() * 0.5);
+  const along = (input.random() < 0.62 ? 1 : -0.8) * size * (0.35 + input.random() * 0.65);
+  const aside = (input.random() * 2 - 1) * size;
+  return {
+    x: clamp(input.to.x + heading.x * along - heading.y * aside, 1.5, 98.5),
+    y: clamp(input.to.y + heading.y * along + heading.x * aside, 1.5, 98.5),
+  };
 }
 
 /** Probability that the pass is intercepted (for tests and calibration). */

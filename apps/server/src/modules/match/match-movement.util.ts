@@ -91,6 +91,8 @@ export type TacticalPhase =
   | "TRANSITION_WON_BALL";
 type AttackingBuildUpZone = "first_phase" | "progression" | "final_third";
 
+export type MovementUrgency = "jog" | "sprint";
+
 export type Player = {
   id: number;
   teamId: number;
@@ -106,6 +108,11 @@ export type Player = {
   aiProfile?: PlayerAiProfile;
   receivingPass?: boolean;
   markPlayerId?: number | null;
+  /**
+   * Minimum gait this tick regardless of state: a defender beaten by the ball
+   * sprints back even while his state says "hold the line" (plan.md Phase 7).
+   */
+  movementUrgency?: MovementUrgency | null;
   stats?: {
     speed?: number;
     acceleration?: number;
@@ -1747,9 +1754,15 @@ function getPlayerMaxSpeed(player: Player) {
           player.state === "TACKLE_RECOVERY"
         ? MOVEMENT.walkingSpeed
         : MOVEMENT.jogSpeed;
+  const urgentSpeed =
+    player.movementUrgency === "sprint"
+      ? MOVEMENT.sprintSpeed
+      : player.movementUrgency === "jog"
+        ? MOVEMENT.jogSpeed
+        : 0;
   const ballScale = player.hasBall ? MOVEMENT.playerWithBallSpeedMultiplier : 1;
 
-  return stateSpeed * statScale * staminaScale * ballScale;
+  return Math.max(stateSpeed, urgentSpeed) * statScale * staminaScale * ballScale;
 }
 
 function getPlayerAcceleration(player: Player) {

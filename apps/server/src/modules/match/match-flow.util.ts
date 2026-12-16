@@ -18,6 +18,8 @@ export type MatchFlow = {
   compactnessDelta: number;
   movementTempo: number;
   fatigueLoad: number;
+  /** Added to the playersInBox tactic: more runners attack the box when chasing (plan.md Phase 7). */
+  boxPresenceDelta: number;
 };
 
 export type MatchAttackingTactics = {
@@ -74,6 +76,7 @@ const EMPTY_FLOW: Omit<MatchFlow, "phase"> = {
   compactnessDelta: 0,
   movementTempo: 1,
   fatigueLoad: 1,
+  boxPresenceDelta: 0,
 };
 
 /**
@@ -122,12 +125,16 @@ function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
 
   if (scoreDifference < 0) {
     const deficit = Math.min(3, Math.abs(scoreDifference));
+    // A side behind always pushes a little, more and more from the 40th
+    // minute, and goes all out late on (plan.md Phase 7).
     const urgency = clamp(
-      lateFactor * (0.46 + deficit * 0.22) + (deficit >= 2 ? smoothStep(38, 70, minute) * 0.2 : 0),
+      0.18 +
+        smoothStep(40, 85, minute) * (0.42 + deficit * 0.2) +
+        (deficit >= 2 ? smoothStep(30, 65, minute) * 0.2 : 0),
       0,
       1,
     );
-    const allOut = (minute >= 78 && urgency >= 0.55) || (deficit >= 2 && minute >= 67);
+    const allOut = (minute >= 75 && urgency >= 0.6) || (deficit >= 2 && minute >= 62);
     return {
       phase: allOut ? "all_out_attack" : "chase_game",
       urgency,
@@ -139,6 +146,7 @@ function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
       compactnessDelta: -urgency * 0.09,
       movementTempo: 1.02 + urgency * 0.08,
       fatigueLoad: 1.03 + urgency * 0.18,
+      boxPresenceDelta: 0.1 + urgency * 0.35,
     };
   }
 
@@ -156,6 +164,7 @@ function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
       compactnessDelta: 0.05 + control * 0.12,
       movementTempo: 1 - control * 0.05,
       fatigueLoad: 1 - control * 0.12,
+      boxPresenceDelta: -0.08 - control * 0.2,
     };
   }
 
@@ -172,6 +181,7 @@ function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
       compactnessDelta: -transitionStrength * 0.04,
       movementTempo: 1 + transitionStrength * 0.08,
       fatigueLoad: 1 + transitionStrength * 0.09,
+      boxPresenceDelta: transitionStrength * 0.1,
     };
   }
 
@@ -188,6 +198,7 @@ function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
       compactnessDelta: -winnerPush * 0.08,
       movementTempo: 1 + winnerPush * 0.08,
       fatigueLoad: 1 + winnerPush * 0.1,
+      boxPresenceDelta: winnerPush * 0.4,
     };
   }
 
@@ -200,8 +211,12 @@ export function applyMatchAttackingFlow<T extends MatchAttackingTactics>(
 ): T {
   // Spread first so fields the flow does not adjust (width, playersInBox, set
   // pieces…) reach the AI instead of being dropped (plan.md 1.8, L24.1-7).
+  const playersInBox = (tactics as { playersInBox?: number }).playersInBox;
   return {
     ...tactics,
+    ...(playersInBox != null || flow.boxPresenceDelta
+      ? { playersInBox: clamp01((playersInBox ?? 0.5) + (flow.boxPresenceDelta ?? 0)) }
+      : {}),
     risk: clamp01(tactics.risk + flow.riskDelta),
     tempo: clamp01(tactics.tempo + flow.tempoDelta),
     directness: clamp01(tactics.directness + flow.directnessDelta),

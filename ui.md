@@ -31,6 +31,9 @@ Khai báo ở `apps/web/src/index.css`, khối `:root`. Luôn dùng biến, khô
 | `--rl-locker-2` | `#2a191c` | Bề mặt nổi cấp 3: ô được nhấn, track của thanh chỉ số. |
 | `--rl-red` | `#e10a23` | Thẻ đỏ. Nền nút chính, active, live, tỉ số. Chữ trắng trên nền này đạt 4.9:1. |
 | `--rl-red-ink` | `#ff3b4e` | Chữ màu đỏ trên nền tối (đạt 5.8:1 trên đen). Không dùng `--rl-red` cho chữ nhỏ. |
+| `--rl-red-hover` | `#f01a33` | Nền nút đỏ khi hover. |
+| `--rl-on-red` | `#ffffff` | Chữ/icon đặt trên nền đỏ. |
+| `--rl-red-wash` | `rgb(225 10 35 / 9%)` | Nền mờ của hàng/thẻ đang chọn (đi kèm vạch đỏ mép trái). |
 | `--rl-blood` | `#7a0012` | Đỏ sẫm: trạng thái nhấn của nút đỏ, nền đỏ trầm, viền active mờ. |
 | `--rl-floodlight` | `#f4f4f2` | Chữ chính, đội khách (áo trắng). |
 | `--rl-chalk` | `#a3999a` | Chữ phụ, nhãn, mô tả (7.5:1 trên đen). |
@@ -45,6 +48,8 @@ Màu ngữ nghĩa, chỉ dùng đúng nghĩa của nó:
 |---|---|---|
 | `--rl-gold` | `#e8b04b` | Tiền, phần thưởng, cầu thủ huyền thoại. |
 | `--rl-ok` | `#34c77b` | Thành công, đã nhận, đã hoàn thành. |
+| `--rl-ok-wash` | `rgb(52 199 123 / 9%)` | Nền mờ của thông báo thành công. |
+| `--rl-card-yellow` | `#f5c518` | Thẻ vàng trên sân. Chỉ dùng cho thẻ phạt, không dùng làm màu nhấn. |
 | `--rl-pitch` / `--rl-pitch-2` | `#0d3a22` / `#0a2f1b` | Mặt sân (hai sọc cắt cỏ). Mặt sân là chỗ duy nhất có màu xanh lá. |
 | `--rl-home` | `= --rl-red` | Đội nhà / đội của người chơi trên sân. |
 | `--rl-away` | `= --rl-floodlight` | Đội khách (áo trắng). |
@@ -113,6 +118,8 @@ Token: `--ease-out: cubic-bezier(.2,.7,.2,1)`, `--ease-card: cubic-bezier(.3,1.3
 2. **Chuyển động phản hồi thao tác** thì được dùng: mở modal (mờ dần + phóng 0.98 → 1 trong 200ms), đổi tab, nhấn nút (lún 1px), hover (đổi màu/viền trong 120ms).
 3. **Không có vòng lặp trang trí.** Đã bỏ: lưới nền chạy, vạch quét (scan line), chữ glitch, quầng sáng nhấp nháy, thẻ trôi lơ lửng. Vòng lặp chỉ dùng khi báo **trạng thái thật**: chấm live trong trận, vòng tải dữ liệu.
 4. Chỉ animate `transform` và `opacity` (không animate `width`, `top`, `box-shadow`, `filter` trên phần tử lớn) để mượt trên điện thoại.
+   - Animation vào của panel/modal dùng `animation-fill-mode: backwards`, **không** dùng `both`/`forwards`. Một `transform` còn giữ lại sau khi animation xong sẽ biến phần tử thành khung chứa cho mọi con `position: fixed`, làm popup lồng bên trong bị cắt (lỗi đã gặp ở popup đội hình và chi tiết cầu thủ).
+   - `.app-shell__inner` cố ý không có `z-index`, để modal của trang luôn nằm trên thanh trên cùng.
 5. Khi người dùng bật `prefers-reduced-motion`, mọi animation và transition bị tắt (khối cuối `index.css`).
 6. Không dùng hiệu ứng "mỗi thẻ hiện ra lần lượt" (stagger fade-up) cho danh sách.
 
@@ -211,4 +218,20 @@ Focus bàn phím: mọi phần tử tương tác có `:focus-visible` là vòng 
 - Thay logo "SHOWDOWN" neon tím bằng logo thẻ đỏ SVG; thêm favicon (trước đó `index.html` trỏ tới `/logo.png` không tồn tại).
 - Vẽ lại nền sân, avatar cầu thủ, logo CLB, cờ mặc định; thêm 6 emblem skill.
 - Bỏ các vòng lặp animation trang trí; thêm `prefers-reduced-motion`.
-- Màn trận: nền đen, đội nhà đỏ / đội khách trắng, nút điều khiển theo bảng màu chung.
+- Màn trận: nền đen, đội nhà đỏ / đội khách trắng, nút điều khiển theo bảng màu chung; bỏ `backdrop-filter`, `mix-blend-mode` và `filter` động trên các node cầu thủ để mượt hơn trên điện thoại.
+- `ClubPage.css` (3.4k dòng) và `MatchView.css` (5k dòng) được viết lại thành một lớp duy nhất dùng token, thay cho nhiều lớp override chồng nhau.
+- Chữ trên giao diện chuyển sang tiếng Việt có dấu ở các màn người chơi dùng.
+
+Lỗi giao diện đã sửa trong đợt này:
+- Số chỉ số trên biểu đồ radar (chi tiết cầu thủ) là chữ trắng trên ô trắng, không đọc được.
+- Thanh trên cùng đè lên modal của trang (do `.app-shell__inner` có `z-index`).
+- Popup đội hình trước trận và popup chi tiết cầu thủ bị cắt bên trong modal của sảnh CLB (do animation `fill-mode: both`).
+- Favicon trỏ tới `/logo.png` không tồn tại.
+- Màn trận trên điện thoại: các bảng thống kê bị ép vào phần còn lại dưới sân; tên cầu thủ chỉ ~6px.
+- Vạch giữa sân ở popup đội hình vẽ dọc trong khi sân đặt dọc (đúng ra phải là vạch ngang).
+
+Còn để ngỏ:
+- Chấm live trên bảng tỉ số luôn hiển thị, kể cả lúc hết trận (bị bảng kết quả che).
+- Tên skill trong `SKILL_META` vẫn là tiếng Anh (giữ như tên riêng).
+- Trang Admin chỉ được chỉnh màu/bo góc; chữ chưa Việt hoá.
+- Định dạng tiền chưa thống nhất: Campaign hiện `1,000,000`, sảnh hiện `361.000.000`.

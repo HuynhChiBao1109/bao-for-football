@@ -1018,6 +1018,8 @@ export const DEFENSIVE_LINE_BALANCE = Object.freeze({
   dangerFullUnits: 16,
   /** Deepest line, ≈ 7 m from goal. */
   deepestLine: 7,
+  /** Forwards waiting for the counter stay this far onside of the opposition line. */
+  counterOnsideMargin: 1.5,
 });
 
 function getShapeTarget(situation: DefensiveSituation, defender: DefensiveAiPlayer) {
@@ -1064,10 +1066,28 @@ function getShapeTarget(situation: DefensiveSituation, defender: DefensiveAiPlay
   const verticalShift =
     (situation.predictedBall.y - 50) * (0.14 + situation.tactics.compactness * 0.1);
   const centralPull = (50 - defender.homePosition.x) * situation.tactics.compactness * 0.2;
+  const shapeY = defender.homePosition.y + verticalShift;
   return {
     x: clamp(defender.homePosition.x + ballSideShift + centralPull, 7, 93),
-    y: clamp(defender.homePosition.y + verticalShift, 8, 92),
+    y: clamp(role === "ST" || role === "W" ? keepOnsideForCounter(situation, shapeY) : shapeY, 8, 92),
   };
+}
+
+/**
+ * Forwards waiting for the counter stay level with the opposition's
+ * second-last player (or the halfway line), not goal-side of it: lurking
+ * offside next to the goal made every long clearance a free run (Phase 7).
+ */
+function keepOnsideForCounter(situation: DefensiveSituation, targetY: number) {
+  const attackDirection = situation.ownGoal.y > 50 ? -1 : 1;
+  const progress = (y: number) => (y - situation.ownGoal.y) * attackDirection;
+  const lineProgress = situation.attackers
+    .map((attacker) => progress(attacker.position.y))
+    .sort((left, right) => right - left)[1];
+  if (lineProgress == null) return targetY;
+  const halfwayProgress = progress(50);
+  const limit = Math.max(lineProgress - DEFENSIVE_LINE_BALANCE.counterOnsideMargin, halfwayProgress);
+  return progress(targetY) <= limit ? targetY : situation.ownGoal.y + attackDirection * limit;
 }
 
 function getRetreatTarget(situation: DefensiveSituation, defender: DefensiveAiPlayer) {

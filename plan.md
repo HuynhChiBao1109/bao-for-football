@@ -507,10 +507,104 @@ Tách theo thứ tự ít phụ thuộc trước:
 
 ## Phase 7 – Cân bằng & đo đạc (liên tục)
 
+### 7.1 Đợt 1 (2026-12-16): việt vị + các vấn đề thấy trên UI — ✅
+
+Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng trong scratchpad) để kiểm tra bằng mắt đội hình, phạt góc, đá phạt.
+
+| Vấn đề (người dùng báo) | Nguyên nhân tìm ra | Đã sửa |
+|---|---|---|
+| Việt vị không bao giờ có | Engine lặng lẽ đổi đường chuyền sang người đứng đúng luật; người chạy luôn căn thời điểm hoàn hảo | Giữ lựa chọn của AI và thổi việt vị; thêm sai số chạy sớm theo rủi ro và khả năng đọc tình huống. **~1 lần / trận** |
+| Cầu thủ dính nhau, RB và RW chạy chung một đường | (a) 63 % thời gian người tấn công đi theo hệ mục tiêu thứ hai; (b) người hỗ trợ đứng ngang bóng lệch ra biên, nên đứng ngay cạnh tiền vệ cánh; (c) run timing dùng `pressure` bão hoà nên huỷ pha chạy | Giữ ý định qua frame (75 % thời gian có ý định AI); hỗ trợ chéo phía trong; khoảng cách tối thiểu 9.5; run timing dùng `closePressure`. Chung hành lang 31 % → 21 %, khoảng cách tới đồng đội gần nhất p25 6.4 → 8.1 |
+| Chuyền lúc quá gần, lúc quá xa | Chuyền < 5 m chiếm 12–15 % | Phạt chuyền < 8 m khi không bị áp sát; giảm thưởng chuyển cánh. Trung vị 16 m, < 5 m còn 10 % |
+| Sút quá khó vào, chưa theo góc sút | xG chưa theo góc nhìn khung thành; sai số ngắm không phụ thuộc góc; **47 % cú sút bị chặn chắc chắn**, tính hai lần với xG | xG theo góc nhìn cột dọc; sai số tăng khi sút xiên; chặn theo xác suất; P(bàn) neo theo P(trúng đích) × P(không bị chặn). Bàn / cú sút ≈ xG, **10.5 %** |
+| Đội thua chưa dâng lên | Flow chỉ thúc từ phút ~70, không đổi số người vào vòng cấm | Khẩn cấp ≥ 0.18 ngay khi bị dẫn, tăng từ phút 40; `boxPresenceDelta` thêm người vào vòng cấm. Đội thua sút 1.97 so với 1.40 / 100 frame có bóng |
+| Phạt góc / đá phạt kỳ lạ | Người ở lại phòng ngự bị kẹp lên vạch vôi; người kèm đứng sai phía; đá phạt xa luôn do người gần nhất đá nhanh; sút phạt 32 % vào lưới | Viết lại vai trò phạt góc; đá phạt dàn xếp từ < 55 m do chuyên gia đá; đá phạt tạt xếp như phạt góc; sút phạt ~6–11 %, có trúng hàng rào và đi chệch |
+
+**Mốc 200 trận (baseline đã ghi lại):**
+
+| Chỉ số | Cuối Phase 1 | **Sau đợt 1** | Mục tiêu |
+|---|---|---|---|
+| Bàn thắng / trận | 1.6 | **1.5** | 2.2 – 3.2 |
+| Bàn / cú sút | 11.6 % | **10.5 %** ✅ | ~10 % |
+| Việt vị / trận | 0 | **0.9** | 1 – 5 |
+| Chuyền thành công | 83 % | **85 %** ✅ | 75 – 88 % |
+| Phạm lỗi / thẻ vàng mỗi trận | 7.6 / 1.2 | 6.4 / 1.06 | (thang engine ~1/3) |
+| Tỉ lệ hoà | 33.5 % | 35 % | 20 – 32 % |
+
+### 7.2 Còn lại cho đợt sau
+
+1. **Tạo cơ hội trong vòng cấm:** cầm bóng trong vòng cấm chỉ ~2 lần / trận và cú sút trung bình từ ~21 m. Cần chạy cắt mặt / chạy vào cột gần đúng lúc tạt, và tạt / cut-back nhiều hơn (hiện < 1 % đường chuyền).
+2. **Độ rộng khi có bóng:** ~56 đv (≈ 38 m), thực tế 50–60 m. Tiền vệ cánh phía xa bóng nên giữ biên hoặc vào cột xa, hậu vệ cánh phía xa nên khép vào; hiện đôi khi cả hai dồn vào một half-space.
+3. **Hai hệ mục tiêu:** khi hết ý định AI, movement (`getTacticalTarget`) vẫn điều khiển ~25 % thời gian. Nên dần đưa về một hệ duy nhất.
+4. Thẻ đỏ còn hiếm (~0.02 / trận, thực tế ~0.1).
+
 - Sau mỗi PR thuộc Phase 1–3, chạy batch sim, so với baseline và cập nhật baseline nếu thay đổi là có chủ ý.
 - Theo dõi tác động của chiến thuật: với cùng hai đội, đổi từng tham số chiến thuật phải tạo khác biệt **đo được** về kiểm soát bóng, số cú sút và PPDA. Tham số nào không tạo khác biệt là tham số "chết" cần sửa.
 - Theo dõi tác động của HLV: so tỉ lệ thắng của "HLV có can thiệp hợp lý" với "không can thiệp", bằng bot HLV đơn giản. Mục tiêu là can thiệp giúp được nhưng không quyết định tất cả (gợi ý: lệch tỉ lệ thắng +5 đến +15 %).
 - Sau mỗi phase, cập nhật [logic.md](logic.md) cho khớp với code.
+
+---
+
+## Phase 8 – Đủ mọi tình huống, đúng với thực tế
+
+> Đặc tả: [logic.md mục 25](logic.md#25-danh-mục-tình-huống--mọi-kết-cục). Mỗi bước dưới đây hiện thực một nhóm mã case. Quy tắc: **logic viết trước, code theo sau, kiểm tra trên UI thật** rồi mới tính là xong.
+
+### 8.0 Những gì thấy khi xem trận trên UI (2026-12-16)
+
+| Quan sát | Nguyên nhân trong code | Bước |
+|---|---|---|
+| Thủ môn đẩy bóng ra, chỉ một người chạy tới | `resolveLooseBallContest` chỉ xét người gần nhất, 1 đối thủ và 1 đồng đội; không giao việc đuổi bóng cho ai khác | 8.1 |
+| Chuyền xa lệch, mọi người đợi người nhận chạy từ xa tới | Người nhận được chọn cố định; đội thủ bị hãm 58–72 % tốc độ khi bóng bay | 8.1 |
+| Mọi pha bóng chỉ có "thành công" hoặc "bị cắt gọn" | Không có chạm bóng bật ra, khống chế lỗi, chuyền hỏng, cột dọc, phá bóng | 8.2 – 8.4 |
+| Ném biên: 20 người dịch chuyển tức thời vào một góc | `getThrowInSetupTargets` xếp cả đội vào 5 vị trí, kèm `instantSetPiece` | 8.5 |
+| Từng cặp áo đỏ – trắng chồng lên nhau khắp sân | Defensive AI kèm mọi đối thủ có điểm đe doạ ≥ 0.34, không giới hạn khu vực | 8.6 |
+| Hậu vệ đứng quá sâu khi tấn công, lùi về chậm | Vị trí bám sơ đồ gốc; state HOLD_LINE là tốc độ đi bộ | 8.7 |
+
+### 8.1 Cuộc đua tới bóng – B1–B10, P7
+
+- Module mới `match-ball-race.util.ts`: tính thời gian tới bóng cho 22 người, giao việc B1–B6, phân định B7–B9.
+- Dùng ở hai chỗ: `projectPlayers` (ai chạy, tốc độ nào) và `resolveLooseBallContest` (ai được bóng).
+- Khi chuyền: nếu đồng đội khác tới sớm hơn ≥ 0.35 s thì người đó nhận bóng.
+- **Nghiệm thu:** thủ môn đẩy bóng ra trước mặt thì ≥ 2 người mỗi đội chạy nước rút tới bóng; người sút luôn lao theo.
+
+### 8.2 Chuyền và nhận bóng – P2, P4, P5, P6, P10
+
+- `match-pass-interception.util.ts`: mỗi pha cắt có thêm kết quả "giữ được" hoặc "bóng văng ra".
+- Chuyền hỏng theo kỹ thuật, áp lực, cự ly. Khống chế lỗi theo lực bóng, người kèm, kỹ thuật.
+- **Nghiệm thu:** tỉ lệ theo logic.md 25.12; chuyền thành công vẫn trong 76–86 %.
+
+### 8.3 Sút và thủ môn – S1, S4, S11–S19, T4, T6
+
+- Chặn bóng có 3 hướng: bật ra, ra sau vạch (phạt góc), giữ được. Cột dọc / xà ngang. Hướng thủ môn đẩy theo cú sút, không theo số tick.
+- Trống phía trước thì dẫn tiếp; bóng bật ra gần khung thành thì đá bồi một chạm.
+- **Nghiệm thu:** bàn thắng / cú sút vẫn ~10 %; có bàn từ đá bồi; phạt góc tăng từ các pha chặn bóng.
+
+### 8.4 Phá bóng và không chiến – C1–C13, A1–A5, G3–G5
+
+- Lựa chọn `clear` trong utility AI, cộng phá một chạm (C2) và phá bằng đầu (A3, A4).
+- **Nghiệm thu:** 4–12 lần phá mỗi đội mỗi trận; phá từ phạt góc thật sự đưa bóng ra xa.
+
+### 8.5 Bóng chết không dịch chuyển tức thời – T1–T3
+
+- Ném biên: 3–4 người gần nhất mỗi đội lại gần, số còn lại giữ đội hình.
+- Bỏ dịch chuyển tức thời; thời gian chuẩn bị tính theo quãng chạy.
+- Phát bóng ngắn hoặc dài.
+- **Nghiệm thu:** không ai di chuyển > 12 đv trong một frame ném biên.
+
+### 8.6 Phòng ngự khu vực – M10–M15
+
+- Chỉ kèm người trong khu vực của mình và khi nguy hiểm. Hàng hậu vệ và hàng tiền vệ thành hàng ngang, dịch theo bóng. Tiền đạo không kèm trung vệ.
+- **Nghiệm thu:** nhìn UI thấy rõ 2 hàng phòng ngự; ≤ 2 cặp dính nhau ngoài vùng bóng.
+
+### 8.7 Hậu vệ dâng và lùi – M5, X2 (đang làm)
+
+- ✅ Tuyến cuối bám theo bóng (cách 25–33 đv). ✅ Tiền đạo đối phương giữ đúng vạch việt vị. ✅ Chạy nước rút khi bị vượt qua.
+- Còn: đo lại sau 8.6.
+
+### 8.8 Khoá lại
+
+- Test cho từng nhóm mã case. Batch 200 trận, ghi baseline mới. Quay lại UI và so trước / sau.
+- Cập nhật trạng thái 🆕 / 🟡 → ✅ trong logic.md.
 
 ---
 

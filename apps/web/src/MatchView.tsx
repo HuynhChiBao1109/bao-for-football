@@ -299,7 +299,7 @@ function getEventView(eventCode: number | null | undefined) {
       return { title: 'Bàn thắng', className: 'match-event--goal' };
     default:
       return {
-        title: 'Diễn biến',
+        title: 'Tình huống',
         className: 'match-event--standard',
       };
   }
@@ -792,7 +792,6 @@ function MatchStatistics({
   return (
     <section className="match-statistics" aria-label="Thống kê trận đấu">
       <header className="match-insight-head">
-        <span>Match data</span>
         <strong>Thống kê trận đấu</strong>
       </header>
       <div className="match-statistics__teams" aria-hidden="true">
@@ -818,7 +817,6 @@ function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
   return (
     <section className="match-scorers" aria-label="Cầu thủ ghi bàn">
       <header className="match-insight-head">
-        <span>Goal log</span>
         <strong>Cầu thủ ghi bàn</strong>
       </header>
       <div className="match-scorers__list">
@@ -843,14 +841,14 @@ function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
 
 function EventFeed({ events }: { events: LiveMatchEvent[] }) {
   return (
-    <aside className="match-events" aria-label="Match events">
+    <aside className="match-events" aria-label="Diễn biến trận đấu">
       <div className="match-events__head">
         <span>Diễn biến</span>
         <strong>{events.length}</strong>
       </div>
       <div className="match-events__list">
         {events.length === 0 ? (
-          <p className="match-events__empty">Waiting for match events.</p>
+          <p className="match-events__empty">Diễn biến sẽ hiện ở đây khi trận đấu bắt đầu.</p>
         ) : (
           events.map((event) => {
             const view = getEventView(event.event);
@@ -920,11 +918,11 @@ function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
       : snapshot;
 
   return (
-    <section className="match-pitch-shell" aria-label="Top down football pitch">
+    <section className="match-pitch-shell" aria-label="Sân đấu nhìn từ trên xuống">
       <div className={`match-stadium ${tunnelActive ? 'match-stadium--tunnel-active' : ''}`}>
         <StadiumCrowd side="north" />
-        <div className="technical-area technical-area--home" aria-label="Home technical area">
-          <small className="technical-area__label">Home staff</small>
+        <div className="technical-area technical-area--home" aria-label="Khu kỹ thuật đội nhà">
+          <small className="technical-area__label">Đội nhà</small>
           <span className="technical-area__bench" />
           <span className="technical-area__sub technical-area__sub--one" />
           <span className="technical-area__sub technical-area__sub--two" />
@@ -952,8 +950,8 @@ function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
           />
           <KickoffWhistleOverlay show={Boolean(snapshot.highlight?.kickoffWhistle)} />
         </div>
-        <div className="technical-area technical-area--away" aria-label="Away technical area">
-          <small className="technical-area__label">Away staff</small>
+        <div className="technical-area technical-area--away" aria-label="Khu kỹ thuật đội khách">
+          <small className="technical-area__label">Đội khách</small>
           <span className="technical-area__bench" />
           <span className="technical-area__sub technical-area__sub--one" />
           <span className="technical-area__sub technical-area__sub--two" />
@@ -1013,8 +1011,8 @@ export function MatchView() {
   });
   const isMatchEnded = renderedSnapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
-  const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Home XI';
-  const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Away XI';
+  const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Đội nhà';
+  const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Đội khách';
 
   const returnToCampaign = () => {
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
@@ -1100,13 +1098,13 @@ export function MatchView() {
   return (
     <main className="match-view" onPointerDown={unlockMatchWhistleAudio}>
       <div className="match-view__backdrop" aria-hidden="true" />
-      <section className="match-modal" role="dialog" aria-modal="true" aria-label="Live match">
+      <section className="match-modal" role="dialog" aria-modal="true" aria-label="Trận đấu trực tiếp">
         <header className="match-modal__head">
-          <div>
-            <span>RedLock Arena</span>
-            <strong>Live Battle</strong>
+          <div className="match-modal__title">
+            <RedCardIcon className="match-modal__mark" size={22} />
+            <strong>Trận đấu trực tiếp</strong>
           </div>
-          <div className="match-live-controls" aria-label="Match controls">
+          <div className="match-live-controls" role="group" aria-label="Điều khiển trận đấu">
             <button
               type="button"
               className="match-live-control match-live-control--tactics"
@@ -1119,7 +1117,8 @@ export function MatchView() {
                 setIsTacticsOpen((current) => !current);
               }}
             >
-              Chiến thuật
+              <ClipboardIcon size={16} />
+              <span className="match-live-control__label">Chiến thuật</span>
             </button>
             <button
               type="button"
@@ -1142,7 +1141,10 @@ export function MatchView() {
                 });
               }}
             >
-              {stopAutoTick.isPending ? 'Stopping…' : 'Stop Match'}
+              <StopIcon size={16} />
+              <span className="match-live-control__label">
+                {stopAutoTick.isPending ? 'Đang dừng…' : 'Dừng trận'}
+              </span>
             </button>
             <button
               type="button"
@@ -1155,7 +1157,10 @@ export function MatchView() {
               }
               onClick={resetCurrentMatch}
             >
-              {resetMatch.isPending ? 'Resetting…' : 'Reset Match'}
+              <ResetIcon size={16} />
+              <span className="match-live-control__label">
+                {resetMatch.isPending ? 'Đang đặt lại…' : 'Đặt lại trận'}
+              </span>
             </button>
           </div>
           <button
@@ -1170,11 +1175,10 @@ export function MatchView() {
               void queryClient.invalidateQueries({ queryKey: ['session'] });
               navigate(ROUTES.club);
             }}
-            aria-label="Close match"
-            title="Close"
+            aria-label="Đóng trận đấu"
+            title="Đóng"
           >
-            <span />
-            <span />
+            <CloseIcon size={20} />
           </button>
         </header>
 
@@ -1189,15 +1193,15 @@ export function MatchView() {
           <aside className="match-tactics-drawer" aria-label="Điều chỉnh chiến thuật trong trận">
             <header className="match-tactics-drawer__head">
               <div>
-                <span>Live tactics</span>
-                <strong>Điều chỉnh trong trận</strong>
+                <strong>Chiến thuật trong trận</strong>
+                <span>Thay đổi áp dụng từ nhịp mô phỏng kế tiếp.</span>
               </div>
               <button
                 type="button"
                 onClick={() => setIsTacticsOpen(false)}
                 aria-label="Đóng bảng chiến thuật"
               >
-                ×
+                <CloseIcon size={18} />
               </button>
             </header>
             <div className="match-tactics-drawer__body game-scroll">
@@ -1252,8 +1256,12 @@ export function MatchView() {
             <MatchPitch snapshot={renderedSnapshot} />
           ) : (
             <section className="match-empty">
-              <strong>{isLoading ? 'Loading match...' : 'No live snapshot'}</strong>
-              <span>{error ? 'Unable to load the match.' : 'Waiting for kickoff...'}</span>
+              <strong>{isLoading ? 'Đang tải trận đấu…' : 'Chưa có dữ liệu trực tiếp'}</strong>
+              <span>
+                {error
+                  ? 'Không tải được trận đấu. Kiểm tra kết nối rồi mở lại trận.'
+                  : 'Đang chờ giao bóng…'}
+              </span>
             </section>
           )}
           <div className="match-view__insights">

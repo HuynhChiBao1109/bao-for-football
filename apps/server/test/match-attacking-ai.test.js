@@ -601,7 +601,9 @@ test("live match ticks publish attacking intentions and coordinated defensive as
   let awayLineup = lineups.awayLineup;
   const timeline = [];
 
-  for (let index = 0; index < 14; index += 1) {
+  // Long enough for the carrier to face carry, pass and shot choices; the
+  // exact first actions depend on tuning (plan.md Phase 7).
+  for (let index = 0; index < 40; index += 1) {
     const result = generateNextMatchTick({
       previousTicks: timeline,
       homeLineup,

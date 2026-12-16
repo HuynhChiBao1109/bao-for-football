@@ -71,10 +71,13 @@ export type AttackingStructureInput = {
   compactness: number;
   directness: number;
   isTransition: boolean;
+  /** Team defensive-line height 0–1; sets how high the rest defence holds. */
+  defensiveLine?: number;
 };
 
 export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
-  minimumTeammateSpacing: 7.2,
+  /** ≈ 7–10 m; teammates closer than this crowd each other (plan.md Phase 7). */
+  minimumTeammateSpacing: 9.5,
   maximumBallSupports: 2,
   maximumDepthRunners: 2,
   maximumRestDefense: 3,
@@ -86,6 +89,18 @@ export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
     right_half_space: 2,
     right_wing: 2,
   } satisfies Record<AttackingLateralZone, number>,
+  /**
+   * Rest defence holds a line this many units behind the ball (low line → high
+   * line), capped at `restLineMaxProgress` units from its own goal. Formation
+   * slots left 50+ units between the back line and the ball, so opposing
+   * forwards loitered onside next to the goal (plan.md Phase 7).
+   */
+  restGapLowLine: 33,
+  restGapHighLine: 25,
+  /** A fresh break runs ahead of the back line, which follows more carefully. */
+  restGapTransition: 34,
+  restLineMaxProgressLow: 50,
+  restLineMaxProgressHigh: 60,
 });
 
 type MutableRoleAssignment = {
@@ -333,9 +348,14 @@ function buildRoleTarget(
   let target = shiftedAnchor;
 
   if (assignment.supportRole === "BallSupport") {
+    // Near the touchline support comes from inside (the full back underlaps
+    // instead of standing next to his winger); elsewhere it is a diagonal
+    // option slightly behind the ball (plan.md Phase 7).
+    const nearTouchline = input.ball.x < 24 || input.ball.x > 76;
+    const lateralSide = nearTouchline ? (input.ball.x < 50 ? 1 : -1) : naturalSide;
     target = {
-      x: input.ball.x + naturalSide * (10.5 + (order % 2) * 3),
-      y: input.ball.y - direction * 2.5,
+      x: input.ball.x + lateralSide * (12 + (order % 2) * 4),
+      y: input.ball.y - direction * (nearTouchline ? 3 : 6),
     };
   } else if (assignment.supportRole === "DepthSupport") {
     target = {
@@ -363,7 +383,7 @@ function buildRoleTarget(
       x: clamp(lerp(shiftedAnchor.x, 50, 0.62), 35, 65),
       y: clamp(input.ball.y + direction * 17, 5, 95),
     };
-  } else {
+  } else if (normalizeRole(player.role) === "GK") {
     const minimumBehindBall = input.ball.y - direction * (input.isTransition ? 13 : 18);
     target = {
       x: shiftedAnchor.x,
@@ -372,9 +392,36 @@ function buildRoleTarget(
           ? Math.max(shiftedAnchor.y, minimumBehindBall)
           : Math.min(shiftedAnchor.y, minimumBehindBall),
     };
+  } else {
+    target = { x: shiftedAnchor.x, y: getRestDefenseLineY(input, shiftedAnchor.y, direction) };
   }
 
   return { x: clamp(target.x, 4, 96), y: clamp(target.y, 4, 96) };
+}
+
+/**
+ * Rest-defence depth: follows the ball a tactic-dependent gap behind it, never
+ * deeper than the formation slot, never closer than the minimum cover gap and
+ * never past the cap beyond halfway.
+ */
+export function getRestDefenseLineY(
+  input: Pick<AttackingStructureInput, "ball" | "isTransition" | "defensiveLine">,
+  anchorY: number,
+  direction: -1 | 1,
+) {
+  const balance = ATTACKING_STRUCTURE_BALANCE;
+  const line = clamp(input.defensiveLine ?? 0.5, 0, 1);
+  const ownGoalY = direction < 0 ? 96 : 4;
+  const progress = (y: number) => (y - ownGoalY) * direction;
+  const ballProgress = progress(input.ball.y);
+  const gap = input.isTransition
+    ? balance.restGapTransition
+    : lerp(balance.restGapLowLine, balance.restGapHighLine, line);
+  const cap = lerp(balance.restLineMaxProgressLow, balance.restLineMaxProgressHigh, line);
+  const minimumGap = input.isTransition ? 13 : 18;
+  const pushed = Math.min(ballProgress - gap, cap);
+  const lineProgress = Math.min(Math.max(progress(anchorY), pushed), ballProgress - minimumGap);
+  return ownGoalY + direction * lineProgress;
 }
 
 function moveOutOfCongestedZone(
