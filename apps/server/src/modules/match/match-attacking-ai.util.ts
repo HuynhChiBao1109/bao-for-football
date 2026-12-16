@@ -10,6 +10,21 @@ import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
 import {
+  BUILD_UP_BALANCE,
+  evaluateBoxCrowd,
+  evaluateBuildUpPass,
+  getCrowdedShotPenalty,
+  getRecycleBonus,
+  type BoxCrowd,
+} from "./match-build-up.util";
+import {
+  getPossessionZone,
+  MIDFIELD_BALANCE,
+  type MidfieldDuty,
+  type PossessionZone,
+} from "./match-midfield.util";
+import { toMatchRole } from "./match-roles.util";
+import {
   estimatePassInterceptionChance,
   getMisplacedPassChance,
   isLoftedPassStyle,
@@ -163,6 +178,11 @@ export type AttackingIntent = {
   occupiedZoneCount?: number;
   nearestTeammateDistance?: number;
   structureReason?: string;
+  midfieldDuty?: MidfieldDuty;
+  /** Rest defence: units deeper than the line (marking or covering a forward). */
+  lineOffset?: number;
+  /** N20: he is needed now, not at a jog. */
+  isUrgent?: boolean;
 };
 
 export type ActiveAttackingCombination = {
@@ -186,6 +206,8 @@ export type CollectAttackingSituationInput = {
   tactics?: Partial<AttackingTactics>;
   activeCombination?: ActiveAttackingCombination | null;
   actionMemory?: AttackingActionMemory | null;
+  /** Who played the ball to the carrier, and how many short exchanges came before (N26). */
+  previousPasserId?: number | null;
 };
 
 export type AttackingSituation = CollectAttackingSituationInput & {
@@ -209,6 +231,9 @@ export type AttackingSituation = CollectAttackingSituationInput & {
   isSettlingAfterReceive: boolean;
   runTiming: AttackingRunTimingEvaluation;
   attackingStructure: AttackingStructureEvaluation;
+  /** Z1 / Z2 / Z3 of logic.md 26.2. */
+  possessionZone: PossessionZone;
+  boxCrowd: BoxCrowd;
 };
 
 export type CarryOptionMetrics = {
@@ -237,6 +262,14 @@ export type PassOptionMetrics = {
   interceptionRisk: number;
   /** Chance that the pass is cut out, from the model that resolves it. */
   interceptionChance?: number;
+  /** Real chance that it arrives: not cut out and not misplaced. */
+  deliveryChance?: number;
+  /** Units between the target and the nearest opponent. */
+  receiverGap?: number;
+  receiverDuty?: MidfieldDuty | null;
+  /** Build-up rules that applied (codes of logic.md 26) and what they are worth. */
+  buildUpAdjustment?: number;
+  buildUpCodes?: string[];
   receiverSpace: number;
   receptionQuality: number;
   movementValue: number;
@@ -308,6 +341,8 @@ export type ScoredAttackingOption = AttackingOption & {
 };
 
 export type AttackingDecision = {
+  /** Best short pass that is on (0–1): decides whether the ball is cleared (25.7). */
+  bestOutlet: number;
   situation: AttackingSituation;
   selected: ScoredAttackingOption;
   options: ScoredAttackingOption[];
@@ -361,6 +396,8 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   /** Passes shorter than this (metres) lose up to tooShortPassPenalty points. */
   comfortablePassMeters: 8,
   tooShortPassPenalty: 14,
+  /** N26: giving the ball straight back without gaining ground. */
+  returnPassPenalty: 9,
   passChanceXgScale: 0.06,
   /**
    * Utility lost per unit of real interception risk: losing the ball in front
@@ -368,6 +405,8 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
    */
   turnoverCostOwnGoal: 62,
   turnoverCostOpponentGoal: 26,
+  /** A cross that is headed away is a second ball in their box, not a lost attack. */
+  deliveryTurnoverShare: 0.35,
   /** S1: utility moved from shooting now to carrying on when that is clearly better. */
   carryToShootGain: 46,
   carryToShootMinMeters: 9,
@@ -500,8 +539,22 @@ export function collectAttackingSituation(
     directness: base.tactics.directness,
     isTransition: base.isTransition,
     defensiveLine: base.tactics.defensiveLine,
+    carrierRole: input.carrier.role,
+    opponents: input.opponents,
   });
-  return { ...base, runTiming, attackingStructure };
+  return {
+    ...base,
+    runTiming,
+    attackingStructure,
+    possessionZone: getPossessionZone(input.side, input.ball.y),
+    boxCrowd: evaluateBoxCrowd({
+      shooter: input.carrier.position,
+      goal,
+      opponents: input.opponents
+        .filter((player) => normalizeRole(player.role) !== "GK")
+        .map((player) => player.position),
+    }),
+  };
 }
 
 export function generateAttackingOptions(situation: AttackingSituation): AttackingOption[] {
@@ -563,10 +616,22 @@ export function scoreAttackingOptions(
   situation: AttackingSituation,
   options: AttackingOption[],
 ): AttackingOption[] {
-  const scored = options.map((option) => ({
-    ...option,
-    baseScore: softCapOptionScore(scoreOption(situation, option)),
-  }));
+  const outlets = collectShortOutlets(situation, options);
+  const scored = options.map((option) => {
+    const teamRules = scoreTeamRules(situation, option, outlets);
+    return {
+      ...option,
+      pass:
+        option.pass && teamRules.codes.length
+          ? {
+              ...option.pass,
+              buildUpAdjustment: Number(teamRules.adjustment.toFixed(2)),
+              buildUpCodes: teamRules.codes,
+            }
+          : option.pass,
+      baseScore: softCapOptionScore(scoreOption(situation, option) + teamRules.adjustment),
+    };
+  });
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
   const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
   const carryToShoot = carryOption?.carry
@@ -634,6 +699,105 @@ export function scoreAttackingOptions(
     }
     return option;
   });
+}
+
+type ShortOutlet = { receiverId: number; completion: number; isMidfielder: boolean };
+
+/** Short passes that are on: what a long ball or a pass back is compared with. */
+function collectShortOutlets(
+  situation: AttackingSituation,
+  options: AttackingOption[],
+): ShortOutlet[] {
+  const best = new Map<number, ShortOutlet>();
+  options.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass || option.receiverId == null) return;
+    if (isLoftedPassStyle(option.passStyle ?? "short")) return;
+    const meters = metersBetween(situation.carrier.position, option.target);
+    if (meters < 5 || meters > 26) return;
+    // A marked man is not an outlet, however open the lane is.
+    const freedom = clamp01(0.55 + (option.pass.receiverGap ?? 99) / 14);
+    const completion = (option.pass.deliveryChance ?? option.pass.completionProbability) * freedom;
+    const current = best.get(option.receiverId);
+    if (current && current.completion >= completion) return;
+    best.set(option.receiverId, {
+      receiverId: option.receiverId,
+      completion,
+      isMidfielder: option.pass.receiverDuty != null,
+    });
+  });
+  return [...best.values()];
+}
+
+/** Build-up, pass-back and crowded-box rules of logic.md 26 in option points. */
+function scoreTeamRules(
+  situation: AttackingSituation,
+  option: AttackingOption,
+  outlets: ShortOutlet[],
+): { adjustment: number; codes: string[] } {
+  const none = { adjustment: 0, codes: [] as string[] };
+  const carrier = situation.carrier;
+  const carrierRole = toMatchRole(carrier.role);
+  const goalMeters = metersBetween(carrier.position, situation.goal);
+  const bestOf = (items: ShortOutlet[]) =>
+    items.reduce((best, item) => Math.max(best, item.completion), 0);
+
+  if (option.kind === "shoot" && option.shot) {
+    const penalty = getCrowdedShotPenalty({
+      crowd: situation.boxCrowd,
+      shotMeters: option.shot.distanceToGoal,
+      expectedGoal: option.shot.expectedGoalValue,
+    });
+    return penalty > 0 ? { adjustment: -penalty, codes: ["K1"] } : none;
+  }
+  if (option.kind === "hold") {
+    // H3: shield the ball while the connector arrives.
+    const isForward = ["ST", "W", "AM"].includes(carrierRole);
+    const isMarked = situation.closePressure >= 0.15 && situation.closePressure < 0.8;
+    return isForward && isMarked && bestOf(outlets) < BUILD_UP_BALANCE.safeOutlet
+      ? { adjustment: BUILD_UP_BALANCE.holdUpBonus, codes: ["H3"] }
+      : none;
+  }
+  if (option.kind !== "pass" || !option.pass) return none;
+
+  const pass = option.pass;
+  const receiver = situation.teammates.find((player) => player.id === option.receiverId);
+  if (!receiver) return none;
+  const others = outlets.filter((outlet) => outlet.receiverId !== option.receiverId);
+  const passMeters = metersBetween(carrier.position, option.target);
+  const completion = pass.deliveryChance ?? pass.completionProbability;
+  const verdict = evaluateBuildUpPass({
+    zone: situation.possessionZone,
+    carrierRole,
+    receiverRole: toMatchRole(receiver.role),
+    receiverDuty: pass.receiverDuty ?? null,
+    isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
+    isSwitch: option.passStyle === "switch",
+    passMeters,
+    forwardMeters: (option.target.y - carrier.position.y) * situation.direction * 1.05,
+    completion,
+    receiverGap: pass.receiverGap ?? 99,
+    targetOwnDepth: 92 - Math.abs(option.target.y - situation.goal.y),
+    targetOffCentre: Math.abs(option.target.x - 50),
+    closePressure: situation.closePressure,
+    directness: situation.tactics.directness,
+    prefersPossession: situation.tactics.buildUpStyle === "short_passing",
+    hasTimedRun:
+      option.runTiming?.state === "TriggerRun" && option.runTiming.predictedOffsideRisk <= 0.42,
+    bestShortCompletion: bestOf(others),
+    bestMidfieldCompletion: bestOf(others.filter((outlet) => outlet.isMidfielder)),
+  });
+  const recycle = getRecycleBonus({
+    crowd: situation.boxCrowd,
+    carrierGoalMeters: goalMeters,
+    receiverGap: pass.receiverGap ?? 99,
+    targetGoalMeters: metersBetween(option.target, situation.goal),
+    lateralUnits: Math.abs(option.target.x - carrier.position.x),
+    completion,
+  });
+  return {
+    adjustment: verdict.adjustment + recycle,
+    codes: recycle > 0 ? [...verdict.codes, "K1"] : verdict.codes,
+  };
 }
 
 /**
@@ -720,13 +884,33 @@ export function createAttackingIntentions(
   situation: AttackingSituation,
   selected: ScoredAttackingOption,
 ): AttackingIntent[] {
-  const candidates: AttackingIntent[] = situation.attackingStructure.assignments.map(
-    (assignment) => structureAssignmentToIntent(assignment, situation.tick),
-  );
   const direction = situation.direction;
   const receiverId = selected.receiverId ?? null;
   const teammates = situation.teammates.filter((player) => player.id !== situation.carrier.id);
   const receiver = teammates.find((player) => player.id === receiverId) ?? null;
+  // While the ball travels the team already moves for where it will be: the
+  // connector starts toward the forward when the pass is played, not after he
+  // has controlled it, and the passer takes up a new position (N20, N22).
+  const focus = receiver ? selected.target : situation.ball;
+  const focusRole = receiver?.role ?? situation.carrier.role;
+  const structure = receiver
+    ? evaluateAttackingStructure({
+        side: situation.side,
+        ball: focus,
+        carrierId: receiver.id,
+        carrierRole: focusRole,
+        players: situation.teammates,
+        opponents: situation.opponents,
+        pressure: situation.closePressure,
+        compactness: situation.tactics.compactness,
+        directness: situation.tactics.directness,
+        isTransition: situation.isTransition,
+        defensiveLine: situation.tactics.defensiveLine,
+      })
+    : situation.attackingStructure;
+  const candidates: AttackingIntent[] = structure.assignments.map((assignment) =>
+    structureAssignmentToIntent(assignment, situation.tick),
+  );
   const upsert = (intent: AttackingIntent) => {
     const index = candidates.findIndex((candidate) => candidate.playerId === intent.playerId);
     if (index >= 0) candidates[index] = { ...candidates[index], ...intent };
@@ -734,7 +918,7 @@ export function createAttackingIntentions(
   };
 
   if (receiver) {
-    const structure = situation.attackingStructure.assignments.find(
+    const ownDuty = situation.attackingStructure.assignments.find(
       (assignment) => assignment.playerId === receiver.id,
     );
     upsert({
@@ -744,10 +928,10 @@ export function createAttackingIntentions(
       target: selected.target,
       priority: 100,
       expiresAtTick: situation.tick + 5,
-      supportRole: structure?.supportRole ?? "ForwardOption",
+      supportRole: ownDuty?.supportRole ?? "ForwardOption",
       targetZone: getAttackingTargetZone(selected.target, situation.side),
-      occupiedZoneCount: structure?.occupiedZoneCount ?? 1,
-      nearestTeammateDistance: structure?.nearestTeammateDistance ?? 99,
+      occupiedZoneCount: ownDuty?.occupiedZoneCount ?? 1,
+      nearestTeammateDistance: ownDuty?.nearestTeammateDistance ?? 99,
       structureReason: "selected receiver occupies the communicated passing target",
     });
   }
@@ -781,7 +965,15 @@ export function createAttackingIntentions(
       normalizeRole(player.role) === "FB" &&
       Math.sign(player.position.x - 50) === Math.sign(situation.carrier.position.x - 50),
   );
-  if (sameFlankFullback && sameFlankFullback.id !== receiverId) {
+  // U5: in the first phase he stays as the short wide outlet; further up he only
+  // goes when the ball is on his flank and somebody else keeps the ball safe.
+  const zone = getPossessionZone(situation.side, focus.y);
+  const canFullbackAttack =
+    zone !== "launch" &&
+    Math.abs(situation.ball.x - 50) >= 12 &&
+    !["GK", "CB"].includes(toMatchRole(situation.carrier.role));
+  const fullbackReach = zone === "finish" ? 16 : 12;
+  if (sameFlankFullback && sameFlankFullback.id !== receiverId && canFullbackAttack) {
     const overlap = wideCarrier && situation.tactics.compactness < 0.62;
     upsert({
       playerId: sameFlankFullback.id,
@@ -795,7 +987,7 @@ export function createAttackingIntentions(
               95,
             )
           : clamp(lerp(sameFlankFullback.position.x, 50, 0.42), 15, 85),
-        y: clamp(Math.max(8, Math.min(92, situation.ball.y + direction * 22)), 7, 93),
+        y: clamp(Math.max(8, Math.min(92, situation.ball.y + direction * fullbackReach)), 7, 93),
       },
       priority: 78,
       expiresAtTick: situation.tick + 10,
@@ -809,7 +1001,7 @@ export function createAttackingIntentions(
                 95,
               )
             : clamp(lerp(sameFlankFullback.position.x, 50, 0.42), 15, 85),
-          y: clamp(Math.max(8, Math.min(92, situation.ball.y + direction * 22)), 7, 93),
+          y: clamp(Math.max(8, Math.min(92, situation.ball.y + direction * fullbackReach)), 7, 93),
         },
         situation.side,
       ),
@@ -819,23 +1011,28 @@ export function createAttackingIntentions(
     });
   }
 
-  const thirdRunner = teammates
-    .filter(
-      (player) =>
-        player.id !== receiverId &&
-        normalizeRole(player.role) !== "CB" &&
-        normalizeRole(player.role) !== "GK",
-    )
-    .sort((left, right) => {
-      const leftFit =
-        normalizeRole(left.role) === "CM" ? 1 : normalizeRole(left.role) === "W" ? 0.8 : 0.6;
-      const rightFit =
-        normalizeRole(right.role) === "CM" ? 1 : normalizeRole(right.role) === "W" ? 0.8 : 0.6;
-      return (
-        rightFit - leftFit ||
-        distance(left.position, situation.ball) - distance(right.position, situation.ball)
-      );
-    })[0];
+  // N23: the third man is never the anchor or the connector, otherwise the
+  // carrier is left without a midfielder to lay the ball off to.
+  const dutyOf = (playerId: number) =>
+    structure.assignments.find((item) => item.playerId === playerId)?.duty;
+  const thirdRunner =
+    zone === "launch"
+      ? undefined
+      : teammates
+          .filter(
+            (player) =>
+              player.id !== receiverId &&
+              !["GK", "CB", "FB"].includes(normalizeRole(player.role)) &&
+              !["anchor", "connector"].includes(dutyOf(player.id) ?? ""),
+          )
+          .sort((left, right) => {
+            const fit = (player: AttackingAiPlayer) =>
+              dutyOf(player.id) === "advanced" ? 1 : normalizeRole(player.role) === "W" ? 0.8 : 0.6;
+            return (
+              fit(right) - fit(left) ||
+              distance(left.position, situation.ball) - distance(right.position, situation.ball)
+            );
+          })[0];
   if (thirdRunner) {
     upsert({
       playerId: thirdRunner.id,
@@ -859,11 +1056,25 @@ export function createAttackingIntentions(
     });
   }
 
-  const timedCandidates = candidates.map((intent) => {
+  const timedCandidates = candidates.map((intent): AttackingIntent => {
     const timing = situation.runTiming.decisions.find(
       (decision) => decision.playerId === intent.playerId,
     );
     if (!timing) return intent;
+    const isOffside = timing.currentStatus === "offside" || timing.predictedStatus === "offside";
+    const ownRole = structure.assignments.find(
+      (assignment) => assignment.playerId === intent.playerId,
+    )?.supportRole;
+    const isSupportDuty = ownRole === "BallSupport" || ownRole === "DepthSupport";
+    if (isSupportDuty && !isOffside && ["SUPPORT", "HOLD_POSITION"].includes(intent.runType)) {
+      // Support players follow their duty, not the forward-run scheduler.
+      return {
+        ...intent,
+        runSignal: timing.signals.at(-1),
+        timingState: "OfferSupport",
+        runTiming: { ...timing, state: "OfferSupport", runType: "DropShort" },
+      };
+    }
     const preserveCombinationTarget =
       intent.runType === "ONE_TWO_RETURN" ||
       intent.runType === "OVERLAP" ||
@@ -883,6 +1094,16 @@ export function createAttackingIntentions(
       timingState: timing.state,
       runTiming: timing,
     };
+  });
+  const isForwardCarrier = ["ST", "W", "AM"].includes(toMatchRole(focusRole));
+  timedCandidates.forEach((intent) => {
+    if (intent.midfieldDuty !== "connector" && intent.midfieldDuty !== "anchor") return;
+    const player = situation.teammates.find((item) => item.id === intent.playerId);
+    if (!player) return;
+    const gapMeters = metersBetween(player.position, focus);
+    intent.isUrgent =
+      (isForwardCarrier && gapMeters > MIDFIELD_BALANCE.layoffMeters) ||
+      situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
   });
   const spaced = deconflictIntentTargets(timedCandidates, situation.direction);
   const finalZoneOccupancy = spaced.reduce<Record<string, number>>((counts, intent) => {
@@ -947,6 +1168,8 @@ function structureAssignmentToIntent(
     occupiedZoneCount: assignment.occupiedZoneCount,
     nearestTeammateDistance: assignment.nearestTeammateDistance,
     structureReason: assignment.reason,
+    midfieldDuty: assignment.duty,
+    lineOffset: assignment.lineOffset,
   };
 }
 
@@ -992,6 +1215,10 @@ export function runAttackingUtilityAi(
   };
   const debugLog = buildAttackingDebugLog(situation, options, selected);
   return {
+    bestOutlet: collectShortOutlets(situation, options).reduce(
+      (best, outlet) => Math.max(best, outlet.completion),
+      0,
+    ),
     situation: resolvedSituation,
     selected,
     options: options
@@ -1443,6 +1670,12 @@ function createPassOption(
       laneSafety: lane.safety,
       interceptionRisk: lane.risk,
       interceptionChance,
+      deliveryChance,
+      receiverGap: markerGap,
+      receiverDuty:
+        situation.attackingStructure.assignments.find(
+          (assignment) => assignment.playerId === receiver.id,
+        )?.duty ?? null,
       receiverSpace,
       receptionQuality,
       movementValue,
@@ -1661,7 +1894,14 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         tactics.dribbleFrequency * 6 +
         tactics.carryDirectness * 4 +
         personalityCarryBias +
-        (situation.isSettlingAfterReceive ? 6 : 0) -
+        (situation.isSettlingAfterReceive ? 6 : 0) +
+        // U3: a free centre back carries the ball up until somebody steps out.
+        (situation.possessionZone !== "finish" &&
+        toMatchRole(situation.carrier.role) === "CB" &&
+        carry.directBlockerDistance >= 11 &&
+        situation.closePressure < 0.1
+          ? 8
+          : 0) -
         situation.pressure * 23 -
         carry.turnoverRisk * 18 -
         option.executionError * 5,
@@ -1735,11 +1975,21 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     // Passes of a few metres to a teammate standing next to the carrier are
     // rare in real football unless he is closed down (plan.md Phase 7).
     const passMeters = metersBetween(situation.carrier.position, option.target);
+    // A few metres do not get the ball away from the opponent who closes him
+    // down either, unless the receiver himself is free (N26).
+    const isWallPass = option.passStyle === "one_two" && pass.progression >= 0.05;
+    const isRealRelief =
+      situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold &&
+      (pass.receiverGap ?? 0) >= 5;
     const tooShortPenalty =
-      option.passStyle === "one_two" || situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold
+      isWallPass || isRealRelief
         ? 0
         : clamp((ATTACKING_AI_BALANCE.comfortablePassMeters - passMeters) / ATTACKING_AI_BALANCE.comfortablePassMeters, 0, 1) *
           ATTACKING_AI_BALANCE.tooShortPassPenalty;
+    const returnPassPenalty =
+      option.receiverId === situation.previousPasserId && comboBonus <= 0 && pass.progression < 0.2
+        ? ATTACKING_AI_BALANCE.returnPassPenalty
+        : 0;
     return withCurrentActionBonus(
       situation,
       option,
@@ -1764,13 +2014,18 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         pass.timingQuality * 8 +
         personalityPassBias -
         pass.interceptionRisk * 12 -
-        (pass.interceptionChance ?? pass.interceptionRisk) * getTurnoverCost(situation) -
+        (pass.interceptionChance ?? pass.interceptionRisk) *
+          getTurnoverCost(situation) *
+          (option.passStyle === "cross" || option.passStyle === "cut_back"
+            ? ATTACKING_AI_BALANCE.deliveryTurnoverShare
+            : 1) -
         pass.predictedOffsideRisk * 40 -
         pass.directPassPenalty -
         backwardPassPenalty -
         lowProgressPassPenalty -
         receiveSettlePenalty -
         tooShortPenalty -
+        returnPassPenalty -
         option.executionError * 6,
     );
   }

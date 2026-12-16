@@ -13,6 +13,7 @@ export type LiveMatchEvent = {
   simulationRunId?: string;
   minute: number;
   event: number | null;
+  outcome?: string | null;
   label: string;
   actorPlayerId?: string | null;
   teamSide?: 'home' | 'away' | null;
@@ -85,6 +86,7 @@ function eventFromSnapshot(snapshot: MatchSnapshot): LiveMatchEvent | null {
     simulationRunId: snapshot.simulationRunId,
     minute: Number(snapshot.minute ?? 0),
     event: highlight.event ?? null,
+    outcome: highlight.outcome ?? null,
     label: highlight.label ?? 'Match event',
     actorPlayerId: highlight.actorPlayerId ? String(highlight.actorPlayerId) : null,
     teamSide: highlight.teamSide ?? null,
@@ -105,6 +107,7 @@ function eventFromPacket(packet: MatchEventPacket): LiveMatchEvent | null {
     simulationRunId: packet.simulationRunId,
     minute: Number(packet.minute ?? 0),
     event: highlight.event ?? null,
+    outcome: highlight.outcome ?? null,
     label: highlight.label ?? 'Match event',
     actorPlayerId: highlight.actorPlayerId ? String(highlight.actorPlayerId) : null,
     teamSide: highlight.teamSide ?? null,
@@ -119,7 +122,10 @@ function pushUniqueEvent(events: LiveMatchEvent[], event: LiveMatchEvent | null)
     return events;
   }
 
-  const next = [event, ...events.filter((item) => eventKey(item) !== eventKey(event))];
+  // A loose ball is chased over several frames; show the chase as one entry.
+  const isSameChase = event.outcome === 'B9' && events[0]?.outcome === 'B9';
+  const previous = isSameChase ? events.slice(1) : events;
+  const next = [event, ...previous.filter((item) => eventKey(item) !== eventKey(event))];
   return next.slice(0, MAX_EVENTS);
 }
 
@@ -290,6 +296,7 @@ export function useMatchSocket(matchId: string | undefined) {
               tick: snapshotEvent.tick,
               minute: snapshotEvent.minute,
               event: snapshotEvent.event,
+              outcome: snapshotEvent.outcome,
             }
           : snapshotEvent;
 

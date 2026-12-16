@@ -136,6 +136,7 @@ export function normalizeSnapshot(
         ? String(snapshot.highlight.secondaryPlayerId)
         : null,
       skill: snapshot?.highlight?.skill ?? null,
+      outcome: snapshot?.highlight?.outcome ?? null,
       kickoffWhistle: Boolean(snapshot?.highlight?.kickoffWhistle),
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>

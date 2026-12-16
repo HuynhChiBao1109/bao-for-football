@@ -283,7 +283,11 @@ test("decision output exposes support roles, zones, scores, rejection reasons an
   const context = situation();
   const decision = runAttackingUtilityAi({ ...context }, () => 0.5);
 
-  assert.equal(decision.intentions.length, context.teammates.length - 1);
+  // Everybody without the ball; a pass also gives the passer his next job.
+  assert.equal(
+    decision.intentions.length,
+    context.teammates.length - (decision.selected.kind === "pass" ? 0 : 1),
+  );
   assert.ok(decision.intentions.every((intent) => intent.supportRole && intent.targetZone));
   assert.ok(decision.intentions.every((intent) => intent.occupiedZoneCount >= 1));
   assert.ok(decision.intentions.every((intent) => intent.nearestTeammateDistance > 0));

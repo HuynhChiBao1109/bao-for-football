@@ -18,12 +18,21 @@ const HALF_TIME_TUNNEL_EVENT = 45;
 const TACKLE_EVENT = 42;
 const SLIDE_TACKLE_EVENT = 43;
 const FOUL_EVENT = 49;
+const BLOCK_EVENT = 37;
+const INTERCEPTION_EVENT = 40;
+const CORNER_KICK_EVENT = 51;
+const PENALTY_EVENT = 53;
 const PASS_RELEASE_SHARE = 0.1;
 const TACKLE_CONTACT_SHARE = 0.3;
 const FULL_MATCH_DISPLAY_SECONDS = 90 * 60;
 const FRAME_JITTER_BUFFER_MAX_MS = 120;
 const FRAME_DURATION_MIN_MS = 140;
 const FRAME_DURATION_MAX_MS = 5000;
+/** More missing frames than this (reconnect, dropped queue) cut to the new frame. */
+const MAX_INTERPOLATED_FRAME_GAP = 3;
+/** Pitch units a player cannot cover in one frame, unless the frame is long enough. */
+const PLAYER_JUMP_DISTANCE = 25;
+const PLAYER_JUMP_SPEED = 40;
 
 function lerp(from: number, to: number, alpha: number) {
   return from + (to - from) * alpha;
@@ -46,10 +55,30 @@ function distance(left: { x: number; y: number }, right: { x: number; y: number 
   return Math.hypot(left.x - right.x, left.y - right.y);
 }
 
+/** The ball comes off a defender, the keeper or the woodwork during this frame. */
+function isReboundSnapshot(snapshot: MatchSnapshot) {
+  if (!snapshot.ball.trajectory?.length) return false;
+  const event = snapshot.highlight?.event;
+  if (event === BLOCK_EVENT) return true;
+  if (snapshot.ball.ownerPlayerId) return false;
+  return (
+    event === GOALKEEPER_SAVE_EVENT ||
+    event === INTERCEPTION_EVENT ||
+    (Boolean(snapshot.highlight?.outcome) &&
+      (event === FREE_KICK_EVENT || event === CORNER_KICK_EVENT || event === PENALTY_EVENT))
+  );
+}
+
+/** TACKLE with an outcome is a race for a loose ball (logic.md 25.2), not a challenge. */
+function isScrambleSnapshot(snapshot: MatchSnapshot) {
+  return snapshot.highlight?.event === TACKLE_EVENT && Boolean(snapshot.highlight.outcome);
+}
+
 function shouldUseBallTrajectory(snapshot: MatchSnapshot) {
   const event = snapshot.highlight?.event;
   return (
     Boolean(snapshot.ball.skillTrajectory) ||
+    isReboundSnapshot(snapshot) ||
     event === GOAL_EVENT ||
     event === PASS_EVENT ||
     event === SHOOT_EVENT ||
@@ -73,6 +102,7 @@ function isBallFlightSnapshot(snapshot: MatchSnapshot) {
       event === SHOOT_EVENT ||
       event === GOALKEEPER_SAVE_EVENT ||
       event === SLIDE_TACKLE_EVENT ||
+      isReboundSnapshot(snapshot) ||
       isShotSkill(snapshot) ||
       snapshot.highlight?.skill === EPlayerSkill.EAGLE_EYE)
   );
@@ -143,14 +173,31 @@ function frameIdOf(snapshot: MatchSnapshot | null) {
 
 function isTimelineDiscontinuity(previous: MatchSnapshot | null, next: MatchSnapshot) {
   if (!previous) return false;
-  return frameIdOf(next) <= frameIdOf(previous);
+  const frameGap = frameIdOf(next) - frameIdOf(previous);
+  return frameGap <= 0 || frameGap > MAX_INTERPOLATED_FRAME_GAP;
+}
+
+/** After a goal both teams restart from their kickoff shape with the ball on the spot. */
+function isKickoffReset(previous: MatchSnapshot | null, next: MatchSnapshot) {
+  return previous?.matchStep === 'goal_celebration' && next.matchStep === 'play';
+}
+
+function atKickoffSpot(snapshot: MatchSnapshot): MatchSnapshot {
+  return {
+    ...snapshot,
+    ball: {
+      ...snapshot.ball,
+      x: snapshot.ball.fromX ?? snapshot.ball.x,
+      y: snapshot.ball.fromY ?? snapshot.ball.y,
+    },
+  };
 }
 
 function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   const event = snapshot.highlight?.event;
   if (isBallFlightSnapshot(snapshot)) return linear(alpha);
   if (snapshot.ball.ownerPlayerId) return linear(alpha);
-  if (event === PASS_EVENT) return linear(alpha);
+  if (event === PASS_EVENT || isScrambleSnapshot(snapshot)) return linear(alpha);
   if (isShotSkill(snapshot)) return easeInOut(alpha);
   if (snapshot.ball.skillTrajectory || snapshot.highlight?.skill) return easeInOut(alpha);
   if (event === GOAL_EVENT || event === SHOOT_EVENT || event === GOALKEEPER_SAVE_EVENT) {
@@ -159,16 +206,21 @@ function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   return easeInOut(alpha);
 }
 
-function shouldSnapPlayers(snapshot: MatchSnapshot) {
+/** The walk to and from the tunnel is compressed on purpose. */
+function isTunnelSnapshot(snapshot: MatchSnapshot) {
   const event = snapshot.highlight?.event;
-  return event === 51 || event === 53;
+  return (
+    event === FIRST_HALF_END_EVENT ||
+    event === HALF_TIME_TUNNEL_EVENT ||
+    event === SECOND_HALF_START_EVENT
+  );
 }
 
 function isTackleMotionSnapshot(snapshot: MatchSnapshot) {
   const event = snapshot.highlight?.event;
   const skill = snapshot.ball.skillTrajectory ?? snapshot.highlight?.skill ?? null;
   return (
-    event === TACKLE_EVENT ||
+    (event === TACKLE_EVENT && !isScrambleSnapshot(snapshot)) ||
     event === SLIDE_TACKLE_EVENT ||
     event === FOUL_EVENT ||
     skill === EPlayerSkill.TANK_TACKLE
@@ -265,10 +317,13 @@ function interpolatePlayers(
   previousPlayers: MatchPitchPlayer[],
   nextPlayers: MatchPitchPlayer[],
   alpha: number,
+  maximumDistance: number,
 ) {
   return nextPlayers.map((nextPlayer) => {
     const previousPlayer = findPlayerById(previousPlayers, nextPlayer.id);
-    if (!previousPlayer) return nextPlayer;
+    if (!previousPlayer || distance(previousPlayer, nextPlayer) > maximumDistance) {
+      return nextPlayer;
+    }
 
     return {
       ...nextPlayer,
@@ -355,7 +410,10 @@ function interpolateSnapshot(
   const previousBall = previous?.ball;
   const ballFromX = previousBall?.x ?? next.ball.fromX ?? next.ball.x;
   const ballFromY = previousBall?.y ?? next.ball.fromY ?? next.ball.y;
-  const easedPlayerAlpha = shouldSnapPlayers(next) ? 1 : linear(playerAlpha);
+  const easedPlayerAlpha = linear(playerAlpha);
+  const maximumPlayerDistance = isTunnelSnapshot(next)
+    ? Number.POSITIVE_INFINITY
+    : Math.max(PLAYER_JUMP_DISTANCE, (PLAYER_JUMP_SPEED * Number(next.durationMs ?? 400)) / 1000);
   const ballPath =
     shouldUseBallTrajectory(next) && next.ball.trajectory?.length
       ? [
@@ -390,7 +448,7 @@ function interpolateSnapshot(
       ? interpolatePathByDistance(
           ballPath,
           easedBallAlpha,
-          next.highlight?.event !== GOALKEEPER_SAVE_EVENT,
+          next.highlight?.event !== GOALKEEPER_SAVE_EVENT && !isReboundSnapshot(next),
         )
       : {
           x: lerp(ballFromX, next.ball.x, easedBallAlpha),
@@ -413,11 +471,13 @@ function interpolateSnapshot(
     previous?.homePlayers ?? next.homePlayers,
     next.homePlayers,
     easedPlayerAlpha,
+    maximumPlayerDistance,
   );
   const awayPlayers = interpolatePlayers(
     previous?.awayPlayers ?? next.awayPlayers,
     next.awayPlayers,
     easedPlayerAlpha,
+    maximumPlayerDistance,
   );
 
   return {
@@ -503,7 +563,11 @@ export function useMatchMotion(
     const jitterBuffer = instantFrame
       ? 0
       : clamp(baseDuration * 0.3, 48, FRAME_JITTER_BUFFER_MAX_MS);
-    previousRef.current = shouldSnapToTimeline ? snapshot : previous;
+    previousRef.current = shouldSnapToTimeline
+      ? snapshot
+      : isKickoffReset(previous, snapshot)
+        ? atKickoffSpot(snapshot)
+        : previous;
     nextRef.current = snapshot;
     durationRef.current = instantFrame ? 16 : baseDuration + jitterBuffer;
     playerMotionDurationRef.current = instantFrame ? 0 : durationRef.current;

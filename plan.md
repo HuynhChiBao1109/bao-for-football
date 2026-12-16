@@ -608,6 +608,43 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 
 ---
 
+## Phase 9 – Triển khai bóng, tiền vệ, vòng cấm đông người
+
+> Đặc tả: [logic.md mục 26](logic.md#26-triển-khai-bóng-tiền-vệ-và-vòng-cấm-đông-người). Làm cùng đợt với Phase 8, vì dùng chung mô hình cắt bóng.
+
+### 9.1 Nhiệm vụ tiền vệ N6 / N8 / N10 – N20–N25
+
+- Module mới `match-midfield.util.ts`: chia nhiệm vụ, điểm đứng theo Z1 / Z2 / Z3, tìm khoảng trống.
+- `match-attacking-structure.util.ts` dùng nhiệm vụ này thay cho "ai gần bóng nhất thì hỗ trợ".
+- Sửa hai lệnh chạy chỗ vô điều kiện trong `createAttackingIntentions`: "người thứ ba" (N23) và hậu vệ biên chồng biên (không áp dụng ở Z1).
+- **Nghiệm thu:** tiền đạo / cánh có bóng thì ≥ 85 % có tiền vệ trong 17 m.
+
+### 9.2 Phát động từ tuyến dưới – U1–U14, L1–L4
+
+- Module mới `match-build-up.util.ts`: điểm cộng / trừ cho từng đường chuyền theo khu vực, độ an toàn của phương án ngắn, và điều kiện phất dài.
+- **Nghiệm thu:** chuyền dài ở Z1 ≤ 14 %; lên bóng bằng phối hợp ≥ 2 lần so với phất dài.
+
+### 9.3 Tiền đạo nhận bóng và chuyền về – H1–H6, V1–V4
+
+- Trừ điểm chuyền ngược xa, ưu tiên nhả cho tiền vệ gần, che bóng chờ hỗ trợ.
+- **Nghiệm thu:** ≤ 0.3 đường chuyền về hậu vệ xa > 25 m mỗi trận.
+
+### 9.4 Vòng cấm đông người – K1–K7
+
+- Đo mật độ và số người chắn; đông thì trả bóng ra rìa vòng cấm thay vì sút xa.
+- **Nghiệm thu:** gần như không còn sút xa khi đông; số bàn thắng không giảm.
+
+### 9.5 Bám tiền đạo khi hàng thủ dâng cao – X5–X9
+
+- Khi có bóng: `RestDefense` bám ngang theo tiền đạo đối phương. Khi mất bóng: `match-defensive-ai.util.ts`.
+- **Nghiệm thu:** lúc đối phương phất dài, hậu vệ gần nhất cách tiền đạo ≤ 5 đv (trung vị).
+
+### 9.6 Kiểm tra
+
+- Test theo mã case, batch 200 trận, quay UI và so trước / sau.
+
+---
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

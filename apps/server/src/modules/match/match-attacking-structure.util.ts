@@ -1,3 +1,10 @@
+import {
+  assignMidfieldDuties,
+  getMidfieldDutyTarget,
+  getOwnGoalDepth,
+  getPossessionZone,
+  type MidfieldDuty,
+} from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
 
 export type StructurePoint = { x: number; y: number };
@@ -45,6 +52,10 @@ export type AttackingStructureAssignment = {
   formationInfluence: number;
   ballShiftInfluence: number;
   reason: string;
+  /** Midfield duty N6 / N8 / N10 (logic.md 26.3). */
+  duty?: MidfieldDuty;
+  /** Rest defence: units deeper than the line he holds (marking or covering, X5). */
+  lineOffset?: number;
 };
 
 export type AttackingStructureEvaluation = {
@@ -73,6 +84,9 @@ export type AttackingStructureInput = {
   isTransition: boolean;
   /** Team defensive-line height 0–1; sets how high the rest defence holds. */
   defensiveLine?: number;
+  carrierRole?: string;
+  /** Used to find free pockets and to keep opposing forwards marked. */
+  opponents?: Array<{ id: number; role: string; position: StructurePoint }>;
 };
 
 export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
@@ -80,7 +94,8 @@ export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
   minimumTeammateSpacing: 9.5,
   maximumBallSupports: 2,
   maximumDepthRunners: 2,
-  maximumRestDefense: 3,
+  /** The keeper and every centre back; the anchor midfielder plays in front of them. */
+  maximumRestDefense: 4,
   zoneCongestionPenalty: 8,
   maxPlayersPerLane: {
     left_wing: 2,
@@ -101,13 +116,25 @@ export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
   restGapTransition: 34,
   restLineMaxProgressLow: 50,
   restLineMaxProgressHigh: 60,
+  /** X5: an opposing forward within this many units of the line is marked. */
+  restMarkReach: 12,
+  restMarkGoalSide: 2.5,
+  restMarkMaxDrop: 3,
+  restCoverDrop: 3.5,
+  restMarkMaxShift: 24,
 });
 
 type MutableRoleAssignment = {
   player: AttackingStructurePlayer;
   supportRole: AttackingSupportRole;
   reason: string;
+  duty?: MidfieldDuty;
+  /** Full backs: same flank as the ball, or the far side. */
+  fullBack?: "near" | "far";
+  restMark?: RestMark;
 };
+
+type RestMark = { kind: "mark" | "cover"; threat: StructurePoint };
 
 const LANE_CENTERS: Record<AttackingLateralZone, number> = {
   left_wing: 8,
@@ -131,6 +158,7 @@ export function evaluateAttackingStructure(
   const direction = input.side === "home" ? -1 : 1;
   const offBall = input.players.filter((player) => player.id !== input.carrierId);
   const roles = allocateSupportRoles(input, offBall);
+  assignRestMarks(input, roles);
   const placedTargets: StructurePoint[] = [];
   const zoneOccupancy: Record<string, number> = {};
 
@@ -158,6 +186,11 @@ export function evaluateAttackingStructure(
         formationInfluence: Number((1 - ballShiftInfluence).toFixed(2)),
         ballShiftInfluence: Number(ballShiftInfluence.toFixed(2)),
         reason: assignment.reason,
+        duty: assignment.duty,
+        lineOffset:
+          assignment.supportRole === "RestDefense" && normalizeRole(assignment.player.role) !== "GK"
+            ? Number(getRestLineOffset(input, assignment, direction).toFixed(2))
+            : undefined,
       } satisfies AttackingStructureAssignment;
     });
 
@@ -247,11 +280,11 @@ function allocateSupportRoles(
   };
 
   const naturalRestPlayers = [...remaining.values()].filter((player) =>
-    ["GK", "CB", "DM"].includes(normalizeRole(player.role)),
+    ["GK", "CB"].includes(normalizeRole(player.role)),
   );
   const restCount = Math.min(
     ATTACKING_STRUCTURE_BALANCE.maximumRestDefense,
-    Math.max(2, naturalRestPlayers.length >= 3 ? 3 : naturalRestPlayers.length),
+    Math.max(2, naturalRestPlayers.length),
   );
   take(
     "RestDefense",
@@ -273,23 +306,67 @@ function allocateSupportRoles(
     "hold the right touchline and create a switch outlet",
   );
 
-  const ballSupportCount = input.pressure >= 0.62 ? 2 : 1;
+  // Midfielders come first: anchor, connector and advanced midfielder keep the
+  // ball-near passing options instead of whoever happens to stand closest.
+  const isPressed = input.pressure >= 0.62;
+  let ballSupports = 0;
+  const duties = assignMidfieldDuties({
+    side: input.side,
+    ball: input.ball,
+    carrierId: input.carrierId,
+    players: [...remaining.values()],
+  });
+  const assign = (
+    player: AttackingStructurePlayer,
+    supportRole: AttackingSupportRole,
+    reason: string,
+    extra: Partial<MutableRoleAssignment> = {},
+  ) => {
+    remaining.delete(player.id);
+    if (supportRole === "BallSupport") ballSupports += 1;
+    result.push({ player, supportRole, reason, ...extra });
+  };
+  duties.forEach((duty, playerId) => {
+    const player = remaining.get(playerId);
+    if (!player) return;
+    if (duty === "connector") {
+      assign(player, "BallSupport", "connect the back line with the forwards", { duty });
+    } else if (duty === "anchor") {
+      assign(
+        player,
+        isPressed ? "BallSupport" : "DepthSupport",
+        "safe outlet behind or inside the ball at all times",
+        { duty },
+      );
+    } else {
+      assign(player, "ForwardOption", "far-side pocket between the lines", { duty });
+    }
+  });
+
+  [...remaining.values()]
+    .filter((player) => normalizeRole(player.role) === "FB")
+    .forEach((player) => {
+      const slotX = player.formationAnchor?.x ?? player.position.x;
+      const isNear =
+        Math.abs(input.ball.x - 50) < 8 || Math.sign(slotX - 50) === Math.sign(input.ball.x - 50);
+      const supportsBall =
+        isNear && ballSupports < ATTACKING_STRUCTURE_BALANCE.maximumBallSupports;
+      assign(
+        player,
+        supportsBall ? "BallSupport" : "DepthSupport",
+        isNear ? "wide outlet next to the back line" : "tuck in as the third man of the rest defence",
+        { fullBack: isNear ? "near" : "far" },
+      );
+    });
+
+  const missingSupports = (isPressed ? 2 : 1) - ballSupports;
   take(
     "BallSupport",
-    Math.min(ballSupportCount, ATTACKING_STRUCTURE_BALANCE.maximumBallSupports),
+    missingSupports,
     (player) =>
       40 - distance(player.position, input.ball) +
       (["DM", "CM", "FB"].includes(normalizeRole(player.role)) ? 16 : 0),
     "form a short passing angle without pulling the whole team to the ball",
-  );
-
-  take(
-    "DepthSupport",
-    1,
-    (player) =>
-      (["DM", "CM", "FB", "CB"].includes(normalizeRole(player.role)) ? 18 : 0) -
-      distance(player.position, input.ball) * 0.25,
-    "offer a safe outlet behind the ball",
   );
 
   const runnerCount = Math.min(
@@ -312,7 +389,7 @@ function allocateSupportRoles(
 
   take(
     "ForwardOption",
-    1,
+    result.some((item) => item.supportRole === "ForwardOption") ? 0 : 1,
     (player) => (["AM", "CM", "W", "ST"].includes(normalizeRole(player.role)) ? 18 : 0),
     "occupy space between the lines as the forward passing option",
   );
@@ -347,7 +424,18 @@ function buildRoleTarget(
   const naturalSide = anchor.x < 48 ? -1 : anchor.x > 52 ? 1 : player.id % 2 === 0 ? -1 : 1;
   let target = shiftedAnchor;
 
-  if (assignment.supportRole === "BallSupport") {
+  if (assignment.duty) {
+    target = getMidfieldDutyTarget({
+      duty: assignment.duty,
+      side: input.side,
+      ball: input.ball,
+      carrierRole: input.carrierRole,
+      player,
+      opponents: (input.opponents ?? []).map((opponent) => opponent.position),
+    });
+  } else if (assignment.fullBack) {
+    target = getFullBackTarget(input, anchor, assignment.fullBack, direction);
+  } else if (assignment.supportRole === "BallSupport") {
     // Near the touchline support comes from inside (the full back underlaps
     // instead of standing next to his winger); elsewhere it is a diagonal
     // option slightly behind the ball (plan.md Phase 7).
@@ -393,10 +481,108 @@ function buildRoleTarget(
           : Math.min(shiftedAnchor.y, minimumBehindBall),
     };
   } else {
-    target = { x: shiftedAnchor.x, y: getRestDefenseLineY(input, shiftedAnchor.y, direction) };
+    const lineY = getRestDefenseLineY(input, shiftedAnchor.y, direction);
+    target = {
+      x: getRestDefenderX(assignment, shiftedAnchor.x),
+      y: lineY - direction * getRestLineOffset(input, assignment, direction),
+    };
   }
 
   return { x: clamp(target.x, 4, 96), y: clamp(target.y, 4, 96) };
+}
+
+/** Near full back: short wide outlet. Far one: switch outlet in Z1, third man later (X8). */
+function getFullBackTarget(
+  input: AttackingStructureInput,
+  anchor: StructurePoint,
+  kind: "near" | "far",
+  direction: -1 | 1,
+): StructurePoint {
+  const zone = getPossessionZone(input.side, input.ball.y);
+  const flank = anchor.x < 50 ? -1 : 1;
+  const wideX = 50 + flank * 40;
+  if (zone === "launch") {
+    const isCrowdedLine = Math.abs(wideX - input.ball.x) < 13;
+    return { x: wideX, y: input.ball.y + direction * (isCrowdedLine ? 12 : 6) };
+  }
+  if (kind === "far") {
+    return { x: lerp(anchor.x, 50, 0.4), y: input.ball.y - direction * 14 };
+  }
+  const isBallWide = Math.abs(input.ball.x - 50) >= 24;
+  return isBallWide
+    ? { x: input.ball.x - flank * 5, y: input.ball.y - direction * 13 }
+    : { x: 50 + flank * 37, y: input.ball.y - direction * 2 };
+}
+
+/**
+ * X5: while the team attacks, every opposing forward near the rest-defence line
+ * has a centre back goal-side of him; a spare centre back covers a bit deeper.
+ */
+function assignRestMarks(input: AttackingStructureInput, roles: MutableRoleAssignment[]) {
+  const defenders = roles.filter(
+    (item) => item.supportRole === "RestDefense" && normalizeRole(item.player.role) !== "GK",
+  );
+  const ballDepth = getOwnGoalDepth(input.side, input.ball.y);
+  const threats = (input.opponents ?? [])
+    .filter((opponent) => {
+      const role = normalizeRole(opponent.role);
+      if (role !== "ST" && role !== "AM" && role !== "W") return false;
+      if (role !== "ST" && Math.abs(opponent.position.x - 50) > 28) return false;
+      return getOwnGoalDepth(input.side, opponent.position.y) <= ballDepth - 4;
+    })
+    .sort(
+      (left, right) =>
+        getOwnGoalDepth(input.side, left.position.y) -
+          getOwnGoalDepth(input.side, right.position.y) || left.id - right.id,
+    )
+    .slice(0, defenders.length);
+  if (!threats.length) return;
+  const free = new Set(defenders);
+  threats.forEach((threat) => {
+    const marker = [...free].sort(
+      (left, right) =>
+        Math.abs(left.player.position.x - threat.position.x) -
+          Math.abs(right.player.position.x - threat.position.x) || left.player.id - right.player.id,
+    )[0];
+    if (!marker) return;
+    free.delete(marker);
+    marker.restMark = { kind: "mark", threat: threat.position };
+  });
+  free.forEach((item) => {
+    item.restMark = { kind: "cover", threat: threats[0].position };
+  });
+}
+
+function getRestDefenderX(assignment: MutableRoleAssignment, slotX: number) {
+  const mark = assignment.restMark;
+  if (!mark) return slotX;
+  const balance = ATTACKING_STRUCTURE_BALANCE;
+  const wanted =
+    mark.kind === "mark"
+      ? lerp(mark.threat.x, 50, 0.06)
+      : lerp(slotX, 50 + Math.sign(slotX - mark.threat.x || 1) * 7, 0.5);
+  return clamp(wanted, slotX - balance.restMarkMaxShift, slotX + balance.restMarkMaxShift);
+}
+
+/** Units deeper than the rest-defence line (never a step further up). */
+function getRestLineOffset(
+  input: AttackingStructureInput,
+  assignment: MutableRoleAssignment,
+  direction: -1 | 1,
+) {
+  const mark = assignment.restMark;
+  if (!mark) return 0;
+  const balance = ATTACKING_STRUCTURE_BALANCE;
+  if (mark.kind === "cover") return balance.restCoverDrop;
+  const anchorY = assignment.player.formationAnchor?.y ?? assignment.player.position.y;
+  const lineDepth = getOwnGoalDepth(
+    input.side,
+    getRestDefenseLineY(input, anchorY, direction),
+  );
+  const threatDepth = getOwnGoalDepth(input.side, mark.threat.y);
+  // X9: already offside, the line holds. Too far up: he is picked up later.
+  if (threatDepth < lineDepth - 2 || threatDepth > lineDepth + balance.restMarkReach) return 0;
+  return clamp(lineDepth - (threatDepth - balance.restMarkGoalSide), 0, balance.restMarkMaxDrop);
 }
 
 /**

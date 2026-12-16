@@ -634,6 +634,8 @@ export type MatchSnapshot = {
     actorPlayerId?: string | null;
     secondaryPlayerId?: string | null;
     skill?: number | null;
+    /** Case id of logic.md section 25 (S17, P4, B9…); unset for the plain outcome. */
+    outcome?: string | null;
     kickoffWhistle?: boolean;
   };
   homePlayers: MatchPitchPlayer[];

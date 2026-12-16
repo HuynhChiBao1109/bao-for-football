@@ -1,4 +1,4 @@
-import { toCoreMatchRole } from "./match-roles.util";
+import { toCoreMatchRole, toMatchRole } from "./match-roles.util";
 import { EPlayerSkill, getPlayerSkillSlug } from "src/modules/player/enum/player-skill.enum";
 import {
   DEFAULT_PLAYER_AI_PROFILE,
@@ -66,6 +66,22 @@ import {
   resolveKeeperParry,
   resolveWoodwork,
 } from "./match-rebound.util";
+import {
+  assignNearestSlots,
+  chooseGoalKick,
+  chooseThrowIn,
+  getRestartRunStep,
+  getRestartSetupDurationMs,
+  planGoalKick,
+  planMidfieldFreeKick,
+  planPenalty,
+  planThrowIn,
+  type RestartAssignment,
+  type RestartKind,
+  type RestartPlayer,
+  type RestartRole,
+  shouldPlayShortCorner,
+} from "./match-restart.util";
 import {
   advanceTackleState,
   createApproachTackleState,
@@ -143,16 +159,9 @@ const SHOT_FRAME_DURATION_MS = 650;
 const TACKLE_FRAME_DURATION_MS = 680;
 const DEAD_BALL_FRAME_DURATION_MS = 450;
 const KEEPER_HOLD_FRAME_DURATION_MS = 1_500;
-const CORNER_SETUP_DELAY_MS = 560;
 const CORNER_DELIVERY_FRAME_DURATION_MS = 500;
 const CORNER_FINISH_FRAME_DURATION_MS = 460;
-const THROW_IN_SETUP_DELAY_MS = 420;
-const THROW_IN_FRAME_DURATION_MS = 440;
-const PENALTY_SETUP_DELAY_MS = 600;
 const PENALTY_KICK_FRAME_DURATION_MS = 520;
-const FREE_KICK_QUICK_SETUP_DELAY_MS = 620;
-const FREE_KICK_SETUP_MIN_DELAY_MS = 1_500;
-const FREE_KICK_SETUP_MAX_DELAY_MS = 2_800;
 // Only free kicks deep in the team's own half are taken quickly by the
 // nearest player; closer to goal a set-piece specialist takes them (Phase 7).
 const QUICK_FREE_KICK_MIN_GOAL_DISTANCE_METERS = 55;
@@ -1457,9 +1466,13 @@ export function generateNextMatchTick(input: {
       activeSkill: null,
       focusId: taker.userPlayerId,
       pressId: wallPlayerIds[0] ?? null,
-      durationMsOverride: getFreeKickSetupDurationMs(setupTargets, previousPositionState, quick),
+      durationMsOverride: getRestartDurationMs(
+        getFreeKickSetupKind(restart, freeKickSide),
+        setupTargets,
+        previousPositionState,
+        restart.takerPlayerId,
+      ),
       setPieceTargetsOverride: setupTargets,
-      instantSetPiece: true,
       restart,
       positionState: previousPositionState,
     });
@@ -1679,6 +1692,15 @@ export function generateNextMatchTick(input: {
       const penaltySpot = getPenaltySpot(freeKickSide);
       const penaltyTaker = choosePenaltyTaker(attackingLineup) ?? taker;
       const keeper = defendingLineup.find((player) => player.role === "GK") ?? defendingLineup[0];
+      const penaltyTargets = getPenaltyKickSetupTargets({
+        attacking: attackingLineup,
+        defending: defendingLineup,
+        possession: freeKickSide,
+        spot: penaltySpot,
+        takerId: penaltyTaker.userPlayerId,
+        keeperId: keeper.userPlayerId,
+        positionState: previousPositionState,
+      });
       const snapshot = buildSnapshot({
         frameId,
         minute,
@@ -1705,7 +1727,13 @@ export function generateNextMatchTick(input: {
         activeSkill: null,
         focusId: penaltyTaker.userPlayerId,
         pressId: keeper.userPlayerId,
-        durationMsOverride: PENALTY_SETUP_DELAY_MS,
+        durationMsOverride: getRestartDurationMs(
+          "penalty",
+          penaltyTargets,
+          previousPositionState,
+          penaltyTaker.userPlayerId,
+        ),
+        setPieceTargetsOverride: penaltyTargets,
         positionState: previousPositionState,
       });
 
@@ -1792,9 +1820,13 @@ export function generateNextMatchTick(input: {
       activeSkill: null,
       focusId: freeKickTaker.userPlayerId,
       pressId: wallPlayerIds[0] ?? null,
-      durationMsOverride: getFreeKickSetupDurationMs(setupTargets, previousPositionState, quick),
+      durationMsOverride: getRestartDurationMs(
+        getFreeKickSetupKind(restart, freeKickSide),
+        setupTargets,
+        previousPositionState,
+        restart.takerPlayerId,
+      ),
       setPieceTargetsOverride: setupTargets,
-      instantSetPiece: true,
       restart,
       positionState: previousPositionState,
     });
@@ -1831,6 +1863,62 @@ export function generateNextMatchTick(input: {
       previousPositionState,
       nextTick: actionTick,
     });
+    const restartSpot = { x: latestTick.ball.x, y: latestTick.ball.y };
+    const attacking = restart.possession === "home" ? homeLineup : awayLineup;
+    const defending = restart.possession === "home" ? awayLineup : homeLineup;
+    const presentation = getMatchPassPresentation({
+      from: restartSpot,
+      intendedTarget: restart.target,
+      style: restart.passStyle,
+      frames: FRAMES_PER_ACTION,
+      curveSign: ((actionTick + restart.taker.userPlayerId) % 2) * 2 - 1,
+    });
+    const restartPath = restart.isCornerCross
+      ? buildCornerCrossPath({
+          from: restartSpot,
+          to: restart.target,
+          possession: restart.possession,
+          nextTick: actionTick,
+        })
+      : presentation.trajectory;
+    // A throw or a goal kick can be cut out or won in the air like any other
+    // pass; a corner cross is resolved by its own aerial duel.
+    const interception = restart.isCornerCross
+      ? null
+      : resolveDebugPassInterception({
+          actor: restart.taker,
+          receiver: restart.receiver,
+          defending,
+          previousPositionState,
+          ball: restartSpot,
+          ballTarget: restart.target,
+          passStyle: restart.passStyle,
+          nextTick: actionTick,
+        });
+    const passBreak = interception?.outcome === "P2" ? null : interception;
+    const setPieceTargetsOverride = restart.isCornerCross
+      ? getCornerKickAttackTargets({
+          attacking,
+          defending,
+          possession: restart.possession,
+          ball: restartSpot,
+          target: restart.target,
+          takerId: restart.taker.userPlayerId,
+          receiverId: restart.receiver.userPlayerId,
+          positionState: previousPositionState,
+        })
+      : restart.deadBallEvent === EMatchEvent.GOAL_KICK
+        ? undefined
+        : getRestartPlayTargets({
+            event: restart.deadBallEvent,
+            attacking,
+            defending,
+            possession: restart.possession,
+            spot: restartSpot,
+            takerId: restart.taker.userPlayerId,
+            receiverId: restart.receiver.userPlayerId,
+            positionState: previousPositionState,
+          });
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -1845,15 +1933,7 @@ export function generateNextMatchTick(input: {
       awayLineup,
       ballOwner: restart.receiver,
       ball: restart.target,
-      ballPath:
-        restart.deadBallEvent === EMatchEvent.CORNER_KICK
-          ? buildCornerCrossPath({
-              from: { x: latestTick.ball.x, y: latestTick.ball.y },
-              to: restart.target,
-              possession: restart.possession,
-              nextTick: actionTick,
-            })
-          : pathBetween({ x: latestTick.ball.x, y: latestTick.ball.y }, restart.target),
+      ballPath: restartPath,
       highlight: createHighlight(
         restart.event,
         `Tick ${nextTickValue}: ${restart.label}`,
@@ -1861,55 +1941,58 @@ export function generateNextMatchTick(input: {
         restart.taker.userPlayerId,
         restart.receiver.userPlayerId,
         null,
+        { passStyle: restart.passStyle, outcome: restart.outcome },
       ),
       activeSkill: null,
       focusId: restart.receiver.userPlayerId,
       pressId: null,
-      durationMsOverride:
-        restart.deadBallEvent === EMatchEvent.CORNER_KICK
-          ? CORNER_DELIVERY_FRAME_DURATION_MS
-          : restart.deadBallEvent === EMatchEvent.THROW_IN
-            ? THROW_IN_FRAME_DURATION_MS
-            : undefined,
-      setPieceTargetsOverride:
-        restart.deadBallEvent === EMatchEvent.CORNER_KICK
-          ? getCornerKickAttackTargets({
-              attacking: restart.possession === "home" ? homeLineup : awayLineup,
-              defending: restart.possession === "home" ? awayLineup : homeLineup,
+      loose: { source: "pass", side: restart.possession },
+      setPieceTargetsOverride,
+      ...(passBreak
+        ? {
+            ...getPassBreakFrame({
+              passBreak,
               possession: restart.possession,
-              ball: latestTick.ball,
-              target: restart.target,
-              takerId: restart.taker.userPlayerId,
-              receiverId: restart.receiver.userPlayerId,
-            })
-          : restart.deadBallEvent === EMatchEvent.THROW_IN
-            ? getThrowInSetupTargets({
-                attacking: restart.possession === "home" ? homeLineup : awayLineup,
-                defending: restart.possession === "home" ? awayLineup : homeLineup,
-                possession: restart.possession,
-                ball: latestTick.ball,
-                takerId: restart.taker.userPlayerId,
-                receiverId: restart.receiver.userPlayerId,
-                target: restart.target,
-              })
-            : undefined,
+              passer: restart.taker,
+              passOrigin: restartSpot,
+              ballPath: restartPath,
+            }),
+            highlight: createHighlight(
+              EMatchEvent.INTERCEPTION,
+              `Tick ${nextTickValue}: ${passBreak.defender.shortName} ${passBreak.label}`,
+              passBreak.defender.side,
+              passBreak.defender.userPlayerId,
+              restart.taker.userPlayerId,
+              null,
+              { outcome: passBreak.outcome },
+            ),
+          }
+        : {}),
+      durationMsOverride: restart.isCornerCross
+        ? CORNER_DELIVERY_FRAME_DURATION_MS
+        : presentation.durationMs,
       positionState: previousPositionState,
     });
 
     return {
       snapshot,
       event: {
-        event: restart.event,
+        event: passBreak ? EMatchEvent.INTERCEPTION : restart.event,
         minute,
-        teamId: restart.taker.teamId,
-        actorPlayerId: restart.taker.userPlayerId,
-        secondaryPlayerId: restart.receiver.userPlayerId,
+        teamId: passBreak?.defender.teamId ?? restart.taker.teamId,
+        actorPlayerId: passBreak?.defender.userPlayerId ?? restart.taker.userPlayerId,
+        secondaryPlayerId: passBreak
+          ? restart.taker.userPlayerId
+          : restart.receiver.userPlayerId,
         payload: {
           label: snapshot.highlight.label,
           restart: true,
           restartEvent: restart.deadBallEvent,
-          from: { x: latestTick.ball.x, y: latestTick.ball.y },
-          to: restart.target,
+          restartVariant: restart.variant,
+          outcome: passBreak?.outcome ?? restart.outcome,
+          passStyle: restart.passStyle,
+          from: restartSpot,
+          to: passBreak?.target ?? restart.target,
         },
       },
     };
@@ -2066,8 +2149,18 @@ export function generateNextMatchTick(input: {
     latestTick,
     homeLineup,
     awayLineup,
+    positionState: previousPositionState,
   });
   if (outOfPlay) {
+    const setupTargets = getOutOfPlaySetupTargets({
+      event: outOfPlay.event,
+      attacking: outOfPlay.restartSide === "home" ? homeLineup : awayLineup,
+      defending: outOfPlay.restartSide === "home" ? awayLineup : homeLineup,
+      possession: outOfPlay.restartSide,
+      spot: outOfPlay.spot,
+      takerId: outOfPlay.taker.userPlayerId,
+      positionState: previousPositionState,
+    });
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -2094,12 +2187,17 @@ export function generateNextMatchTick(input: {
       activeSkill: null,
       focusId: outOfPlay.taker.userPlayerId,
       pressId: null,
-      durationMsOverride:
+      durationMsOverride: getRestartDurationMs(
         outOfPlay.event === EMatchEvent.CORNER_KICK
-          ? CORNER_SETUP_DELAY_MS
+          ? "corner"
           : outOfPlay.event === EMatchEvent.THROW_IN
-            ? THROW_IN_SETUP_DELAY_MS
-            : undefined,
+            ? "throw_in"
+            : "goal_kick",
+        setupTargets,
+        previousPositionState,
+        outOfPlay.taker.userPlayerId,
+      ),
+      setPieceTargetsOverride: setupTargets,
       positionState: previousPositionState,
     });
 
@@ -3037,15 +3135,13 @@ export function generateNextMatchTick(input: {
 
   const interceptor = defensiveAction?.defender ?? null;
   if (defensiveAction && interceptor) {
-    const interceptingSide: Side = possession === "home" ? "away" : "home";
-    // A touch does not win the ball: until somebody gets there it stays with
-    // the side that was attacking (logic.md 25.4).
-    const newPossession: Side = defensiveAction.isControlled ? interceptingSide : possession;
-    const isKeeper = normalizeRole(interceptor.role) === "GK";
-    const recoveredBall = {
-      x: defensiveAction.target.x,
-      y: defensiveAction.target.y,
-    };
+    const breakFrame = getPassBreakFrame({
+      passBreak: defensiveAction,
+      possession,
+      passer: actor,
+      passOrigin,
+      ballPath: intendedPassBallPath,
+    });
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -3055,24 +3151,13 @@ export function generateNextMatchTick(input: {
       phase,
       homeScore: Number(latestTick.homeScore ?? 0),
       awayScore: Number(latestTick.awayScore ?? 0),
-      possession: newPossession,
       homeLineup,
       awayLineup,
-      ballOwner: interceptor,
-      ball: recoveredBall,
-      ballPath: defensiveAction.isControlled
-        ? retargetMatchTrajectory(intendedPassBallPath, recoveredBall)
-        : buildReboundPath({
-            incoming: [passOrigin],
-            contact: defensiveAction.contact,
-            target: recoveredBall,
-            frames: FRAMES_PER_ACTION,
-            contactShare: defensiveAction.outcome === "P2" ? 0.25 : 0.6,
-          }),
+      ...breakFrame,
       highlight: createHighlight(
         EMatchEvent.INTERCEPTION,
         `Tick ${nextTickValue}: ${interceptor.shortName} ${defensiveAction.label}`,
-        interceptingSide,
+        interceptor.side,
         interceptor.userPlayerId,
         actor.userPlayerId,
         null,
@@ -3080,30 +3165,6 @@ export function generateNextMatchTick(input: {
       ),
       activeSkill: null,
       durationMsOverride: passPresentation.durationMs,
-      focusId: interceptor.userPlayerId,
-      pressId: actor.userPlayerId,
-      forceLooseBall: !defensiveAction.isControlled,
-      loose: { source: defensiveAction.source, side: interceptingSide },
-      lastTouchSide: interceptingSide,
-      passCredit: { side: possession, attempted: 1, completed: 0 },
-      collectsLooseBall: defensiveAction.isControlled && !isKeeper,
-      committedIds: [interceptor.userPlayerId],
-      setPieceTargetsOverride: defensiveAction.isControlled
-        ? undefined
-        : new Map<number, SetPiecePlayerTarget>([
-            [
-              interceptor.userPlayerId,
-              { target: defensiveAction.contact, intent: "press", aiState: "PRESS_BALL" },
-            ],
-          ]),
-      keeperAction: isKeeper
-        ? {
-            playerId: interceptor.userPlayerId,
-            state: "KEEPER_CATCH",
-            target: defensiveAction.contact,
-            outcome: "catch",
-          }
-        : null,
       attackingDecision,
       positionState: previousPositionState,
     });
@@ -3119,10 +3180,10 @@ export function generateNextMatchTick(input: {
         payload: {
           label: snapshot.highlight.label,
           from: { x: latestTick.ball.x, y: latestTick.ball.y },
-          to: recoveredBall,
+          to: breakFrame.ball,
           contact: defensiveAction.contact,
           outcome: defensiveAction.outcome ?? (defensiveAction.isControlled ? "P3" : "P4"),
-          recoveredPossession: newPossession,
+          recoveredPossession: breakFrame.possession,
           passStyle,
           passTargetIntent,
           passSelectionPhase,
@@ -3290,7 +3351,6 @@ export function generateNextMatchTick(input: {
       [passReceiver.userPlayerId],
     ),
     attackingDecision,
-    instantSetPiece: false,
     durationMsOverride: passPresentation.durationMs,
     positionState: previousPositionState,
   });
@@ -6243,6 +6303,60 @@ type PassBreak = {
   source: LooseBallState["source"];
 };
 
+/** The part of the snapshot that shows an opponent stopping a pass or a restart. */
+function getPassBreakFrame(input: {
+  passBreak: PassBreak;
+  possession: Side;
+  passer: InternalLineupPlayer;
+  passOrigin: TrajectoryPoint;
+  ballPath: TrajectoryPoint[];
+}) {
+  const { passBreak } = input;
+  const { defender, isControlled } = passBreak;
+  const isKeeper = normalizeRole(defender.role) === "GK";
+  const ball = { x: passBreak.target.x, y: passBreak.target.y };
+  return {
+    // A touch does not win the ball: until somebody gets there it stays with
+    // the side that was attacking (logic.md 25.4).
+    possession: isControlled ? defender.side : input.possession,
+    ballOwner: defender,
+    ball,
+    ballPath: isControlled
+      ? retargetMatchTrajectory(input.ballPath, ball)
+      : buildReboundPath({
+          incoming: [input.passOrigin],
+          contact: passBreak.contact,
+          target: ball,
+          frames: FRAMES_PER_ACTION,
+          contactShare: passBreak.outcome === "P2" ? 0.25 : 0.6,
+        }),
+    focusId: defender.userPlayerId,
+    pressId: input.passer.userPlayerId,
+    forceLooseBall: !isControlled,
+    loose: { source: passBreak.source, side: defender.side } as LooseBallState,
+    lastTouchSide: defender.side,
+    passCredit: { side: input.possession, attempted: 1, completed: 0 },
+    collectsLooseBall: isControlled && !isKeeper,
+    committedIds: [defender.userPlayerId],
+    setPieceTargetsOverride: isControlled
+      ? undefined
+      : new Map<number, SetPiecePlayerTarget>([
+          [
+            defender.userPlayerId,
+            { target: passBreak.contact, intent: "press", aiState: "PRESS_BALL" },
+          ],
+        ]),
+    keeperAction: isKeeper
+      ? ({
+          playerId: defender.userPlayerId,
+          state: "KEEPER_CATCH",
+          target: passBreak.contact,
+          outcome: "catch",
+        } as KeeperReactionAction)
+      : null,
+  };
+}
+
 function getPasserAccuracy(passer: InternalLineupPlayer, passStyle: PassStyle) {
   const stats = passer.raw.stats;
   return isLoftedPassStyle(passStyle)
@@ -8558,16 +8672,26 @@ function resolveFreeKickAction(input: {
   const receiver =
     input.attacking
       .filter((player) => player.userPlayerId !== input.taker.userPlayerId && player.role !== "GK")
-      .map((player) => ({
-        player,
-        score:
-          evaluateTacticalAdvantage({
-            receiver: player,
-            from: input.ball,
-            to: player.anchors,
-            possession: input.possession,
-          }) + clamp((35 - distance(player.anchors, input.ball)) / 40, 0, 0.4),
-      }))
+      .map((player) => {
+        const position = getPlayerPosition(input.previousPositionState, player);
+        const freedom = Math.min(
+          ...input.defending.map((defender) =>
+            distance(getPlayerPosition(input.previousPositionState, defender), position),
+          ),
+        );
+        return {
+          player,
+          score:
+            evaluateTacticalAdvantage({
+              receiver: player,
+              from: input.ball,
+              to: position,
+              possession: input.possession,
+            }) +
+            clamp((35 - distance(position, input.ball)) / 40, 0, 0.4) +
+            clamp((freedom - 3) / 30, 0, 0.3),
+        };
+      })
       .sort((left, right) => right.score - left.score)[0]?.player ?? input.taker;
   const passTarget = getDebugPassTarget({
     receiver,
@@ -8798,24 +8922,63 @@ function getFreeKickSetupTargets(input: {
     { x: 66, y: input.spot.y - direction * 12 },
     { x: 50, y: input.spot.y - direction * 18 },
   ].map((point) => ({ x: clamp(point.x, 7, 93), y: keepOffGoalLine(point.y) }));
+  const spotDepth = Math.abs(goalY - input.spot.y);
+  const atDepth = (depth: number) => keepOffGoalLine(goalY - direction * depth);
+  // Two lines between the wall and the goal, and one man up for the counter.
+  const nearLine = Math.max(9, spotDepth * 0.42);
+  const farLine = Math.max(nearLine + 5, spotDepth * 0.72);
   const coverSlots = [
-    { x: input.spot.x - 13, y: input.spot.y + direction * 12 },
-    { x: input.spot.x + 13, y: input.spot.y + direction * 12 },
-    { x: 38, y: input.spot.y + direction * 18 },
-    { x: 62, y: input.spot.y + direction * 18 },
-    { x: 50, y: input.spot.y + direction * 24 },
-    { x: 22, y: input.spot.y + direction * 18 },
-    { x: 78, y: input.spot.y + direction * 18 },
-    { x: 30, y: input.spot.y + direction * 28 },
-    { x: 70, y: input.spot.y + direction * 28 },
-    { x: 50, y: input.spot.y + direction * 34 },
-  ].map((point) => ({ x: clamp(point.x, 8, 92), y: keepOffGoalLine(point.y) }));
+    { x: 36, y: atDepth(nearLine) },
+    { x: 64, y: atDepth(nearLine) },
+    { x: 45, y: atDepth(nearLine + 1) },
+    { x: 55, y: atDepth(nearLine + 1) },
+    { x: 27, y: atDepth(farLine) },
+    { x: 73, y: atDepth(farLine) },
+    { x: 50, y: atDepth(spotDepth + 22) },
+    { x: 50, y: atDepth(farLine + 2) },
+    { x: 20, y: atDepth(spotDepth) },
+    { x: 80, y: atDepth(spotDepth) },
+  ];
+  // The attackers who do not join in stay behind the ball against the counter.
+  const restSlots = [
+    { x: 38, y: input.spot.y - direction * 17 },
+    { x: 62, y: input.spot.y - direction * 17 },
+    { x: 50, y: input.spot.y - direction * 25 },
+    { x: 24, y: input.spot.y - direction * 21 },
+    { x: 76, y: input.spot.y - direction * 21 },
+    { x: 50, y: input.spot.y - direction * 12 },
+    { x: 34, y: input.spot.y - direction * 30 },
+    { x: 66, y: input.spot.y - direction * 30 },
+  ].map((point) => ({ x: point.x, y: keepOffGoalLine(point.y) }));
   const attackingRank = input.attacking
     .filter(
       (player) => player.userPlayerId !== input.takerId && normalizeRole(player.role) !== "GK",
     )
     .sort((left, right) => getSetPieceAttackingPriority(right) - getSetPieceAttackingPriority(left));
   const committedCount = getSetPieceRunnerCount(input.attacking, "freeKickCommitment");
+  const toSlotPlayer = (player: InternalLineupPlayer) => ({
+    id: player.userPlayerId,
+    position: getPlayerPosition(input.positionState, player),
+  });
+  // The nearest man takes each slot: nobody runs across the whole pitch.
+  const slots = new Map<number, TrajectoryPoint>(
+    [
+      ...assignNearestSlots(
+        attackingRank.slice(0, committedCount).map(toSlotPlayer),
+        supportSlots.slice(0, committedCount),
+      ),
+      ...assignNearestSlots(attackingRank.slice(committedCount).map(toSlotPlayer), restSlots),
+      ...assignNearestSlots(
+        input.defending
+          .filter(
+            (player) =>
+              normalizeRole(player.role) !== "GK" && !wallTargets.has(player.userPlayerId),
+          )
+          .map(toSlotPlayer),
+        coverSlots,
+      ),
+    ].map(({ player, slot }) => [player.id, slot]),
+  );
 
   let attackingIndex = 0;
   input.attacking.forEach((player) => {
@@ -8844,10 +9007,9 @@ function getFreeKickSetupTargets(input: {
       (candidate) => candidate.userPlayerId === player.userPlayerId,
     );
     const isCommitted = rankIndex >= 0 && rankIndex < committedCount;
-    const target = isCommitted
-      ? supportSlots[attackingIndex % supportSlots.length]
-      : coverSlots[Math.max(0, rankIndex - committedCount) % coverSlots.length];
-    attackingIndex += 1;
+    const target =
+      slots.get(player.userPlayerId) ?? getPlayerPosition(input.positionState, player);
+    if (isCommitted) attackingIndex += 1;
     targets.set(player.userPlayerId, {
       target,
       intent: !isCommitted ? "hold_depth" : attackingIndex <= 2 ? "pass_support" : "attack_space",
@@ -8855,7 +9017,6 @@ function getFreeKickSetupTargets(input: {
     });
   });
 
-  let defendingIndex = 0;
   input.defending.forEach((player) => {
     const role = normalizeRole(player.role);
     const wallTarget = wallTargets.get(player.userPlayerId);
@@ -8879,8 +9040,8 @@ function getFreeKickSetupTargets(input: {
       return;
     }
 
-    const target = coverSlots[defendingIndex % coverSlots.length];
-    defendingIndex += 1;
+    const target =
+      slots.get(player.userPlayerId) ?? getPlayerPosition(input.positionState, player);
     targets.set(player.userPlayerId, {
       target,
       intent: role === "CB" || role === "FB" ? "mark" : "cover",
@@ -8911,6 +9072,28 @@ function getFreeKickSetupTargetsForRestart(input: {
     ]);
   }
 
+  if (getFreeKickSetupKind(input.restart, input.possession) === "midfield_free_kick") {
+    const midfieldTargets = toSetPieceTargets(
+      planMidfieldFreeKick({
+        spot: input.restart.spot,
+        direction: attackDirection(input.possession),
+        attackers: toRestartPlayers(input.attacking, input.positionState),
+        defenders: toRestartPlayers(input.defending, input.positionState),
+        takerId: input.restart.takerPlayerId,
+      }),
+    );
+    getFreeKickWallTargets({
+      defending: input.defending,
+      ball: input.restart.spot,
+      possession: input.possession,
+      positionState: input.positionState,
+      wallPlayerIds: input.restart.wallPlayerIds,
+    }).forEach((target, playerId) =>
+      midfieldTargets.set(playerId, { target, intent: "cover", aiState: "HOLD_POSITION" }),
+    );
+    return midfieldTargets;
+  }
+
   const targets = getFreeKickSetupTargets({
     attacking: input.attacking,
     defending: input.defending,
@@ -8925,13 +9108,7 @@ function getFreeKickSetupTargetsForRestart(input: {
   const distanceToGoal = distanceToAttackingGoal(input.possession, input.restart.spot);
   const centralShootingSpot =
     distanceToGoal <= 30 && Math.abs(input.restart.spot.x - 50) <= 22;
-  if (
-    input.restart.kind === "indirect_free_kick" ||
-    distanceToGoal > FREE_KICK_BALANCE.deliveryRangeMeters ||
-    centralShootingSpot
-  ) {
-    return targets;
-  }
+  if (centralShootingSpot) return targets;
   const wall = new Set(input.restart.wallPlayerIds);
   const deliverySetup = getCornerKickSetupTargets({
     attacking: input.attacking,
@@ -8939,37 +9116,38 @@ function getFreeKickSetupTargetsForRestart(input: {
     possession: input.possession,
     ball: input.restart.spot,
     takerId: input.restart.takerPlayerId,
+    positionState: input.positionState,
   });
-  deliverySetup.forEach((target, playerId) => {
+  // Unlike at a corner there is an offside line: the farther out the kick, the
+  // higher both sides wait for the cross.
+  const goalY = input.possession === "home" ? 4 : 96;
+  const direction = attackDirection(input.possession);
+  const lineShift = clamp((Math.abs(input.restart.spot.y - goalY) - 18) * 0.4, 0, 9);
+  const keeperIds = new Set(
+    input.defending
+      .filter((player) => normalizeRole(player.role) === "GK")
+      .map((player) => player.userPlayerId),
+  );
+  deliverySetup.forEach((setup, playerId) => {
     if (playerId === input.restart.takerPlayerId) return;
-    targets.set(playerId, target);
+    const waitsInBox = Math.abs(setup.target.y - goalY) < 24 && !keeperIds.has(playerId);
+    targets.set(
+      playerId,
+      waitsInBox
+        ? { ...setup, target: { x: setup.target.x, y: setup.target.y - direction * lineShift } }
+        : setup,
+    );
   });
   return targets;
 }
 
-function getFreeKickSetupDurationMs(
-  targets: Map<number, SetPiecePlayerTarget>,
-  positionState: PositionState,
-  quick: boolean,
-) {
-  if (quick) return FREE_KICK_QUICK_SETUP_DELAY_MS;
-
-  const longestTravelMeters = Array.from(targets.entries()).reduce(
-    (longest, [playerId, target]) => {
-      const current = positionState.players.get(playerId);
-      if (!current) return longest;
-      return Math.max(longest, pitchDistanceMeters(current, target.target));
-    },
-    0,
-  );
-
-  return Math.round(
-    clamp(
-      FREE_KICK_SETUP_MIN_DELAY_MS + longestTravelMeters * 18,
-      FREE_KICK_SETUP_MIN_DELAY_MS,
-      FREE_KICK_SETUP_MAX_DELAY_MS,
-    ),
-  );
+/** Only free kicks that are shot or crossed into the box stop the whole team. */
+function getFreeKickSetupKind(restart: MatchRestart, possession: Side): RestartKind {
+  if (restart.quick) return "quick_free_kick";
+  return restart.kind === "indirect_free_kick" ||
+    distanceToAttackingGoal(possession, restart.spot) > FREE_KICK_BALANCE.deliveryRangeMeters
+    ? "midfield_free_kick"
+    : "free_kick";
 }
 
 function chooseShotTarget(ball: TrajectoryPoint, possession: Side, nextTick: number) {
@@ -10837,6 +11015,15 @@ function resolveLooseBallContest(input: {
   };
 }
 
+/** Frames in which the ball is dead and the players take up their positions. */
+function isRestartSetupEvent(event: EMatchEvent | null) {
+  return (
+    isOutOfPlayRestartEvent(event) ||
+    event === EMatchEvent.FREE_KICK ||
+    event === EMatchEvent.PENALTY
+  );
+}
+
 function isOutOfPlayRestartEvent(event: EMatchEvent | null) {
   return (
     event === EMatchEvent.THROW_IN ||
@@ -10872,6 +11059,7 @@ function resolveOutOfPlayEvent(input: {
   latestTick: MatchSnapshot;
   homeLineup: InternalLineupPlayer[];
   awayLineup: InternalLineupPlayer[];
+  positionState: PositionState;
 }): {
   event: EMatchEvent.THROW_IN | EMatchEvent.CORNER_KICK | EMatchEvent.GOAL_KICK;
   label: string;
@@ -10909,8 +11097,12 @@ function resolveOutOfPlayEvent(input: {
       ? { x: ball.x < 50 ? 4 : 96, y: defendingGoalSide === "away" ? 4 : 96 }
       : { x: 50, y: defendingGoalSide === "away" ? 9 : 91 };
     const taker = isCorner
-      ? (findNearestPlayer(allLineups[restartSide], spot, (player) => player.role !== "GK") ??
-        allLineups[restartSide][0])
+      ? (findNearestPlayer(
+          allLineups[restartSide],
+          spot,
+          (player) => player.role !== "GK",
+          input.positionState,
+        ) ?? allLineups[restartSide][0])
       : (allLineups[restartSide].find((player) => player.role === "GK") ??
         allLineups[restartSide][0]);
 
@@ -10929,8 +11121,12 @@ function resolveOutOfPlayEvent(input: {
     const restartSide: Side = lastTouchSide === "home" ? "away" : "home";
     const spot = { x: ball.x <= 4.2 ? 4 : 96, y: clamp(ball.y, 6, 94) };
     const taker =
-      findNearestPlayer(allLineups[restartSide], spot, (player) => player.role !== "GK") ??
-      allLineups[restartSide][0];
+      findNearestPlayer(
+        allLineups[restartSide],
+        spot,
+        (player) => player.role !== "GK",
+        input.positionState,
+      ) ?? allLineups[restartSide][0];
     return {
       event: EMatchEvent.THROW_IN,
       label: `${restartSide === "home" ? "Home" : "Away"} duoc nem bien`,
@@ -10957,6 +11153,11 @@ function resolveOutOfPlayRestart(input: {
   taker: InternalLineupPlayer;
   receiver: InternalLineupPlayer;
   target: TrajectoryPoint;
+  passStyle: PassStyle;
+  variant: string;
+  /** Crossed into the box: the next frame resolves the aerial duel. */
+  isCornerCross: boolean;
+  outcome?: MatchOutcomeCode;
 } {
   const deadBallEvent =
     input.latestTick.highlight?.event === EMatchEvent.CORNER_KICK ||
@@ -10975,8 +11176,43 @@ function resolveOutOfPlayRestart(input: {
     ) ??
     lineup[0];
   const direction = attackDirection(possession);
+  const spot = { x: input.latestTick.ball.x, y: input.latestTick.ball.y };
+  const attackers = toRestartPlayers(lineup, input.previousPositionState);
+  const defenders = toRestartPlayers(opponentLineup, input.previousPositionState);
+  const random = createDeterministicSkillRandom(input.nextTick * 67 + 29, taker.userPlayerId);
+  const findPlayer = (id: number) => lineup.find((player) => player.userPlayerId === id) ?? taker;
 
   if (deadBallEvent === EMatchEvent.CORNER_KICK) {
+    const shortOption = assignCornerRoles({
+      attacking: lineup,
+      defending: opponentLineup,
+      possession,
+      ball: spot,
+      takerId: taker.userPlayerId,
+      positionState: input.previousPositionState,
+    }).attackers.find((item) => item.short)?.player;
+    const shortPosition = shortOption
+      ? getPlayerPosition(input.previousPositionState, shortOption)
+      : null;
+    if (
+      shortOption &&
+      shortPosition &&
+      distance(shortPosition, spot) <= 24 &&
+      shouldPlayShortCorner({ option: shortPosition, defenders, random })
+    ) {
+      return {
+        event: EMatchEvent.PASS,
+        deadBallEvent,
+        label: `${taker.shortName} choi bong ngan tu goc san cho ${shortOption.shortName}`,
+        possession,
+        taker,
+        receiver: shortOption,
+        target: shortPosition,
+        passStyle: "short",
+        variant: "short",
+        isCornerCross: false,
+      };
+    }
     const boxTarget = getCornerDeliveryTarget({
       cornerSpot: input.latestTick.ball,
       possession,
@@ -11010,66 +11246,70 @@ function resolveOutOfPlayRestart(input: {
       taker,
       receiver,
       target: boxTarget,
+      passStyle: "cross",
+      variant: "cross",
+      isCornerCross: true,
     };
   }
 
   if (deadBallEvent === EMatchEvent.GOAL_KICK) {
-    const receiver =
-      lineup
-        .filter((player) => player.userPlayerId !== taker.userPlayerId && player.role !== "GK")
-        .map((player) => ({
-          player,
-          score:
-            Math.abs(player.anchors.y - (possession === "home" ? 58 : 42)) +
-            Math.abs(player.anchors.x - 50) * 0.3,
-        }))
-        .sort((left, right) => left.score - right.score)[0]?.player ?? taker;
-    const target = moveToward(
-      input.latestTick.ball,
-      { x: receiver.anchors.x, y: clamp(receiver.anchors.y + direction * 10, 8, 92) },
-      PASS_SPEED_UNITS_PER_TICK,
-    );
-
+    const goalKick = chooseGoalKick({
+      spot,
+      direction,
+      attackers,
+      defenders,
+      takerId: taker.userPlayerId,
+      directness: lineup.find((player) => player.teamTactics)?.teamTactics?.directness ?? 0.5,
+      random,
+    });
+    const receiver = goalKick ? findPlayer(goalKick.receiverId) : taker;
+    const isLong = goalKick?.kind === "long";
     return {
       event: EMatchEvent.PASS,
       deadBallEvent,
-      label: `${taker.shortName} phat bong len`,
+      label: `${taker.shortName} ${
+        isLong ? "phat bong dai len cho" : "phat bong ngan cho"
+      } ${receiver.shortName}`,
       possession,
       taker,
       receiver,
-      target,
+      target: goalKick?.target ?? spot,
+      passStyle: isLong ? "long" : "short",
+      variant: goalKick?.kind ?? "short",
+      isCornerCross: false,
+      outcome: "T2",
     };
   }
 
-  const receiver =
-    lineup
-      .filter((player) => player.userPlayerId !== taker.userPlayerId && player.role !== "GK")
-      .map((player) => {
-        const marker =
-          findNearestPlayer(opponentLineup, player.anchors, (opponent) => opponent.role !== "GK") ??
-          opponentLineup[0];
-        return {
-          player,
-          score:
-            distance(player.anchors, input.latestTick.ball) +
-            (marker ? Math.max(0, 10 - distance(marker.anchors, player.anchors)) : 0),
-        };
-      })
-      .sort((left, right) => left.score - right.score)[0]?.player ?? taker;
-  const target = moveToward(
-    input.latestTick.ball,
-    receiver.anchors,
-    PASS_SPEED_UNITS_PER_TICK * 0.75,
-  );
-
+  const throwIn = chooseThrowIn({
+    spot,
+    direction,
+    attackers,
+    defenders,
+    takerId: taker.userPlayerId,
+    random,
+  });
+  const receiver = throwIn ? findPlayer(throwIn.receiverId) : taker;
+  const throwLabel =
+    throwIn?.kind === "long"
+      ? "nem bien xa vao vong cam cho"
+      : throwIn?.kind === "line"
+        ? "nem doc bien cho"
+        : throwIn?.kind === "back"
+          ? "nem bien ve cho"
+          : "nem bien cho";
   return {
     event: EMatchEvent.PASS,
     deadBallEvent,
-    label: `${taker.shortName} nem bien cho ${receiver.shortName}`,
+    label: `${taker.shortName} ${throwLabel} ${receiver.shortName}`,
     possession,
     taker,
     receiver,
-    target,
+    target: throwIn?.target ?? spot,
+    passStyle: throwIn?.kind === "long" ? "cross" : "short",
+    variant: throwIn?.kind ?? "short",
+    isCornerCross: false,
+    outcome: "T1",
   };
 }
 
@@ -11465,6 +11705,7 @@ function getCornerKickAttackTargets(input: {
   target: TrajectoryPoint;
   takerId: number;
   receiverId: number;
+  positionState: PositionState;
 }) {
   const setupTargets = getCornerKickSetupTargets({
     attacking: input.attacking,
@@ -11472,6 +11713,7 @@ function getCornerKickAttackTargets(input: {
     possession: input.possession,
     ball: input.ball,
     takerId: input.takerId,
+    positionState: input.positionState,
   });
   const targets = new Map<number, SetPiecePlayerTarget>(setupTargets);
   const direction = attackDirection(input.possession);
@@ -11525,6 +11767,7 @@ function getCornerKickAttackTargets(input: {
     possession: input.possession,
     ball: input.ball,
     takerId: input.takerId,
+    positionState: input.positionState,
   });
   roles.markers.forEach(({ player, attackerId }) => {
     const run = targets.get(attackerId)?.target ?? input.target;
@@ -11554,117 +11797,119 @@ function getPenaltyKickSetupTargets(input: {
   possession: Side;
   spot: TrajectoryPoint;
   takerId: number;
-  keeperId: number | null;
+  keeperId: number;
+  positionState: PositionState;
 }) {
-  const targets = new Map<number, SetPiecePlayerTarget>();
   const direction = attackDirection(input.possession);
   const goalY = input.possession === "home" ? 4 : 96;
-  const boxEdgeY = input.possession === "home" ? 22.5 : 77.5;
-  const waitingY = clamp(boxEdgeY - direction * 5.2, 7, 93);
-  const secondLineY = clamp(boxEdgeY - direction * 9.2, 7, 93);
-  const keeper =
-    input.defending.find((player) => player.userPlayerId === input.keeperId) ??
-    input.defending.find((player) => normalizeRole(player.role) === "GK") ??
-    input.defending[0];
-  const attackingSlots = [
-    { x: 34, y: waitingY },
-    { x: 42, y: secondLineY },
-    { x: 58, y: secondLineY },
-    { x: 66, y: waitingY },
-    { x: 48, y: clamp(waitingY - direction * 3.4, 7, 93) },
-    { x: 52, y: clamp(waitingY - direction * 3.4, 7, 93) },
-  ];
-  const defendingSlots = [
-    { x: 30, y: clamp(waitingY - direction * 1.4, 7, 93) },
-    { x: 39, y: waitingY },
-    { x: 47, y: secondLineY },
-    { x: 53, y: secondLineY },
-    { x: 61, y: waitingY },
-    { x: 70, y: clamp(waitingY - direction * 1.4, 7, 93) },
-  ];
-  const attackingRank = input.attacking
-    .filter(
-      (player) => player.userPlayerId !== input.takerId && normalizeRole(player.role) !== "GK",
-    )
-    .sort((left, right) => {
-      const leftRole = normalizeRole(left.role);
-      const rightRole = normalizeRole(right.role);
-      const leftScore =
-        left.raw.stats.speed + left.raw.stats.acceleration + (leftRole === "ST" ? 12 : 0);
-      const rightScore =
-        right.raw.stats.speed + right.raw.stats.acceleration + (rightRole === "ST" ? 12 : 0);
-      return rightScore - leftScore;
-    });
-  const defendingRank = input.defending
-    .filter((player) => player.userPlayerId !== keeper.userPlayerId)
-    .sort((left, right) => {
-      const leftRole = normalizeRole(left.role);
-      const rightRole = normalizeRole(right.role);
-      const leftScore =
-        left.raw.stats.tackle + (leftRole === "CB" ? 15 : leftRole === "FB" ? 8 : 0);
-      const rightScore =
-        right.raw.stats.tackle + (rightRole === "CB" ? 15 : rightRole === "FB" ? 8 : 0);
-      return rightScore - leftScore;
-    });
-
-  input.attacking.forEach((player) => {
-    const role = normalizeRole(player.role);
-    if (player.userPlayerId === input.takerId) {
-      targets.set(player.userPlayerId, {
-        target: input.spot,
-        intent: "anchor",
-        aiState: "HOLD_POSITION",
-      });
-      return;
-    }
-
-    if (role === "GK") {
-      targets.set(player.userPlayerId, {
-        target: {
-          x: clamp(lerp(player.anchors.x, 50, 0.22), 35, 65),
-          y: ownGoalY(player.side) - attackDirection(player.side) * 5,
-        },
-        intent: "hold_depth",
-        aiState: "HOLD_DEPTH",
-      });
-      return;
-    }
-
-    const rankIndex = Math.max(
-      0,
-      attackingRank.findIndex((item) => item.userPlayerId === player.userPlayerId),
-    );
-    const slot = attackingSlots[rankIndex % attackingSlots.length];
-    targets.set(player.userPlayerId, {
-      target: slot,
-      intent: role === "ST" || role === "W" ? "attack_space" : "support",
-      aiState: role === "ST" || role === "W" ? "ATTACK_SPACE" : "PASS_SUPPORT",
-    });
+  const targets = toSetPieceTargets(
+    planPenalty({
+      spot: input.spot,
+      direction,
+      attackers: toRestartPlayers(input.attacking, input.positionState),
+      defenders: toRestartPlayers(input.defending, input.positionState),
+      takerId: input.takerId,
+      keeperId: input.keeperId,
+    }),
+  );
+  targets.set(input.keeperId, {
+    target: { x: 50, y: clamp(goalY - direction * 1.25, 5, 95) },
+    intent: "anchor",
+    aiState: "KEEPER_HOLD",
   });
+  return targets;
+}
 
-  input.defending.forEach((player) => {
-    const role = normalizeRole(player.role);
-    if (player.userPlayerId === keeper.userPlayerId || role === "GK") {
-      targets.set(player.userPlayerId, {
-        target: { x: 50, y: clamp(goalY - direction * 1.25, 5, 95) },
-        intent: "anchor",
-        aiState: "KEEPER_HOLD",
-      });
-      return;
-    }
+const RESTART_ROLE_BEHAVIOUR: Record<
+  RestartRole,
+  Pick<SetPiecePlayerTarget, "intent" | "aiState">
+> = {
+  taker: { intent: "anchor", aiState: "HOLD_POSITION" },
+  support: { intent: "pass_support", aiState: "PASS_SUPPORT" },
+  box: { intent: "attack_space", aiState: "ATTACK_SPACE" },
+  rest: { intent: "hold_depth", aiState: "HOLD_DEPTH" },
+  marker: { intent: "mark", aiState: "MARK_MAN" },
+  cover: { intent: "cover", aiState: "COVER_SPACE" },
+};
 
-    const rankIndex = Math.max(
-      0,
-      defendingRank.findIndex((item) => item.userPlayerId === player.userPlayerId),
-    );
-    const slot = defendingSlots[rankIndex % defendingSlots.length];
-    targets.set(player.userPlayerId, {
-      target: slot,
-      intent: role === "CB" || role === "FB" ? "mark" : "cover",
-      aiState: role === "CB" || role === "FB" ? "MARK_MAN" : "COVER_SPACE",
-    });
+function toSetPieceTargets(plan: Map<number, RestartAssignment>) {
+  return new Map<number, SetPiecePlayerTarget>(
+    [...plan.entries()].map(([playerId, assignment]) => [
+      playerId,
+      { target: assignment.target, ...RESTART_ROLE_BEHAVIOUR[assignment.role] },
+    ]),
+  );
+}
+
+function toRestartPlayers(
+  lineup: InternalLineupPlayer[],
+  positionState: PositionState,
+): RestartPlayer[] {
+  return lineup.map((player) => ({
+    id: player.userPlayerId,
+    role: toMatchRole(player.role),
+    position: getPlayerPosition(positionState, player),
+    anchor: { x: player.anchors.x, y: player.anchors.y },
+    aerial: getCornerAerialRating(player),
+  }));
+}
+
+function getRestartDurationMs(
+  kind: RestartKind,
+  targets: Map<number, SetPiecePlayerTarget>,
+  positionState: PositionState,
+  takerId: number,
+) {
+  return getRestartSetupDurationMs({
+    kind,
+    runs: [...targets.entries()].flatMap(([playerId, { target }]) => {
+      const current = positionState.players.get(playerId);
+      return current
+        ? [{ distance: distance(current, target), isTaker: playerId === takerId }]
+        : [];
+    }),
   });
+}
 
+type OutOfPlaySetupInput = {
+  event: EMatchEvent.THROW_IN | EMatchEvent.CORNER_KICK | EMatchEvent.GOAL_KICK;
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  possession: Side;
+  spot: TrajectoryPoint;
+  takerId: number;
+  positionState: PositionState;
+};
+
+/** Who moves where while the ball is out; players left out keep the team shape. */
+function getOutOfPlaySetupTargets(input: OutOfPlaySetupInput) {
+  if (input.event === EMatchEvent.CORNER_KICK) {
+    return getCornerKickSetupTargets({ ...input, ball: input.spot });
+  }
+  const situation = {
+    spot: input.spot,
+    direction: attackDirection(input.possession) as -1 | 1,
+    attackers: toRestartPlayers(input.attacking, input.positionState),
+    defenders: toRestartPlayers(input.defending, input.positionState),
+    takerId: input.takerId,
+  };
+  return toSetPieceTargets(
+    input.event === EMatchEvent.THROW_IN
+      ? planThrowIn(situation)
+      : planGoalKick({
+          ...situation,
+          pressing:
+            input.defending.find((player) => player.defensiveTactics)?.defensiveTactics
+              ?.pressingIntensity ?? 0.5,
+        }),
+  );
+}
+
+/** While a throw or a short corner travels, the others finish their runs. */
+function getRestartPlayTargets(input: OutOfPlaySetupInput & { receiverId: number }) {
+  const targets = getOutOfPlaySetupTargets(input);
+  targets.delete(input.receiverId);
+  targets.delete(input.takerId);
   return targets;
 }
 
@@ -11696,6 +11941,7 @@ function assignCornerRoles(input: {
   possession: Side;
   ball: TrajectoryPoint;
   takerId: number;
+  positionState: PositionState;
 }): CornerRoles {
   const direction = attackDirection(input.possession);
   const goalY = input.possession === "home" ? 4 : 96;
@@ -11741,14 +11987,25 @@ function assignCornerRoles(input: {
     committed.find(
       (player) => normalizeRole(player.role) === "W" && isSameFlank(player.anchors.x, input.ball.x),
     ) ?? (committed.length >= 5 ? committed[committed.length - 1] : null);
-  const attackers = committed.map((player, index) => ({
-    player,
-    slot: player === shortOption ? shortSlot : boxSlots[index % boxSlots.length],
-    short: player === shortOption,
-  }));
-  const rest = byAerial
-    .slice(committedCount)
-    .map((player, index) => ({ player, slot: restSlots[index % restSlots.length] }));
+  // Within each group the nearest man takes the slot: shorter runs, same shape.
+  const placeNearest = (players: InternalLineupPlayer[], slots: TrajectoryPoint[]) =>
+    assignNearestSlots(
+      players.map((player) => ({
+        id: player.userPlayerId,
+        position: getPlayerPosition(input.positionState, player),
+        player,
+      })),
+      slots,
+    ).map((item) => ({ player: item.player.player, slot: item.slot }));
+  const boxAttackers = committed.filter((player) => player !== shortOption);
+  const attackers = [
+    ...placeNearest(boxAttackers, boxSlots.slice(0, boxAttackers.length)).map((item) => ({
+      ...item,
+      short: false,
+    })),
+    ...(shortOption ? [{ player: shortOption, slot: shortSlot, short: true }] : []),
+  ];
+  const rest = placeNearest(byAerial.slice(committedCount), restSlots);
 
   const outfieldDefenders = input.defending.filter(
     (player) => normalizeRole(player.role) !== "GK",
@@ -11761,14 +12018,19 @@ function assignCornerRoles(input: {
     .filter((player) => player !== counterForward)
     .sort((left, right) => getCornerDefensiveAerialRating(right) - getCornerDefensiveAerialRating(left));
   const boxThreats = attackers.filter((item) => !item.short);
-  const markers = boxThreats
-    .slice(0, Math.max(0, defenderPool.length - zonalSlots.length - 1))
-    .map((item, index) => ({ player: defenderPool[index], attackerId: item.player.userPlayerId }))
-    .filter((item) => Boolean(item.player));
+  const markedThreats = boxThreats.slice(
+    0,
+    Math.max(0, defenderPool.length - zonalSlots.length - 1),
+  );
+  const markers = placeNearest(
+    defenderPool.slice(0, markedThreats.length),
+    markedThreats.map((item) => item.slot),
+  ).map(({ player, slot }) => ({
+    player,
+    attackerId: markedThreats.find((item) => item.slot === slot)!.player.userPlayerId,
+  }));
   const remaining = defenderPool.slice(markers.length);
-  const zonal = remaining
-    .slice(0, zonalSlots.length)
-    .map((player, index) => ({ player, slot: zonalSlots[index] }));
+  const zonal = placeNearest(remaining.slice(0, zonalSlots.length), zonalSlots);
   const outlets = [
     ...remaining
       .slice(zonalSlots.length)
@@ -11787,6 +12049,7 @@ function getCornerKickSetupTargets(input: {
   possession: Side;
   ball: TrajectoryPoint;
   takerId: number;
+  positionState: PositionState;
 }) {
   const targets = new Map<number, SetPiecePlayerTarget>();
   const direction = attackDirection(input.possession);
@@ -11875,108 +12138,6 @@ function getSetPieceAttackingPriority(player: InternalLineupPlayer) {
     player.raw.stats.vision * 0.1 +
     (role === "ST" ? 16 : role === "W" ? 10 : role === "CM" ? 6 : role === "CB" ? 3 : 0)
   );
-}
-
-function getThrowInSetupTargets(input: {
-  attacking: InternalLineupPlayer[];
-  defending: InternalLineupPlayer[];
-  possession: Side;
-  ball: TrajectoryPoint;
-  takerId: number;
-  receiverId?: number;
-  target?: TrajectoryPoint;
-}) {
-  const targets = new Map<number, SetPiecePlayerTarget>();
-  const direction = attackDirection(input.possession);
-  const touchlineX = input.ball.x <= 50 ? 4 : 96;
-  const inward = touchlineX < 50 ? 1 : -1;
-  const throwY = clamp(input.ball.y, 7, 93);
-  const supportSlots = [
-    { x: touchlineX + inward * 10, y: throwY - direction * 7 },
-    { x: touchlineX + inward * 14, y: throwY + direction * 5 },
-    { x: touchlineX + inward * 23, y: throwY - direction * 1.5 },
-    { x: touchlineX + inward * 18, y: throwY - direction * 13 },
-    { x: touchlineX + inward * 27, y: throwY + direction * 10 },
-  ].map((slot) => ({ x: clamp(slot.x, 7, 93), y: clamp(slot.y, 7, 93) }));
-  const nearbyAttackers = input.attacking
-    .filter(
-      (player) => player.userPlayerId !== input.takerId && normalizeRole(player.role) !== "GK",
-    )
-    .sort(
-      (left, right) => distance(left.anchors, input.ball) - distance(right.anchors, input.ball),
-    );
-  const nearbyDefenders = input.defending
-    .filter((player) => normalizeRole(player.role) !== "GK")
-    .sort(
-      (left, right) => distance(left.anchors, input.ball) - distance(right.anchors, input.ball),
-    );
-
-  input.attacking.forEach((player) => {
-    const role = normalizeRole(player.role);
-    if (player.userPlayerId === input.takerId) {
-      targets.set(player.userPlayerId, {
-        target: { x: touchlineX, y: throwY },
-        intent: "anchor",
-        aiState: "HOLD_POSITION",
-      });
-      return;
-    }
-
-    if (role === "GK") {
-      targets.set(player.userPlayerId, {
-        target: {
-          x: clamp(lerp(player.anchors.x, 50, 0.2), 35, 65),
-          y: ownGoalY(player.side) - attackDirection(player.side) * 5,
-        },
-        intent: "hold_depth",
-        aiState: "HOLD_DEPTH",
-      });
-      return;
-    }
-
-    const rankIndex = Math.max(
-      0,
-      nearbyAttackers.findIndex((item) => item.userPlayerId === player.userPlayerId),
-    );
-    const isReceiver = player.userPlayerId === input.receiverId;
-    const slot = supportSlots[rankIndex % supportSlots.length];
-    targets.set(player.userPlayerId, {
-      target: isReceiver && input.target ? input.target : slot,
-      intent: isReceiver ? "chase" : role === "W" || role === "FB" ? "support" : "pass_support",
-      aiState: isReceiver ? "RECEIVE_PASS" : "PASS_SUPPORT",
-    });
-  });
-
-  input.defending.forEach((player) => {
-    const role = normalizeRole(player.role);
-    if (role === "GK") {
-      targets.set(player.userPlayerId, {
-        target: {
-          x: clamp(lerp(player.anchors.x, 50, 0.18), 35, 65),
-          y: ownGoalY(player.side) - attackDirection(player.side) * 4,
-        },
-        intent: "hold_depth",
-        aiState: "HOLD_DEPTH",
-      });
-      return;
-    }
-
-    const rankIndex = Math.max(
-      0,
-      nearbyDefenders.findIndex((item) => item.userPlayerId === player.userPlayerId),
-    );
-    const slot = supportSlots[rankIndex % supportSlots.length];
-    targets.set(player.userPlayerId, {
-      target: {
-        x: clamp(slot.x + inward * 2.4, 7, 93),
-        y: clamp(slot.y + (rankIndex % 2 === 0 ? 1.8 : -1.8), 7, 93),
-      },
-      intent: role === "CB" || role === "FB" ? "mark" : "cover",
-      aiState: role === "CB" || role === "FB" ? "MARK_MAN" : "COVER_SPACE",
-    });
-  });
-
-  return targets;
 }
 
 function advanceLooseBall(snapshot: MatchSnapshot): TrajectoryPoint {
@@ -12353,7 +12514,6 @@ function buildSnapshot(input: {
   durationMsOverride?: number;
   keeperAction?: KeeperReactionAction | null;
   setPieceTargetsOverride?: Map<number, SetPiecePlayerTarget>;
-  instantSetPiece?: boolean;
   restart?: MatchRestart | null;
   attackingDecision?: AttackingDecision;
   /** Last player to touch the ball; defaults to the owner's or the event's side. */
@@ -12469,47 +12629,13 @@ function buildSnapshot(input: {
         })
       : new Map<number, TrajectoryPoint>();
   const setPieceTargets =
-    input.setPieceTargetsOverride ??
-    (input.highlight.event === EMatchEvent.FREE_KICK && input.restart
-      ? getFreeKickSetupTargetsForRestart({
-          attacking: input.possession === "home" ? input.homeLineup : input.awayLineup,
-          defending: input.possession === "home" ? input.awayLineup : input.homeLineup,
-          possession: input.possession,
-          restart: input.restart,
-          positionState: input.positionState,
-        })
-      : input.highlight.event === EMatchEvent.CORNER_KICK
-        ? getCornerKickSetupTargets({
-            attacking: input.possession === "home" ? input.homeLineup : input.awayLineup,
-            defending: input.possession === "home" ? input.awayLineup : input.homeLineup,
-            possession: input.possession,
-            ball,
-            takerId: input.highlight.actorPlayerId ?? ownerId,
-          })
-        : input.highlight.event === EMatchEvent.THROW_IN
-          ? getThrowInSetupTargets({
-              attacking: input.possession === "home" ? input.homeLineup : input.awayLineup,
-              defending: input.possession === "home" ? input.awayLineup : input.homeLineup,
-              possession: input.possession,
-              ball,
-              takerId: input.highlight.actorPlayerId ?? ownerId,
-            })
-          : input.highlight.event === EMatchEvent.PENALTY
-            ? getPenaltyKickSetupTargets({
-                attacking: input.possession === "home" ? input.homeLineup : input.awayLineup,
-                defending: input.possession === "home" ? input.awayLineup : input.homeLineup,
-                possession: input.possession,
-                spot: ball,
-                takerId: input.highlight.actorPlayerId ?? ownerId,
-                keeperId: input.highlight.secondaryPlayerId ?? null,
-              })
-            : new Map<number, SetPiecePlayerTarget>());
-  const instantSetPiece =
-    input.instantSetPiece ??
-    (input.highlight.event === EMatchEvent.FREE_KICK ||
-      input.highlight.event === EMatchEvent.CORNER_KICK ||
-      input.highlight.event === EMatchEvent.THROW_IN ||
-      input.highlight.event === EMatchEvent.PENALTY);
+    input.setPieceTargetsOverride ?? new Map<number, SetPiecePlayerTarget>();
+  // While the ball is dead players run to their restart positions; nobody is
+  // placed there (logic.md 25.1, rule 3).
+  const restartRun =
+    input.matchStep === "play" && isRestartSetupEvent(input.highlight.event)
+      ? { durationMs, takerId: input.highlight.actorPlayerId ?? ownerId }
+      : null;
   // Without a new carrier decision this frame (pass in flight, first touch,
   // contest…) the attacking team keeps the off-ball intentions it published
   // last frame until they expire, instead of switching to the separate
@@ -12535,7 +12661,7 @@ function buildSnapshot(input: {
     pressId: input.pressId,
     freeKickWallTargets,
     setPieceTargets,
-    instantSetPiece,
+    restartRun,
     forceLooseBall: Boolean(input.forceLooseBall),
     highlightEvent: input.highlight.event,
     activeSkill: input.activeSkill,
@@ -12569,7 +12695,7 @@ function buildSnapshot(input: {
     pressId: input.pressId,
     freeKickWallTargets,
     setPieceTargets,
-    instantSetPiece,
+    restartRun,
     forceLooseBall: Boolean(input.forceLooseBall),
     highlightEvent: input.highlight.event,
     activeSkill: input.activeSkill,
@@ -12992,7 +13118,8 @@ function projectPlayers(input: {
   pressId: number | null;
   freeKickWallTargets: Map<number, TrajectoryPoint>;
   setPieceTargets: Map<number, SetPiecePlayerTarget>;
-  instantSetPiece: boolean;
+  /** Set while a restart is being prepared. */
+  restartRun: { durationMs: number; takerId: number } | null;
   forceLooseBall: boolean;
   highlightEvent: EMatchEvent | null;
   activeSkill: EPlayerSkill | null;
@@ -13357,11 +13484,17 @@ function projectPlayers(input: {
     if (forceLifecycleTarget) {
       movementPlayer.position = target;
       movementPlayer.velocity = { x: 0, y: 0 };
-    } else if (setPieceTarget && input.instantSetPiece) {
-      movementPlayer.position = setPieceTarget.target;
-      movementPlayer.velocity = { x: 0, y: 0 };
+    } else if (setPieceTarget && input.restartRun) {
+      const run = getRestartRunStep({
+        from: { x: prev.x, y: prev.y },
+        target: setPieceTarget.target,
+        durationMs: input.restartRun.durationMs,
+        isTaker: player.userPlayerId === input.restartRun.takerId,
+      });
+      movementPlayer.position = run.position;
+      movementPlayer.velocity = run.velocity;
     }
-    if (!forceLifecycleTarget && !(setPieceTarget && input.instantSetPiece)) {
+    if (!forceLifecycleTarget && !(setPieceTarget && input.restartRun)) {
       const isBallPressure = isPress || aiState === "PRESS_BALL";
       const isLooseBallChase = hasLooseBall && aiState === "PRESS_BALL";
       const movementSpeedMultiplier =

@@ -44,6 +44,7 @@ export type MatchOutcomeCode =
   | "C2"
   | "C3"
   | "C5"
+  | "C6"
   // Keeper
   | "G4"
   | "G5"

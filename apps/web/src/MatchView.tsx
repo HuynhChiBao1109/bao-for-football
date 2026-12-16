@@ -35,6 +35,7 @@ const MATCH_EVENT = {
   FREE_KICK: 8,
   PASS: 35,
   SHOOT: 36,
+  BLOCK: 37,
   GOALKEEPER_SAVE: 38,
   DRIBBLE: 39,
   INTERCEPTION: 40,
@@ -200,7 +201,7 @@ function isPassEvent(snapshot: MatchSnapshot | null) {
 
 function isTackleEvent(snapshot: MatchSnapshot | null) {
   return (
-    snapshot?.highlight?.event === MATCH_EVENT.TACKLE ||
+    (snapshot?.highlight?.event === MATCH_EVENT.TACKLE && !snapshot.highlight.outcome) ||
     snapshot?.highlight?.event === MATCH_EVENT.SLIDE_TACKLE
   );
 }
@@ -247,7 +248,49 @@ function isEagleEye(snapshot: MatchSnapshot | null) {
   );
 }
 
-function getEventView(eventCode: number | null | undefined) {
+/** Titles by case id of logic.md section 25; they replace the generic event title. */
+const OUTCOME_VIEWS: Record<string, { title: string; className: string }> = {
+  B7: { title: 'Giành bóng', className: 'match-event--defense' },
+  B8: { title: 'Tranh chấp', className: 'match-event--defense' },
+  B9: { title: 'Tranh bóng', className: 'match-event--standard' },
+  S11: { title: 'Chặn cú sút', className: 'match-event--defense' },
+  S12: { title: 'Chặn sút qua vạch', className: 'match-event--defense' },
+  S13: { title: 'Chặn và giữ bóng', className: 'match-event--defense' },
+  S15: { title: 'Đẩy bóng ra biên', className: 'match-event--defense' },
+  S16: { title: 'Đẩy bóng qua vạch', className: 'match-event--defense' },
+  S17: { title: 'Đẩy bóng trước mặt', className: 'match-event--defense' },
+  S18: { title: 'Trúng khung gỗ', className: 'match-event--shot' },
+  S19: { title: 'Trúng khung gỗ ra ngoài', className: 'match-event--shot' },
+  P2: { title: 'Chặn đường chuyền', className: 'match-event--defense' },
+  P4: { title: 'Cắt bóng bật ra', className: 'match-event--defense' },
+  P5: { title: 'Chuyền hỏng', className: 'match-event--pass' },
+  P6: { title: 'Chuyền ra ngoài', className: 'match-event--pass' },
+  P7: { title: 'Đồng đội lấy bóng', className: 'match-event--pass' },
+  P10: { title: 'Khống chế lỗi', className: 'match-event--standard' },
+  D6: { title: 'Chạm bóng hỏng', className: 'match-event--standard' },
+  A2: { title: 'Đánh đầu nhả bóng', className: 'match-event--pass' },
+  A3: { title: 'Đánh đầu phá bóng', className: 'match-event--defense' },
+  A4: { title: 'Đánh đầu ra ngoài', className: 'match-event--defense' },
+  A6: { title: 'Đấm bóng', className: 'match-event--defense' },
+  C1: { title: 'Phá bóng', className: 'match-event--defense' },
+  C2: { title: 'Phá bóng', className: 'match-event--defense' },
+  C3: { title: 'Phá bóng', className: 'match-event--defense' },
+  C5: { title: 'Thủ môn phá bóng', className: 'match-event--defense' },
+  C6: { title: 'Phá bóng', className: 'match-event--defense' },
+  G4: { title: 'Thủ môn bắt bóng', className: 'match-event--defense' },
+  G5: { title: 'Thủ môn lao ra', className: 'match-event--defense' },
+  T1: { title: 'Ném biên', className: 'match-event--pass' },
+  T2: { title: 'Phát bóng', className: 'match-event--pass' },
+};
+
+function getEventView(eventCode: number | null | undefined, outcome?: string | null) {
+  // The owner's side keeping a ball it was already playing is a reception.
+  if (eventCode === MATCH_EVENT.DRIBBLE && outcome === 'B7') {
+    return { title: 'Nhận bóng', className: 'match-event--pass' };
+  }
+  const outcomeView = outcome && eventCode !== MATCH_EVENT.GOAL ? OUTCOME_VIEWS[outcome] : null;
+  if (outcomeView) return outcomeView;
+
   switch (eventCode) {
     case MATCH_EVENT.FIRST_HALF_START:
       return { title: 'Bắt đầu hiệp 1', className: 'match-event--start' };
@@ -269,6 +312,8 @@ function getEventView(eventCode: number | null | undefined) {
       return { title: 'Chuyền bóng', className: 'match-event--pass' };
     case MATCH_EVENT.SHOOT:
       return { title: 'Sút', className: 'match-event--shot' };
+    case MATCH_EVENT.BLOCK:
+      return { title: 'Chặn bóng', className: 'match-event--defense' };
     case MATCH_EVENT.GOALKEEPER_SAVE:
       return { title: 'Cứu thua', className: 'match-event--defense' };
     case MATCH_EVENT.DRIBBLE:
@@ -851,7 +896,7 @@ function EventFeed({ events }: { events: LiveMatchEvent[] }) {
           <p className="match-events__empty">Diễn biến sẽ hiện ở đây khi trận đấu bắt đầu.</p>
         ) : (
           events.map((event) => {
-            const view = getEventView(event.event);
+            const view = getEventView(event.event, event.outcome);
             const minuteLabel = Number.isFinite(event.minute)
               ? `${Math.max(0, Math.floor(event.minute))}'`
               : '—';
