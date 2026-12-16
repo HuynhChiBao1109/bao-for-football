@@ -135,7 +135,10 @@ test("an open high-quality close chance beats pass and dribble utility", () => {
   );
 
   assert.equal(decision.selected.kind, "shoot");
-  assert.ok(decision.selected.shot.expectedGoalValue > 0.45);
+  // Calibrated xG (plan.md 1.3): an open, central ~8 m shot by an elite
+  // finisher is worth roughly 0.25–0.45, not more.
+  assert.ok(decision.selected.shot.expectedGoalValue > 0.25);
+  assert.ok(decision.selected.shot.expectedGoalValue < 0.45);
 });
 
 test("outside shooting range the AI keeps pass, carry, hold and wait alternatives", () => {

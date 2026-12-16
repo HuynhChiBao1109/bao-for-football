@@ -9,6 +9,7 @@ import {
   TeamTactics,
 } from "../../team/team-tactics";
 import { SimulationRosterPlayer, SimulationTeamInput } from "../match-simulation.util";
+import { isSkillAllowedForRole } from "../match-skills.util";
 
 /**
  * Synthetic, seed-reproducible teams for batch simulation. They only need to
@@ -227,7 +228,8 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
 
   const players = FORMATION_SLOTS[formation].map((slot, index): SimulationRosterPlayer => {
     const bucket = getSimRoleBucket(slot.role);
-    const choices = ROLE_SKILLS[bucket];
+    // Only skills the slot role may use (match-skills.util gate, plan.md 1.2).
+    const choices = ROLE_SKILLS[bucket].filter((skill) => isSkillAllowedForRole(skill, slot.role));
     const skills = choices.length && random() < skillRate ? [pick(random, choices)] : [];
     const id = options.firstPlayerId + index;
     return {

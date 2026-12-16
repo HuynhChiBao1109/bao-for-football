@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { BoltIcon, FlameIcon, MoonIcon } from '../icons';
 
 type EventInfo = {
   id: string;
-  icon: string;
+  icon: ReactNode;
   title: string;
   subtitle: string;
   reward: string;
@@ -12,27 +13,27 @@ type EventInfo = {
 const EVENTS: EventInfo[] = [
   {
     id: 'ego-rush',
-    icon: '⚡',
+    icon: <BoltIcon size={20} />,
     title: 'EGO RUSH',
     subtitle: '20:00 - 22:00 mỗi ngày',
     reward: '300 energy + 1 booster',
-    detail: 'Hoan thanh 5 match lien tiep de mo buff toc do va tile cau thu hiem.',
+    detail: 'Hoàn thành 5 trận liên tiếp để mở buff tốc độ và tăng tỉ lệ ra cầu thủ hiếm.',
   },
   {
     id: 'rival-break',
-    icon: '🔥',
+    icon: <FlameIcon size={20} />,
     title: 'RIVAL BREAK',
-    subtitle: 'Lien server cuoi tuan',
+    subtitle: 'Liên server cuối tuần',
     reward: 'Rank coin + avatar frame',
-    detail: 'PvP chuoi tran de lay diem bang va mo booster chien thuat theo mua.',
+    detail: 'Đánh chuỗi trận PvP để lấy điểm bảng xếp hạng và mở booster chiến thuật theo mùa.',
   },
   {
     id: 'flow-night',
-    icon: '🌌',
+    icon: <MoonIcon size={20} />,
     title: 'FLOW NIGHT',
-    subtitle: 'Quest ngay reset 05:00',
-    reward: 'Ve gacha dac biet',
-    detail: 'Lam chuoi quest de day pity nhanh va mo banner gioi han trong ngay.',
+    subtitle: 'Nhiệm vụ ngày, làm mới lúc 05:00',
+    reward: 'Vé gacha đặc biệt',
+    detail: 'Làm chuỗi nhiệm vụ để tăng pity nhanh và mở banner giới hạn trong ngày.',
   },
 ];
 
@@ -43,8 +44,8 @@ export function EventPopups() {
 
   return (
     <>
-      {/* <aside className="wuxia-events" aria-label="Su kien noi bat">
-        <p className="wuxia-events__title">RedLock Events</p>
+      {/* <aside className="wuxia-events" aria-label="Sự kiện nổi bật">
+        <p className="wuxia-events__title">Sự kiện RedLock</p>
         <div className="wuxia-events__list">
           {EVENTS.map((event, index) => (
             <button
@@ -79,7 +80,7 @@ export function EventPopups() {
             <div className="game-panel__content">
               <div className="wuxia-event-modal__header">
                 <div>
-                  <p className="game-header-kicker">Event Popup</p>
+                  <p className="game-header-kicker">Sự kiện</p>
                   <h3 className="game-title wuxia-event-modal__title">{activeEvent.title}</h3>
                 </div>
                 <button
@@ -87,14 +88,14 @@ export function EventPopups() {
                   className="game-button-ghost"
                   onClick={() => setActiveEvent(null)}
                 >
-                  Dong
+                  Đóng
                 </button>
               </div>
 
               <div className="wuxia-event-modal__body">
                 <img
-                  src="/app/logo.png"
-                  alt="Event crest"
+                  src="/app/redlock-mark.svg"
+                  alt=""
                   className="wuxia-event-modal__logo"
                   loading="lazy"
                 />

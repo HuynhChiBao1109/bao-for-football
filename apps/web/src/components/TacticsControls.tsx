@@ -20,7 +20,7 @@ export function TacticsControls({
   const update = (changes: Partial<Tactics>) => onChange({ ...value, ...changes });
 
   return (
-    <div className={`grid gap-4 ${compact ? '' : 'rounded-[18px] border border-white/10 bg-black/20 p-4'}`}>
+    <div className={`grid gap-4 ${compact ? '' : 'rounded-[6px] border border-white/10 bg-black/30 p-4'}`}>
       <section className="grid gap-3">
         <div>
           <p className="game-field-label">Nhịp độ / triết lý</p>
@@ -166,10 +166,10 @@ function LevelField({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="block rounded-[12px] border border-white/8 bg-white/[0.035] p-3">
-      <span className="flex items-center justify-between gap-3 text-xs font-bold uppercase tracking-[0.08em] text-slate-300">
+    <label className="block rounded-[6px] border border-white/8 bg-[var(--rl-locker)] p-3">
+      <span className="flex items-center justify-between gap-3 text-[13px] font-semibold text-slate-300">
         {label}
-        <strong className="text-white">
+        <strong className="font-[family-name:var(--font-display)] text-lg font-extrabold leading-none text-white tabular-nums">
           {value}/{max}
         </strong>
       </span>

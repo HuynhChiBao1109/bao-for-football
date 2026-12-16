@@ -8,10 +8,10 @@ export const PlayerSeason = {
 export type PlayerSeason = (typeof PlayerSeason)[keyof typeof PlayerSeason];
 
 export const PLAYER_SEASON_OPTIONS = [
-  { value: PlayerSeason.Normal, label: 'Binh thuong (Normal)' },
-  { value: PlayerSeason.SpecialYear, label: 'Mua giai dac biet (Special Year)' },
-  { value: PlayerSeason.SpecialMatch, label: 'Tran dau dac biet (Special Match)' },
-  { value: PlayerSeason.MomentTime, label: 'Khoanh khac tran dau (Moment Time)' },
+  { value: PlayerSeason.Normal, label: 'Bình thường (Normal)' },
+  { value: PlayerSeason.SpecialYear, label: 'Mùa giải đặc biệt (Special Year)' },
+  { value: PlayerSeason.SpecialMatch, label: 'Trận đấu đặc biệt (Special Match)' },
+  { value: PlayerSeason.MomentTime, label: 'Khoảnh khắc trận đấu (Moment Time)' },
 ] as const;
 
 export const PlayerPosition = {

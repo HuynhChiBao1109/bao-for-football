@@ -67,7 +67,7 @@ export function AiMatchPage() {
   if (!teamId) {
     return (
       <p className="game-notice game-notice--muted">
-        Chua xac dinh duoc team hien tai. Vui long tao doi bong truoc.
+        Chưa xác định được đội hiện tại. Hãy chọn đội khởi đầu trước.
       </p>
     );
   }
@@ -79,9 +79,9 @@ export function AiMatchPage() {
           <div className="game-panel__content">
             <p className="game-header-kicker">Campaign AI</p>
             <h2 className="game-title mt-3 text-3xl font-bold text-white">
-              Dang khoi tao campaign
+              Đang khởi tạo campaign
             </h2>
-            <p className="game-copy mt-3">Dang dong bo du lieu match.</p>
+            <p className="game-copy mt-3">Đang đồng bộ dữ liệu trận đấu.</p>
           </div>
         </article>
       </section>
@@ -94,41 +94,41 @@ export function AiMatchPage() {
         <div className="game-panel__content">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="game-header-kicker">RedLock Campaign</p>
-              <h2 className="game-title mt-3 text-3xl font-bold text-white">Start Match</h2>
+              <p className="game-header-kicker">Campaign AI</p>
+              <h2 className="game-title mt-3 text-4xl font-bold text-white">Chọn trận đấu</h2>
               <p className="game-copy mt-2 max-w-2xl">
-                Review your saved lineup, then enter the next academy battle.
+                Kiểm tra đội hình đã lưu rồi vào trận tiếp theo của học viện.
               </p>
             </div>
             <div className="game-chip">
-              Matches: <span className="font-semibold text-red-200">{matches.length}</span>
+              Số trận <strong>{matches.length}</strong>
             </div>
           </div>
 
           {error && <Banner text={(error as Error).message} tone="error" />}
           {createError && <Banner text={createError} tone="error" />}
 
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <div className="game-stat-card">
-              <p className="game-stat-card__label">Tong so tran</p>
+              <p className="game-stat-card__label">Tổng số trận</p>
               <p className="game-stat-card__value">{matches.length}</p>
             </div>
             <div className="game-stat-card">
-              <p className="game-stat-card__label">Tong reward</p>
+              <p className="game-stat-card__label">Tổng thưởng</p>
               <p className="game-stat-card__value">{totalReward.toLocaleString()}</p>
             </div>
             <div className="game-stat-card">
-              <p className="game-stat-card__label">Loai campaign</p>
-              <p className="game-stat-card__value">NORMAL</p>
+              <p className="game-stat-card__label">Loại campaign</p>
+              <p className="game-stat-card__value">Thường</p>
             </div>
             <div className="game-stat-card">
-              <p className="game-stat-card__label">Trang thai</p>
-              <p className="game-stat-card__value">Level {campaignLevel}</p>
+              <p className="game-stat-card__label">Cấp độ</p>
+              <p className="game-stat-card__value">Cấp {campaignLevel}</p>
             </div>
           </div>
 
           {matches.length === 0 ? (
-            <p className="game-notice game-notice--muted mt-5">Chua co tran nao trong campaign.</p>
+            <p className="game-notice game-notice--muted mt-5">Chưa có trận nào trong campaign.</p>
           ) : (
             <div className="campaign-match-grid mt-5">
               {matches.map((item) => (
@@ -174,18 +174,18 @@ function CampaignMatchCard({
   return (
     <article className="campaign-match-card" data-locked={isLocked} data-cleared={isCleared}>
       <p className="campaign-match-card__stage">
-        Match {level}
+        Trận {level}
       </p>
       <div className="mt-2">
-        <StatusBadge tone={isLocked ? 'muted' : isCleared ? 'warning' : 'red'}>
-          {isCleared ? 'Cleared' : isLocked ? 'Locked' : mustRetry ? 'Retry Required' : 'Unlocked'}
+        <StatusBadge tone={isLocked ? 'muted' : isCleared ? 'success' : 'red'}>
+          {isCleared ? 'Đã thắng' : isLocked ? 'Đã khoá' : mustRetry ? 'Cần đá lại' : 'Đã mở'}
         </StatusBadge>
       </div>
       <p className="campaign-match-card__club" title={clubName}>
         {clubName}
       </p>
       <div className="campaign-match-card__meta">
-        <span>Reward</span>
+        <span>Thưởng</span>
         <strong>{reward.toLocaleString()}</strong>
       </div>
       <button
@@ -194,9 +194,9 @@ function CampaignMatchCard({
         disabled={isStarting || isLocked || isCleared}
         title={
           isLocked
-            ? `Mo khoa sau khi chien thang level ${level - 1}`
+            ? `Mở khoá sau khi thắng trận ${level - 1}`
             : isCleared
-              ? 'Match completed'
+              ? 'Đã hoàn thành'
               : undefined
         }
         onClick={() => {
@@ -207,14 +207,14 @@ function CampaignMatchCard({
         }}
       >
         {isLocked
-          ? 'Locked'
+          ? 'Đã khoá'
           : isCleared
-            ? 'Completed'
+            ? 'Đã hoàn thành'
             : isStarting
-              ? 'Starting...'
+              ? 'Đang vào trận...'
               : mustRetry
-                ? 'Retry Match'
-                : 'Start Match'}
+                ? 'Đá lại'
+                : 'Bắt đầu trận'}
       </button>
     </article>
   );

@@ -221,24 +221,34 @@ test("Shoot is absent outside the role/attribute range and records explicit pena
   assert.ok(shot.shot.lowExpectedGoalPenalty >= 0);
 });
 
-test("a newly received ball rejects a routine shot during control-and-scan time", () => {
+test("a newly received ball makes a routine shot less attractive during control-and-scan time", () => {
+  // plan.md 1.3: first-time shots are allowed, but a routine (xG < 0.2) shot
+  // straight after receiving loses utility compared with a settled carrier.
   const carrier = player(11, "ST", 50, 21, {
     stats: { shoot: 82, longShots: 74, shotPower: 82, technique: 80, composure: 80 },
   });
-  const context = situation({
+  const base = {
     carrier,
     ball: carrier.position,
     teammates: [carrier, player(8, "CAM", 36, 25)],
     opponents: [player(20, "GK", 50, 4, { teamId: 2 })],
-    latestEvent: "PASS",
-  });
-  const options = scoreAttackingOptions(context, generateAttackingOptions(context));
-  const routineShots = options.filter(
-    (option) => option.kind === "shoot" && option.shot.expectedGoalValue < 0.4,
-  );
+  };
+  const shotScores = (context) =>
+    scoreAttackingOptions(context, generateAttackingOptions(context)).filter(
+      (option) => option.kind === "shoot" && option.shot.expectedGoalValue < 0.2,
+    );
+  const settled = shotScores(situation(base));
+  const justReceived = shotScores(situation({ ...base, latestEvent: "PASS" }));
 
-  assert.ok(routineShots.length > 0);
-  assert.ok(routineShots.every((option) => /control and scan/.test(option.rejectedReason)));
+  // first_time only exists right after a pass; compare the styles both offer.
+  const comparable = justReceived.filter((option) =>
+    settled.some((item) => item.id === option.id),
+  );
+  assert.ok(comparable.length > 0);
+  comparable.forEach((option) => {
+    const same = settled.find((item) => item.id === option.id);
+    assert.ok(option.baseScore < same.baseScore, `${option.id} is penalised after receiving`);
+  });
 });
 
 test("sideways and backward circulation are valued for retention and pressure relief", () => {

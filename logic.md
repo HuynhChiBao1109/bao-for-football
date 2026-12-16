@@ -477,16 +477,27 @@ Nhân thêm hệ số hợp vị trí: đúng vị trí → `max(0.55, effect)`;
 | Vị trí | CF 1, ST .97, LW/RW .94 | AM 1, SS .98 |
 | Skill | Thunder Shot + Lightning Dribble | Kaiser Shot + Eagle Eye |
 
-### 5.7 Chuẩn hoá vai trò
+### 5.7 Chuẩn hoá vai trò (`match-roles.util.ts`, plan 1.4)
 
-Mỗi module tự gom vai trò về các nhóm GK / CB / FB / DM / CM / W / ST, nhưng **không thống nhất** với nhau:
+Một bảng duy nhất cho mọi module (không phân biệt hoa thường; mã lạ quy về CM):
 
-| Module | Cách gom |
+| Nhóm | Mã vị trí |
 |---|---|
-| Movement / simulation | LB/RB → FB. AM/CAM → CM. LM/RM/LW/RW → W. **Vai trò lạ (kể cả LWB/RWB) → ST** |
-| Defensive AI | *WB → FB |
-| Run timing | *WB → FB. CF/SS → ST. Mặc định CM |
-| Attacking structure | Có riêng nhóm AM (CAM/SS). Mặc định CM |
+| GK | GK |
+| CB | CB, LCB, RCB, SW |
+| FB | LB, RB, **LWB, RWB**, WB, FB |
+| DM | CDM, DM, LDM, RDM |
+| CM | CM, **LCM, RCM** |
+| AM | CAM, AM, LAM, RAM |
+| W | LW, RW, **LM, RM**, W |
+| ST | ST, LST, RST, CF, SS, FW, LF, RF |
+
+- Module nào không tách nhóm AM thì AM tính là CM: movement, engine, AI phòng ngự, run timing.
+- AI tấn công tách thêm DM, nhưng DM và AM đều được tính là CM.
+- **Lỗi cũ đã sửa:**
+  - AI phòng ngự coi LCM/RCM là tiền đạo.
+  - Movement và engine coi LWB/RWB là tiền đạo.
+  - AI tấn công và cấu trúc tấn công coi LM/RM là tiền vệ trung tâm.
 
 ---
 
@@ -665,21 +676,30 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | 5 | **Kaiser Shot** (`KAISER_SHOT`) | kaiser-shot | KS | Sút |
 | 6 | **Eagle Eye** (`EAGLE_EYE`) | eagle-eye | EE | Chuyền |
 
-### 8.2 Hệ thống nạp (charge / "rage bar")
+### 8.2 Hệ thống nạp (charge) và cổng kích hoạt (plan 1.2)
 
-- Mỗi skill có charge 0–100. Skill **sẵn sàng khi đạt 100**; dùng xong reset về 0.
+- Mỗi skill có charge 0–100 và dùng được khi đạt 100. Dùng xong thì reset về 0.
+- **Cổng duy nhất** (`tryActivateSkill` trong `match-skills.util.ts`) cho skill kích hoạt khi đủ bốn điều kiện:
+  1. Cầu thủ sở hữu skill.
+  2. Charge = 100.
+  3. Đúng tình huống: shoot / dribble / tackle / build_up.
+  4. Vai trò được phép, theo danh sách `attackRole` của từng skill. Ví dụ Thunder chỉ dành cho ST/LW/RW/LST/RST/CF/CAM; Tank cho CB/LB/RB/DM/CDM/CM/LCM/RCM; Eagle Eye cho DM/CDM/CM/LCM/RCM/CAM/CB.
+- Chế độ hiện tại là **tự động**: đủ điều kiện thì skill nổ. HLV điều khiển sẽ có ở Phase 3.2.
 - Thứ tự ưu tiên khi có nhiều skill: sút Kaiser > Thunder · rê Lightning > Magic.
 
-| Skill | Nạp khi | Lượng nạp | Sẵn sàng sau |
-|---|---|---|---|
-| Magic Dribble | Mỗi tick | `round(8 × dribbleMult)` | ~13 tick (~5.2 s) |
-| Lightning Dribble | Mỗi tick | `round(9.6 × dribbleMult)` | ~10 tick (~4 s) |
-| Thunder Shot | Mỗi lần sút | `round(25 × shootMult)` | Dùng được ở cú sút thứ 5 |
-| Kaiser Shot | Mỗi lần sút | `round(22 × shootMult)` | Dùng được ở cú sút thứ 6 |
-| Eagle Eye | Mỗi quyết định chuyền | +18 | Lần chuyền thứ 6 |
-| Tank Tackle | Mỗi lần tắc | +25 | Lần tắc thứ 5 |
+| Skill | Nạp khi | Lượng nạp |
+|---|---|---|
+| Magic Dribble | Mỗi tick | `round(8 × dribbleMult)` |
+| Lightning Dribble | Mỗi tick | `round(9.6 × dribbleMult)` |
+| Thunder Shot / Kaiser Shot | Mỗi tick (thụ động) + mỗi lần sút | `1.2/s × shootMult` + 25 / 22 (sút bị chặn: 12 / 10) |
+| Eagle Eye | Mỗi quyết định chuyền | +18 |
+| Tank Tackle | Mỗi tick (thụ động) + mỗi lần vào bóng | `0.8/s` + 25 |
 
-Multiplier lấy từ AI tendency, clamp 0.6–2.
+- Multiplier lấy từ AI tendency, clamp 0.6–2. Charge được làm tròn 2 chữ số.
+- **Khi nào nổ:**
+  - Skill rê bóng: khi AI chọn "rê qua người" **hoặc khi bị ép tranh chấp** (mục 16.2).
+  - Eagle Eye: **nâng cấp đường chuyền AI đã chọn** nếu đó là đường chuyền đáng giá (through / long / switch / lob / cross, hoặc chuyền lên ≥ 12 đv). Đường chuyền đó không thể bị cắt và đi theo quỹ đạo skill. Trước đây Eagle Eye bị chặn hoàn toàn vì AI luôn chọn sẵn đường chuyền.
+- **Đo 200 trận** (khoảng 45% cầu thủ giả lập có một skill), số lần mỗi trận: Tank 2.1 · Lightning 1.1 · Thunder 0.8 · Magic 0.8 · Kaiser 0.6 · Eagle Eye 0.5.
 
 ### 8.3 Hiệu ứng
 
@@ -984,6 +1004,13 @@ Phân vai trò theo thứ tự ưu tiên:
 
 **Tín hiệu gửi cho người cầm bóng:** RequestRun / TriggerRun (bóng có thể chuyền), HoldRun / DelayPass (chờ).
 
+**Tấn công vòng cấm (plan 1.8, `BOX_ATTACK_BALANCE`):**
+- Khi bóng cách vạch vôi ≤ 34 đv, có `1 + 3 × playersInBox` người (làm tròn, 1–4) nhận một vị trí trong vòng cấm.
+- Thứ tự ưu tiên người nhận: ST/CF/SS → AM → tiền vệ cánh phía xa → tiền vệ cánh → CM.
+- Thứ tự vị trí: cột gần (6.5 đv) → cột xa (7.5) → chấm penalty (11) → rìa vòng cấm (15). Cột gần là cột phía bóng.
+- Họ đứng sâu nhất có thể nhưng **không vượt vạch an toàn việt vị** (trạng thái PrepareRun → `DELAY_RUN`).
+- Điểm chọn trạng thái: +30 cho việc giữ vị trí trong vòng cấm, −16 cho việc lùi về (CheckBack / OfferSupport).
+
 ### 10.4 Di chuyển tránh việt vị (`getOffsideAwareTarget`)
 
 Vạch an toàn = vạch việt vị hiệu lực − (ST 0.9, W 1.3, khác 2).
@@ -1069,6 +1096,12 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 
 - Áp dụng cho mọi hành động: +0.075 nếu giữ hành động hiện tại; −0.28 nếu chuyển trạng thái bị cấm; mệt → −(1 − stamina)·0.2 cho Press/Track/Tackle.
 - Nhiễu và độ rung target giảm dần theo chỉ số "mental".
+
+**Độ sâu hàng thủ (`getShapeTarget`, `DEFENSIVE_LINE_BALANCE`, plan 1.8):**
+- Đo từ vạch vôi thật. Khi ổn định: `13 + defensiveLine·17` đv, cộng tối đa +7 khi bóng ở phần sân đối phương.
+- Hàng thủ luôn ở **phía khung thành so với bóng** một khoảng 9 đv, giảm dần xuống 4 đv khi bóng vào vòng cấm.
+- Sâu nhất là 7 đv trước khung thành.
+- Phần lớn thời gian hậu vệ đang kèm người (`MarkOpponent`), nên vị trí thực còn phụ thuộc người tấn công.
 
 ### 11.2 Movement AI phòng ngự
 
@@ -1165,6 +1198,19 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 
 **Chuyền vượt tuyến từ GK/CB/FB** (bỏ qua ≥ 2 tuyến) chỉ được phép khi người nhận rất thoáng (≥ 0.68), hoàn thành ≥ 0.64, đối thủ dâng cao, người nhận đang TriggerRun an toàn, và không có điểm chuyền an toàn ở tuyến giữa (hoặc directness ≥ 0.7). Nếu không đủ điều kiện, bị phạt khoảng 18 điểm.
 
+**Bổ sung (plan 1.3 / 1.8):**
+- **Giá trị cơ hội của đường chuyền:**
+  - `receiverShotXg` = xG nếu người nhận dứt điểm một chạm ngay tại điểm nhận. Dùng cùng hàm xG: góc sút, đường sút bị che, người kèm trong 7 đv, khả năng dứt điểm, đánh đầu nếu là quả tạt.
+  - `expectedChanceXg = completion × receiverShotXg`.
+  - Điểm cộng thêm: `28·(1 − e^(−expectedChanceXg/0.06))`, tức 0.1 xG ≈ +23, 0.01 ≈ +4.
+- **Áp lực sát người `closePressure`** (đối thủ trong 7 đv) thay cho `pressure` (18 đv, luôn bão hoà ở 1/3 cuối sân) ở các chỗ sau:
+  - thưởng giải toả +22;
+  - thưởng/phạt chuyền về;
+  - quyền chuyền thay vì dẫn bóng;
+  - phá cam kết hành động;
+  - áp lực trong xG.
+- **Trần mềm:** điểm trên 85 tăng chậm dần, tiệm cận 100 (`softCapOptionScore`), thay cho cắt cứng ở 100. Nhờ vậy hai phương án tốt không bị bằng điểm nhau.
+
 ### 12.4 Loại bỏ và chọn
 
 - **Loại cú sút** khi:
@@ -1199,15 +1245,27 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
   - Kỹ thuật chuyền dài = longPass·.44 + pass·.31 + vis·.25. Chuyền ngắn = pass·.58 + vis·.27 + longPass·.15.
 - Thứ tự kết quả: **việt vị → bị cắt → chuyền thành công** (bóng đến người nhận).
 
-### 13.2 Cắt bóng (`resolveDebugPassInterception`)
+### 13.2 Cắt bóng (`match-pass-interception.util.ts`, plan 1.5)
 
-- Hậu vệ gần làn chuyền nhất.
-- `chất lượng = clamp((tackle·.5 + spd·.3 + acc·.2) − (pass·.55 + vis·.45) + 18)/110`, tối đa 0.28.
-- `rủi ro = (làn·0.32 + chất lượng + đe doạ trực tiếp + (1 − hoàn thành)·0.3) × hệ số kiểu`.
-  - Hệ số: bổng/dài .52, chuyển cánh .42, tạt .62, chọc khe/cut-back 1.08, một chạm .9.
-  - Đe doạ trực tiếp: +0.14 nếu hậu vệ cách làn ≤ 3.5, +0.05 nếu ≤ 5.
-  - Trần rủi ro: 0.72 (chuyền ngắn/về) hoặc 0.58.
-- Bị cắt khi rủi ro ≥ 0.4 (bóng bổng) hoặc ≥ 0.5 (bóng sệt), **và** phép thử hash ≤ rủi ro. Bóng chuyển sang đối phương. Eagle Eye miễn cắt.
+- Dùng **vị trí và vận tốc thực** của mọi cầu thủ phòng ngự (trừ GK) ở frame trước. Vị trí được ngoại suy thêm thời gian phản ứng 0.22 s.
+- **Bóng sệt** (short, back, one_two, through, cut_back):
+  - Tìm điểm gần nhất trên đường bóng. Bỏ qua các điểm có t < 0.08, vì phần sát người chuyền là việc của pressing/tắc bóng.
+  - Bóng tới điểm đó sau `quãng / 30 đv/s`.
+  - Hậu vệ tới sau `0.22 s + max(0, khoảng cách − tầm với 1.7) / tốc độ chạy`, trong đó tốc độ chạy = 6 + speed/acc · 6 đv/s.
+  - Biên thời gian `margin` = thời gian bóng tới − thời gian hậu vệ tới:
+    - `margin < −0.4 s` thì không cắt được;
+    - còn lại, cơ hội = `0.45 + margin·1.5`, trần 0.85.
+  - **Đoạn cuối** (t ≥ 0.85) là **tranh chấp lúc nhận bóng**: cơ hội = `0.42 + (khoảng cách người nhận − khoảng cách hậu vệ tới điểm nhận)/5`, trần 0.75. Vì vậy người kèm đứng sau lưng người nhận hiếm khi cướp được bóng chuyền vào chân.
+- **Bóng bổng** (long, switch, lob, cross):
+  - Bay qua đầu, nên chỉ tranh chấp ở **điểm rơi** (bán kính 9 đv, cộng quãng hậu vệ kịp chạy trong lúc bóng bay).
+  - Cơ hội = `nền + ưu thế khoảng cách/7`. Nền: long .46, switch .40, lob .44, cross .60. Trần .78.
+- Mọi cơ hội được nhân với `clamp(1 + (tackle hậu vệ − độ chính xác người chuyền)/160, 0.7, 1.3)`.
+  - Độ chính xác bóng sệt = pass·.6 + vision·.4.
+  - Độ chính xác bóng bổng = longPass·.6 + vision·.4.
+- Thử lần lượt theo thứ tự bóng gặp hậu vệ, dùng RNG tất định. Người cắt được là hậu vệ thắng tranh chấp, bóng nằm ở **điểm cắt thực**. Eagle Eye được miễn cắt.
+- **Kết quả đo** (200 trận):
+  - Chuyền thành công 84%: ngắn 87%, về 87%, dài 74%, chuyển cánh 82%, chọc khe 37%.
+  - Cắt bóng giảm từ 148 xuống ~50 lần mỗi trận.
 
 ### 13.3 Phối hợp (combination)
 
@@ -1246,17 +1304,33 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 
 ## 15. Sút bóng & thủ môn
 
-### 15.1 Tầm sút
+### 15.1 Tầm sút và xG (plan 1.3)
 
-| Vai trò | GK | CB | FB | DM | CM | AM | W | ST | SS |
+- **Hệ hình học chung** (`match-pitch.util.ts`):
+  - Khung thành nằm ở **y = 4** (home tấn công) và **y = 96** (away tấn công). Ngoài hai vạch này là bóng ra ngoài.
+  - Mọi khoảng cách sút tính bằng **mét** (`distanceToGoalMeters`).
+- **Một bảng tầm sút duy nhất** (`match-shot-range.util.ts`), tính bằng mét:
+
+| Vai trò | GK | CB | FB | DM | CM | AM | W | SS | ST |
 |---|---|---|---|---|---|---|---|---|---|
-| Utility AI (đơn vị toạ độ) | 12 | 15 | 17 | 18 | 19 | 21 | 20 | 22 | 21 |
-| `getRoleMaxShotDistance` (mét) | 10 | 18 | 19 | 20 | 22 | 22 | 23 | 25 | 25 |
+| Tầm | 0 | 11 | 16 | 17 | 20 | 23 | 22 | 25 | 26 |
 
-- **Utility AI:** tầm = `min(38, cơ bản + longShots·0.16)`. Không tạo lựa chọn sút nếu: khoảng cách > `min(38, tầm + 1.5)`, tầm nhìn khung thành < 0.24, hoặc hướng người < 0.3 (trừ khi đá một chạm sau quả tạt hoặc ở rất gần).
-- **Mét:** tầm = `clamp(vai trò + clamp((shoot−72)/14, ±2) + clamp((shootBias−1)·1.8 + (risk−0.5)·0.8, −1, +2), 10, 27)`. Có skill sút thì +4.5 và trần 30.
-- **Kiểu sút AI:** normal, long_range (≥ 22 và chất lượng sút xa ≥ 0.66), first_time (một chạm), placed (≤ 28), power (≥ 13 hoặc bị ép), header (sau quả tạt, ≤ 22).
-- **xG (utility):** `0.008 + exp(−max(0, d−8)/13)·(0.16 + môi trường·0.58) + 0.035 (đánh đầu) − áp lực·0.1 − làn·0.12`.
+  - Cộng tối đa +4 m theo longShots (từ 60 đến 100) và +3 m nếu có skill sút mạnh.
+  - Utility AI có trần chung 34 m.
+  - Engine kiểm tra lại với biên +3 m.
+  - Bỏ ngưỡng cũ `max(maxShotDistance, 46)`.
+- **Kiểu sút AI:** normal, long_range (≥ 22 m và chất lượng sút xa ≥ 0.66), first_time (một chạm), placed (≤ 28 m), power (≥ 13 m hoặc bị ép), header (sau quả tạt, ≤ 22 m).
+- **xG đã hiệu chỉnh** (`estimateShotExpectedGoal`):
+  - Công thức: `0.85·e^(−d/7.5) × (0.25 + 0.75·độ chính diện) × (0.35 + 0.65·tầm nhìn khung thành) × (1 − 0.22·áp lực sát người) × (0.7 + 0.4·dứt điểm) × (0.85 + 0.3·thủ môn lộ góc) × (0.85 + 0.15·chân thuận) × kiểu`.
+  - Hệ số kiểu: header 0.6, first_time 0.95, placed 1.05.
+  - Một cú sút chính diện, không bị ép ≈ 0.38 ở 6 m, 0.20 ở 11 m, 0.09 ở 16.5 m, 0.06 ở 20 m, 0.03 ở 25 m.
+- **Quyết định sút:**
+  - Điểm sút cùng thang 0–100 với chuyền và dẫn bóng: `100·(1 − e^(−xG/0.03))`, cộng thiên hướng vai trò (ST +7 … CB −14), shootingPriority, độ điềm tĩnh và kiểu sút, trừ phần bị che, chân không thuận và sai số.
+  - Chỉ loại phương án khi xG < 0.015 hoặc ngoài tầm vai trò.
+  - Vừa nhận bóng (đang khống chế) mà xG < 0.2 thì trừ 10 điểm, không loại hẳn.
+- **Áp lực sát người (`closePressure`):**
+  - Tính từ đối thủ trong 7 đv. Dùng cho thưởng "giải toả áp lực", thưởng/phạt chuyền về và cho xG.
+  - `pressure` cũ (bán kính 18 đv) luôn bão hoà ở 1/3 cuối sân, khiến AI chuyền về liên tục.
 
 ### 15.2 Loại cú sút và điểm nhắm
 
@@ -1284,7 +1358,7 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 - **Độ chính xác** = `clamp(0.54 + shoot·0.34 + góc·0.12 + loại − áp lực·0.24 − độ lệch biên − cự ly − phạt khi đang chạy, 0.18, 0.96)`.
   - Theo loại: PLACED +0.14, LOW +0.08, POWER −0.12, KAISER −0.08, FIRST_TIME −0.16, HEADER −0.12, DESPERATE −0.22, CHIP −0.1.
   - Phạt khi đang chạy: tối đa 0.12; balance cao thì giảm phạt.
-- **Sai số:** bán kính `(0.8 + d·0.045 + biên·1.6 + áp lực·2.2 + (1−acc)·4.2) × hệ số loại`. POWER/KAISER/DESPERATE có thể sút quá đà. Kết quả bị giới hạn x 28–72.
+- **Sai số:** bán kính `(0.8 + d·0.1 + biên·1.6 + áp lực·2.2 + (1−acc)·4.2) × hệ số loại`. POWER/KAISER/DESPERATE có thể sút quá đà. Kết quả bị giới hạn x 28–72.
 - **Tốc độ bóng sút** = `43.42 × (hệ số loại + min(d/34, 0.16))`. Hệ số: KAISER 1.34, POWER 1.28, LOW 1.22, NEAR 1.12, … CHIP 0.72.
 
 ### 15.4 Ghi bàn và cứu thua
@@ -1292,7 +1366,14 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 - **Độ khó cứu** = `0.18 + góc·0.26 + quãng thủ môn phải di chuyển·0.22 + phản xạ cự ly gần·0.2 + tốc độ·0.18 + loại − chỉ số thủ môn`.
   - Chỉ số thủ môn = gkKeeping·.36 + gkReflex·.34 + gkDiving·.2 + gkReach·.1.
 - **xG (sau khi sút)** = 0 nếu trượt khung thành. Ngược lại có trần: ≤ 12 m 0.52, ≤ 22 m 0.38, xa hơn 0.2.
-- **Xác suất ghi bàn** = `xG + chất lượng·0.18 + chênh lệch người sút/thủ môn + bonus không bị kèm + bonus skill − áp lực − phạt sút xa − phạt bị chặn`.
+- **Cú sút bị chặn (BLOCK):**
+  - Nếu đường sút bị hậu vệ che, cú sút thành **BLOCK**: tính là một cú sút, không trúng đích. Bóng bật ra thành bóng lỏng gần người chặn.
+  - Frame tranh chấp sau đó mang sự kiện TACKLE, nên không bị đếm thêm một cú sút.
+  - Trước đây cú sút bị huỷ và chuyển sang rê bóng.
+- **Xác suất ghi bàn khi AI chọn sút** (`SHOT_CONVERSION_BALANCE`, plan 1.3):
+  - Neo vào xG của AI: `P(bàn | trúng đích) = xG / 0.47 × clamp(1 + (người sút − thủ môn)/120, 0.75, 1.3) + 0.6·bonus skill`, trần 0.92.
+  - Nhờ vậy trên nhiều cú sút, `P(bàn) ≈ xG`. Đo được tỉ lệ thành bàn ~7%, sút trúng đích 43%.
+- **Công thức cũ** (chỉ còn dùng khi không có xG từ AI) = `xG + chất lượng·0.18 + chênh lệch người sút/thủ môn + bonus không bị kèm + bonus skill − áp lực − phạt sút xa − phạt bị chặn`.
   - Người sút = shoot·.5 + drib·.16 + vis·.08.
   - Thủ môn = gkKeeping·.44 + reflex·.34 + diving·.22.
   - Trần khi không có skill: > 30 m 0.08, > 24 m ~0.18, gần ~0.46.
@@ -1336,10 +1417,20 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
    - Chất lượng hậu vệ = (tackle·.54 + bal·.14 + spd·.12 + acc·.12 + stamina·.08)/100.
    - Chất lượng người cầm bóng = (drib·.5 + bal·.22 + spd·.16 + acc·.12)/100.
 
+**Tranh chấp bắt buộc (plan 1.6, `forceChallenge`):**
+- Hậu vệ **buộc phải vào bóng** (bỏ qua phép thử "chờ chạm bóng" và luật góc xấu, tầm với được cộng thêm 2.5 m) trong ba trường hợp:
+  1. AI chọn rê qua người, hoặc dẫn bóng thẳng vào một hậu vệ đang đối mặt trong 6 đv.
+  2. Người pressing đã ở trong 3.2 đv.
+  3. **Tranh chấp lúc ra chân:** người pressing cách người chuyền ≤ 3 đv thì có 50% kịp vào bóng trước khi chuyền. Nếu người chuyền thắng (`beaten`) thì đường chuyền vẫn đi bình thường.
+- Vẫn tôn trọng cooldown và hồi phục.
+- Thành công của hậu vệ trong tranh chấp bắt buộc = `clamp(0.5 + chênh lệch chất lượng·1.3 + Tank − từ sau·0.32, 0.15, 0.8)`.
+- Nhờ vậy, khi hai bên ngang chỉ số, người dẫn bóng giữ được bóng ~50%. Rê giỏi hơn hẳn thì ~70%, kém hơn thì ~35%.
+
 **Kết quả (`resolveTackleOutcome`):**
 - **Xác suất phạm lỗi:**
-  - Cơ bản: xoạc 0.13 / đứng 0.045.
-  - Cộng: từ sau 0.5 (tình huống liều 0.2), lao quá nhanh, kém chất lượng hơn, risk.
+  - Cơ bản: xoạc 0.22 / đứng 0.27 (`TACKLE_BALANCE`). Khoảng 1/5 số pha tranh chấp là lỗi.
+  - Cầu thủ đã có thẻ vàng: × 0.7.
+  - Cộng: từ sau 0.5 (tình huống liều 0.2; tranh chấp bắt buộc 0.22), lao quá nhanh, kém chất lượng hơn, risk.
   - Trừ: tackle·0.075, Tank 0.045.
   - Kẹp trong [0.015, 0.72].
 - **Xác suất thành công** = `(xoạc 0.46 / đứng 0.55) + chênh lệch chất lượng·0.38 + timing·0.25 + Tank 0.12 − từ sau·0.32 − lao quá nhanh·0.1`. Kẹp [0.12, 0.84] (Tank tới 0.91).
@@ -1355,13 +1446,21 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 
 **Thẻ khi phạm lỗi:**
 - Mức độ = `clamp((xoạc 0.24 / 0.06) + từ sau·0.78 + quá đà·0.28 + nguy hiểm·0.08 − tackle·0.08, 0, 0.9)`.
-- Thẻ đỏ trực tiếp: `clamp(mức độ − 0.52, 0, 0.38)`. Thẻ vàng: `clamp(0.32 + mức độ·0.72, 0.24, 0.92)`. Thẻ vàng thứ hai thành đỏ.
+- Thẻ đỏ trực tiếp: `clamp(mức độ − 0.55, 0, 0.3)`.
+- Thẻ vàng: `clamp(0.07 + mức độ·0.6, 0.07, 0.85)`, tức khoảng 10–15% số lỗi thông thường. Thẻ vàng thứ hai thành đỏ.
+- **Đo 200 trận**, mỗi trận: ~34 pha tranh chấp, 7.6 lỗi, 1.2 thẻ vàng, 0.015 thẻ đỏ.
 
 **Thời gian hồi:** xoạc 5 tick (+1), đứng 2 (+1). Cooldown: xoạc 8, đứng 5.
 
 **Bảo vệ sau tranh chấp:** người vừa đoạt bóng (tắc / xoạc / cắt) không bị tắc trong 1600 ms.
 
-⚠️ **Thẻ đỏ không đuổi cầu thủ khỏi sân** (chỉ lưu `card`).
+**Thẻ đỏ (plan 1.1, `applySendOffs`):**
+- Đầu tick kế tiếp, cầu thủ bị thẻ đỏ **rời sân**: biến mất khỏi đội hình, AI, pressing và tranh chấp.
+- Đội hình tự vá:
+  - Mất thủ môn: CB gần khung thành nhất vào gôn, rồi một DM/CM lùi vào chỗ CB đó.
+  - Mất hậu vệ: DM/CM gần nhất lùi vào vị trí bị trống.
+  - Mất tiền vệ hoặc tiền đạo: đội đá thiếu ở tuyến đó.
+- Đội thiếu người: match flow giảm pressing (−0.12), tăng độ chặt (+0.06), giảm mạo hiểm (−0.04) cho mỗi người thiếu, tối đa 2.
 
 ---
 
@@ -1646,15 +1745,18 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 
 ### 24.1 Logic chưa đúng hoặc chưa đủ
 
-1. **Thẻ đỏ không đuổi người.** Cầu thủ nhận thẻ đỏ vẫn đá tiếp.
-2. **Eagle Eye gần như không kích hoạt** ở luồng chính: khi chuyền luôn có `forcedSelection` từ utility AI nên nhánh Eagle Eye bị bỏ qua. Charge vẫn tăng.
-3. **`tryActivateSkill`** (ngưỡng kích hoạt và vai trò được phép dùng skill) **không ai gọi**. Mọi skill đã đầy charge đều dùng được với mọi vai trò.
-4. **Hai hệ tầm sút** (đơn vị toạ độ trong utility AI và mét trong `resolveDebugShotAction`). Luồng chính chỉ kiểm tra `d ≤ max(maxShotDistance, 46)`, nên logic "có đường chuyền tốt hơn" và nhịp sút trong `resolveDebugShotAction` thực tế không có tác dụng.
-5. **Rê bóng không skill** chỉ để hiển thị. Kết quả do bước tắc quyết định.
+1. ~~Thẻ đỏ không đuổi người~~ → **đã sửa (plan 1.1)**.
+2. ~~Eagle Eye không kích hoạt~~ → **đã sửa (plan 1.2)**: nâng cấp đường chuyền AI đã chọn.
+3. ~~`tryActivateSkill` không ai gọi~~ → **đã sửa (plan 1.2)**: là cổng duy nhất, có kiểm tra vai trò.
+4. ~~Hai hệ tầm sút~~ → **đã sửa (plan 1.3)**: một bảng tầm sút theo mét, xG hiệu chỉnh, cú sút bị chặn thành BLOCK.
+5. ~~Rê bóng không skill chỉ để hiển thị~~ → **đã sửa (plan 1.6)**: rê qua người và dẫn bóng vào hậu vệ là tranh chấp thật.
 6. **Không có bù giờ.** Không có thay người. Không đổi sơ đồ trong trận.
-7. **`playersInBox` và `attackingWidth`** chưa tác động trực tiếp tới vị trí đứng; flow chỉ chuyển 8 trường core cho AI tấn công.
-8. **Chuẩn hoá vai trò không thống nhất** giữa các module. LWB/RWB bị coi là ST trong movement. `ownGoalY` là 92 ở movement nhưng 100 ở defensive AI.
-9. **Cắt bóng tính theo vị trí neo (formation anchor)** của hậu vệ, không theo vị trí thực.
+7. `playersInBox` **đã tác động** (plan 1.8): 1–4 người chiếm cột gần / cột xa / chấm penalty / rìa vòng cấm khi bóng trong ~36 m; flow không còn làm rơi `width` / `playersInBox`. `attackingWidth` vẫn chưa tác động tới vị trí đứng (Phase 2.6).
+8. ~~Chuẩn hoá vai trò không thống nhất~~ → **đã sửa (plan 1.4)**: `match-roles.util.ts`. Khung thành dùng chung `match-pitch.util.ts` (y = 96 / 4) ở AI tấn công, AI phòng ngự, run timing. `keeperBaseLineY` (92 / 8) trong movement là vạch đứng của thủ môn, không phải khung thành.
+9. ~~Cắt bóng tính theo vị trí neo~~ → **đã sửa (plan 1.5)**: mô hình thời gian bóng bay so với thời gian hậu vệ chạy tới, dùng vị trí thực.
+11. **Rất ít người tấn công vào vòng cấm.** Khi bóng ở trong 30 m, 43% thời gian không có đồng đội nào trong vòng cấm. Đây là nút thắt còn lại của số bàn thắng (plan 1.8).
+12. **Việt vị không bao giờ được thổi** (0 lần trên 200 trận). Phạm lỗi chỉ ~0.5 lần mỗi trận.
+13. ~~Cứu thua sau phạt góc bị tính là cú sút của đội thủ môn~~ → **đã sửa**: tính cho đội tấn công.
 10. `height` và `bodyType` chưa được dùng.
 
 ### 24.2 Code chết (không được gọi)

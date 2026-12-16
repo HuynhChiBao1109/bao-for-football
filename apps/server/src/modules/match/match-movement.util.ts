@@ -1,3 +1,5 @@
+import { PITCH } from "./match-pitch.util";
+import { toCoreMatchRole } from "./match-roles.util";
 import { type PlayerAiProfile, type PlayerAiTendencies } from "src/modules/player/player-ai.types";
 
 export const SIM_TICK_MS = 400;
@@ -501,7 +503,7 @@ function evaluateAttackingShape(player: Player, context: MovementContext): Movem
       state: "HOLD_DEPTH",
       targetPosition: clampToRoleZone(player, {
         x: lerp(player.homePosition.x, ball.x, 0.08),
-        y: ownGoalY(player.side) - direction * 3,
+        y: keeperBaseLineY(player.side) - direction * 3,
       }),
     };
   }
@@ -1839,7 +1841,7 @@ function isCounterPressCover(player: Player, context: MovementContext) {
 }
 
 function getCounterPressCoverTarget(player: Player, context: MovementContext) {
-  const goalSide = ownGoalY(player.side) > context.ball.y ? 1 : -1;
+  const goalSide = keeperBaseLineY(player.side) > context.ball.y ? 1 : -1;
   const centralPull = (50 - player.position.x) * 0.12;
   const side = player.homePosition.x < context.ball.x ? -1 : 1;
 
@@ -1854,7 +1856,7 @@ function getTransitionRecoveryTarget(player: Player, context: MovementContext) {
   if (role === "GK") {
     return clampToRoleZone(player, {
       x: lerp(player.position.x, 50, 0.45),
-      y: ownGoalY(player.side) - context.direction * 3,
+      y: keeperBaseLineY(player.side) - context.direction * 3,
     });
   }
 
@@ -1996,7 +1998,7 @@ function getLooseBallSupportTarget(player: Player, context: MovementContext) {
   if (role === "GK") {
     return clampToRoleZone(player, {
       x: lerp(player.position.x, context.ball.x, 0.08),
-      y: ownGoalY(player.side) - context.direction * 3,
+      y: keeperBaseLineY(player.side) - context.direction * 3,
     });
   }
 
@@ -2194,7 +2196,7 @@ function getDefensiveLineDepth(side: Side, ball: Vec2, backLine: Player[], ballV
   const averageHomeY =
     backLine.reduce((total, player) => total + player.homePosition.y, 0) / backLine.length;
   const direction = attackDirection(side);
-  const ownGoal = ownGoalY(side);
+  const ownGoal = keeperBaseLineY(side);
   const opponentDirection = -direction;
   const attackTempo = clamp((ballVelocity.y * opponentDirection + 4) / 18, 0, 1);
   const ballPressureDepth = direction < 0 ? clamp(ball.y + 9, 54, 78) : clamp(ball.y - 9, 22, 46);
@@ -2212,7 +2214,7 @@ function findDangerousRunnerBehindLine(
   context: MovementContext,
   lineDepth: number,
 ) {
-  const ownGoal = ownGoalY(player.side);
+  const ownGoal = keeperBaseLineY(player.side);
   const directionToOwnGoal = ownGoal > lineDepth ? 1 : -1;
   const runnerLaneX = player.homePosition.x;
 
@@ -2242,7 +2244,7 @@ function getRunnerTrackingTarget(
   lineDepth: number,
   lineShiftX: number,
 ) {
-  const ownGoal = ownGoalY(player.side);
+  const ownGoal = keeperBaseLineY(player.side);
   const coverDepth = lerp(lineDepth, runner.position.y, 0.48);
   const goalSideBuffer = ownGoal > lineDepth ? 2.5 : -2.5;
 
@@ -2990,9 +2992,15 @@ function getWideLaneDirection(player: Player) {
   return getWideLaneX(player) < 50 ? -1 : 1;
 }
 
-function ownGoalY(side: Side) {
-  return side === "home" ? 92 : 8;
+/**
+ * The keeper's base line, 4 units in front of the real goal line (y = 96 / 4).
+ * Not the goal line itself (plan.md 1.4).
+ */
+function keeperBaseLineY(side: Side) {
+  return PITCH.ownGoalLineY[side] + (side === "home" ? -KEEPER_LINE_OFFSET : KEEPER_LINE_OFFSET);
 }
+
+const KEEPER_LINE_OFFSET = 4;
 
 function dangerLevel(side: Side, ballY: number) {
   return side === "home" ? clamp((ballY - 50) / 42, 0, 1) : clamp((50 - ballY) / 42, 0, 1);
@@ -3051,15 +3059,7 @@ function leadReceiver(receiver: Player, side: Side) {
 }
 
 export function normalizeRole(role: string): PlayerRole {
-  if (role === "GK") return "GK";
-  if (role.includes("CB")) return "CB";
-  if (role === "LB" || role === "RB") return "FB";
-  if (role === "CDM" || role.includes("DM")) return "DM";
-  if (role === "AM" || role === "CAM") return "CM";
-  if (role === "CM") return "CM";
-  if (role.includes("CM")) return "CM";
-  if (role === "LM" || role === "RM" || role === "LW" || role === "RW") return "W";
-  return "ST";
+  return toCoreMatchRole(role);
 }
 
 export function attackDirection(side: Side) {

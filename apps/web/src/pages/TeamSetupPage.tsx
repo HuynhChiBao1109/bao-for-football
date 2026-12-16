@@ -82,7 +82,7 @@ export function TeamSetupPage() {
 
   async function confirmCreateTeam() {
     if (!reviewClubId) {
-      setError('Vui long xem detail doi truoc khi confirm.');
+      setError('Hãy mở chi tiết đội trước khi xác nhận.');
       return;
     }
 
@@ -99,12 +99,12 @@ export function TeamSetupPage() {
     <section className="team-setup-page team-setup-page--redlock">
       <header className="team-setup-page__hero game-panel game-panel--accent scan-line p-5 sm:p-7">
         <div className="game-panel__content">
-          <p className="game-header-kicker">RedLock Entry Draft</p>
-          <h1 className="game-title mt-3 text-3xl font-bold text-white sm:text-4xl">
-            Chon doi khoi dau
+          <p className="game-header-kicker">Bắt đầu sự nghiệp</p>
+          <h1 className="game-title mt-3 text-4xl font-bold text-white sm:text-5xl">
+            Chọn đội khởi đầu
           </h1>
           <p className="game-copy mt-3 max-w-3xl text-base sm:text-lg">
-            Chon giai dau, xem detail doi hinh, roi confirm doi se buoc vao RedLock cung ban.
+            Chọn giải đấu, xem đội hình của từng CLB rồi xác nhận đội sẽ cùng bạn bước vào RedLock.
           </p>
         </div>
       </header>
@@ -114,14 +114,14 @@ export function TeamSetupPage() {
           <div className="game-panel__content">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="game-header-kicker">Step 01</p>
-                <h2 className="team-setup-section-title mt-2">Chon giai dau</h2>
+                <p className="game-header-kicker">Bước 1</p>
+                <h2 className="team-setup-section-title mt-2">Chọn giải đấu</h2>
               </div>
-              <span className="game-chip">{(leaguesQuery.data ?? []).length} leagues</span>
+              <span className="game-chip">{(leaguesQuery.data ?? []).length} giải đấu</span>
             </div>
 
             {leaguesQuery.isLoading ? (
-              <p className="game-notice game-notice--info mt-4">Dang tai danh sach giai dau...</p>
+              <p className="game-notice game-notice--info mt-4">Đang tải danh sách giải đấu...</p>
             ) : null}
 
             <div className="team-league-list game-scroll mt-4">
@@ -145,16 +145,16 @@ export function TeamSetupPage() {
           <div className="game-panel__content">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="game-header-kicker">Step 02</p>
-                <h2 className="team-setup-section-title mt-2">Chon doi</h2>
+                <p className="game-header-kicker">Bước 2</p>
+                <h2 className="team-setup-section-title mt-2">Chọn đội</h2>
               </div>
-              <span className="game-chip">{selectedLeague?.name ?? 'No league selected'}</span>
+              <span className="game-chip">{selectedLeague?.name ?? 'Chưa chọn giải'}</span>
             </div>
 
             {!selectedLeagueId ? (
-              <p className="game-notice game-notice--muted mt-4">Hay chon giai dau truoc.</p>
+              <p className="game-notice game-notice--muted mt-4">Chọn một giải đấu ở bên trái để xem các đội.</p>
             ) : clubsQuery.isLoading ? (
-              <p className="game-notice game-notice--info mt-4">Dang tai danh sach doi...</p>
+              <p className="game-notice game-notice--info mt-4">Đang tải danh sách đội...</p>
             ) : (
               <div className="team-club-list team-club-list--draft mt-4 game-scroll">
                 {(clubsQuery.data ?? []).map((club) => (
@@ -167,7 +167,7 @@ export function TeamSetupPage() {
                       <img
                         src={resolveClubImage(club)}
                         alt={club.name}
-                        className="h-12 w-12 rounded-lg border border-white/10 bg-white/5 object-cover"
+                        className="h-12 w-12 object-contain"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
                           event.currentTarget.src = DEFAULT_CLUB_IMAGE;
@@ -176,7 +176,7 @@ export function TeamSetupPage() {
                       <span className="team-club-card__content">
                         <span className="team-club-card__name">{club.name}</span>
                         <span className="team-club-card__league">
-                          {selectedLeague?.name ?? 'League'}
+                          {selectedLeague?.name ?? 'Giải đấu'}
                         </span>
                       </span>
                     </button>
@@ -185,14 +185,14 @@ export function TeamSetupPage() {
                       className="game-button-secondary"
                       onClick={() => openReview(club)}
                     >
-                      Detail
+                      Xem đội
                     </button>
                   </article>
                 ))}
 
                 {(clubsQuery.data ?? []).length === 0 ? (
                   <p className="game-notice game-notice--muted">
-                    Khong co doi nao trong giai dau nay.
+                    Giải đấu này chưa có đội nào.
                   </p>
                 ) : null}
               </div>
@@ -255,25 +255,25 @@ function TeamReviewModal({
                 }}
               />
               <div>
-                <p className="game-header-kicker">Team Detail</p>
+                <p className="game-header-kicker">Chi tiết đội</p>
                 <h2 className="game-title">{club.name}</h2>
               </div>
             </div>
             <button type="button" className="game-button-ghost" onClick={onClose}>
-              Close
+              Đóng
             </button>
           </header>
 
           {loading ? (
-            <p className="game-notice game-notice--info mt-4">Dang scan doi hinh...</p>
+            <p className="game-notice game-notice--info mt-4">Đang tải đội hình...</p>
           ) : null}
           {error ? <p className="game-notice game-notice--error mt-4">{error.message}</p> : null}
 
           <div className="team-review-summary mt-5">
-            <ReviewStat label="Attack" value={attack} />
-            <ReviewStat label="Build Up" value={buildUp} />
-            <ReviewStat label="Defense" value={defense} />
-            <ReviewStat label="Players" value={players.length} />
+            <ReviewStat label="Tấn công" value={attack} />
+            <ReviewStat label="Triển khai" value={buildUp} />
+            <ReviewStat label="Phòng ngự" value={defense} />
+            <ReviewStat label="Cầu thủ" value={players.length} />
           </div>
 
           <div className="team-review-roster mt-5">
@@ -292,7 +292,7 @@ function TeamReviewModal({
             onClick={onConfirm}
             disabled={confirming || loading || players.length === 0}
           >
-            {confirming ? 'Dang confirm...' : `Confirm ${club.name}`}
+            {confirming ? 'Đang xác nhận...' : `Chọn ${club.name}`}
           </button>
         </div>
       </section>

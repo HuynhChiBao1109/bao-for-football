@@ -16,7 +16,7 @@ export function StatCard({ label, value, hint }: Props) {
 
 export function InfoTile({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="rounded-[18px] border border-white/8 bg-black/20 px-4 py-3 flex items-center justify-between gap-3">
+    <div className="rounded-[6px] border border-white/8 bg-[var(--rl-locker)] px-4 py-3 flex items-center justify-between gap-3">
       <span className="text-slate-400 text-sm">{label}</span>
       <strong className="text-white">{value}</strong>
     </div>

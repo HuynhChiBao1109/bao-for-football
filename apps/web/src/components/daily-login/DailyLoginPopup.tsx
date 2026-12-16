@@ -1,4 +1,5 @@
 import { useClaimDailyLogin, type DailyLoginStatus } from '../../hooks/useDailyLogin';
+import { CheckIcon, CoinIcon, GiftIcon, LockIcon } from '../icons';
 import './DailyLoginPopup.css';
 
 type DailyLoginPopupProps = {
@@ -13,7 +14,11 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
   const visibleStatus = claim.data ?? status;
 
   if (isLoading && !visibleStatus) {
-    return <div className="daily-login__loading">Đang đồng bộ chuỗi đăng nhập...</div>;
+    return (
+      <div className="daily-login__loading" role="status">
+        Đang đồng bộ chuỗi đăng nhập...
+      </div>
+    );
   }
 
   if (error && !visibleStatus) {
@@ -34,7 +39,6 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
     <div className="daily-login">
       <header className="daily-login__hero">
         <div>
-          <span>REDLOCK ACCESS STREAK</span>
           <h3>7 ngày thức tỉnh</h3>
           <p>
             {visibleStatus.completed
@@ -44,10 +48,13 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
                 : 'Hẹn gặp lại vào ngày tiếp theo.'}
           </p>
         </div>
-        <strong>
-          {visibleStatus.claimedDays}
-          <small>/7</small>
-        </strong>
+        <div className="daily-login__count">
+          <span>Đã nhận</span>
+          <strong>
+            {visibleStatus.claimedDays}
+            <small>/7</small>
+          </strong>
+        </div>
       </header>
 
       <div className="daily-login__grid">
@@ -60,7 +67,17 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
           >
             <header>
               <span>Ngày {reward.day}</span>
-              {reward.state === 'claimed' ? <b aria-label="Đã nhận">✓</b> : null}
+              {reward.state === 'claimed' ? (
+                <b className="daily-login-reward__status" aria-label="Đã nhận">
+                  <CheckIcon size={14} />
+                </b>
+              ) : reward.state === 'claimable' ? (
+                <b className="daily-login-reward__status">Hôm nay</b>
+              ) : (
+                <b className="daily-login-reward__status" aria-label="Chưa mở">
+                  <LockIcon size={13} />
+                </b>
+              )}
             </header>
 
             {reward.type === 'player' ? (
@@ -70,7 +87,7 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
               </div>
             ) : (
               <div className="daily-login-reward__credits" aria-hidden="true">
-                <span>R</span>
+                <CoinIcon size={24} />
               </div>
             )}
 
@@ -79,31 +96,32 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
                 ? formatRewardMoney(reward.amount ?? 0)
                 : reward.player?.name ?? reward.label}
             </strong>
-            <small>{reward.type === 'money' ? 'Credits' : 'Legend Player'}</small>
+            <small>{reward.type === 'money' ? 'Tiền thưởng' : 'Cầu thủ huyền thoại'}</small>
           </article>
         ))}
       </div>
 
       {claimedReward ? (
-        <div className="daily-login__message" data-type={claimedReward.type}>
+        <div className="daily-login__message" data-type={claimedReward.type} role="status">
           Ngày {claimedReward.day}: {claimedReward.label} đã được nhận
           {claimedReward.alreadyOwned ? ' (cầu thủ đã có trong đội)' : ''}.
         </div>
       ) : null}
       {claim.error ? (
-        <div className="daily-login__message daily-login__message--error">
+        <div className="daily-login__message daily-login__message--error" role="alert">
           {claim.error.message}
         </div>
       ) : null}
 
       <footer className="daily-login__footer">
-        <span>Tiến độ được tính theo giờ Việt Nam</span>
+        <span>Tiến độ được tính theo giờ Việt Nam.</span>
         <button
           type="button"
+          className="game-button-primary"
           disabled={!visibleStatus.canClaim || claim.isPending}
           onClick={() => claim.mutate()}
         >
-          <GiftMark />
+          <GiftIcon size={18} />
           {claim.isPending ? 'Đang nhận...' : actionText}
         </button>
       </footer>
@@ -125,12 +143,4 @@ function formatRewardMoney(amount: number) {
     return `${Number((amount / 1_000_000).toFixed(1))}M`;
   }
   return amount.toLocaleString('vi-VN');
-}
-
-function GiftMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 10h16v10H4zM2.5 7h19v3h-19zM12 7v13M7.5 7C5 7 4 5.8 4 4.5S5 2 6.5 2C9 2 12 7 12 7M16.5 7C19 7 20 5.8 20 4.5S19 2 17.5 2C15 2 12 7 12 7" />
-    </svg>
-  );
 }

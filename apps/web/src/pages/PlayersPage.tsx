@@ -11,6 +11,7 @@ import {
 } from '../lib/referenceImage';
 import { Banner } from '../components/feedback';
 import { StatBar, StatusBadge } from '../components/redlock/RedLockUI';
+import { MinusIcon, PlusIcon } from '../components/icons';
 import type { UserPlayerCard } from '../types';
 import { PlayerDetailPopup } from './PlayerDetailPage';
 
@@ -133,9 +134,9 @@ export function PlayersPage() {
         <div className="game-panel__content">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="game-header-kicker">Player Lab</p>
-              <h2 className="game-title mt-3 text-3xl font-bold text-white">Player Stats</h2>
-              <p className="game-copy mt-3 max-w-2xl text-base">Chon cau thu va chia diem.</p>
+              <p className="game-header-kicker">Đội của bạn</p>
+              <h2 className="game-title mt-3 text-4xl font-bold text-white">Chỉ số cầu thủ</h2>
+              <p className="game-copy mt-2 max-w-2xl text-base">Chọn một cầu thủ để cộng điểm tiềm năng vào chỉ số.</p>
             </div>
             <button type="button" onClick={() => refetch()} className="game-button-secondary">
               Tải lại
@@ -156,11 +157,11 @@ export function PlayersPage() {
               <table className="game-table min-w-full text-left text-sm">
                 <thead className="text-slate-200">
                   <tr>
-                    <th className="px-4 py-3 font-medium">Player</th>
-                    <th className="px-4 py-3 font-medium">Country</th>
-                    <th className="px-4 py-3 font-medium">Level</th>
-                    <th className="px-4 py-3 font-medium">Points</th>
-                    <th className="px-4 py-3 font-medium">Detail</th>
+                    <th className="px-4 py-3 font-medium">Cầu thủ</th>
+                    <th className="hidden px-4 py-3 font-medium sm:table-cell">Quốc gia</th>
+                    <th className="px-4 py-3 font-medium">Cấp</th>
+                    <th className="px-4 py-3 font-medium">Điểm</th>
+                    <th className="px-4 py-3 font-medium"><span className="sr-only">Chi tiết</span></th>
                   </tr>
                   <tr className="hidden">
                     <th className="px-4 py-3 font-medium">Cầu thủ</th>
@@ -182,7 +183,7 @@ export function PlayersPage() {
                           <img
                             src={resolvePlayerAvatarUrl(card)}
                             alt={card.name}
-                            className="h-10 w-10 rounded-full border border-white/20 bg-white/10 object-cover"
+                            className="h-10 w-10 rounded-full bg-black object-cover"
                             loading="lazy"
                             onError={(event) => {
                               event.currentTarget.onerror = null;
@@ -210,7 +211,7 @@ export function PlayersPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-slate-300">
+                      <td className="hidden px-4 py-3 text-slate-300 sm:table-cell">
                         <div className="flex items-center gap-2">
                           <img
                             src={resolveCountryImage(card.country)}
@@ -235,7 +236,7 @@ export function PlayersPage() {
                             setDetailPlayerId(card.userPlayerId);
                           }}
                         >
-                          View
+                          Xem
                         </button>
                       </td>
                     </tr>
@@ -257,7 +258,7 @@ export function PlayersPage() {
                 <img
                   src={resolvePlayerAvatarUrl(selectedCard)}
                   alt={selectedCard.name}
-                  className="h-14 w-14 rounded-2xl border border-white/20 bg-white/10 object-cover"
+                  className="h-14 w-14 rounded-full bg-black object-cover"
                   onError={(event) => {
                     event.currentTarget.onerror = null;
                     event.currentTarget.src = DEFAULT_PLAYER_AVATAR;
@@ -272,7 +273,7 @@ export function PlayersPage() {
                   </p>
                   <div className="mt-2">
                     <StatusBadge tone="red">
-                      {selectedCard.positions?.[0]?.position ?? 'RedLock Player'}
+                      {selectedCard.positions?.[0]?.position ?? 'Cầu thủ'}
                     </StatusBadge>
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
@@ -330,7 +331,7 @@ export function PlayersPage() {
                   ))}
                 </div>
 
-                <div className="mt-4 rounded-[18px] border border-white/8 bg-black/20 p-3 text-sm">
+                <div className="mt-4 rounded-[6px] border border-white/8 bg-black/20 p-3 text-sm">
                   <div className="flex justify-between">
                     <span className="text-slate-400">Điểm sẽ dùng</span>
                     <span
@@ -360,7 +361,7 @@ export function PlayersPage() {
                 </div>
 
                 {hasNegativeBonus && (
-                  <Banner text="Không thể giảm stat xuống dưới điểm nền." tone="error" />
+                  <Banner text="Không thể giảm chỉ số xuống dưới mức gốc." tone="error" />
                 )}
 
                 <button
@@ -400,31 +401,34 @@ function StatRow({
   canDecrease: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-[14px] border border-white/8 bg-black/20 px-3 py-2">
+    <div className="flex items-center gap-2 rounded-[6px] border border-white/8 bg-[var(--rl-locker)] px-3 py-2">
       <div className="flex-1 min-w-0">
-        <StatBar label={label} value={value} hint={`base ${base} +${bonus}`} />
+        <StatBar label={label} value={value} hint={`gốc ${base} +${bonus}`} />
       </div>
       <button
         type="button"
         onClick={() => onChange(value - 1)}
         disabled={!canDecrease}
-        className="w-6 h-6 rounded-lg bg-white/8 text-slate-300 text-sm disabled:opacity-30 hover:bg-white/15"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-black sm:h-8 sm:w-8 text-slate-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-30"
+        aria-label={`Giảm ${label}`}
       >
-        −
+        <MinusIcon size={16} />
       </button>
       <input
         type="number"
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-12 rounded-lg border border-white/8 bg-black/30 px-1 py-0.5 text-center text-sm text-white"
+        className="h-9 w-14 shrink-0 rounded-[6px] border border-white/15 bg-black px-1 sm:h-8 sm:w-11 text-center text-sm tabular-nums text-white focus:border-[color:var(--rl-red)] focus:outline-none"
+        aria-label={label}
       />
       <button
         type="button"
         onClick={() => onChange(value + 1)}
         disabled={!canIncrease}
-        className="w-6 h-6 rounded-lg bg-white/8 text-slate-300 text-sm disabled:opacity-30 hover:bg-white/15"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-black sm:h-8 sm:w-8 text-slate-300 transition-colors hover:border-white/25 hover:text-white disabled:opacity-30"
+        aria-label={`Tăng ${label}`}
       >
-        +
+        <PlusIcon size={16} />
       </button>
     </div>
   );

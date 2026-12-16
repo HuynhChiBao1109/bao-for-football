@@ -15,27 +15,27 @@ export const SKILL_META: Record<
 > = {
   [EPlayerSkill.SHOOT_THUNDER]: {
     name: 'Thunder Shot',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/thunder-shot.svg',
   },
   [EPlayerSkill.DRIBBLE_MAGIC]: {
     name: 'Magic Dribble',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/magic-dribble.svg',
   },
   [EPlayerSkill.TANK_TACKLE]: {
     name: 'Tank Tackle',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/tank-tackle.svg',
   },
   [EPlayerSkill.LIGHTNING_DRIBBLE]: {
     name: 'Lightning Dribble',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/lightning-dribble.svg',
   },
   [EPlayerSkill.KAISER_SHOT]: {
     name: 'Kaiser Shot',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/kaiser-shot.svg',
   },
   [EPlayerSkill.EAGLE_EYE]: {
     name: 'Eagle Eye',
-    image: '/skills/images/1.jpg',
+    image: '/skills/icons/eagle-eye.svg',
   },
 };
 
@@ -43,7 +43,7 @@ export function skillImage(skill?: number | null) {
   if (skill && skill in SKILL_META) {
     return SKILL_META[skill as EPlayerSkill].image;
   }
-  return '/app/logo.png';
+  return '/app/redlock-mark.svg';
 }
 
 export function skillName(skill?: number | null) {

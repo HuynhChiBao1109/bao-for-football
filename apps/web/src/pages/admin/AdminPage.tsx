@@ -623,7 +623,7 @@ function PlayerDetail({
           </select>
         </div>
 
-        <div className="rounded-[12px] border border-white/10 bg-black/20 p-3 space-y-2">
+        <div className="rounded-[6px] border border-white/10 bg-black/20 p-3 space-y-2">
           <p className="game-field-label">Position Profiles</p>
           <div className="grid gap-2 sm:grid-cols-[1fr_110px_auto]">
             <select
@@ -702,7 +702,7 @@ function PlayerDetail({
           {STAT_FIELDS.map(({ key, label }) => (
             <label
               key={key}
-              className="flex items-center gap-2 rounded-[12px] border border-white/8 bg-black/20 px-3 py-2"
+              className="flex items-center gap-2 rounded-[6px] border border-white/8 bg-black/20 px-3 py-2"
             >
               <span className="flex-1 text-xs text-slate-400 truncate">{label}</span>
               <input
@@ -915,7 +915,7 @@ function LeagueCatalog({
           <button
             key={league.id}
             type="button"
-            className={`game-chip text-xs ${selectedLeagueId === league.id ? 'border-emerald-400/40 text-emerald-200' : ''}`}
+            className={`game-chip text-xs ${selectedLeagueId === league.id ? 'border-[color:var(--rl-line-red)] text-white shadow-[inset_3px_0_0_var(--rl-red)]' : ''}`}
             onClick={() => setSelectedLeagueId(league.id)}
           >
             {league.logo && (

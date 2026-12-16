@@ -169,6 +169,22 @@ function printReport(report, diffs, baseline) {
     Object.fromEntries(Object.entries(aggregate.ratios).map(([k, v]) => [k, { value: fmt(v) }])),
   );
 
+  console.log("-- Phễu tấn công / trận (quyết định của người cầm bóng theo khoảng cách tới khung thành) --");
+  const pm = aggregate.perMatch;
+  console.table({
+    "Tổng quyết định": { value: fmt(pm.carrierDecisions) },
+    "Trong vòng cấm (≤16.5 m)": { value: fmt(pm.decisionsInBox) },
+    "Sát vòng cấm (16.5–25 m)": { value: fmt(pm.decisionsNearBox) },
+    "Tầm trung (25–35 m)": { value: fmt(pm.decisionsMidRange) },
+    "Quyết định sút": { value: fmt(pm.shootDecisions) },
+  });
+  console.log("-- Lý do loại phương án sút / trận --");
+  console.table(
+    Object.fromEntries(
+      Object.entries(aggregate.shotRejectionsPerMatch ?? {}).map(([k, v]) => [k, { value: fmt(v) }]),
+    ),
+  );
+
   console.log("-- Kích hoạt skill / trận --");
   console.table(
     Object.fromEntries(

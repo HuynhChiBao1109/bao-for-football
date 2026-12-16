@@ -40,6 +40,20 @@ import { GachaPage } from './GachaPage';
 import { PlayerDetailPopup } from './PlayerDetailPage';
 import { TacticsPopup } from './TacticsPage';
 import { DailyLoginPopup } from '../components/daily-login/DailyLoginPopup';
+import {
+  CheckIcon,
+  CloseIcon,
+  FormationIcon,
+  GiftIcon,
+  LockIcon,
+  MoveIcon,
+  PowerIcon,
+  ResetIcon,
+  ScoutIcon,
+  ShopIcon,
+  VersusIcon,
+  WhistleIcon,
+} from '../components/icons';
 import type {
   CampaignMatch,
   MatchPitchPlayer,
@@ -66,7 +80,8 @@ type HubAction = {
   description: string;
   icon: ReactNode;
   modal: Exclude<ClubModal, null>;
-  tone?: 'cyan' | 'gold' | 'red';
+  /** Visual emphasis only: gold = reward, red = main action, soon = not released yet. */
+  tone?: 'neutral' | 'gold' | 'red' | 'soon';
 };
 
 type LineupSlot = {
@@ -266,8 +281,8 @@ export function ClubPage() {
 
   if (isLoading) {
     return (
-      <section className="club-dashboard club-dashboard--loading">
-        <div className="club-dashboard__loader" />
+      <section className="club-dashboard club-dashboard--loading" aria-busy="true">
+        <div className="club-dashboard__loader" role="status" aria-label="Đang tải CLB" />
       </section>
     );
   }
@@ -275,7 +290,7 @@ export function ClubPage() {
   if (!team) {
     return (
       <section className="club-dashboard club-dashboard--empty">
-        <Banner text="Chua co team. Hay chon CLB khoi dau de vao game." tone="muted" />
+        <Banner text="Chưa có đội. Hãy chọn CLB khởi đầu để vào game." tone="muted" />
       </section>
     );
   }
@@ -283,7 +298,7 @@ export function ClubPage() {
   const hubActions: HubAction[] = [
     {
       label: 'Điểm danh',
-      eyebrow: '7 Day Streak',
+      eyebrow: 'Chuỗi 7 ngày',
       description: dailyLogin.data?.canClaim ? 'Quà hôm nay đã sẵn sàng.' : 'Xem tiến độ đăng nhập.',
       icon: <GiftIcon />,
       modal: 'daily-login',
@@ -291,43 +306,41 @@ export function ClubPage() {
     },
     {
       label: 'Đội hình',
-      eyebrow: 'Squad XI',
-      description: 'Danh sách cầu thủ hiện tại và đội hình ra sân.',
+      eyebrow: 'Đá chính 11 người',
+      description: 'Chọn sơ đồ và xếp cầu thủ ra sân.',
       icon: <FormationIcon />,
       modal: 'lineup',
-      tone: 'red',
     },
     {
       label: 'Campaign',
-      eyebrow: 'Red Route',
-      description: 'Vào chuỗi trận AI của học viện RedLock.',
+      eyebrow: 'Đấu với AI',
+      description: 'Thắng từng trận để mở khoá trận tiếp theo.',
       icon: <WhistleIcon />,
       modal: 'campaign',
       tone: 'red',
     },
     {
       label: 'PvP',
-      eyebrow: 'Arena',
-      description: 'Đang cập nhật.',
+      eyebrow: 'Sắp ra mắt',
+      description: 'Đấu với huấn luyện viên khác.',
       icon: <VersusIcon />,
       modal: 'pvp',
-      tone: 'cyan',
+      tone: 'soon',
     },
     {
       label: 'Shop',
-      eyebrow: 'Locker',
-      description: 'Đang cập nhật.',
+      eyebrow: 'Sắp ra mắt',
+      description: 'Mua vật phẩm cho đội.',
       icon: <ShopIcon />,
       modal: 'shop',
-      tone: 'gold',
+      tone: 'soon',
     },
     {
       label: 'Gacha',
-      eyebrow: 'Scout',
-      description: 'Roll 1 cầu thủ từ banner hiện tại.',
-      icon: <SparkIcon />,
+      eyebrow: 'Tuyển trạch',
+      description: 'Quay banner để nhận cầu thủ mới.',
+      icon: <ScoutIcon />,
       modal: 'gacha',
-      tone: 'gold',
     },
   ];
   const clubAvatar = team.imgUrl || DEFAULT_CLUB_IMAGE;
@@ -336,17 +349,13 @@ export function ClubPage() {
 
   return (
     <section className="club-dashboard">
-      <div className="club-dashboard__field" aria-hidden="true" />
-      <div className="club-dashboard__player" aria-hidden="true" />
-      <div className="club-dashboard__scan" aria-hidden="true" />
-
       <header className="club-dashboard__top club-dashboard__top--status">
         <button
           type="button"
           className="club-profile-card"
           onClick={() => navigate(ROUTES.players)}
           aria-label="Mở danh sách cầu thủ"
-          title="Players"
+          title="Danh sách cầu thủ"
         >
           <img
             className="club-profile-card__avatar"
@@ -358,22 +367,22 @@ export function ClubPage() {
             }}
           />
           <span className="club-profile-card__text">
-            <small>Player</small>
+            <small>Huấn luyện viên</small>
             <strong>{userName}</strong>
           </span>
         </button>
 
         <div className="club-top-stats" aria-label="Thông tin câu lạc bộ">
           <div className="club-top-stat">
-            <span>Ranking</span>
+            <span>Xếp hạng</span>
             <strong>{rankText}</strong>
           </div>
-          <div className="club-top-stat">
+          <div className="club-top-stat club-top-stat--club">
             <span>CLB</span>
             <strong>{team.teamName}</strong>
           </div>
           <div className="club-top-stat" data-tone="gold">
-            <span>Money</span>
+            <span>Ngân sách</span>
             <strong>{budgetText}</strong>
           </div>
         </div>
@@ -382,30 +391,34 @@ export function ClubPage() {
           type="button"
           className="club-icon-button club-icon-button--small club-dashboard__logout"
           onClick={handleLogout}
-          aria-label="Logout"
-          title="Logout"
+          aria-label="Đăng xuất"
+          title="Đăng xuất"
         >
-          <PowerIcon />
+          <PowerIcon size={22} />
         </button>
       </header>
 
       <div className="club-dashboard__identity">
-        <p>{userName}</p>
+        <img
+          className="club-dashboard__mark rl-card-raise"
+          src="/app/redlock-mark.svg"
+          alt=""
+          width={88}
+          height={88}
+        />
         <strong>{team.teamName}</strong>
-        <small>RedLock Stadium Protocol</small>
+        <p>HLV {userName}</p>
       </div>
 
-      <nav className="club-dashboard__hub" aria-label="Main actions">
-        {hubActions.map((action, index) => (
+      <nav className="club-dashboard__hub" aria-label="Sảnh CLB">
+        {hubActions.map((action) => (
           <button
             key={action.label}
             type="button"
             className="club-hub-card"
-            data-tone={action.tone ?? 'cyan'}
-            style={{ animationDelay: `${index * 70}ms` }}
+            data-tone={action.tone ?? 'neutral'}
             onClick={() => setActiveModal(action.modal)}
-            aria-label={action.label}
-            title={action.label}
+            aria-label={`${action.label}: ${action.description}`}
           >
             <span className="club-hub-card__icon">{action.icon}</span>
             <span className="club-hub-card__content">
@@ -456,7 +469,7 @@ function getClubModalTitle(modal: Exclude<ClubModal, null>) {
   if (modal === 'lineup') return 'Đội hình';
   if (modal === 'gacha') return 'Gacha';
   if (modal === 'pvp') return 'PvP';
-  if (modal === 'training') return 'Training Room';
+  if (modal === 'training') return 'Phòng tập';
   return 'Shop';
 }
 
@@ -480,21 +493,18 @@ function ClubModalShell({
 }) {
   return (
     <div className="club-modal" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" className="club-modal__backdrop" onClick={onClose} aria-label="Close" />
+      <button
+        type="button"
+        className="club-modal__backdrop"
+        onClick={onClose}
+        aria-label="Đóng"
+        tabIndex={-1}
+      />
       <section className="club-modal__panel" data-tone={tone}>
         <header className="club-modal__head">
-          <div>
-            <span>
-              {tone === 'gold'
-                ? 'Scout protocol'
-                : tone === 'red'
-                  ? 'RedLock protocol'
-                  : 'Arena status'}
-            </span>
-            <strong>{title}</strong>
-          </div>
-          <button type="button" className="club-modal__close" onClick={onClose} aria-label="Close">
-            <CloseIcon />
+          <h2>{title}</h2>
+          <button type="button" className="club-modal__close" onClick={onClose} aria-label="Đóng">
+            <CloseIcon size={20} />
           </button>
         </header>
         {children}
@@ -507,8 +517,12 @@ function ComingSoonPopup({ feature }: { feature: 'PvP' | 'Shop' }) {
   return (
     <div className="club-popup club-popup--soon">
       <div className="club-soon-panel">
+        <span className="club-soon-panel__icon" aria-hidden="true">
+          {feature === 'PvP' ? <VersusIcon size={28} /> : <ShopIcon size={28} />}
+        </span>
         <span>{feature}</span>
         <strong>Đang cập nhật</strong>
+        <p>Tính năng này đang được hoàn thiện. Trong lúc chờ, hãy thử Campaign.</p>
       </div>
     </div>
   );
@@ -551,14 +565,14 @@ function CampaignPopup({ teamId }: { teamId: number }) {
   return (
     <div className="club-popup club-popup--campaign">
       <div className="club-popup__stats">
-        <MiniStat label="Matches" value={matches.length} />
-        <MiniStat label="Reward" value={totalReward.toLocaleString()} />
-        <MiniStat label="Mode" value="Normal" />
+        <MiniStat label="Số trận" value={matches.length} />
+        <MiniStat label="Tổng thưởng" value={totalReward.toLocaleString()} tone="gold" />
+        <MiniStat label="Chế độ" value="Thường" />
       </div>
 
       {error ? <Banner text={(error as Error).message} tone="error" /> : null}
       {isLoading || bootstrapping ? (
-        <div className="club-popup__loading">Dang khoi tao campaign...</div>
+        <div className="club-popup__loading" role="status">Đang khởi tạo Campaign...</div>
       ) : (
         <div className="club-campaign-list">
           {matches.map((match) => (
@@ -601,25 +615,33 @@ function CampaignPopupCard({
   return (
     <article className="club-campaign-card" data-locked={isLocked} data-cleared={isCleared}>
       <span>
-        Match {level} / {isCleared ? 'Cleared' : isLocked ? 'Locked' : mustRetry ? 'Retry' : 'Open'}
+        Trận {level} ·{' '}
+        {isCleared ? 'Đã thắng' : isLocked ? 'Chưa mở' : mustRetry ? 'Đá lại' : 'Đang mở'}
       </span>
       <strong>{clubName}</strong>
-      <p>{Number(match.matchReward ?? 0).toLocaleString()} reward</p>
+      <p>
+        Thưởng <b>{Number(match.matchReward ?? 0).toLocaleString()}</b>
+      </p>
       <button
         type="button"
         disabled={isStarting || isLocked || isCleared}
-        title={isLocked ? `Win match ${level - 1} to unlock` : undefined}
+        title={isLocked ? `Thắng trận ${level - 1} để mở khoá` : undefined}
         onClick={() => void onStart()}
       >
+        {isCleared ? (
+          <CheckIcon size={16} />
+        ) : isLocked ? (
+          <LockIcon size={16} />
+        ) : null}
         {isCleared
-          ? 'Completed'
+          ? 'Đã thắng'
           : isLocked
-            ? 'Locked'
+            ? 'Chưa mở khoá'
             : isStarting
-              ? 'Starting...'
+              ? 'Đang vào trận...'
               : mustRetry
-                ? 'Retry Match'
-                : 'Start Match'}
+                ? 'Đá lại trận'
+                : 'Bắt đầu trận'}
       </button>
     </article>
   );
@@ -964,7 +986,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
       return card && !canPlaceCardInSlot(card, slot);
     });
     if (invalidSlot) {
-      setMessage(`Slot ${invalidSlot.label} has an invalid player.`);
+      setMessage(`Vị trí ${invalidSlot.label} đang có cầu thủ không hợp lệ.`);
       return;
     }
 
@@ -990,36 +1012,38 @@ function LineupPopup({ teamId }: { teamId: string }) {
   return (
     <div className="club-popup club-popup--lineup">
       <div className="club-lineup-toolbar">
-        <div className="club-segment">
+        <div className="club-segment" role="group" aria-label="Sơ đồ chiến thuật">
           {Object.keys(FORMATION_SLOTS).map((item) => (
             <button
               key={item}
               type="button"
               data-active={formation === item}
+              aria-pressed={formation === item}
               onClick={() => changeFormation(item)}
             >
               {item}
             </button>
           ))}
         </div>
-        <span>{starterCount}/11 starters</span>
-        <button type="button" onClick={autoFill}>
-          Auto
+        <span className="club-lineup-toolbar__count">
+          Đá chính <b>{starterCount}/11</b>
+        </span>
+        <button type="button" className="club-lineup-toolbar__auto" onClick={autoFill}>
+          Tự xếp đội
         </button>
         <button
           type="button"
+          className="club-lineup-toolbar__save"
           onClick={() => void saveLineup()}
           disabled={saveTactics.isPending || starterCount < 11}
         >
-          {saveTactics.isPending ? 'Saving...' : 'Save'}
+          {saveTactics.isPending ? 'Đang lưu...' : 'Lưu đội hình'}
         </button>
       </div>
 
-      <details className="rounded-[14px] border border-white/10 bg-black/20 p-4">
-        <summary className="cursor-pointer text-sm font-black uppercase tracking-[0.1em] text-white">
-          Thiết lập chiến thuật trước trận
-        </summary>
-        <div className="mt-4">
+      <details className="club-lineup-tactics">
+        <summary>Thiết lập chiến thuật trước trận</summary>
+        <div className="club-lineup-tactics__body">
           <TacticsControls
             value={{ ...tactics, formation }}
             onChange={setTactics}
@@ -1032,18 +1056,18 @@ function LineupPopup({ teamId }: { teamId: string }) {
       {message ? <p className="club-lineup-message">{message}</p> : null}
       {saveTactics.error ? <Banner text={saveTactics.error.message} tone="error" /> : null}
 
-      <section className="club-lineup-inspector" aria-label="Selected lineup position">
+      <section className="club-lineup-inspector" aria-label="Vị trí đang chọn">
         <div className="club-lineup-inspector__identity">
-          <span>Selected slot</span>
+          <span>Vị trí đang chọn</span>
           <strong>
             {lineup[selectedSlot.slotId]
-              ? cardsById.get(Number(lineup[selectedSlot.slotId]))?.name ?? 'Starter'
-              : 'Empty slot'}
+              ? cardsById.get(Number(lineup[selectedSlot.slotId]))?.name ?? 'Cầu thủ'
+              : 'Chưa có cầu thủ'}
           </strong>
           <small>{selectedSlot.slotId.toUpperCase()}</small>
         </div>
         <label>
-          <span>Position</span>
+          <span>Vị trí</span>
           <select
             value={selectedSlot.role}
             disabled={selectedSlotRoleOptions.length === 1}
@@ -1087,16 +1111,21 @@ function LineupPopup({ teamId }: { teamId: string }) {
         <button
           type="button"
           className="club-lineup-inspector__reset"
-          title="Reset selected position"
+          title="Đưa vị trí về mặc định của sơ đồ"
           onClick={() => resetSlotPlacement(selectedSlot.slotId)}
         >
-          Reset
+          <ResetIcon size={16} />
+          Đặt lại
         </button>
       </section>
 
       <div className="club-lineup-grid">
         <div className="club-lineup-board">
           <div ref={pitchRef} className="club-lineup-pitch">
+            <span className="club-lineup-pitch__lines" aria-hidden="true">
+              <i className="club-lineup-pitch__box club-lineup-pitch__box--top" />
+              <i className="club-lineup-pitch__box club-lineup-pitch__box--bottom" />
+            </span>
             {startingLineup.map(({ slot, card }) => (
               <div
                 key={slot.slotId}
@@ -1124,17 +1153,17 @@ function LineupPopup({ teamId }: { teamId: string }) {
                 <button
                   type="button"
                   className="club-lineup-slot__move"
-                  title={`Move ${slot.label} position`}
-                  aria-label={`Move ${slot.label} position`}
+                  title={`Kéo để di chuyển vị trí ${slot.label}`}
+                  aria-label={`Kéo để di chuyển vị trí ${slot.label}`}
                   onPointerDown={(event) => handleMovePointerDown(slot.slotId, event)}
                   onPointerMove={(event) => handleMovePointerMove(slot.slotId, event)}
                   onPointerUp={finishMovingSlot}
                   onPointerCancel={finishMovingSlot}
                 >
-                  <MoveIcon />
+                  <MoveIcon size={13} />
                 </button>
                 <span>{slot.label}</span>
-                <strong>{card?.name ?? 'Empty'}</strong>
+                <strong>{card?.name ?? 'Trống'}</strong>
                 {card ? (
                   <button
                     type="button"
@@ -1144,7 +1173,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                       setDetailPlayerId(card.userPlayerId);
                     }}
                   >
-                    Detail
+                    Chi tiết
                   </button>
                 ) : null}
               </div>
@@ -1169,8 +1198,10 @@ function LineupPopup({ teamId }: { teamId: string }) {
         <div className="club-player-select">
           <div className="club-player-select__head">
             <span>Cầu thủ hiện tại</span>
-            <strong>{cards.length} players</strong>
-            <small>Đang chọn {selectedSlot.label}</small>
+            <strong>{cards.length} cầu thủ</strong>
+            <small>
+              Chọn người cho vị trí <b>{selectedSlot.label}</b>
+            </small>
           </div>
           <div className="club-roster-list game-scroll">
             {availableCards.length === 0 ? (
@@ -1182,6 +1213,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                 type="button"
                 className="club-roster-row"
                 data-used={usedIds.has(card.userPlayerId)}
+                data-current={lineup[selectedSlot.slotId] === card.userPlayerId}
                 data-invalid={!canPlaceCardInSlot(card, selectedSlot)}
                 draggable
                 aria-disabled={!canPlaceCardInSlot(card, selectedSlot)}
@@ -1192,7 +1224,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                 <span>{card.positions?.[0]?.position ?? 'ANY'}</span>
                 <strong>{card.name}</strong>
                 <small>
-                  POS {Math.round(score)} / FIT {Math.round(fit * 100)}
+                  POS <b>{Math.round(score)}</b> · FIT <b>{Math.round(fit * 100)}</b>
                 </small>
               </button>
             ))}
@@ -1212,20 +1244,20 @@ const TRAINING_EVENTS: Array<{
   description: string;
   tone: 'cyan' | 'gold' | 'red';
 }> = [
-  { key: 'warmup', label: 'Warm Up', description: 'Tang do san sang', tone: 'cyan' },
-  { key: 'sprint', label: 'Sprint', description: 'Chay toc do cao', tone: 'red' },
-  { key: 'pass_normal', label: 'Pass', description: 'Chuyen thuong', tone: 'cyan' },
-  { key: 'pass_through', label: 'Through', description: 'Chot khe vao khoang trong', tone: 'red' },
-  { key: 'pass_lob', label: 'Lob', description: 'Chuyen bong qua tuyen', tone: 'gold' },
-  { key: 'shooting', label: 'Shoot Drill', description: 'Dut diem lien tuc', tone: 'gold' },
-  { key: 'skill', label: 'Skill Burst', description: 'Kich hoat skill', tone: 'red' },
-  { key: 'dribble_magic', label: 'Magic 1v1', description: 'Re bong qua nguoi', tone: 'red' },
-  { key: 'dribble_lightning', label: 'Lightning 1vN', description: 'Re bong sam set', tone: 'red' },
-  { key: 'tank_tackle', label: 'Tank Tackle', description: 'Huc va cuop bong', tone: 'gold' },
-  { key: 'free_kick_pass', label: 'FK Pass', description: 'Da phat chuyen ngan', tone: 'cyan' },
-  { key: 'free_kick_through', label: 'FK Through', description: 'Da phat chot khe', tone: 'red' },
-  { key: 'free_kick_lob', label: 'FK Lob', description: 'Da phat treo bong', tone: 'gold' },
-  { key: 'free_kick_shoot', label: 'FK Shoot', description: 'Da phat sut thang', tone: 'red' },
+  { key: 'warmup', label: 'Khởi động', description: 'Tăng độ sẵn sàng', tone: 'cyan' },
+  { key: 'sprint', label: 'Bứt tốc', description: 'Chạy tốc độ cao', tone: 'red' },
+  { key: 'pass_normal', label: 'Chuyền ngắn', description: 'Chuyền thường', tone: 'cyan' },
+  { key: 'pass_through', label: 'Chọc khe', description: 'Chọc khe vào khoảng trống', tone: 'red' },
+  { key: 'pass_lob', label: 'Chuyền bổng', description: 'Chuyền bóng qua tuyến', tone: 'gold' },
+  { key: 'shooting', label: 'Dứt điểm', description: 'Dứt điểm liên tục', tone: 'gold' },
+  { key: 'skill', label: 'Skill', description: 'Kích hoạt skill', tone: 'red' },
+  { key: 'dribble_magic', label: 'Magic 1v1', description: 'Rê bóng qua người', tone: 'red' },
+  { key: 'dribble_lightning', label: 'Lightning 1vN', description: 'Rê bóng sấm sét', tone: 'red' },
+  { key: 'tank_tackle', label: 'Tank Tackle', description: 'Húc và cướp bóng', tone: 'gold' },
+  { key: 'free_kick_pass', label: 'Đá phạt: chuyền', description: 'Đá phạt chuyền ngắn', tone: 'cyan' },
+  { key: 'free_kick_through', label: 'Đá phạt: chọc khe', description: 'Đá phạt chọc khe', tone: 'red' },
+  { key: 'free_kick_lob', label: 'Đá phạt: treo', description: 'Đá phạt treo bóng', tone: 'gold' },
+  { key: 'free_kick_shoot', label: 'Đá phạt: sút', description: 'Đá phạt sút thẳng', tone: 'red' },
 ];
 
 function skillCode(skill: number) {
@@ -1459,8 +1491,8 @@ function TrainingPopup() {
 
         <aside className="club-training-panel">
           <div className="club-training-panel__head">
-            <span>Selected</span>
-            <strong>{selectedPlayer?.name ?? 'None'}</strong>
+            <span>Đang chọn</span>
+            <strong>{selectedPlayer?.name ?? 'Chưa chọn'}</strong>
             <small>
               {selectedPlayer?.positions?.[0]?.position ?? 'ANY'} / OVR{' '}
               {Math.round(selectedPlayer ? playerOverall(selectedPlayer) : 0)}
@@ -1469,7 +1501,7 @@ function TrainingPopup() {
 
           <div className="club-training-roster">
             <div className="club-training-roster__head">
-              <span>Players on pitch</span>
+              <span>Cầu thủ trên sân</span>
               <strong>
                 {activeCards.length}/{Math.min(11, cards.length || 11)}
               </strong>
@@ -1521,28 +1553,28 @@ function TrainingPopup() {
           </div>
 
           <button type="button" className="club-training-panel__auto" onClick={autoSpread}>
-            Auto arrange
+            Tự dàn cầu thủ
           </button>
 
           <div className="club-training-metrics">
             <article>
-              <span>Ball speed</span>
+              <span>Tốc độ bóng</span>
               <strong>{Number(metrics.ballSpeed ?? 0).toFixed(1)}</strong>
             </article>
             <article>
-              <span>Player speed</span>
+              <span>Tốc độ cầu thủ</span>
               <strong>{Number(metrics.playerSpeed ?? 0).toFixed(1)}</strong>
             </article>
             <article>
-              <span>Distance</span>
+              <span>Quãng đường</span>
               <strong>{Number(metrics.distance ?? 0).toFixed(1)}</strong>
             </article>
           </div>
 
           <div className="club-training-log">
-            <span>Event Log</span>
+            <span>Nhật ký</span>
             {eventLog.length === 0 ? (
-              <p>Chua co event nao.</p>
+              <p>Chưa có sự kiện nào. Chọn một bài tập ở trên.</p>
             ) : (
               eventLog.map((item) => (
                 <article key={item.id}>
@@ -1610,18 +1642,18 @@ function TrainingMatchStage({
   const activeSkill = snapshot?.highlight?.skill ?? snapshot?.ball.skillTrajectory ?? undefined;
 
   return (
-    <section className="club-training-stage" aria-label="Training match view">
+    <section className="club-training-stage" aria-label="Sân tập">
       <header className="club-training-scorebar">
         <div>
-          <span>Training Tick</span>
+          <span>Nhịp tập</span>
           <strong>{snapshot?.clockLabel ?? 'TR:00'}</strong>
         </div>
         <div>
-          <span>Event</span>
+          <span>Bài tập</span>
           <strong>{snapshot?.highlight?.label || activeEvent.replaceAll('_', ' ')}</strong>
         </div>
         <div>
-          <span>Ball</span>
+          <span>Bóng</span>
           <strong>{Number(snapshot?.ball.speed ?? 0).toFixed(1)}</strong>
         </div>
       </header>
@@ -1657,10 +1689,10 @@ function TrainingMatchStage({
         ) : (
           <div className="club-training__empty">
             {isLoading
-              ? 'Dang tai phong tap...'
+              ? 'Đang tải phòng tập...'
               : hasPlayers
-                ? 'Chon cau thu de bat dau.'
-                : 'Chua co cau thu.'}
+                ? 'Chọn cầu thủ để bắt đầu.'
+                : 'Chưa có cầu thủ.'}
           </div>
         )}
       </div>
@@ -1815,16 +1847,16 @@ function TrainingSkillOverlay({ snapshot }: { snapshot: MatchSnapshot }) {
       <span className="skill-overlay__wash" />
       <span className="skill-overlay__pulse" />
       <div className="skill-overlay__label">
-        <span>Skill activated</span>
+        <span>Kích hoạt skill</span>
         <strong>{skillName(skill)}</strong>
       </div>
     </div>
   );
 }
 
-function MiniStat({ label, value }: { label: string; value: ReactNode }) {
+function MiniStat({ label, value, tone }: { label: string; value: ReactNode; tone?: 'gold' }) {
   return (
-    <div className="club-mini-stat">
+    <div className="club-mini-stat" data-tone={tone}>
       <span>{label}</span>
       <strong>{value}</strong>
     </div>
@@ -1888,12 +1920,12 @@ function canPlaceCardInSlot(card: UserPlayerCard, slot: LineupSlot) {
 
 function getSlotRejectMessage(card: UserPlayerCard, slot: LineupSlot) {
   if (isGoalkeeperSlot(slot)) {
-    return `${card.name} is not a GK. GK slot only accepts goalkeepers.`;
+    return `${card.name} không phải thủ môn. Vị trí GK chỉ nhận thủ môn.`;
   }
   if (isGoalkeeperCard(card)) {
-    return `${card.name} is a GK. Goalkeepers can only be placed in GK slot.`;
+    return `${card.name} là thủ môn, chỉ xếp được vào vị trí GK.`;
   }
-  return `${card.name} does not fit ${slot.label}.`;
+  return `${card.name} không hợp với vị trí ${slot.label}.`;
 }
 
 function pickTrainingPlayerIds(cards: UserPlayerCard[], count: number) {
@@ -1950,139 +1982,4 @@ function getPlayerInitials(name: string) {
   if (parts.length === 0) return '?';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-}
-
-function IconShell({ children }: { children: ReactNode }) {
-  return (
-    <svg className="club-svg-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      {children}
-    </svg>
-  );
-}
-
-function ShopIcon() {
-  return (
-    <IconShell>
-      <path
-        d="M6.5 10.5h11l-1 9h-9z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M8 10.5V8a4 4 0 0 1 8 0v2.5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      <path d="M9 14h6" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </IconShell>
-  );
-}
-
-function FormationIcon() {
-  return (
-    <IconShell>
-      <path d="M4 4h16v16H4z" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M4 12h16M12 4v16" stroke="currentColor" strokeWidth="1.2" opacity="0.55" />
-      <circle cx="12" cy="7" r="1.7" fill="currentColor" />
-      <circle cx="8" cy="13" r="1.7" fill="currentColor" />
-      <circle cx="16" cy="13" r="1.7" fill="currentColor" />
-      <circle cx="12" cy="18" r="1.7" fill="currentColor" />
-    </IconShell>
-  );
-}
-
-function SparkIcon() {
-  return (
-    <IconShell>
-      <path
-        d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" fill="currentColor" />
-    </IconShell>
-  );
-}
-
-function MoveIcon() {
-  return (
-    <IconShell>
-      <path
-        d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </IconShell>
-  );
-}
-
-function GiftIcon() {
-  return (
-    <IconShell>
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 10h16v10H4zM2.5 7h19v3h-19zM12 7v13M7.5 7C5 7 4 5.8 4 4.5S5 2 6.5 2C9 2 12 7 12 7M16.5 7C19 7 20 5.8 20 4.5S19 2 17.5 2C15 2 12 7 12 7" />
-      </svg>
-    </IconShell>
-  );
-}
-
-function PowerIcon() {
-  return (
-    <IconShell>
-      <path d="M12 3v8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-      <path
-        d="M7.3 6.8a7 7 0 1 0 9.4 0"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-      />
-    </IconShell>
-  );
-}
-
-function CloseIcon() {
-  return (
-    <IconShell>
-      <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </IconShell>
-  );
-}
-
-function WhistleIcon() {
-  return (
-    <IconShell>
-      <path
-        d="M4.5 14.5h7.2a4 4 0 1 0 0-8H9.2l-4.7 8z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M13.5 8.5h6M18 6l2 2.5-2 2.5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </IconShell>
-  );
-}
-
-function VersusIcon() {
-  return (
-    <IconShell>
-      <path
-        d="M5 6l4.2 12M10 6L5.8 18M14 6l5 6-5 6"
-        stroke="currentColor"
-        strokeWidth="1.9"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </IconShell>
-  );
 }

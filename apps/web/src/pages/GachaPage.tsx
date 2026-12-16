@@ -60,9 +60,9 @@ export function GachaPage() {
       {/* Header */}
       <section className="game-panel game-panel--accent overflow-hidden p-5 sm:p-6">
         <div className="game-panel__content">
-          <p className="game-header-kicker">Scout Capsule</p>
-          <h2 className="game-title mt-3 text-3xl font-bold text-white">Gacha Room</h2>
-          <p className="game-copy mt-3 max-w-2xl text-base">Chon banner, roll, nhan cau thu.</p>
+          <p className="game-header-kicker">Tuyển trạch</p>
+          <h2 className="game-title mt-3 text-4xl font-bold text-white">Gacha</h2>
+          <p className="game-copy mt-2 max-w-2xl text-base">Chọn một banner rồi quay để nhận cầu thủ mới.</p>
         </div>
       </section>
 
@@ -70,11 +70,11 @@ export function GachaPage() {
         <div className="space-y-6">
           {/* Banner list */}
           <section>
-            <p className="game-header-kicker mb-3">Active Banners</p>
+            <p className="game-header-kicker mb-3">Banner đang mở</p>
             {bannersLoading && <Banner text="Đang tải danh sách banner..." tone="info" />}
             {bannersError && <Banner text={(bannersError as Error).message} tone="error" />}
             {!bannersLoading && banners.length === 0 && (
-              <div className="rounded-[18px] border border-dashed border-white/12 bg-black/20 px-4 py-10 text-center text-sm text-slate-400">
+              <div className="rounded-[6px] border border-dashed border-white/12 bg-black/20 px-4 py-10 text-center text-sm text-slate-400">
                 Hiện không có banner nào đang hoạt động.
               </div>
             )}
@@ -111,15 +111,15 @@ export function GachaPage() {
                 <div className="mt-4 grid gap-4 md:grid-cols-2">
                   <div className="space-y-3">
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-[18px] border border-white/8 bg-black/20 px-4 py-3">
-                        <p className="game-field-label mb-0">Tổng roll</p>
-                        <p className="mt-2 text-lg font-semibold text-white">
+                      <div className="rounded-[6px] border border-white/8 bg-black/20 px-4 py-3">
+                        <p className="game-field-label mb-0">Tổng lượt quay</p>
+                        <p className="mt-1 font-[family-name:var(--font-display)] text-3xl font-extrabold leading-none text-white tabular-nums">
                           {progressData?.totalRolls ?? 0}
                         </p>
                       </div>
-                      <div className="rounded-[18px] border border-white/8 bg-black/20 px-4 py-3">
-                        <p className="game-field-label mb-0">Pity counter</p>
-                        <p className="mt-2 text-lg font-semibold text-white">
+                      <div className="rounded-[6px] border border-white/8 bg-black/20 px-4 py-3">
+                        <p className="game-field-label mb-0">Pity</p>
+                        <p className="mt-1 font-[family-name:var(--font-display)] text-3xl font-extrabold leading-none text-white tabular-nums">
                           {progressData?.rollsSinceSpecial ?? 0}
                         </p>
                       </div>
@@ -139,16 +139,16 @@ export function GachaPage() {
 
                   <div>
                     {!result ? (
-                      <div className="rounded-[18px] border border-dashed border-white/12 bg-black/20 px-4 py-8 text-center text-sm text-slate-400">
+                      <div className="rounded-[6px] border border-dashed border-white/12 bg-black/20 px-4 py-8 text-center text-sm text-slate-400">
                         Kết quả lượt quay sẽ hiển thị ở đây.
                       </div>
                     ) : (
-                      <div className="rounded-[18px] border border-amber-400/20 bg-black/20 px-4 py-4 space-y-3">
+                      <div className="rounded-[6px] border border-amber-400/20 bg-black/20 px-4 py-4 space-y-3">
                         <p className="game-stat-card__label text-amber-200">Kết quả</p>
 
                         {/* Player display */}
-                        <div className="bg-black/40 rounded-[12px] p-3">
-                          <div className="relative h-32 w-full overflow-hidden rounded-[8px] bg-black/30 mb-2">
+                        <div className="bg-black/40 rounded-[6px] p-3">
+                          <div className="relative h-32 w-full overflow-hidden rounded-[3px] bg-black/30 mb-2">
                             <img
                               src={
                                 resolveGachaMediaUrl(result.playerImageUrl) || DEFAULT_PLAYER_AVATAR
@@ -179,7 +179,7 @@ export function GachaPage() {
                             label="Pity"
                             value={result.isPityTriggered ? 'Kích hoạt' : 'Chưa'}
                           />
-                          <Tile label="Tổng roll" value={String(result.totalRolls)} />
+                          <Tile label="Tổng lượt quay" value={String(result.totalRolls)} />
                           <Tile
                             label="Đảm bảo tiếp theo"
                             value={result.nextRollGuaranteedHint ? 'Có' : 'Không'}
@@ -205,11 +205,11 @@ export function GachaPage() {
         {/* Roll history */}
         <aside className="game-panel overflow-hidden p-5">
           <div className="game-panel__content">
-            <p className="game-header-kicker">Roll History</p>
+            <p className="game-header-kicker">Lịch sử quay</p>
             <div className="mt-4 space-y-2">
               {history.length === 0 && (
-                <p className="rounded-[18px] border border-dashed border-white/12 bg-black/20 px-4 py-5 text-sm text-slate-400">
-                  Lịch sử roll của phiên hiện tại sẽ hiện ở đây.
+                <p className="rounded-[6px] border border-dashed border-white/12 bg-black/20 px-4 py-5 text-sm text-slate-400">
+                  Các lượt quay trong phiên này sẽ hiện ở đây.
                 </p>
               )}
               {history.map((item, i) => (
@@ -257,12 +257,12 @@ function BannerCard({
       type="button"
       onClick={onSelect}
       data-active={selected}
-      className={`group relative w-full overflow-hidden rounded-[18px] border text-left transition-all
+      className={`group relative w-full overflow-hidden rounded-[6px] border text-left transition-colors duration-150
         ${
           selected
-            ? 'border-amber-400/60 ring-2 ring-amber-400/30'
+            ? 'border-[color:var(--rl-red)] shadow-[inset_0_-3px_0_var(--rl-red)]'
             : 'border-white/8 hover:border-white/20'
-        } bg-black/30`}
+        } bg-[var(--rl-locker)]`}
     >
       {/* Banner image */}
       <div className="relative h-36 w-full overflow-hidden bg-black/40">
@@ -270,7 +270,12 @@ function BannerCard({
           <img
             src={imgSrc}
             alt={banner.bannerName}
-            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="h-full w-full object-cover"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = '/app/redlock-mark.svg';
+              event.currentTarget.className = 'h-full w-full object-contain p-8 opacity-40';
+            }}
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-slate-500 text-xs">
@@ -278,8 +283,8 @@ function BannerCard({
           </div>
         )}
         {selected && (
-          <div className="absolute inset-0 flex items-center justify-center bg-amber-400/10">
-            <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-black">
+          <div className="absolute top-2 left-2">
+            <span className="rounded-full bg-[var(--rl-red)] px-2.5 py-0.5 text-[11px] font-bold text-white">
               Đã chọn
             </span>
           </div>
@@ -287,8 +292,8 @@ function BannerCard({
         <div
           className={`absolute top-2 right-2 rounded-full px-2 py-0.5 text-[10px] font-bold ${
             banner.status === GachaBannerStatus.Active
-              ? 'bg-emerald-500/90 text-white'
-              : 'bg-slate-500/80 text-white'
+              ? 'bg-black/70 text-emerald-300 ring-1 ring-emerald-400/40'
+              : 'bg-black/70 text-slate-300 ring-1 ring-white/15'
           }`}
         >
           {banner.statusLabel}

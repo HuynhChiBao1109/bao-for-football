@@ -1,3 +1,6 @@
+import { ownGoalCenter } from "./match-pitch.util";
+import { toCoreMatchRole } from "./match-roles.util";
+
 export type DefensiveSide = "home" | "away";
 
 export type DefensiveState =
@@ -262,7 +265,8 @@ export type DefensiveResponsibilityPlan = {
 };
 
 export function collectDefensiveSituation(input: DefensiveSituationInput): DefensiveSituation {
-  const ownGoal = { x: 50, y: input.defendingSide === "home" ? 100 : 0 };
+  // The real goal line (y = 96 / 4), shared with the rest of the engine (plan.md 1.4).
+  const ownGoal = ownGoalCenter(input.defendingSide);
   const predictedBall = predictPoint(
     input.ball.position,
     input.ball.velocity,
@@ -998,6 +1002,24 @@ function getLaneBlockTarget(situation: DefensiveSituation, receiver: DefensivePo
   };
 }
 
+/** Back-line depth, in pitch units from the goal line (plan.md 1.8). */
+export const DEFENSIVE_LINE_BALANCE = Object.freeze({
+  /** Settled depth = baseDistance + defensiveLine (0–1) × defensiveLineRange. */
+  baseDistance: 13,
+  defensiveLineRange: 17,
+  /** Extra step up while the ball is in the opponent half. */
+  maxStepUp: 7,
+  /** The line keeps this gap goal-side of the ball… */
+  gapToBall: 9,
+  /** …shrinking to this when the ball reaches the box. */
+  gapToBallInBox: 4,
+  /** Ball distance at which the line starts / finishes dropping into the box. */
+  dangerStartUnits: 34,
+  dangerFullUnits: 16,
+  /** Deepest line, ≈ 7 m from goal. */
+  deepestLine: 7,
+});
+
 function getShapeTarget(situation: DefensiveSituation, defender: DefensiveAiPlayer) {
   const role = normalizeRole(defender.role);
   const ballSideShift =
@@ -1006,20 +1028,38 @@ function getShapeTarget(situation: DefensiveSituation, defender: DefensiveAiPlay
   if (role === "GK") {
     return {
       x: clamp(50 + (situation.predictedBall.x - 50) * 0.13, 42, 58),
-      y: goalY === 100 ? 94 : 6,
+      y: goalY > 50 ? 94 : 6,
     };
   }
   if (role === "CB" || role === "FB") {
-    const distanceFromGoal = 17 + situation.tactics.defensiveLine * 17;
-    const baseLineY = goalY === 100 ? 100 - distanceFromGoal : distanceFromGoal;
-    const ballDepthShift = clamp((situation.predictedBall.y - 50) * 0.16, -7, 7);
-    const orientedShift = goalY === 100 ? ballDepthShift : -ballDepthShift;
-    const lineY = baseLineY + orientedShift + (role === "FB" ? (goalY === 100 ? 1.2 : -1.2) : 0);
+    // Distances are measured from the real goal line (y = 96 / 4). The line
+    // steps up while the ball is far away and always stays goal-side of the
+    // ball, so it drops into the box when the ball gets there (plan.md 1.8).
+    const balance = DEFENSIVE_LINE_BALANCE;
+    const goalLine = goalY;
+    const ballDistance = Math.abs(situation.predictedBall.y - goalLine);
+    const ballDanger = clamp01(
+      (balance.dangerStartUnits - ballDistance) /
+        (balance.dangerStartUnits - balance.dangerFullUnits),
+    );
+    const settledDistance =
+      balance.baseDistance +
+      situation.tactics.defensiveLine * balance.defensiveLineRange +
+      clamp((ballDistance - 50) * 0.16, 0, balance.maxStepUp);
+    const goalSideOfBall =
+      ballDistance - lerp(balance.gapToBall, balance.gapToBallInBox, ballDanger);
+    const lineDistance = Math.max(
+      balance.deepestLine,
+      Math.min(settledDistance, goalSideOfBall),
+    );
+    const lineY =
+      (goalY > 50 ? goalLine - lineDistance : goalLine + lineDistance) +
+      (role === "FB" ? (goalY > 50 ? 1.2 : -1.2) : 0);
     const tuckedX =
       defender.homePosition.x +
       ballSideShift +
       (50 - defender.homePosition.x) * situation.tactics.compactness * 0.16;
-    return { x: clamp(tuckedX, 9, 91), y: clamp(lineY, 12, 88) };
+    return { x: clamp(tuckedX, 9, 91), y: clamp(lineY, 8, 92) };
   }
   const verticalShift =
     (situation.predictedBall.y - 50) * (0.14 + situation.tactics.compactness * 0.1);
@@ -1076,14 +1116,7 @@ function getBoxDanger(point: DefensivePoint, side: DefensiveSide) {
 }
 
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "ST" {
-  const upper = role.toUpperCase();
-  if (upper === "GK") return "GK";
-  if (upper.includes("CB")) return "CB";
-  if (upper === "LB" || upper === "RB" || upper.includes("WB")) return "FB";
-  if (upper === "CDM" || upper === "DM") return "DM";
-  if (upper === "CM" || upper === "CAM") return "CM";
-  if (["LW", "RW", "LM", "RM"].includes(upper)) return "W";
-  return "ST";
+  return toCoreMatchRole(role);
 }
 
 function normalizeStat(value: number) {
@@ -1137,4 +1170,8 @@ function seededUnit(tick: number, id: number, salt: number) {
 
 function isNumber(value: number | undefined): value is number {
   return typeof value === "number";
+}
+
+function lerp(from: number, to: number, amount: number) {
+  return from + (to - from) * amount;
 }

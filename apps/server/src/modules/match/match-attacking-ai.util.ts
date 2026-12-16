@@ -6,6 +6,9 @@
  * the match engine remains responsible for executing the selected action.
  */
 
+import { toAttackingAiRole } from "./match-roles.util";
+import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
+import { getShotRangeMeters } from "./match-shot-range.util";
 import {
   ATTACKING_RUN_BALANCE,
   type AttackingRunDecision,
@@ -181,7 +184,14 @@ export type AttackingSituation = CollectAttackingSituationInput & {
   direction: -1 | 1;
   goal: AttackingPoint;
   keeper: AttackingAiPlayer | null;
+  /** Congestion around the carrier (opponents within 18 units); saturates near goal. */
   pressure: number;
+  /**
+   * Opponents actually closing the carrier down (within 7 units). Drives the
+   * "release the ball" decisions, which must not fire just because the final
+   * third is crowded (plan.md 1.8).
+   */
+  closePressure: number;
   nearestOpponentDistance: number;
   staminaRatio: number;
   bodyAlignment: number;
@@ -225,6 +235,10 @@ export type PassOptionMetrics = {
   receiverAdvantage: number;
   lineBreakValue: number;
   chanceCreationValue: number;
+  /** xG of a first-time finish by the receiver at the pass target (plan.md 1.8). */
+  receiverShotXg: number;
+  /** completionProbability × receiverShotXg: the chance this pass creates. */
+  expectedChanceXg: number;
   predictedOffsideRisk: number;
   timingQuality: number;
   passReleaseTime: number;
@@ -315,9 +329,26 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   maxPredictionSeconds: 1.65,
   randomUtilityNoise: 2.2,
   minimumIntentSpacing: ATTACKING_STRUCTURE_BALANCE.minimumTeammateSpacing,
-  shotMaximumDistance: 38,
-  longShotAttributeFactor: 0.16,
-  shotRequiredAdvantage: 8,
+  /** Metres; hard cap on any shot, whatever the role range (plan.md 1.3). */
+  shotMaximumDistance: 34,
+  /** Shots below this xG are never taken. */
+  minimumShotXg: 0.015,
+  /**
+   * xG at which the shot utility reaches ~63 (1 − e⁻¹) on the 0–100 option
+   * scale: 0.02 xG ≈ 49, 0.04 ≈ 74, 0.08 ≈ 93.
+   */
+  shotXgUtilityScale: 0.03,
+  /** Utility lost when the carrier is still settling a pass he just received. */
+  shotSettlingPenalty: 10,
+  /** Radius (pitch units) of the opponents that count as closing the carrier down. */
+  closePressureRadius: 7,
+  /**
+   * Utility a pass gains for the chance it creates:
+   * passChanceWeight × (1 − e^(−expectedChanceXg / passChanceXgScale)).
+   * 0.1 expected xG ≈ +23, 0.05 ≈ +15, 0.01 ≈ +4.
+   */
+  passChanceWeight: 28,
+  passChanceXgScale: 0.06,
   directPassPenalty: 18,
   directPassRequiredAdvantage: 10,
   midfieldConnectionBonus: 12,
@@ -349,6 +380,8 @@ export function normalizeAttackingTactics(
     dribbleFrequency: clamp01(tactics.dribbleFrequency ?? 0.56),
     carryDirectness: clamp01(tactics.carryDirectness ?? tactics.directness ?? 0.5),
     riskTolerance: clamp01(tactics.riskTolerance ?? tactics.risk ?? 0.5),
+    width: clamp01(tactics.width ?? 0.5),
+    playersInBox: clamp01(tactics.playersInBox ?? 0.5),
   };
 }
 
@@ -356,7 +389,8 @@ export function collectAttackingSituation(
   input: CollectAttackingSituationInput,
 ): AttackingSituation {
   const direction: -1 | 1 = input.side === "home" ? -1 : 1;
-  const goal = { x: 50, y: direction > 0 ? 100 : 0 };
+  // The real goal line (y = 4 / 96), shared with the shot resolver.
+  const goal = attackingGoalCenter(input.side);
   const distances = input.opponents.map((opponent) =>
     distance(input.carrier.position, opponent.position),
   );
@@ -372,6 +406,21 @@ export function collectAttackingSituation(
       return sum + Math.max(0, (18 - gap) / 18) * (1 + clamp(closing / 12, 0, 0.35));
     }, 0) / 1.75,
   );
+  const closePressure = clamp01(
+    input.opponents.reduce((sum, opponent) => {
+      const gap = distance(input.carrier.position, opponent.position);
+      if (gap >= ATTACKING_AI_BALANCE.closePressureRadius) return sum;
+      const closing = dot(
+        normalize(sub(input.carrier.position, opponent.position)),
+        opponent.velocity,
+      );
+      return (
+        sum +
+        Math.max(0, (ATTACKING_AI_BALANCE.closePressureRadius - gap) / ATTACKING_AI_BALANCE.closePressureRadius) *
+          (1 + clamp(closing / 12, 0, 0.35))
+      );
+    }, 0) / 1.1,
+  );
   const facing = getFacing(input.carrier, direction);
   const bodyAlignment = clamp01(
     (dot(facing, normalize(sub(goal, input.carrier.position))) + 1) / 2,
@@ -383,6 +432,7 @@ export function collectAttackingSituation(
     goal,
     keeper: input.opponents.find((player) => normalizeRole(player.role) === "GK") ?? null,
     pressure,
+    closePressure,
     nearestOpponentDistance,
     staminaRatio: getStaminaRatio(input.carrier),
     bodyAlignment,
@@ -411,6 +461,7 @@ export function collectAttackingSituation(
       directness: base.tactics.directness,
       compactness: base.tactics.compactness,
       riskTolerance: base.tactics.riskTolerance,
+      playersInBox: base.tactics.playersInBox,
     },
   });
   const attackingStructure = evaluateAttackingStructure({
@@ -487,7 +538,7 @@ export function scoreAttackingOptions(
 ): AttackingOption[] {
   const scored = options.map((option) => ({
     ...option,
-    baseScore: clamp(scoreOption(situation, option), 0, 100),
+    baseScore: softCapOptionScore(scoreOption(situation, option)),
   }));
   const bestPassScore = Math.max(
     ...scored.filter((option) => option.kind === "pass").map((option) => option.baseScore),
@@ -513,25 +564,13 @@ export function scoreAttackingOptions(
 
   return scored.map((option) => {
     if (option.kind === "shoot" && option.shot) {
-      const bestAlternative = Math.max(bestPassScore, bestCarryScore);
-      const clearChance =
-        option.shot.expectedGoalValue >= 0.42 &&
-        option.shot.sightQuality >= 0.58 &&
-        option.shot.angleQuality >= 0.46;
-      if (situation.isSettlingAfterReceive && !clearChance) {
-        return { ...option, rejectedReason: "minimum possession time: control and scan before shooting" };
-      }
-      if (option.shot.expectedGoalValue < 0.075) {
+      // Shots compete with passes and carries on the same utility scale
+      // (scoreOption); only hopeless or out-of-range shots are rejected here.
+      if (option.shot.expectedGoalValue < ATTACKING_AI_BALANCE.minimumShotXg) {
         return { ...option, rejectedReason: "low expected goal value" };
       }
-      if (
-        !clearChance &&
-        option.baseScore < bestAlternative + ATTACKING_AI_BALANCE.shotRequiredAdvantage
-      ) {
-        return {
-          ...option,
-          rejectedReason: `shoot score must beat pass/carry by ${ATTACKING_AI_BALANCE.shotRequiredAdvantage}`,
-        };
+      if (option.shot.distanceToGoal > option.shot.maximumDistance) {
+        return { ...option, rejectedReason: "beyond the shooting range of the role" };
       }
     }
     if (
@@ -549,6 +588,16 @@ export function scoreAttackingOptions(
     }
     return option;
   });
+}
+
+/**
+ * 0–100 option score. Above 85 it saturates smoothly instead of clipping, so
+ * two strong options keep their order (plan.md 1.8).
+ */
+export function softCapOptionScore(score: number): number {
+  if (score <= 0) return 0;
+  if (score <= 85) return score;
+  return 85 + 15 * (1 - Math.exp(-(score - 85) / 15));
 }
 
 export function selectAttackingAction(
@@ -573,7 +622,7 @@ export function selectAttackingAction(
   const bestCarry = randomized.find((option) => option.kind === "carry_ball") ?? null;
   const eligible = randomized.filter((option) => {
     if (option.kind !== "pass" || !bestCarry || !option.pass) return true;
-    const pressureRelease = situation.pressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
+    const pressureRelease = situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
     const dangerousPass =
       option.pass.lineBreakValue >= ATTACKING_AI_BALANCE.dangerousPassLineBreak ||
       option.pass.chanceCreationValue >= 0.68 ||
@@ -600,13 +649,13 @@ export function selectAttackingAction(
   const insideMinimumCommit = Boolean(
     memory?.currentAction &&
     situation.tick < memory.minimumCommitUntilTick &&
-    situation.pressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
+    situation.closePressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
   );
   if (insideMinimumCommit && currentOption) return currentOption;
   const insideDecisionCooldown = Boolean(
     memory?.currentAction &&
     situation.tick < Number(memory.decisionCooldownUntilTick ?? 0) &&
-    situation.pressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
+    situation.closePressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
   );
   if (insideDecisionCooldown && currentOption) return currentOption;
 
@@ -1203,10 +1252,36 @@ function createPassOption(
   const targetGoalDistance = distance(target, situation.goal);
   const dangerGain = clamp01((currentGoalDistance - targetGoalDistance + 2) / 28);
   const centralThreat = clamp01((28 - Math.abs(target.x - 50)) / 28);
-  const chanceCreationValue = clamp01(
-    dangerGain * 0.56 +
-      centralThreat * (targetGoalDistance <= 34 ? 0.24 : 0.08) +
-      (style === "through" || style === "cut_back" || style === "cross" ? 0.2 : 0),
+  // The chance the pass creates: xG of the receiver finishing at the target,
+  // weighted by the chance the pass arrives (plan.md 1.8).
+  const markerGap = Math.min(
+    99,
+    ...situation.opponents
+      .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+      .map((opponent) => distance(opponent.position, target)),
+  );
+  const receiverShotXg = estimateShotExpectedGoal({
+    distanceToGoal: metersBetween(target, situation.goal),
+    lateralMeters: Math.abs(target.x - situation.goal.x) * 0.68,
+    depthMeters: Math.abs(target.y - situation.goal.y) * 1.05,
+    sight: evaluateShotLaneFrom(situation, target).sight,
+    pressure: clamp01((ATTACKING_AI_BALANCE.closePressureRadius - markerGap) / ATTACKING_AI_BALANCE.closePressureRadius),
+    finishing: clamp01(
+      (receiver.stats.shoot * 0.62 + getComposure(receiver) * 0.22 + getTechnique(receiver) * 0.16) /
+        100,
+    ),
+    keeperExposure: 0.5,
+    footFit: 0.85,
+    style: style === "cross" ? "header" : "first_time",
+  });
+  const expectedChanceXg = completionProbability * receiverShotXg;
+  const chanceCreationValue = Math.max(
+    clamp01(
+      dangerGain * 0.56 +
+        centralThreat * (targetGoalDistance <= 34 ? 0.24 : 0.08) +
+        (style === "through" || style === "cut_back" || style === "cross" ? 0.2 : 0),
+    ),
+    clamp01(receiverShotXg / 0.2),
   );
   const receiverAdvantage = clamp01(
     receiverSpace * 0.32 +
@@ -1296,6 +1371,8 @@ function createPassOption(
       receiverAdvantage,
       lineBreakValue,
       chanceCreationValue,
+      receiverShotXg,
+      expectedChanceXg,
       predictedOffsideRisk: runTiming?.predictedOffsideRisk ?? 0,
       timingQuality: runTiming?.timingQuality ?? 0.5,
       passReleaseTime: runTiming?.passReleaseTime ?? 0,
@@ -1319,7 +1396,7 @@ function createShotOption(
   situation: AttackingSituation,
   style: AttackingShotStyle,
 ): AttackingOption {
-  const distanceToGoal = distance(situation.carrier.position, situation.goal);
+  const distanceToGoal = metersBetween(situation.carrier.position, situation.goal);
   const angleQuality = clamp01(Math.atan2(7.2, Math.max(2, distanceToGoal)) / 0.82);
   const lane = evaluateShotLane(situation);
   const keeper = situation.keeper;
@@ -1345,23 +1422,17 @@ function createShotOption(
       getTechnique(situation.carrier) * 0.16) /
       100,
   );
-  const rangeQuality = clamp01(Math.exp(-Math.max(0, distanceToGoal - 8) / 13));
-  const styleFit = getShotStyleFit(situation, style, distanceToGoal);
-  const shotEnvironment = clamp01(
-    angleQuality * 0.2 +
-      lane.sight * 0.25 +
-      keeperExposure * 0.15 +
-      finishing * 0.22 +
-      footFit * 0.1 +
-      styleFit * 0.08,
-  );
-  const expectedGoalValue = clamp01(
-    0.008 +
-      rangeQuality * (0.16 + shotEnvironment * 0.58) +
-      (style === "header" ? 0.035 : 0) -
-      situation.pressure * 0.1 -
-      lane.risk * 0.12,
-  );
+  const expectedGoalValue = estimateShotExpectedGoal({
+    distanceToGoal,
+    lateralMeters: Math.abs(situation.carrier.position.x - situation.goal.x) * 0.68,
+    depthMeters: Math.abs(situation.carrier.position.y - situation.goal.y) * 1.05,
+    sight: lane.sight,
+    pressure: situation.closePressure,
+    finishing,
+    keeperExposure,
+    footFit,
+    style,
+  });
   const distancePenalty = clamp01(
     Math.max(0, distanceToGoal - maximumDistance) / 6 +
       Math.max(0, distanceToGoal - 20) / 50,
@@ -1402,6 +1473,48 @@ function createShotOption(
       lowExpectedGoalPenalty,
     },
   };
+}
+
+/**
+ * Expected goal value calibrated on real football (plan.md 1.3): a central,
+ * unpressured shot by an average finisher is worth ~0.38 at 6 m, ~0.20 at
+ * 11 m, ~0.09 at 16.5 m, ~0.06 at 20 m and ~0.03 at 25 m, then the shot angle,
+ * blockers, pressure, finishing, keeper position, foot and style scale it.
+ */
+export function estimateShotExpectedGoal(input: {
+  distanceToGoal: number;
+  lateralMeters: number;
+  depthMeters: number;
+  sight: number;
+  pressure: number;
+  finishing: number;
+  keeperExposure: number;
+  footFit: number;
+  style: AttackingShotStyle;
+}): number {
+  const base = 0.85 * Math.exp(-input.distanceToGoal / 7.5);
+  const lateralAngle = Math.atan2(input.lateralMeters, Math.max(0.5, input.depthMeters));
+  const centrality = Math.pow(Math.max(0, Math.cos(lateralAngle)), 1.6);
+  const styleFactor: Record<AttackingShotStyle, number> = {
+    normal: 1,
+    long_range: 1,
+    first_time: 0.95,
+    placed: 1.05,
+    power: 1,
+    header: 0.6,
+  };
+  return clamp(
+    base *
+      (0.25 + 0.75 * centrality) *
+      (0.35 + 0.65 * clamp01(input.sight)) *
+      (1 - 0.22 * clamp01(input.pressure)) *
+      (0.7 + 0.4 * clamp01(input.finishing)) *
+      (0.85 + 0.3 * clamp01(input.keeperExposure)) *
+      (0.85 + 0.15 * clamp01(input.footFit)) *
+      styleFactor[input.style],
+    0.003,
+    0.8,
+  );
 }
 
 function scoreOption(situation: AttackingSituation, option: AttackingOption): number {
@@ -1496,7 +1609,7 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
       situation.isTransition && pass.lineBreakValue > 0.35 ? 6 * tactics.tempo : 0;
     const comboBonus = getCombinationBonus(situation, option);
     const backwardPassPenalty =
-      pass.progression < -0.08 && situation.pressure < 0.3
+      pass.progression < -0.08 && situation.closePressure < 0.3
         ? 2 + Math.abs(pass.progression) * 4
         : 0;
     const lowProgressPassPenalty =
@@ -1507,7 +1620,7 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         ? 4
         : 0;
     const pressureReleaseBonus =
-      situation.pressure >= ATTACKING_AI_BALANCE.strongPressureThreshold ? 22 : 0;
+      situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold ? 22 : 0;
     const dangerousRunBonus =
       pass.lineBreakValue >= ATTACKING_AI_BALANCE.dangerousPassLineBreak ||
       pass.chanceCreationValue >= 0.68
@@ -1523,7 +1636,7 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
       option.passStyle === "switch"
         ? 5 + pass.switchPlayValue * 7
         : option.passStyle === "back"
-          ? situation.pressure * 9 + pass.possessionRetention * 3
+          ? situation.closePressure * 9 + pass.possessionRetention * 3
           : option.passStyle === "one_touch"
             ? tactics.tempo * 5
             : option.passStyle === "short" || option.passStyle === "one_two"
@@ -1544,6 +1657,8 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         pass.receiverAdvantage * 7 +
         pass.lineBreakValue * (11 + tactics.directness * 7) +
         pass.chanceCreationValue * 14 +
+        ATTACKING_AI_BALANCE.passChanceWeight *
+          (1 - Math.exp(-pass.expectedChanceXg / ATTACKING_AI_BALANCE.passChanceXgScale)) +
         pass.midfieldConnection * ATTACKING_AI_BALANCE.midfieldConnectionBonus +
         transitionBonus +
         comboBonus +
@@ -1562,33 +1677,30 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     );
   }
   if (option.kind === "shoot" && option.shot) {
+    // Same 0–100 scale as pass / carry (plan.md 1.3). Pressure, blockers and
+    // angle are already inside xG, so they only nudge the utility here.
     const shot = option.shot;
-    const xgValue = shot.expectedGoalValue * 112;
+    const xgUtility =
+      100 * (1 - Math.exp(-shot.expectedGoalValue / ATTACKING_AI_BALANCE.shotXgUtilityScale));
     const playerConfidence = getComposure(situation.carrier) / 100;
     const styleBonus =
-      getShotStyleFit(situation, option.shotStyle ?? "normal", shot.distanceToGoal) * 7;
+      getShotStyleFit(situation, option.shotStyle ?? "normal", shot.distanceToGoal) * 5;
     let score = withCurrentActionBonus(
       situation,
       option,
-      3 +
-        xgValue +
-        shot.sightQuality * 8 +
-        shot.footFit * 4 +
-        playerConfidence * 4 +
-        shot.longShotQuality * (option.shotStyle === "long_range" ? 10 : 3) +
-        (shot.expectedGoalValue >= 0.4 ? 18 : 0) +
-        tactics.shootingPriority * 8 +
+      xgUtility +
+        getRoleShotBias(situation.carrier.role) +
+        (tactics.shootingPriority - 0.5) * 16 +
+        (playerConfidence - 0.7) * 10 +
+        shot.longShotQuality * (option.shotStyle === "long_range" ? 6 : 0) +
         styleBonus -
-        shot.distancePenalty * 24 -
-        shot.blockedShotPenalty * 18 -
-        shot.badAnglePenalty * 12 -
-        shot.weakFootPenalty * 8 -
-        shot.pressurePenalty * 15 -
-        shot.lowExpectedGoalPenalty * 22 -
-        option.executionError * 9,
+        shot.blockedShotPenalty * 10 -
+        shot.weakFootPenalty * 6 -
+        option.executionError * 6,
     );
-    if (shot.distanceToGoal > shot.maximumDistance) score *= 0.1;
-    if (situation.isSettlingAfterReceive && shot.expectedGoalValue < 0.4) score -= 24;
+    if (situation.isSettlingAfterReceive && shot.expectedGoalValue < 0.2) {
+      score -= ATTACKING_AI_BALANCE.shotSettlingPenalty;
+    }
     return score;
   }
   return 0;
@@ -1765,23 +1877,28 @@ function getShotPower(player: AttackingAiPlayer): number {
   );
 }
 
+/** Metres to the goal centre (match-shot-range.util.ts). */
 function getMaximumShotDistance(player: AttackingAiPlayer): number {
-  const baseByRole: Record<ReturnType<typeof getDetailedRole>, number> = {
-    GK: 12,
-    CB: 15,
-    FB: 17,
-    DM: 18,
-    CM: 19,
-    AM: 21,
-    W: 20,
-    ST: 22,
-    SS: 21,
-  };
   return Math.min(
     ATTACKING_AI_BALANCE.shotMaximumDistance,
-    baseByRole[getDetailedRole(player.role)] +
-      getLongShots(player) * ATTACKING_AI_BALANCE.longShotAttributeFactor,
+    getShotRangeMeters({ role: player.role, longShots: getLongShots(player) }),
   );
+}
+
+/** Forwards look for goal; defenders prefer to keep the ball. */
+function getRoleShotBias(role: string): number {
+  const bias: Record<ReturnType<typeof getDetailedRole>, number> = {
+    GK: -40,
+    CB: -14,
+    FB: -8,
+    DM: -5,
+    CM: 0,
+    AM: 3,
+    W: 3,
+    SS: 5,
+    ST: 7,
+  };
+  return bias[getDetailedRole(role)];
 }
 
 function getBuildUpLine(role: string): number {
@@ -1922,14 +2039,15 @@ function getAvailablePassStyles(
 }
 
 function getAvailableShotStyles(situation: AttackingSituation): AttackingShotStyle[] {
-  const goalDistance = distance(situation.carrier.position, situation.goal);
+  const goalDistance = metersBetween(situation.carrier.position, situation.goal);
   const maximumDistance = getMaximumShotDistance(situation.carrier);
   const lane = evaluateShotLane(situation);
   const exceptionalFirstContact =
     situation.isOneTouchWindow &&
     (situation.lastPassStyle === "cross" || goalDistance <= 18);
   if (
-    goalDistance > Math.min(ATTACKING_AI_BALANCE.shotMaximumDistance, maximumDistance + 1.5) ||
+    maximumDistance <= 0 ||
+    goalDistance > maximumDistance + 1.5 ||
     lane.sight < 0.24 ||
     (situation.bodyAlignment < 0.3 && !exceptionalFirstContact)
   ) {
@@ -2002,14 +2120,17 @@ function evaluatePassingLane(
 }
 
 function evaluateShotLane(situation: AttackingSituation): { sight: number; risk: number } {
+  return evaluateShotLaneFrom(situation, situation.carrier.position);
+}
+
+function evaluateShotLaneFrom(
+  situation: AttackingSituation,
+  from: AttackingPoint,
+): { sight: number; risk: number } {
   let survival = 1;
   for (const opponent of situation.opponents) {
     if (normalizeRole(opponent.role) === "GK") continue;
-    const projection = pointSegmentProjection(
-      opponent.position,
-      situation.carrier.position,
-      situation.goal,
-    );
+    const projection = pointSegmentProjection(opponent.position, from, situation.goal);
     if (projection.t <= 0.03 || projection.t >= 0.94) continue;
     const gap = distance(opponent.position, projection.point);
     const risk = clamp01((5.2 - gap) / 5.2) * (1 - projection.t * 0.35);
@@ -2191,14 +2312,7 @@ function getStaminaRatio(player: AttackingAiPlayer): number {
 }
 
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "CM" | "W" | "ST" {
-  const value = role.toUpperCase();
-  if (value.includes("GK")) return "GK";
-  if (value.includes("CB")) return "CB";
-  if (value.includes("LB") || value.includes("RB") || value.includes("WB") || value.includes("FB"))
-    return "FB";
-  if (value.includes("LW") || value.includes("RW") || value === "W") return "W";
-  if (value.includes("ST") || value.includes("CF") || value.includes("FW")) return "ST";
-  return "CM";
+  return toAttackingAiRole(role);
 }
 
 function pointSegmentProjection(point: AttackingPoint, start: AttackingPoint, end: AttackingPoint) {

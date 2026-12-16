@@ -14,56 +14,56 @@ import type { UserPlayerCard } from '../types';
 import type { StatKey } from '../lib/constants';
 
 const STAT_LABELS: Record<StatKey, string> = {
-  shooting: 'Shooting',
-  passing: 'Short Pass',
-  longPass: 'Long Pass',
-  vision: 'Vision',
-  attackingAwareness: 'Attack Sense',
-  defensiveAwareness: 'Defense Sense',
-  duels: 'Duels',
-  pace: 'Top Speed',
-  stamina: 'Stamina',
-  balance: 'Balance',
-  technique: 'Technique',
-  determination: 'Composure',
-  strength: 'Power',
-  standingTackle: 'Tackling',
-  slidingTackle: 'Sliding Tackle',
-  dribbling: 'Dribbling',
-  curve: 'Curve',
-  gkParrying: 'Save',
-  gkReflex: 'GK Reaction',
-  gkReach: 'GK Reach',
+  shooting: 'Dứt điểm',
+  passing: 'Chuyền ngắn',
+  longPass: 'Chuyền dài',
+  vision: 'Tầm nhìn',
+  attackingAwareness: 'Nhận thức tấn công',
+  defensiveAwareness: 'Nhận thức phòng thủ',
+  duels: 'Tranh chấp',
+  pace: 'Tốc độ',
+  stamina: 'Thể lực',
+  balance: 'Thăng bằng',
+  technique: 'Kỹ thuật',
+  determination: 'Quyết đoán',
+  strength: 'Sức mạnh',
+  standingTackle: 'Tắc bóng',
+  slidingTackle: 'Xoạc bóng',
+  dribbling: 'Rê bóng',
+  curve: 'Sút xoáy',
+  gkParrying: 'Cản phá',
+  gkReflex: 'Phản xạ',
+  gkReach: 'Tầm với',
 };
 
 const STAT_GROUPS: Array<{ title: string; items: StatKey[] }> = [
-  { title: 'Kick', items: ['shooting', 'passing', 'longPass', 'curve', 'vision', 'technique'] },
+  { title: 'Sút & chuyền', items: ['shooting', 'passing', 'longPass', 'curve', 'vision', 'technique'] },
   {
-    title: 'Physical',
+    title: 'Thể chất',
     items: ['stamina', 'pace', 'balance', 'strength', 'duels', 'determination'],
   },
   {
-    title: 'Mental',
+    title: 'Tư duy',
     items: ['attackingAwareness', 'defensiveAwareness', 'vision', 'determination', 'technique'],
   },
   {
-    title: 'Technique',
+    title: 'Kỹ thuật',
     items: ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'passing', 'curve'],
   },
-  { title: 'GK', items: ['gkParrying', 'gkReflex', 'gkReach'] },
+  { title: 'Thủ môn', items: ['gkParrying', 'gkReflex', 'gkReach'] },
 ];
 
 const RADAR_AXES: Array<{ key: string; label: string; items: StatKey[] }> = [
-  { key: 'speed', label: 'Speed', items: ['pace', 'stamina'] },
+  { key: 'speed', label: 'Tốc độ', items: ['pace', 'stamina'] },
   {
     key: 'defense',
-    label: 'Defense',
+    label: 'Phòng ngự',
     items: ['defensiveAwareness', 'standingTackle', 'slidingTackle'],
   },
-  { key: 'pass', label: 'Pass', items: ['passing', 'longPass', 'vision'] },
-  { key: 'dribble', label: 'Dribble', items: ['dribbling', 'technique', 'balance'] },
-  { key: 'shoot', label: 'Shoot', items: ['shooting', 'curve', 'attackingAwareness'] },
-  { key: 'offense', label: 'Offense', items: ['shooting', 'attackingAwareness', 'pace'] },
+  { key: 'pass', label: 'Chuyền', items: ['passing', 'longPass', 'vision'] },
+  { key: 'dribble', label: 'Rê bóng', items: ['dribbling', 'technique', 'balance'] },
+  { key: 'shoot', label: 'Sút', items: ['shooting', 'curve', 'attackingAwareness'] },
+  { key: 'offense', label: 'Tấn công', items: ['shooting', 'attackingAwareness', 'pace'] },
 ];
 
 function resolveMediaUrl(value: string | undefined | null): string {
@@ -174,7 +174,7 @@ export function PlayerDetailSheet({
   const primaryPosition = card?.positions?.[0]?.position || 'FW';
 
   if (isLoading) {
-    return <p className="game-notice game-notice--muted">Loading player detail...</p>;
+    return <p className="game-notice game-notice--muted">Đang tải thông tin cầu thủ...</p>;
   }
 
   if (error) {
@@ -185,10 +185,10 @@ export function PlayerDetailSheet({
     return (
       <section className="game-panel p-5">
         <div className="game-panel__content">
-          <p className="game-notice game-notice--muted">Player not found.</p>
+          <p className="game-notice game-notice--muted">Không tìm thấy cầu thủ này.</p>
           {onClose ? (
             <button type="button" onClick={onClose} className="game-button-secondary mt-4">
-              Close
+              Đóng
             </button>
           ) : null}
         </div>
@@ -200,12 +200,12 @@ export function PlayerDetailSheet({
     <section className="redlock-detail-sheet">
       <div className="redlock-detail-sheet__top">
         <div>
-          <p className="redlock-detail-kana">RedLock Ego Profile</p>
+          <p className="redlock-detail-kana">Hồ sơ cầu thủ</p>
           <h1>{card.name}</h1>
         </div>
         {onClose ? (
           <button type="button" onClick={onClose} className="redlock-detail-back">
-            Close
+            Đóng
           </button>
         ) : null}
       </div>
@@ -240,7 +240,7 @@ export function PlayerDetailSheet({
                 event.currentTarget.src = DEFAULT_CLUB_IMAGE;
               }}
             />
-            <span>{card.baseClub || 'Unknown Club'}</span>
+            <span>{card.baseClub || 'Chưa rõ CLB'}</span>
           </div>
           <div className="redlock-detail-meta">
             <img
@@ -251,7 +251,7 @@ export function PlayerDetailSheet({
                 event.currentTarget.src = DEFAULT_COUNTRY_IMAGE;
               }}
             />
-            <span>{card.country?.name || 'Unknown Country'}</span>
+            <span>{card.country?.name || 'Chưa rõ quốc gia'}</span>
           </div>
         </aside>
 
@@ -273,7 +273,7 @@ export function PlayerDetailSheet({
               </div>
             ))}
             <div className="redlock-detail-radar__core">
-              <span>Total</span>
+              <span>Tổng</span>
               <strong>{total}</strong>
             </div>
           </div>

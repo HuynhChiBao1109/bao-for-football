@@ -1,55 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" role="img" aria-label="RedLock dark stadium background">
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Sân vận động RedLock về đêm">
   <defs>
-    <radialGradient id="aura" cx="50%" cy="38%" r="62%">
-      <stop offset="0%" stop-color="#ff2e4a" stop-opacity="0.38"/>
-      <stop offset="34%" stop-color="#7b0616" stop-opacity="0.18"/>
-      <stop offset="100%" stop-color="#050506" stop-opacity="0"/>
+    <radialGradient id="haze" cx="50%" cy="0%" r="70%">
+      <stop offset="0" stop-color="#7a0012" stop-opacity=".55"/>
+      <stop offset=".45" stop-color="#3a0009" stop-opacity=".22"/>
+      <stop offset="1" stop-color="#000" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="sky" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0%" stop-color="#050506"/>
-      <stop offset="42%" stop-color="#120408"/>
-      <stop offset="100%" stop-color="#030304"/>
+    <linearGradient id="beamL" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="pitch" x1="0" x2="0" y1="0" y2="1">
-      <stop offset="0%" stop-color="#143324" stop-opacity="0.75"/>
-      <stop offset="100%" stop-color="#06100c" stop-opacity="0.96"/>
+    <linearGradient id="beamR" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".07"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
-    <filter id="glow">
-      <feGaussianBlur stdDeviation="8" result="blur"/>
-      <feMerge>
-        <feMergeNode in="blur"/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
+    <linearGradient id="stand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d0809"/>
+      <stop offset="1" stop-color="#050304"/>
+    </linearGradient>
+    <linearGradient id="pitchFade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity="1"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".55"/>
+    </linearGradient>
+    <mask id="pitchMask">
+      <rect y="600" width="1920" height="480" fill="url(#pitchFade)"/>
+    </mask>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 0"/>
     </filter>
-    <pattern id="grid" width="80" height="80" patternUnits="userSpaceOnUse">
-      <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#ff2e4a" stroke-opacity="0.16" stroke-width="1"/>
-    </pattern>
   </defs>
-  <rect width="1920" height="1080" fill="url(#sky)"/>
-  <rect width="1920" height="1080" fill="url(#aura)"/>
-  <rect width="1920" height="1080" fill="url(#grid)" opacity="0.28"/>
-  <path d="M0 360 C260 260 510 220 960 220 C1410 220 1660 260 1920 360 L1920 520 C1590 430 1280 390 960 390 C640 390 330 430 0 520 Z" fill="#08080c" opacity="0.82"/>
-  <g filter="url(#glow)" opacity="0.9">
-    <path d="M290 255 L440 610" stroke="#ff2e4a" stroke-width="5" stroke-opacity="0.34"/>
-    <path d="M1630 255 L1480 610" stroke="#ff2e4a" stroke-width="5" stroke-opacity="0.34"/>
-    <path d="M720 190 L790 590" stroke="#ff785e" stroke-width="4" stroke-opacity="0.24"/>
-    <path d="M1200 190 L1130 590" stroke="#ff785e" stroke-width="4" stroke-opacity="0.24"/>
+
+  <rect width="1920" height="1080" fill="#000"/>
+  <rect width="1920" height="1080" fill="url(#haze)"/>
+
+  <!-- Floodlight beams from the four corner towers -->
+  <path d="M260 0 L800 640 L660 650 Z" fill="url(#beamL)" opacity=".55"/>
+  <path d="M1660 0 L1120 640 L1260 650 Z" fill="url(#beamR)" opacity=".55"/>
+
+  <!-- Stand and roof silhouette with a thin red rim light -->
+  <path d="M0 330 C300 250 620 214 960 214 C1300 214 1620 250 1920 330 L1920 600 L0 600 Z" fill="url(#stand)"/>
+  <path d="M0 330 C300 250 620 214 960 214 C1300 214 1620 250 1920 330" fill="none" stroke="#e10a23" stroke-opacity=".28" stroke-width="2"/>
+  <g stroke="#f4f4f2" stroke-opacity=".035" stroke-width="2" fill="none">
+    <path d="M0 400 C320 330 640 300 960 300 C1280 300 1600 330 1920 400"/>
+    <path d="M0 470 C320 410 640 384 960 384 C1280 384 1600 410 1920 470"/>
+    <path d="M0 540 C320 490 640 468 960 468 C1280 468 1600 490 1920 540"/>
   </g>
-  <g opacity="0.45">
-    <rect x="185" y="292" width="1550" height="34" fill="#ff2e4a" opacity="0.08"/>
-    <rect x="250" y="345" width="1420" height="24" fill="#ffffff" opacity="0.05"/>
-    <rect x="335" y="396" width="1250" height="18" fill="#ff2e4a" opacity="0.07"/>
+
+  <!-- Pitch with mowing stripes, seen from behind the goal -->
+  <g mask="url(#pitchMask)">
+    <path d="M420 600 H1500 L2160 1080 H-240 Z" fill="#060606"/>
+    <g fill="#0c0c0c">
+      <path d="M420 600 H1500 L1514 612 H406 Z"/>
+      <path d="M389 624 H1531 L1553 640 H367 Z"/>
+      <path d="M342 658 H1578 L1609 681 H311 Z"/>
+      <path d="M274 708 H1646 L1690 740 H230 Z"/>
+      <path d="M176 779 H1744 L1806 824 H114 Z"/>
+      <path d="M36 881 H1884 L1972 945 H-52 Z"/>
+    </g>
+    <g fill="none" stroke="#f4f4f2" stroke-opacity=".09" stroke-width="2">
+      <path d="M420 600 H1500 L2160 1080 H-240 Z"/>
+      <path d="M100 834 H1820"/>
+      <ellipse cx="960" cy="834" rx="250" ry="58"/>
+    </g>
   </g>
-  <path d="M-90 1080 C230 740 570 600 960 600 C1350 600 1690 740 2010 1080 Z" fill="url(#pitch)"/>
-  <g fill="none" stroke="#ffffff" stroke-opacity="0.2">
-    <path d="M170 1050 C400 790 665 690 960 690 C1255 690 1520 790 1750 1050"/>
-    <path d="M470 1060 C615 890 780 820 960 820 C1140 820 1305 890 1450 1060"/>
-    <path d="M960 604 L960 1080"/>
-    <ellipse cx="960" cy="832" rx="150" ry="72"/>
-  </g>
-  <g filter="url(#glow)">
-    <path d="M320 715 C530 630 735 590 960 590 C1185 590 1390 630 1600 715" fill="none" stroke="#ff2e4a" stroke-width="3" stroke-opacity="0.32"/>
-    <path d="M460 980 C600 890 760 850 960 850 C1160 850 1320 890 1460 980" fill="none" stroke="#ff2e4a" stroke-width="2" stroke-opacity="0.22"/>
-  </g>
-  <rect width="1920" height="1080" fill="#000000" opacity="0.18"/>
+
+  <rect width="1920" height="1080" filter="url(#grain)" opacity=".045"/>
 </svg>

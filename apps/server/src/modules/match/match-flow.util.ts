@@ -81,14 +81,35 @@ const EMPTY_FLOW: Omit<MatchFlow, "phase"> = {
  * The modifiers stay deliberately small until the closing stages so player
  * quality and the configured team tactics remain the main deciding factors.
  */
-export function resolveMatchFlow(input: {
+type MatchFlowInput = {
   side: MatchSide;
   minute: number;
   homeScore: number;
   awayScore: number;
   possessionTicks?: number;
   ball?: MatchPoint;
-}): MatchFlow {
+  /** How many players fewer this side has than the opponent (red cards, plan.md 1.1). */
+  playerDeficit?: number;
+};
+
+/**
+ * A side playing short-handed sits deeper, presses less and stays compact,
+ * on top of whatever the score and the clock ask for (plan.md 1.1).
+ */
+export function resolveMatchFlow(input: MatchFlowInput): MatchFlow {
+  const flow = resolveScoreAndClockFlow(input);
+  const deficit = Math.min(2, Math.max(0, Math.round(input.playerDeficit ?? 0)));
+  if (!deficit) return flow;
+  return {
+    ...flow,
+    riskDelta: flow.riskDelta - 0.04 * deficit,
+    pressingDelta: flow.pressingDelta - 0.12 * deficit,
+    compactnessDelta: flow.compactnessDelta + 0.06 * deficit,
+    fatigueLoad: flow.fatigueLoad + 0.06 * deficit,
+  };
+}
+
+function resolveScoreAndClockFlow(input: MatchFlowInput): MatchFlow {
   const minute = clamp(input.minute, 0, 90);
   const ownScore = input.side === "home" ? input.homeScore : input.awayScore;
   const opponentScore = input.side === "home" ? input.awayScore : input.homeScore;
@@ -173,11 +194,14 @@ export function resolveMatchFlow(input: {
   return { phase: "balanced", ...EMPTY_FLOW };
 }
 
-export function applyMatchAttackingFlow(
-  tactics: MatchAttackingTactics,
+export function applyMatchAttackingFlow<T extends MatchAttackingTactics>(
+  tactics: T,
   flow: MatchFlow,
-): MatchAttackingTactics {
+): T {
+  // Spread first so fields the flow does not adjust (width, playersInBox, set
+  // pieces…) reach the AI instead of being dropped (plan.md 1.8, L24.1-7).
   return {
+    ...tactics,
     risk: clamp01(tactics.risk + flow.riskDelta),
     tempo: clamp01(tactics.tempo + flow.tempoDelta),
     directness: clamp01(tactics.directness + flow.directnessDelta),

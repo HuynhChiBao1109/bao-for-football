@@ -1,3 +1,6 @@
+import { attackingGoalCenter } from "./match-pitch.util";
+import { toCoreMatchRole } from "./match-roles.util";
+
 export type RunTimingPoint = { x: number; y: number };
 export type RunTimingSide = "home" | "away";
 
@@ -57,6 +60,8 @@ export type RunTimingTactics = {
   directness: number;
   compactness: number;
   riskTolerance: number;
+  /** 0–1 from the team's players-in-box setting; how many runners attack the box. */
+  playersInBox?: number;
 };
 
 export type OffsideLinePrediction = {
@@ -172,6 +177,27 @@ const RUN_STATES: RunTimingState[] = [
   "AbortRun",
 ];
 
+/**
+ * Attacking the box (plan.md 1.8). Once the ball is within boxAttackDistance
+ * of the goal line, up to `maxBoxRunners` runners (1 + 3 × playersInBox,
+ * rounded) take box spots — near post, far post, penalty spot, box edge — as
+ * deep as they can while staying onside, instead of all dropping short.
+ */
+export const BOX_ATTACK_BALANCE = Object.freeze({
+  /** Ball distance from the goal line (pitch units) that triggers box attacking. */
+  boxAttackDistance: 34,
+  minBoxRunners: 1,
+  maxBoxRunners: 4,
+  /** Spot depths from the goal line, pitch units. */
+  nearPostDepth: 6.5,
+  farPostDepth: 7.5,
+  penaltySpotDepth: 11,
+  boxEdgeDepth: 15,
+  /** Score bonus for taking the box spot; penalty for dropping short instead. */
+  boxSpotBonus: 30,
+  dropShortPenalty: 16,
+});
+
 const LANE_X: Record<RunLane, number> = {
   left_wide: 10,
   left_half: 34,
@@ -217,7 +243,7 @@ export function calculateOffsideLine(input: {
     ballY: projectedBall.y,
     safeLineY,
     predictionSeconds,
-    defendingGoalY: direction < 0 ? 0 : 100,
+    defendingGoalY: attackingGoalCenter(input.side).y,
     trapVelocity,
   };
 }
@@ -275,6 +301,7 @@ export function evaluateAttackingRunTiming(
   const defenseDepth = distanceFromGoal >= 28 ? "high" : distanceFromGoal <= 19 ? "deep" : "balanced";
   const offsideTrapActive = predictedLine.trapVelocity >= 1.15;
   const allocations = allocateRunLanes(input, defenseDepth);
+  const boxSpots = assignBoxSpots(input);
   const selectedTargets: RunTimingPoint[] = [];
   const decisions = input.runners
     .filter((runner) => runner.id !== input.carrier.id && normalizeRole(runner.role) !== "GK")
@@ -294,6 +321,7 @@ export function evaluateAttackingRunTiming(
         lane: allocation.lane,
         allowDeepRun: allocation.allowDeepRun,
         selectedTargets,
+        boxSpot: boxSpots.get(runner.id) ?? null,
       });
       selectedTargets.push(decision.target);
       return decision;
@@ -359,6 +387,7 @@ function evaluateRunner(input: {
   lane: RunLane;
   allowDeepRun: boolean;
   selectedTargets: RunTimingPoint[];
+  boxSpot?: RunTimingPoint | null;
 }): AttackingRunDecision {
   const direction = attackDirection(input.input.side);
   const projectedBall = predictPoint(
@@ -415,6 +444,7 @@ function evaluateRunner(input: {
       runner: input.runner,
       ball: input.input.ball,
       supportY,
+      boxSpot: input.boxSpot ?? null,
     });
     const predictedRunnerPosition = predictRunnerAtRelease({
       runner: input.runner,
@@ -440,8 +470,8 @@ function evaluateRunner(input: {
     });
     const spaceAtTarget = evaluateSpace(geometry.target, input.input.defenders);
     const progressionValue = clamp01(
-      (distance(input.runner.position, { x: 50, y: direction < 0 ? 0 : 100 }) -
-        distance(geometry.target, { x: 50, y: direction < 0 ? 0 : 100 })) /
+      (distance(input.runner.position, attackingGoalCenter(input.input.side)) -
+        distance(geometry.target, attackingGoalCenter(input.input.side))) /
         24,
     );
     const passLaneQuality = evaluatePassLane(
@@ -456,7 +486,7 @@ function evaluateRunner(input: {
         (carrierCanRelease ? 0.16 : 0.04),
     );
     const goalThreat = clamp01(
-      1 - distance(geometry.target, { x: 50, y: direction < 0 ? 0 : 100 }) / 58,
+      1 - distance(geometry.target, attackingGoalCenter(input.input.side)) / 58,
     );
     const teammateOverlapPenalty = input.selectedTargets.reduce(
       (penalty, target) => Math.max(penalty, clamp01(1 - distance(target, geometry.target) / 10)),
@@ -496,6 +526,13 @@ function evaluateRunner(input: {
       score += currentStatus === "offside" && offsideDuration < ATTACKING_RUN_BALANCE.prolongedOffsideTicks ? 15 : 4;
     } else if (state === "AbortRun") {
       score += !carrierCanRelease || passLaneQuality < 0.28 ? 25 : -12;
+    }
+    if (input.boxSpot && currentStatus !== "offside") {
+      // Box runner: hold the onside box spot rather than dropping short.
+      if (state === "PrepareRun") score += BOX_ATTACK_BALANCE.boxSpotBonus;
+      if (state === "CheckBack" || state === "OfferSupport") {
+        score -= BOX_ATTACK_BALANCE.dropShortPenalty;
+      }
     }
     if (
       (state === "TriggerRun" || state === "PrepareRun") &&
@@ -607,6 +644,46 @@ function evaluateRunner(input: {
   };
 }
 
+function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPoint> {
+  const output = new Map<number, RunTimingPoint>();
+  const balance = BOX_ATTACK_BALANCE;
+  const direction = attackDirection(input.side);
+  const goalLineY = direction < 0 ? 4 : 96;
+  if (Math.abs(input.ball.y - goalLineY) > balance.boxAttackDistance) return output;
+
+  const count = Math.round(
+    clamp(
+      balance.minBoxRunners +
+        (balance.maxBoxRunners - balance.minBoxRunners) * clamp01(input.tactics.playersInBox ?? 0.5),
+      balance.minBoxRunners,
+      balance.maxBoxRunners,
+    ),
+  );
+  const ballLeft = input.ball.x < 50;
+  const depthToY = (depth: number) => goalLineY - direction * depth;
+  const spots: RunTimingPoint[] = [
+    { x: ballLeft ? 44 : 56, y: depthToY(balance.nearPostDepth) },
+    { x: ballLeft ? 57 : 43, y: depthToY(balance.farPostDepth) },
+    { x: 50, y: depthToY(balance.penaltySpotDepth) },
+    { x: ballLeft ? 58 : 42, y: depthToY(balance.boxEdgeDepth) },
+  ];
+  const boxFit = (runner: RunTimingPlayer) => {
+    const role = String(runner.role).toUpperCase();
+    const farSide = ballLeft ? runner.position.x > 50 : runner.position.x < 50;
+    if (/ST|CF|SS/.test(role)) return 4;
+    if (/CAM|AM/.test(role)) return 3;
+    if (/LW|RW|LM|RM/.test(role)) return farSide ? 2.6 : 2;
+    if (/CM/.test(role) && !/CDM/.test(role)) return 1;
+    return 0;
+  };
+  input.runners
+    .filter((runner) => runner.id !== input.carrier.id && boxFit(runner) > 0)
+    .sort((left, right) => boxFit(right) - boxFit(left) || left.id - right.id)
+    .slice(0, count)
+    .forEach((runner, index) => output.set(runner.id, spots[index]));
+  return output;
+}
+
 function allocateRunLanes(
   input: AttackingRunTimingInput,
   defenseDepth: "high" | "balanced" | "deep",
@@ -650,8 +727,16 @@ function getCandidateGeometry(input: {
   runner: RunTimingPlayer;
   ball: RunTimingPoint;
   supportY: number;
+  boxSpot?: RunTimingPoint | null;
 }) {
   const safeY = clamp(input.safeY - input.direction * input.lineStep, 3, 97);
+  if (input.state === "PrepareRun" && input.boxSpot) {
+    // As deep as the box spot, but never beyond the safe (onside) line.
+    const y =
+      input.direction < 0 ? Math.max(input.boxSpot.y, safeY) : Math.min(input.boxSpot.y, safeY);
+    const target = { x: clamp(input.boxSpot.x, 5, 95), y: clamp(y, 3, 97) };
+    return { waypoint: target, target };
+  }
   if (input.state === "CheckBack" || input.state === "AbortRun") {
     const target = {
       x: clamp(lerp(input.runner.position.x, input.ball.x, input.state === "AbortRun" ? 0.35 : 0.18), 4, 96),
@@ -902,14 +987,7 @@ function pointSegmentProjection(point: RunTimingPoint, start: RunTimingPoint, en
 }
 
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "ST" {
-  const value = role.toUpperCase();
-  if (value.includes("GK")) return "GK";
-  if (value.includes("CB")) return "CB";
-  if (value.includes("LB") || value.includes("RB") || value.includes("WB")) return "FB";
-  if (value.includes("CDM") || value === "DM") return "DM";
-  if (value.includes("LW") || value.includes("RW") || value === "W" || value === "LM" || value === "RM") return "W";
-  if (value.includes("ST") || value.includes("CF") || value.includes("SS")) return "ST";
-  return "CM";
+  return toCoreMatchRole(role);
 }
 
 function attackDirection(side: RunTimingSide): -1 | 1 {

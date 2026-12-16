@@ -1,3 +1,5 @@
+import { toMatchRole } from "./match-roles.util";
+
 export type StructurePoint = { x: number; y: number };
 export type StructureSide = "home" | "away";
 
@@ -475,15 +477,7 @@ function getLane(x: number): AttackingLateralZone {
 }
 
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "DM" | "CM" | "AM" | "W" | "ST" {
-  const value = role.toUpperCase();
-  if (value.includes("GK")) return "GK";
-  if (value.includes("CB")) return "CB";
-  if (value.includes("LB") || value.includes("RB") || value.includes("WB")) return "FB";
-  if (value.includes("CDM") || value === "DM") return "DM";
-  if (value.includes("CAM") || value === "AM" || value.includes("SS")) return "AM";
-  if (value.includes("LW") || value.includes("RW") || value === "W") return "W";
-  if (value.includes("ST") || value.includes("CF") || value.includes("FW")) return "ST";
-  return "CM";
+  return toMatchRole(role);
 }
 
 function normalize(point: StructurePoint) {

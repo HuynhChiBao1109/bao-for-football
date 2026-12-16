@@ -10,7 +10,15 @@ import {
   useUpdateMatchTactics,
 } from './hooks/useMatch';
 import { useMatchSocket, type LiveMatchEvent } from './hooks/useMatchSocket';
-import { EPlayerSkill, skillName } from './enums/skill';
+import { EPlayerSkill, skillImage, skillName } from './enums/skill';
+import {
+  ClipboardIcon,
+  CloseIcon,
+  RedCardIcon,
+  ResetIcon,
+  StopIcon,
+  WhistleIcon,
+} from './components/icons';
 import { ROUTES } from './routes';
 import type { CampaignCompletion, MatchPitchPlayer, MatchSnapshot } from './types';
 import { useSession } from './hooks/useSession';
@@ -67,12 +75,12 @@ function formatStatus(status: string | undefined, snapshot: MatchSnapshot | null
   const step = snapshot?.matchStep;
   const phase = snapshot?.phase ?? status;
 
-  if (step === 'full_time' || phase === 'full_time' || status === 'finished') return 'Full time';
-  if (step === 'half_time' || phase === 'half_time') return 'Half time';
-  if (step === 'goal_celebration') return 'Goal';
-  if (phase === 'second_half' || step === 'second_half_start') return 'Second half';
-  if (phase === 'first_half' || step === 'first_half_start') return 'First half';
-  return 'Live';
+  if (step === 'full_time' || phase === 'full_time' || status === 'finished') return 'Hết trận';
+  if (step === 'half_time' || phase === 'half_time') return 'Nghỉ giữa hiệp';
+  if (step === 'goal_celebration') return 'Bàn thắng';
+  if (phase === 'second_half' || step === 'second_half_start') return 'Hiệp 2';
+  if (phase === 'first_half' || step === 'first_half_start') return 'Hiệp 1';
+  return 'Trực tiếp';
 }
 
 function isGoalEvent(snapshot: MatchSnapshot | null) {
@@ -242,56 +250,56 @@ function isEagleEye(snapshot: MatchSnapshot | null) {
 function getEventView(eventCode: number | null | undefined) {
   switch (eventCode) {
     case MATCH_EVENT.FIRST_HALF_START:
-      return { title: 'Start half', className: 'match-event--start' };
+      return { title: 'Bắt đầu hiệp 1', className: 'match-event--start' };
     case MATCH_EVENT.FIRST_HALF_STOPPAGE:
-      return { title: 'Stoppage time', className: 'match-event--start' };
+      return { title: 'Bù giờ', className: 'match-event--start' };
     case MATCH_EVENT.FIRST_HALF_END:
-      return { title: 'Half time', className: 'match-event--start' };
+      return { title: 'Hết hiệp 1', className: 'match-event--start' };
     case MATCH_EVENT.HALF_TIME_TUNNEL:
-      return { title: 'Tunnel', className: 'match-event--start' };
+      return { title: 'Vào đường hầm', className: 'match-event--start' };
     case MATCH_EVENT.SECOND_HALF_START:
-      return { title: 'Second half', className: 'match-event--start' };
+      return { title: 'Bắt đầu hiệp 2', className: 'match-event--start' };
     case MATCH_EVENT.SECOND_HALF_STOPPAGE:
-      return { title: 'Stoppage time', className: 'match-event--start' };
+      return { title: 'Bù giờ', className: 'match-event--start' };
     case MATCH_EVENT.MATCH_END:
-      return { title: 'Full time', className: 'match-event--goal' };
+      return { title: 'Hết trận', className: 'match-event--goal' };
     case MATCH_EVENT.FREE_KICK:
-      return { title: 'Free kick', className: 'match-event--pass' };
+      return { title: 'Đá phạt', className: 'match-event--pass' };
     case MATCH_EVENT.PASS:
-      return { title: 'Pass', className: 'match-event--pass' };
+      return { title: 'Chuyền bóng', className: 'match-event--pass' };
     case MATCH_EVENT.SHOOT:
-      return { title: 'Shot', className: 'match-event--shot' };
+      return { title: 'Sút', className: 'match-event--shot' };
     case MATCH_EVENT.GOALKEEPER_SAVE:
-      return { title: 'Save', className: 'match-event--defense' };
+      return { title: 'Cứu thua', className: 'match-event--defense' };
     case MATCH_EVENT.DRIBBLE:
-      return { title: 'Carry', className: 'match-event--standard' };
+      return { title: 'Dẫn bóng', className: 'match-event--standard' };
     case MATCH_EVENT.INTERCEPTION:
-      return { title: 'Interception', className: 'match-event--defense' };
+      return { title: 'Cắt bóng', className: 'match-event--defense' };
     case MATCH_EVENT.SKILL_USED:
-      return { title: 'Skill', className: 'match-event--skill' };
+      return { title: 'Kỹ năng', className: 'match-event--skill' };
     case MATCH_EVENT.TACKLE:
-      return { title: 'Tackle', className: 'match-event--defense' };
+      return { title: 'Tắc bóng', className: 'match-event--defense' };
     case MATCH_EVENT.SLIDE_TACKLE:
-      return { title: 'Slide tackle', className: 'match-event--defense' };
+      return { title: 'Xoạc bóng', className: 'match-event--defense' };
     case MATCH_EVENT.OFFSIDE:
-      return { title: 'Offside', className: 'match-event--defense' };
+      return { title: 'Việt vị', className: 'match-event--defense' };
     case MATCH_EVENT.GOAL_RESET:
-      return { title: 'Celebration', className: 'match-event--goal' };
+      return { title: 'Ăn mừng', className: 'match-event--goal' };
     case MATCH_EVENT.FOUL:
-      return { title: 'Foul', className: 'match-event--defense' };
+      return { title: 'Phạm lỗi', className: 'match-event--defense' };
     case MATCH_EVENT.THROW_IN:
-      return { title: 'Throw in', className: 'match-event--pass' };
+      return { title: 'Ném biên', className: 'match-event--pass' };
     case MATCH_EVENT.CORNER_KICK:
-      return { title: 'Corner', className: 'match-event--shot' };
+      return { title: 'Phạt góc', className: 'match-event--shot' };
     case MATCH_EVENT.GOAL_KICK:
-      return { title: 'Goal kick', className: 'match-event--pass' };
+      return { title: 'Phát bóng', className: 'match-event--pass' };
     case MATCH_EVENT.PENALTY:
-      return { title: 'Penalty', className: 'match-event--shot' };
+      return { title: 'Phạt đền', className: 'match-event--shot' };
     case 7:
-      return { title: 'Goal', className: 'match-event--goal' };
+      return { title: 'Bàn thắng', className: 'match-event--goal' };
     default:
       return {
-        title: 'Match update',
+        title: 'Diễn biến',
         className: 'match-event--standard',
       };
   }
@@ -337,12 +345,12 @@ function Scoreboard({
   return (
     <header className="match-scoreboard">
       <div className="match-scoreboard__team">
-        <span className="match-scoreboard__dot match-scoreboard__dot--home" />
+        <span className="match-scoreboard__dot match-scoreboard__dot--home" aria-hidden="true" />
         <span className="match-scoreboard__team-name">{homeTeamName}</span>
       </div>
       <div className="match-scoreboard__center">
         <span className="match-scoreboard__clock">
-          <small>Match time</small>
+          <small>Thời gian</small>
           {snapshot?.clockLabel ?? '00:00'}
         </span>
         <strong className="match-scoreboard__score">
@@ -350,11 +358,14 @@ function Scoreboard({
           <span>:</span>
           {snapshot?.awayScore ?? 0}
         </strong>
-        <span className="match-scoreboard__status">{formatStatus(status, snapshot)}</span>
+        <span className="match-scoreboard__status">
+          <i className="match-scoreboard__live" aria-hidden="true" />
+          {formatStatus(status, snapshot)}
+        </span>
       </div>
       <div className="match-scoreboard__team match-scoreboard__team--away">
         <span className="match-scoreboard__team-name">{awayTeamName}</span>
-        <span className="match-scoreboard__dot match-scoreboard__dot--away" />
+        <span className="match-scoreboard__dot match-scoreboard__dot--away" aria-hidden="true" />
       </div>
     </header>
   );
@@ -435,7 +446,7 @@ const PlayerCircle = memo(function PlayerCircle({
       data-position={player.position}
       style={style}
       role="img"
-      aria-label={`${player.name}, number ${player.jerseyNumber ?? player.id}, ${player.position}, ${player.teamSide} team${player.hasBall ? ', in possession' : ''}`}
+      aria-label={`${player.name}, số ${player.jerseyNumber ?? player.id}, ${player.position}, ${player.teamSide === 'away' ? 'đội khách' : 'đội nhà'}${player.hasBall ? ', đang giữ bóng' : ''}`}
       title={`${player.name} - ${player.position}`}
     >
       <span className="player-ground-ring" aria-hidden="true" />
@@ -451,26 +462,26 @@ const PlayerCircle = memo(function PlayerCircle({
         <span className="player-number">{player.jerseyNumber ?? player.id}</span>
       </div>
       {player.activeSkill ? (
-        <span className="player-skill-badge" title={skillName(player.activeSkill) ?? 'Skill'}>
+        <span className="player-skill-badge" title={skillName(player.activeSkill) ?? 'Kỹ năng'}>
           {skillCode(player.activeSkill)}
         </span>
       ) : null}
       {player.card ? (
         <span
           className={`player-card player-card--${player.card}`}
-          title={player.card === 'red' ? 'Red card' : 'Yellow card'}
-          aria-label={player.card === 'red' ? 'Red card' : 'Yellow card'}
+          title={player.card === 'red' ? 'Thẻ đỏ' : 'Thẻ vàng'}
+          aria-label={player.card === 'red' ? 'Thẻ đỏ' : 'Thẻ vàng'}
         />
       ) : null}
       <span className="player-name">{getPlayerDisplayName(player.name)}</span>
       {player.skillCharges?.length ? (
-        <div className="player-rage-bars" aria-label={`${player.name} skill rage`}>
+        <div className="player-rage-bars" aria-label={`Nộ kỹ năng của ${player.name}`}>
           {player.skillCharges.map((item) => (
             <div
               className="player-rage-bar"
               data-ready={item.charge >= 100}
               key={`${player.id}-${item.skill}`}
-              title={`${skillName(item.skill) ?? 'Skill'} ${Math.round(item.charge)}%`}
+              title={`${skillName(item.skill) ?? 'Kỹ năng'} ${Math.round(item.charge)}%`}
             >
               <span>{skillCode(item.skill)}</span>
               <i style={{ width: `${Math.min(100, Math.max(0, item.charge))}%` }} />
@@ -552,7 +563,7 @@ function Ball({ snapshot, mirrorY }: { snapshot: MatchSnapshot; mirrorY: boolean
       ].join(' ')}
       style={style}
       role="img"
-      aria-label="Ball"
+      aria-label="Bóng"
     >
       <span className="match-ball__trail" aria-hidden="true" />
       <span className="match-ball__panel" aria-hidden="true" />
@@ -570,7 +581,8 @@ const SkillOverlay = memo(function SkillOverlay({ skill }: { skill?: number | nu
       <span className="skill-overlay__wash" />
       <span className="skill-overlay__pulse" />
       <div className="skill-overlay__label">
-        <span>Skill activated</span>
+        <img className="skill-overlay__emblem" src={skillImage(skill)} alt="" />
+        <span>Kích hoạt kỹ năng</span>
         <strong>{skillName(skill)}</strong>
       </div>
     </div>
@@ -603,7 +615,7 @@ const GoalOverlay = memo(function GoalOverlay({
           ))}
         </span>
       ) : null}
-      <strong>GOAL!</strong>
+      <strong>Bàn thắng!</strong>
       <span>{label}</span>
     </div>
   );
@@ -614,9 +626,9 @@ const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({ show }: { sh
 
   return (
     <div className="kickoff-whistle" role="status" aria-live="polite">
-      <i aria-hidden="true" />
-      <strong>WHISTLE</strong>
-      <span>KICK OFF</span>
+      <WhistleIcon className="kickoff-whistle__icon" size={40} />
+      <strong>Giao bóng</strong>
+      <span>Trọng tài thổi còi</span>
     </div>
   );
 });
@@ -650,9 +662,9 @@ function MatchResultOverlay({
       aria-modal="true"
     >
       <section className="match-result-panel">
-        <span className="match-result-panel__eyebrow">Campaign result</span>
-        <strong className="match-result-panel__title">{won ? 'YOU WIN' : 'RETRY'}</strong>
-        <div className="match-result-panel__score" aria-label="Final score">
+        <span className="match-result-panel__eyebrow">Kết quả Campaign</span>
+        <strong className="match-result-panel__title">{won ? 'Chiến thắng' : 'Chưa qua màn'}</strong>
+        <div className="match-result-panel__score" aria-label="Tỉ số chung cuộc">
           <span>{snapshot.homeScore}</span>
           <i>:</i>
           <span>{snapshot.awayScore}</span>
@@ -660,17 +672,17 @@ function MatchResultOverlay({
         <p className="match-result-panel__message">
           {won
             ? campaignCompletion?.campaignCompleted
-              ? 'Stage cleared. You completed this campaign.'
+              ? 'Đã qua màn. Bạn đã hoàn thành chuỗi Campaign này.'
               : campaignCompletion?.nextStageUnlocked
-                ? `Stage ${campaignCompletion.completedLevel} cleared. Stage ${campaignCompletion.unlockedLevel} is now unlocked.`
-                : 'Stage cleared. The next campaign match is now unlocked.'
+                ? `Đã qua màn ${campaignCompletion.completedLevel}. Màn ${campaignCompletion.unlockedLevel} đã được mở khoá.`
+                : 'Đã qua màn. Trận Campaign tiếp theo đã được mở khoá.'
             : draw
-              ? 'The match ended level. Win this stage to advance.'
-              : 'This stage remains locked. Rebuild and fight again.'}
+              ? 'Trận đấu hoà. Bạn cần thắng để qua màn này.'
+              : 'Màn này vẫn bị khoá. Điều chỉnh đội hình rồi đá lại.'}
         </p>
         {won && rewardGranted > 0 ? (
           <div className="match-result-panel__reward">
-            <span>Reward earned</span>
+            <span>Phần thưởng</span>
             <strong>+{rewardGranted.toLocaleString()}</strong>
           </div>
         ) : null}
@@ -682,7 +694,7 @@ function MatchResultOverlay({
               className="match-result-button match-result-button--primary"
               onClick={onContinue}
             >
-              Continue Campaign
+              Tiếp tục Campaign
             </button>
           ) : (
             <>
@@ -692,10 +704,10 @@ function MatchResultOverlay({
                 disabled={isRetrying}
                 onClick={onRetry}
               >
-                {isRetrying ? 'Resetting...' : 'Retry Match'}
+                {isRetrying ? 'Đang đặt lại…' : 'Đá lại trận'}
               </button>
               <button type="button" className="match-result-button" onClick={onContinue}>
-                Back to Campaign
+                Về Campaign
               </button>
             </>
           )}

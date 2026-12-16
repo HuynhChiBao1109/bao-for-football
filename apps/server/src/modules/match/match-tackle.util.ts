@@ -38,6 +38,8 @@ export type TackleEvaluation = {
   timingQuality: number;
   fromBehind: boolean;
   highRiskFromBehind: boolean;
+  /** The duel was forced by the carrier (take-on, carry into, tight release). */
+  forced?: boolean;
 };
 
 export type TackleEvaluationInput = {
@@ -68,6 +70,12 @@ export type TackleEvaluationInput = {
   hasTankTackle: boolean;
   state?: PlayerTackleState | null;
   decisionRoll: number;
+  /**
+   * The carrier is taking the defender on / running into him: the defender
+   * must contest the ball instead of waiting for a better touch (plan.md 1.6).
+   * Cooldown, recovery and reach still apply.
+   */
+  forceChallenge?: boolean;
 };
 
 export type TackleResolution = {
@@ -99,10 +107,30 @@ export type TackleResolutionInput = {
   deflectionSideRoll: number;
 };
 
+export const TACKLE_BALANCE = Object.freeze({
+  standingFoulBase: 0.27,
+  slidingFoulBase: 0.22,
+  yellowBase: 0.07,
+  yellowPerSeverity: 0.6,
+  /** Foul chance multiplier for a defender already on a yellow card. */
+  bookedFoulFactor: 0.7,
+  /** Severity above which a foul can be a straight red. */
+  directRedSeverity: 0.55,
+  /** Defender success in a forced duel at equal ratings, and weight of the rating gap. */
+  forcedDuelBase: 0.5,
+  forcedDuelQualityWeight: 1.3,
+  /** Extra foul chance for a forced challenge from behind. */
+  forcedRearFoulPenalty: 0.22,
+  /** Base willingness of a pressing defender in reach to commit. */
+  commitmentBase: 0.32,
+});
+
 const STANDING_REACH_METERS = 2.35;
 const SLIDING_REACH_METERS = 4.65;
 const CONTAIN_DISTANCE_METERS = 11;
 const FROM_BEHIND_DOT = -0.28;
+/** Distance the carrier covers toward the defender during a forced duel (plan.md 1.6). */
+const FORCED_CHALLENGE_EXTRA_REACH_METERS = 2.5;
 
 export function createIdleTackleState(): PlayerTackleState {
   return {
@@ -265,6 +293,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     timingQuality,
     fromBehind,
     highRiskFromBehind,
+    forced: Boolean(input.forceChallenge),
   };
 
   if (state.phase === "commit" || state.phase === "recovery") {
@@ -275,8 +304,10 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   }
 
   const tankReachBonus = input.hasTankTackle ? 0.45 : 0;
-  const standingReach = STANDING_REACH_METERS + tankReachBonus;
-  const slidingReach = SLIDING_REACH_METERS + tankReachBonus;
+  // A carrier running at the defender closes the gap during the frame.
+  const duelReachBonus = input.forceChallenge ? FORCED_CHALLENGE_EXTRA_REACH_METERS : 0;
+  const standingReach = STANDING_REACH_METERS + tankReachBonus + duelReachBonus;
+  const slidingReach = SLIDING_REACH_METERS + tankReachBonus + duelReachBonus;
   const closestContact = Math.min(distanceToCarrierMeters, distanceToBallMeters);
   if (closestContact > CONTAIN_DISTANCE_METERS) {
     return { ...base, action: "hold", reason: "too_far", style: null };
@@ -284,7 +315,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   if (closestContact > slidingReach) {
     return { ...base, action: "approach", reason: "contain", style: null };
   }
-  if (fromBehind && !highRiskFromBehind) {
+  if (fromBehind && !highRiskFromBehind && !input.forceChallenge) {
     return { ...base, action: "approach", reason: "bad_angle", style: null };
   }
 
@@ -296,7 +327,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     distanceToCarrierMeters > STANDING_REACH_METERS * 0.72;
   const style: TackleStyle = needsSlide || emergencySlide ? "sliding" : "standing";
   const commitmentScore = clamp(
-    0.2 +
+    TACKLE_BALANCE.commitmentBase +
       defenderQuality * 0.2 -
       carrierQuality * 0.1 +
       timingQuality * 0.26 +
@@ -309,7 +340,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     0.92,
   );
 
-  if (input.decisionRoll > commitmentScore) {
+  if (!input.forceChallenge && input.decisionRoll > commitmentScore) {
     return { ...base, action: "approach", reason: "wait_for_touch", style: null };
   }
 
@@ -326,10 +357,17 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     0,
     1,
   );
-  const rearPenalty = evaluation.fromBehind ? (evaluation.highRiskFromBehind ? 0.2 : 0.5) : 0;
+  const rearPenalty = evaluation.fromBehind
+    ? evaluation.forced
+      ? TACKLE_BALANCE.forcedRearFoulPenalty
+      : evaluation.highRiskFromBehind
+        ? 0.2
+        : 0.5
+    : 0;
   const skillBonus = input.hasTankTackle ? 0.12 : 0;
-  const foulChance = clamp(
-    (style === "sliding" ? 0.13 : 0.045) +
+  // plan.md 1.6: calibrated so ~1 challenge in 4–5 is a foul.
+  const rawFoulChance = clamp(
+    (style === "sliding" ? TACKLE_BALANCE.slidingFoulBase : TACKLE_BALANCE.standingFoulBase) +
       rearPenalty +
       excessiveClosingSpeed * (style === "sliding" ? 0.17 : 0.08) +
       Math.max(0, -qualityDelta) * 0.16 +
@@ -339,16 +377,30 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     0.015,
     0.72,
   );
-  const successChance = clamp(
-    (style === "sliding" ? 0.46 : 0.55) +
-      qualityDelta * 0.38 +
-      evaluation.timingQuality * 0.25 +
-      skillBonus -
-      rearPenalty * 0.32 -
-      excessiveClosingSpeed * 0.1,
-    0.12,
-    input.hasTankTackle ? 0.91 : 0.84,
-  );
+  // A booked player tackles with more care (fewer second yellows).
+  const foulChance =
+    input.currentCard === "yellow" ? rawFoulChance * TACKLE_BALANCE.bookedFoulFactor : rawFoulChance;
+  // Forced duels are even contests decided mostly by the rating gap
+  // (plan.md 1.6); a defender choosing his moment keeps the timing edge.
+  const successChance = evaluation.forced
+    ? clamp(
+        TACKLE_BALANCE.forcedDuelBase +
+          qualityDelta * TACKLE_BALANCE.forcedDuelQualityWeight +
+          skillBonus -
+          rearPenalty * 0.32,
+        0.15,
+        input.hasTankTackle ? 0.88 : 0.8,
+      )
+    : clamp(
+        (style === "sliding" ? 0.46 : 0.55) +
+          qualityDelta * 0.38 +
+          evaluation.timingQuality * 0.25 +
+          skillBonus -
+          rearPenalty * 0.32 -
+          excessiveClosingSpeed * 0.1,
+        0.12,
+        input.hasTankTackle ? 0.91 : 0.84,
+      );
   const recoveryTicks =
     style === "sliding"
       ? 5 + (evaluation.fromBehind || excessiveClosingSpeed > 0.5 ? 1 : 0)
@@ -365,8 +417,14 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       0,
       0.9,
     );
-    const directRedChance = clamp(severity - 0.52, 0, 0.38);
-    const yellowChance = clamp(0.32 + severity * 0.72, 0.24, 0.92);
+    const directRedChance = clamp(severity - TACKLE_BALANCE.directRedSeverity, 0, 0.3);
+    // Most fouls are not booked: ~10–15 % of routine fouls, far more for
+    // reckless (fast, sliding, from behind) ones.
+    const yellowChance = clamp(
+      TACKLE_BALANCE.yellowBase + severity * TACKLE_BALANCE.yellowPerSeverity,
+      TACKLE_BALANCE.yellowBase,
+      0.85,
+    );
     const card: TackleCard =
       input.currentCard === "red" ||
       input.cardRoll < directRedChance ||

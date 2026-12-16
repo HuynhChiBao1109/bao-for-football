@@ -1,3 +1,4 @@
+import { toCoreMatchRole } from "./match-roles.util";
 import { EPlayerSkill, getPlayerSkillSlug } from "src/modules/player/enum/player-skill.enum";
 import {
   DEFAULT_PLAYER_AI_PROFILE,
@@ -13,6 +14,8 @@ import {
 } from "src/modules/team/team-tactics";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
+import { isLoftedPassStyle, resolvePassInterception } from "./match-pass-interception.util";
+import { getShotRangeMeters } from "./match-shot-range.util";
 import {
   buildLightningDribbleTrajectory,
   buildEagleEyePassTrajectory,
@@ -21,6 +24,7 @@ import {
   getSkillLabel,
   resolveSkillActivation,
   TrajectoryPoint,
+  tryActivateSkill,
 } from "./match-skills.util";
 import {
   getTacticalTarget,
@@ -697,8 +701,10 @@ function updateMatchSummary(input: {
   if (
     event === EMatchEvent.SHOOT ||
     event === EMatchEvent.GOALKEEPER_SAVE ||
-    event === EMatchEvent.GOAL
+    event === EMatchEvent.GOAL ||
+    event === EMatchEvent.BLOCK
   ) {
+    // Blocked shots are attempts too (plan.md 1.3); they are never on target.
     summary[eventSide].shots += 1;
     if (event === EMatchEvent.GOALKEEPER_SAVE || event === EMatchEvent.GOAL) {
       summary[eventSide].shotsOnTarget += 1;
@@ -1035,8 +1041,10 @@ export function generateNextMatchTick(input: {
   // Frame ids are consecutive from 0, so this equals the number of frames so
   // far without requiring the whole history.
   const frameId = getNextFrameId(latestTick ?? null);
-  const homeLineup = input.homeLineup.map(toInternalLineupPlayer);
-  const awayLineup = input.awayLineup.map(toInternalLineupPlayer);
+  // plan.md 1.1: a player shown a red card in the previous frame leaves the
+  // pitch here, so no AI, pressing or contest sees him again.
+  const homeLineup = applySendOffs(input.homeLineup.map(toInternalLineupPlayer));
+  const awayLineup = applySendOffs(input.awayLineup.map(toInternalLineupPlayer));
   addTickSkillCharge([...homeLineup, ...awayLineup]);
 
   if (!homeLineup.length || !awayLineup.length) {
@@ -1837,6 +1845,8 @@ export function generateNextMatchTick(input: {
     nextTick: actionTick,
   });
   if (cornerDelivery) {
+    const isCornerKeeperSave = cornerDelivery.event === EMatchEvent.GOALKEEPER_SAVE;
+    const cornerAttackingSide: Side = cornerDelivery.actor.side === "home" ? "away" : "home";
     const homeScore =
       Number(latestTick.homeScore ?? 0) +
       (cornerDelivery.isGoal && cornerDelivery.possession === "home" ? 1 : 0);
@@ -1861,9 +1871,11 @@ export function generateNextMatchTick(input: {
       highlight: createHighlight(
         cornerDelivery.event,
         `Tick ${nextTickValue}: ${cornerDelivery.label}`,
-        cornerDelivery.possession,
-        cornerDelivery.actor.userPlayerId,
-        cornerDelivery.secondaryPlayerId,
+        // A keeper save is still the attacking side's shot: credit it to them,
+        // with the header taker as actor, like open-play saves (plan.md 1.3).
+        isCornerKeeperSave ? cornerAttackingSide : cornerDelivery.possession,
+        isCornerKeeperSave ? cornerDelivery.secondaryPlayerId : cornerDelivery.actor.userPlayerId,
+        isCornerKeeperSave ? cornerDelivery.actor.userPlayerId : cornerDelivery.secondaryPlayerId,
         null,
       ),
       activeSkill: null,
@@ -2107,8 +2119,11 @@ export function generateNextMatchTick(input: {
 
     const isGoalkeeperParryLooseBall = looseBallContest.event === EMatchEvent.GOALKEEPER_SAVE;
     const isSlideTackleLooseBall = looseBallContest.event === EMatchEvent.SLIDE_TACKLE;
+    // A blocked shot is counted once, on the shot frame; the scramble after it
+    // is a contest like a parry rebound (plan.md 1.3).
+    const isBlockedShotLooseBall = looseBallContest.event === EMatchEvent.BLOCK;
     const looseEvent =
-      isGoalkeeperParryLooseBall || isSlideTackleLooseBall
+      isGoalkeeperParryLooseBall || isSlideTackleLooseBall || isBlockedShotLooseBall
         ? EMatchEvent.TACKLE
         : looseBallContest.event;
     const looseActorId = isGoalkeeperParryLooseBall
@@ -2118,7 +2133,9 @@ export function generateNextMatchTick(input: {
       ? `Tick ${nextTickValue}: bong bat ra sau pha can pha, ${looseBallContest.receiver.shortName} va ${looseBallContest.challenger?.shortName ?? "doi thu"} lao vao`
       : isSlideTackleLooseBall
         ? `Tick ${nextTickValue}: bong bat ra sau cu xoac, ${looseBallContest.receiver.shortName} va ${looseBallContest.challenger?.shortName ?? "doi thu"} lao vao`
-        : `Tick ${nextTickValue}: ${looseBallContest.receiver.shortName} va ${looseBallContest.challenger?.shortName ?? "doi thu"} lao vao bong loi`;
+        : isBlockedShotLooseBall
+          ? `Tick ${nextTickValue}: bong bat ra sau cu chan, ${looseBallContest.receiver.shortName} va ${looseBallContest.challenger?.shortName ?? "doi thu"} lao vao`
+          : `Tick ${nextTickValue}: ${looseBallContest.receiver.shortName} va ${looseBallContest.challenger?.shortName ?? "doi thu"} lao vao bong loi`;
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -2253,6 +2270,7 @@ export function generateNextMatchTick(input: {
             nextTick: actionTick,
             latestEvent: latestTick.highlight?.event ?? null,
             forcedShotStyle: attackingDecision.selected.shotStyle,
+            forcedExpectedGoal: attackingDecision.selected.shot?.expectedGoalValue,
           },
           true,
         )
@@ -2296,8 +2314,9 @@ export function generateNextMatchTick(input: {
       pressId: keeper.userPlayerId,
       keeperAction: shotAction.keeperAction,
       forceLooseBall:
-        shotAction.event === EMatchEvent.GOALKEEPER_SAVE &&
-        shotAction.shotMetadata.goalkeeperAction === "parry",
+        Boolean(shotAction.forceLooseBall) ||
+        (shotAction.event === EMatchEvent.GOALKEEPER_SAVE &&
+          shotAction.shotMetadata.goalkeeperAction === "parry"),
       forceAttachBall: shotAction.forceAttachBall,
       durationMsOverride: shotAction.durationMsOverride,
       setPieceTargetsOverride: mergeAttackingTargets(
@@ -2338,7 +2357,34 @@ export function generateNextMatchTick(input: {
     };
   }
 
-  if (tempoDecision.kind !== "pass") {
+  // plan.md 1.6: a presser tight on a passer sometimes gets to the ball (or
+  // fouls) before the release. A beaten challenge lets the pass go normally.
+  const releaseChallenge = (() => {
+    const presser = tempoDecision.pressDefender;
+    if (tempoDecision.kind !== "pass" || !presser) return null;
+    if (hasPostChallengeControlProtection(previousTicks, actor.userPlayerId)) return null;
+    const presserPosition = getPlayerPosition(previousPositionState, presser);
+    if (distance(presserPosition, latestTick.ball) > TAKE_ON_BALANCE.releaseChallengeDistanceUnits) {
+      return null;
+    }
+    const roll = createDeterministicSkillRandom(
+      actionTick * 7 + 5,
+      actor.userPlayerId * 31 + presser.userPlayerId,
+    )();
+    if (roll >= TAKE_ON_BALANCE.releaseChallengeChance) return null;
+    const decision = resolveDebugDefensiveAction({
+      defender: presser,
+      actor,
+      ball: latestTick.ball,
+      ballTarget: tempoDecision.ballTarget,
+      previousPositionState,
+      nextTick: actionTick,
+      forceChallenge: true,
+    });
+    return decision && decision.outcome !== "beaten" ? decision : null;
+  })();
+
+  if (tempoDecision.kind !== "pass" || releaseChallenge) {
     const dribbleDuel = evaluateDribbleDuelContext({
       actor,
       defending,
@@ -2348,8 +2394,24 @@ export function generateNextMatchTick(input: {
       previousPositionState,
       pressDefender: tempoDecision.pressDefender,
     });
+    // plan.md 1.6: a take-on, or a carry straight into a facing defender at
+    // close range, is a real duel. The facing defender must contest it; the
+    // tackle model decides won / beaten / loose ball / foul.
+    const duelDefender = dribbleDuel.defender;
+    const duelDefenderPosition = duelDefender
+      ? getPlayerPosition(previousPositionState, duelDefender)
+      : null;
+    const forceChallenge = Boolean(
+      duelDefender &&
+        duelDefenderPosition &&
+        distance(duelDefenderPosition, latestTick.ball) <= TAKE_ON_BALANCE.duelDistanceUnits &&
+        (attackingDecision.selected.kind === "dribble" ||
+          (attackingDecision.selected.kind === "carry_ball" &&
+            (duelDefenderPosition.y - latestTick.ball.y) * attackDirection(possession) >= -1)),
+    );
+    // A ready dribble skill fires in a take-on or in a forced duel (plan.md 1.2).
     const dribbleSkill =
-      attackingDecision.selected.kind === "dribble"
+      attackingDecision.selected.kind === "dribble" || forceChallenge
         ? resolveDribbleSkill(actor, {
             canUseSkill: dribbleDuel.canUseSkill,
           })
@@ -2377,15 +2439,28 @@ export function generateNextMatchTick(input: {
       previousTicks,
       actor.userPlayerId,
     );
-    const tackleDecision =
-      tempoDecision.pressDefender != null && !magicEvadesPressure && !hasProtectedControl
+    // A presser already at the carrier (any angle) also has to make a
+    // challenge; challenges from behind carry the higher foul risk.
+    const presserPosition = tempoDecision.pressDefender
+      ? getPlayerPosition(previousPositionState, tempoDecision.pressDefender)
+      : null;
+    const presserChallenge = Boolean(
+      !forceChallenge &&
+        presserPosition &&
+        distance(presserPosition, latestTick.ball) <= TAKE_ON_BALANCE.presserDuelDistanceUnits,
+    );
+    const challenger = forceChallenge ? duelDefender : tempoDecision.pressDefender;
+    const tackleDecision = releaseChallenge
+      ? releaseChallenge
+      : challenger != null && !magicEvadesPressure && !hasProtectedControl
         ? resolveDebugDefensiveAction({
-            defender: tempoDecision.pressDefender,
+            defender: challenger,
             actor,
             ball: latestTick.ball,
             ballTarget: tempoDecision.ballTarget,
             previousPositionState,
             nextTick: actionTick,
+            forceChallenge: forceChallenge || presserChallenge,
           })
         : null;
 
@@ -2396,7 +2471,7 @@ export function generateNextMatchTick(input: {
         hasSkill: tackleDecision.skill != null,
       });
       const tacklePlayerTargets = getTacklePlayerTargets({
-        defender: tempoDecision.pressDefender,
+        defender: challenger,
         actor,
         ball: latestTick.ball,
         positionState: previousPositionState,
@@ -2423,15 +2498,15 @@ export function generateNextMatchTick(input: {
           ),
           highlight: createHighlight(
             EMatchEvent.FOUL,
-            `Tick ${nextTickValue}: ${tempoDecision.pressDefender.shortName} ${tackleDecision.label} voi ${actor.shortName}`,
+            `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label} voi ${actor.shortName}`,
             possession,
             actor.userPlayerId,
-            tempoDecision.pressDefender.userPlayerId,
+            challenger.userPlayerId,
             null,
           ),
           activeSkill: null,
           focusId: actor.userPlayerId,
-          pressId: tempoDecision.pressDefender.userPlayerId,
+          pressId: challenger.userPlayerId,
           durationMsOverride: tackleDurationMs,
           forceLooseBall: true,
           setPieceTargetsOverride: tacklePlayerTargets,
@@ -2446,10 +2521,10 @@ export function generateNextMatchTick(input: {
             minute,
             teamId: actor.teamId,
             actorPlayerId: actor.userPlayerId,
-            secondaryPlayerId: tempoDecision.pressDefender.userPlayerId,
+            secondaryPlayerId: challenger.userPlayerId,
             payload: {
               label: snapshot.highlight.label,
-              foulByPlayerId: tempoDecision.pressDefender.userPlayerId,
+              foulByPlayerId: challenger.userPlayerId,
               fouledPlayerId: actor.userPlayerId,
               freeKickSide: possession,
               from: { x: latestTick.ball.x, y: latestTick.ball.y },
@@ -2492,10 +2567,10 @@ export function generateNextMatchTick(input: {
             EMatchEvent.DRIBBLE,
             `Tick ${nextTickValue}: ${actor.shortName} vuot qua pha ${
               tackleDecision.style === "sliding" ? "xoac bong" : "tac bong"
-            } cua ${tempoDecision.pressDefender.shortName}`,
+            } cua ${challenger.shortName}`,
             possession,
             actor.userPlayerId,
-            tempoDecision.pressDefender.userPlayerId,
+            challenger.userPlayerId,
             null,
           ),
           activeSkill: null,
@@ -2515,7 +2590,7 @@ export function generateNextMatchTick(input: {
             minute,
             teamId: actor.teamId,
             actorPlayerId: actor.userPlayerId,
-            secondaryPlayerId: tempoDecision.pressDefender.userPlayerId,
+            secondaryPlayerId: challenger.userPlayerId,
             payload: {
               label: snapshot.highlight.label,
               from: { x: latestTick.ball.x, y: latestTick.ball.y },
@@ -2523,7 +2598,7 @@ export function generateNextMatchTick(input: {
               tackleStyle: tackleDecision.style,
               tackleOutcome: tackleDecision.outcome,
               defenderRecoveryUntilTick:
-                tempoDecision.pressDefender.tackleState?.recoveryUntilTick ?? null,
+                challenger.tackleState?.recoveryUntilTick ?? null,
               distanceToCarrierMeters: tackleDecision.distanceToCarrierMeters,
               ballDistanceAtChallenge: tackleDecision.ballDistanceAtChallenge,
               approachDot: tackleDecision.approachDot,
@@ -2549,7 +2624,7 @@ export function generateNextMatchTick(input: {
         possession: newPossession,
         homeLineup,
         awayLineup,
-        ballOwner: tempoDecision.pressDefender,
+        ballOwner: challenger,
         ball: tackleDecision.target,
         ballPath: pathBetween(
           { x: latestTick.ball.x, y: latestTick.ball.y },
@@ -2557,14 +2632,14 @@ export function generateNextMatchTick(input: {
         ),
         highlight: createHighlight(
           tackleDecision.event,
-          `Tick ${nextTickValue}: ${tempoDecision.pressDefender.shortName} ${tackleDecision.label}`,
+          `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label}`,
           newPossession,
-          tempoDecision.pressDefender.userPlayerId,
+          challenger.userPlayerId,
           actor.userPlayerId,
           tackleDecision.skill ?? null,
         ),
         activeSkill: tackleDecision.skill ?? null,
-        focusId: tempoDecision.pressDefender.userPlayerId,
+        focusId: challenger.userPlayerId,
         pressId: actor.userPlayerId,
         durationMsOverride: tackleDurationMs,
         forceLooseBall: tackleDecision.outcome === "loose_ball",
@@ -2579,8 +2654,8 @@ export function generateNextMatchTick(input: {
         event: {
           event: tackleDecision.event,
           minute,
-          teamId: tempoDecision.pressDefender.teamId,
-          actorPlayerId: tempoDecision.pressDefender.userPlayerId,
+          teamId: challenger.teamId,
+          actorPlayerId: challenger.userPlayerId,
           secondaryPlayerId: actor.userPlayerId,
           payload: {
             label: snapshot.highlight.label,
@@ -2828,7 +2903,8 @@ export function generateNextMatchTick(input: {
     };
   }
 
-  if (defensiveAction && pressDefender) {
+  const interceptor = defensiveAction?.defender ?? null;
+  if (defensiveAction && interceptor) {
     const newPossession: Side = possession === "home" ? "away" : "home";
     const recoveredBall = {
       x: defensiveAction.target.x,
@@ -2846,20 +2922,20 @@ export function generateNextMatchTick(input: {
       possession: newPossession,
       homeLineup,
       awayLineup,
-      ballOwner: pressDefender,
+      ballOwner: interceptor,
       ball: recoveredBall,
       ballPath: retargetMatchTrajectory(intendedPassBallPath, recoveredBall),
       highlight: createHighlight(
         EMatchEvent.INTERCEPTION,
-        `Tick ${nextTickValue}: ${pressDefender.shortName} ${defensiveAction.label}`,
+        `Tick ${nextTickValue}: ${interceptor.shortName} ${defensiveAction.label}`,
         newPossession,
-        pressDefender.userPlayerId,
+        interceptor.userPlayerId,
         actor.userPlayerId,
         null,
       ),
       activeSkill: null,
       durationMsOverride: passPresentation.durationMs,
-      focusId: pressDefender.userPlayerId,
+      focusId: interceptor.userPlayerId,
       pressId: actor.userPlayerId,
       attackingDecision,
       positionState: previousPositionState,
@@ -2870,8 +2946,8 @@ export function generateNextMatchTick(input: {
       event: {
         event: EMatchEvent.INTERCEPTION,
         minute,
-        teamId: pressDefender.teamId,
-        actorPlayerId: pressDefender.userPlayerId,
+        teamId: interceptor.teamId,
+        actorPlayerId: interceptor.userPlayerId,
         secondaryPlayerId: actor.userPlayerId,
         payload: {
           label: snapshot.highlight.label,
@@ -3382,6 +3458,56 @@ function finishAction(
   return { action, ballPath: buildBallPath(action, input.random), homeScore, awayScore };
 }
 
+/**
+ * Removes red-carded players and patches the shape (plan.md 1.1):
+ * - keeper sent off: the centre back nearest the goal takes the gloves, and a
+ *   midfielder drops into his place;
+ * - defender sent off: the nearest DM / CM drops into the back line;
+ * - midfielder or forward sent off: the team plays one short in that line.
+ */
+function applySendOffs<T extends InternalLineupPlayer>(lineup: T[]): T[] {
+  const sentOff = lineup.filter((player) => player.card === "red");
+  if (!sentOff.length) return lineup;
+  const active = lineup.filter((player) => player.card !== "red");
+  sentOff.forEach((player) => fillVacatedSlot(active, player));
+  return active;
+}
+
+function fillVacatedSlot(active: InternalLineupPlayer[], removed: InternalLineupPlayer) {
+  const role = normalizeRole(removed.role);
+  const nearestTo = (candidates: InternalLineupPlayer[]) =>
+    [...candidates].sort(
+      (left, right) =>
+        distance(left.anchors, removed.anchors) - distance(right.anchors, removed.anchors) ||
+        left.userPlayerId - right.userPlayerId,
+    )[0] ?? null;
+
+  if (role === "GK") {
+    const stand =
+      nearestTo(active.filter((player) => normalizeRole(player.role) === "CB")) ??
+      nearestTo(active.filter((player) => normalizeRole(player.role) !== "GK"));
+    if (!stand) return;
+    const vacated = { ...stand, anchors: { ...stand.anchors } };
+    takeOverSlot(stand, removed);
+    fillVacatedSlot(active, vacated);
+    return;
+  }
+  if (role === "CB" || role === "FB") {
+    const filler = nearestTo(
+      active.filter((player) => ["DM", "CM"].includes(normalizeRole(player.role))),
+    );
+    if (filler) takeOverSlot(filler, removed);
+  }
+}
+
+function takeOverSlot(player: InternalLineupPlayer, slotOwner: InternalLineupPlayer) {
+  player.role = slotOwner.role;
+  player.displayRole = slotOwner.displayRole;
+  player.anchors = { ...slotOwner.anchors };
+  player.homeX = slotOwner.anchors.x;
+  player.homeY = slotOwner.anchors.y;
+}
+
 function toInternalLineupPlayer(player: MatchRenderPlayer): InternalLineupPlayer {
   const skills = Array.isArray(player.skills) ? player.skills : [];
   return {
@@ -3577,6 +3703,7 @@ function resolveAttackingUtilityDecision(input: {
     awayScore: input.awayScore,
     possessionTicks: input.possessionTicks,
     ball: input.ball,
+    playerDeficit: input.defending.length - input.attacking.length,
   });
   const tactics: AttackingTactics = applyMatchAttackingFlow(baseTactics, flow);
 
@@ -3715,6 +3842,7 @@ function resolveDefensiveUtilityPlan(input: {
     awayScore: input.awayScore,
     possessionTicks: input.possessionTicks,
     ball: input.ball,
+    playerDeficit: input.attacking.length - input.defending.length,
   });
   const tactics: DefensiveTactics = applyMatchDefensiveFlow(baseTactics, flow);
 
@@ -5191,9 +5319,24 @@ function resolveDebugPassingAction(input: {
       score: 0,
     };
   const pressDefender = selected.lane.defender ?? input.defending[0];
-  const activeSkill = eagleEyePass ? buildUpSkill : null;
-  const estimatedCompletion =
-    "completionProbability" in selected
+  // plan.md 1.2: with the utility AI choosing every pass, Eagle Eye upgrades
+  // the chosen pass when it is worth it (a line-breaking, long or switching
+  // ball): it cannot be intercepted and uses the skill trajectory.
+  const eagleEyeUpgradesChosenPass = Boolean(
+    forcedSelected &&
+      buildUpSkill === EPlayerSkill.EAGLE_EYE &&
+      isEagleEyeWorthyPass({
+        passStyle: forcedSelected.passStyle,
+        from: input.ball,
+        to: forcedSelected.ballTarget,
+        possession: input.possession,
+      }),
+  );
+  const eagleEyeActive = Boolean(eagleEyePass) || eagleEyeUpgradesChosenPass;
+  const activeSkill = eagleEyeActive ? EPlayerSkill.EAGLE_EYE : null;
+  const estimatedCompletion = eagleEyeUpgradesChosenPass
+    ? Math.max(0.95, Number(forcedSelected.completionProbability))
+    : "completionProbability" in selected
       ? Number(selected.completionProbability)
       : eagleEyePass
         ? 0.98
@@ -5217,18 +5360,16 @@ function resolveDebugPassingAction(input: {
       "triangleRunner" in selected
         ? (selected.triangleRunner as InternalLineupPlayer | null)
         : null,
-    interception: eagleEyePass
+    interception: eagleEyeActive
       ? null
       : resolveDebugPassInterception({
-          defender: pressDefender,
           actor: input.actor,
           receiver: selected.player,
+          defending: input.defending,
+          previousPositionState: input.previousPositionState,
           ball: input.ball,
           ballTarget: selected.ballTarget,
-          laneDistance: selected.lane.distance,
-          laneScore: selected.lane.score,
           passStyle: selected.passStyle,
-          estimatedCompletion,
           nextTick: input.nextTick,
         }),
   };
@@ -5824,81 +5965,61 @@ function evaluateOneTwoPattern(input: {
 }
 
 function resolveDebugPassInterception(input: {
-  defender: InternalLineupPlayer | null;
   actor: InternalLineupPlayer;
   receiver: InternalLineupPlayer;
+  defending: InternalLineupPlayer[];
+  previousPositionState: PositionState;
   ball: TrajectoryPoint;
   ballTarget: TrajectoryPoint;
-  laneDistance: number;
-  laneScore: number;
   passStyle: PassStyle;
-  estimatedCompletion: number;
   nextTick: number;
-}): { label: string; target: TrajectoryPoint } | null {
-  if (!input.defender || !Number.isFinite(input.laneDistance)) {
-    return null;
-  }
-
-  const passerQuality = input.actor.raw.stats.pass * 0.55 + input.actor.raw.stats.vision * 0.45;
-  const defenderQuality =
-    input.defender.raw.stats.tackle * 0.5 +
-    input.defender.raw.stats.speed * 0.3 +
-    input.defender.raw.stats.acceleration * 0.2;
-  const laneRisk = 1 - input.laneScore;
-  const qualityRisk = clamp((defenderQuality - passerQuality + 18) / 110, 0, 0.28);
-  const immediateLaneThreat = input.laneDistance <= 3.5 ? 0.14 : input.laneDistance <= 5 ? 0.05 : 0;
-  const styleRiskMultiplier =
-    input.passStyle === "lob" || input.passStyle === "long"
-      ? 0.52
-      : input.passStyle === "switch"
-        ? 0.42
-        : input.passStyle === "cross"
-          ? 0.62
-          : input.passStyle === "through" || input.passStyle === "cut_back"
-            ? 1.08
-            : input.passStyle === "one_touch"
-              ? 0.9
-              : 1;
-  const completionRisk = clamp(1 - input.estimatedCompletion, 0, 1);
-  const risk = clamp(
-    (laneRisk * 0.32 + qualityRisk + immediateLaneThreat + completionRisk * 0.3) *
-      styleRiskMultiplier,
-    0,
-    input.passStyle === "short" || input.passStyle === "back" ? 0.72 : 0.58,
-  );
-  const deterministicRoll =
-    ((input.nextTick * 17 + input.defender.userPlayerId * 13 + input.receiver.userPlayerId * 7) %
-      100) /
-    100;
-
-  const minimumRiskToIntercept =
-    input.passStyle === "lob" ||
-    input.passStyle === "long" ||
-    input.passStyle === "switch" ||
-    input.passStyle === "cross"
-      ? 0.4
-      : 0.5;
-
-  if (risk < minimumRiskToIntercept || deterministicRoll > risk) {
-    return null;
-  }
-
-  const interceptionPoint = closestPointOnSegment(
-    input.defender.anchors,
-    input.ball,
-    input.ballTarget,
-  );
-  const contestedPoint = {
-    x: clamp(lerp(interceptionPoint.x, input.defender.anchors.x, 0.45), 5, 95),
-    y: clamp(lerp(interceptionPoint.y, input.defender.anchors.y, 0.45), 5, 95),
-  };
+}): { label: string; target: TrajectoryPoint; defender: InternalLineupPlayer } | null {
+  // Real positions and velocities, ball travel time vs defender reach; see
+  // match-pass-interception.util.ts (plan.md 1.5).
+  const lofted = isLoftedPassStyle(input.passStyle);
+  const stats = input.actor.raw.stats;
+  const passerAccuracy = lofted
+    ? stats.longPass * 0.6 + stats.vision * 0.4
+    : stats.pass * 0.6 + stats.vision * 0.4;
+  const defenders = input.defending
+    .filter((player) => normalizeRole(player.role) !== "GK")
+    .map((player) => {
+      const state = input.previousPositionState.players.get(player.userPlayerId);
+      return {
+        id: player.userPlayerId,
+        position: state ? { x: state.x, y: state.y } : player.anchors,
+        velocity: { x: Number(state?.vx ?? 0), y: Number(state?.vy ?? 0) },
+        speed: player.raw.stats.speed,
+        acceleration: player.raw.stats.acceleration,
+        tackle: player.raw.stats.tackle,
+      };
+    });
+  const result = resolvePassInterception({
+    from: input.ball,
+    to: input.ballTarget,
+    receiverPosition: getPlayerPosition(input.previousPositionState, input.receiver),
+    passStyle: input.passStyle,
+    passerAccuracy,
+    defenders,
+    random: createDeterministicSkillRandom(
+      input.nextTick * 31 + 7,
+      input.actor.userPlayerId * 101 + input.receiver.userPlayerId,
+    ),
+  });
+  const defender = result
+    ? input.defending.find((player) => player.userPlayerId === result.defenderId)
+    : null;
+  if (!result || !defender) return null;
 
   return {
     label:
-      input.passStyle === "lob" || input.passStyle === "long" || input.passStyle === "cross"
+      result.kind === "aerial"
         ? "doc duoc diem roi bong"
-        : "cat duong chuyen",
-    target: moveToward(input.ball, contestedPoint, PASS_SPEED_UNITS_PER_TICK),
+        : result.kind === "reception"
+          ? "doc truoc nguoi nhan"
+          : "cat duong chuyen",
+    target: { x: clamp(result.point.x, 3, 97), y: clamp(result.point.y, 3, 97) },
+    defender,
   };
 }
 
@@ -6342,6 +6463,8 @@ function resolveDebugDefensiveAction(input: {
   ballTarget: TrajectoryPoint;
   previousPositionState: PositionState;
   nextTick: number;
+  /** Duel forced by a take-on or a carry into the defender (plan.md 1.6). */
+  forceChallenge?: boolean;
 }): {
   event: EMatchEvent;
   label: string;
@@ -6405,6 +6528,7 @@ function resolveDebugDefensiveAction(input: {
     hasTankTackle: skill === EPlayerSkill.TANK_TACKLE,
     state: input.defender.tackleState,
     decisionRoll: random(),
+    forceChallenge: input.forceChallenge,
   });
 
   if (evaluation.action === "approach") {
@@ -6567,6 +6691,8 @@ function resolveDebugShotAction(
     nextTick: number;
     latestEvent: EMatchEvent | null;
     forcedShotStyle?: AttackingShotStyle;
+    /** xG the utility AI estimated for this shot; anchors the goal chance (plan.md 1.3). */
+    forcedExpectedGoal?: number;
   },
   canReleaseBall = true,
 ): {
@@ -6583,6 +6709,7 @@ function resolveDebugShotAction(
   shotMetadata: ShotMetadata;
   keeperAction: KeeperReactionAction | null;
   forceAttachBall?: boolean;
+  forceLooseBall?: boolean;
   durationMsOverride?: number;
 } | null {
   if (!canReleaseBall) {
@@ -6773,8 +6900,16 @@ function resolveDebugShotAction(
     forwardCarrySpace >= 0.46 &&
     pressure.frontDistance >= 6 &&
     pressure.frontNearbyCount <= 1;
+  // The utility AI decides when to shoot; the resolver only re-checks the
+  // shared role range (match-shot-range.util.ts) with a small margin for
+  // ratings the AI derives differently.
+  const sharedShotRange = getShotRangeMeters({
+    role: input.shooter.role,
+    longShots: input.shooter.raw.stats.shoot * 0.7 + input.shooter.raw.stats.longPass * 0.3,
+    hasPowerShotSkill,
+  });
   const shouldShoot = input.forcedShotStyle
-    ? distanceToGoal <= Math.max(maxShotDistance, 46) && (!blockedLane || lane.score >= 0.12)
+    ? distanceToGoal <= sharedShotRange + 3 && (!blockedLane || lane.score >= 0.12)
     : distanceToGoal <= maxShotDistance &&
       positionAllowsShot &&
       !openPathToBetterShot &&
@@ -6782,6 +6917,63 @@ function resolveDebugShotAction(
       (!betterPassAvailable ||
         emergencyShot ||
         shotQuality >= betterChance.score + 0.08 - clamp((shootBias - 1) * 0.08, 0, 0.1));
+
+  const blockedInRange =
+    Boolean(input.forcedShotStyle) &&
+    distanceToGoal <= sharedShotRange + 3 &&
+    blockedLane &&
+    lane.score < 0.12;
+  if (blockedInRange) {
+    // A shot into a defender is a blocked shot, not a cancelled one: it counts
+    // as an attempt and the deflection becomes a loose ball (plan.md 1.3).
+    addSkillCharge(input.shooter, EPlayerSkill.SHOOT_THUNDER, Math.round(12 * shootSkillChargeMultiplier));
+    addSkillCharge(input.shooter, EPlayerSkill.KAISER_SHOT, Math.round(10 * shootSkillChargeMultiplier));
+    const blocker = findShotBlocker({
+      defending: input.defending,
+      previousPositionState: input.previousPositionState,
+      from: input.ball,
+      to: targetSelection.metadata.finalTargetAfterError,
+    });
+    const blockerPosition = blocker
+      ? getPlayerPosition(input.previousPositionState, blocker)
+      : moveToward(input.ball, targetSelection.metadata.finalTargetAfterError, 4);
+    const deflection = {
+      x: clamp(blockerPosition.x + (skillRandom() - 0.5) * 6, 5, 95),
+      y: clamp(blockerPosition.y - attackDirectionValue * (0.8 + skillRandom() * 2.5), 5, 95),
+    };
+    return {
+      event: EMatchEvent.BLOCK,
+      label: blocker ? `bi ${blocker.shortName} chan` : "bi chan",
+      target: deflection,
+      ballPath: buildShotBallPath({
+        from: input.ball,
+        aimTarget: targetSelection.metadata.finalTargetAfterError,
+        impactTarget: blockerPosition,
+        endTarget: deflection,
+        possession: input.possession,
+        outcome: "save",
+        shotType,
+        skill: null,
+        random: skillRandom,
+      }),
+      shotQuality,
+      distanceToGoal,
+      isGoal: false,
+      keeper,
+      skill: null,
+      skillLabel: null,
+      shotMetadata: {
+        ...targetSelection.metadata,
+        isOnTarget: false,
+        isSaveable: false,
+        missReason: "blocked",
+        goalkeeperAction: "none",
+        goalkeeperTarget: null,
+      },
+      keeperAction: null,
+      forceLooseBall: true,
+    };
+  }
 
   if (!shouldShoot) {
     return null;
@@ -6861,7 +7053,24 @@ function resolveDebugShotAction(
   const goalRoll =
     ((input.nextTick * 31 + input.shooter.userPlayerId * 29 + keeper.userPlayerId * 13) % 100) /
     100;
-  const effectiveGoalChance = targetSelection.metadata.isOnTarget ? goalChance : 0;
+  // When the utility AI chose the shot, the goal chance comes from its xG so
+  // decisions and outcomes agree: P(goal) ≈ xG over many shots. Only on-target
+  // shots can score, hence the division by the expected on-target share.
+  const anchoredGoalChance =
+    input.forcedExpectedGoal != null
+      ? clamp(
+          (input.forcedExpectedGoal / SHOT_CONVERSION_BALANCE.expectedOnTargetShare) *
+            clamp(
+              1 + (shooterQuality - keeperQuality) / SHOT_CONVERSION_BALANCE.qualityScale,
+              0.75,
+              1.3,
+            ) +
+            skillGoalBonus * SHOT_CONVERSION_BALANCE.skillBonusShare,
+          0.02,
+          SHOT_CONVERSION_BALANCE.maxGoalChance,
+        )
+      : goalChance;
+  const effectiveGoalChance = targetSelection.metadata.isOnTarget ? anchoredGoalChance : 0;
   const kaiserFreezeChance =
     hasKaiserShot && targetSelection.metadata.isOnTarget
       ? clamp(
@@ -7008,6 +7217,71 @@ function resolveDebugShotAction(
       goalkeeperTarget: keeperAction.target,
     },
   };
+}
+
+export const SKILL_CHARGE_BALANCE = Object.freeze({
+  /** Passive build-up of shooting skills (charge points per second, ≈ a third of a match to fill). */
+  passiveShootChargePerSecond: 1.2,
+  /** Passive build-up of Tank Tackle; committed tackles add 25 more each. */
+  passiveTackleChargePerSecond: 0.8,
+  /** Forward progress (pitch units) that makes a short pass worth an Eagle Eye. */
+  eagleEyeMinProgress: 12,
+});
+
+function isEagleEyeWorthyPass(input: {
+  passStyle: PassStyle;
+  from: TrajectoryPoint;
+  to: TrajectoryPoint;
+  possession: Side;
+}) {
+  if (["through", "long", "switch", "lob", "cross"].includes(input.passStyle)) return true;
+  const progress = (input.to.y - input.from.y) * attackDirection(input.possession);
+  return progress >= SKILL_CHARGE_BALANCE.eagleEyeMinProgress;
+}
+
+export const TAKE_ON_BALANCE = Object.freeze({
+  /** A facing defender this close to the ball (pitch units, ≈ 4–6 m) must contest it. */
+  duelDistanceUnits: 6,
+  /** A pressing defender this close to the ball (≈ 2–3 m) must challenge, from any angle. */
+  presserDuelDistanceUnits: 3.2,
+  /** A presser this close to a passer may challenge before the release… */
+  releaseChallengeDistanceUnits: 3,
+  /** …with this probability (the release is usually quicker). */
+  releaseChallengeChance: 0.5,
+});
+
+export const SHOT_CONVERSION_BALANCE = Object.freeze({
+  /** Expected share of non-blocked shots on target; P(goal | on target) = xG / share. */
+  expectedOnTargetShare: 0.47,
+  /** Shooter-vs-keeper rating gap (points) that moves the chance by 100 %. */
+  qualityScale: 120,
+  /** Share of the old power-shot skill bonus kept on top of xG. */
+  skillBonusShare: 0.6,
+  maxGoalChance: 0.92,
+  /** Aim error added per metre of distance (pitch units). */
+  errorPerMeter: 0.1,
+});
+
+function findShotBlocker(input: {
+  defending: InternalLineupPlayer[];
+  previousPositionState: PositionState;
+  from: TrajectoryPoint;
+  to: TrajectoryPoint;
+}): InternalLineupPlayer | null {
+  return (
+    input.defending
+      .filter((player) => player.role !== "GK")
+      .map((player) => {
+        const position = getPlayerPosition(input.previousPositionState, player);
+        return {
+          player,
+          lane: distanceToSegment(position, input.from, input.to),
+          ball: distance(position, input.from),
+        };
+      })
+      .filter((item) => item.ball < 17)
+      .sort((left, right) => left.lane - right.lane || left.ball - right.ball)[0]?.player ?? null
+  );
 }
 
 function getRoleMaxShotDistance(
@@ -8341,7 +8615,7 @@ function applyShotError(input: {
                     : 1;
   const errorRadius =
     (0.8 +
-      input.distanceToGoal * 0.045 +
+      input.distanceToGoal * SHOT_CONVERSION_BALANCE.errorPerMeter +
       wideFactor * 1.6 +
       input.pressure.score * 2.2 +
       (1 - input.accuracy) * 4.2) *
@@ -9269,18 +9543,7 @@ function evaluateDribbleDuelContext(input: {
 }
 
 function resolveDribbleSkill(player: InternalLineupPlayer, context: { canUseSkill: boolean }) {
-  if (!context.canUseSkill) {
-    return null;
-  }
-
-  if (
-    player.raw.skills.includes(EPlayerSkill.LIGHTNING_DRIBBLE) &&
-    isSkillReady(player, EPlayerSkill.LIGHTNING_DRIBBLE)
-  ) {
-    return EPlayerSkill.LIGHTNING_DRIBBLE;
-  }
-
-  return getChargedSkill(player, "dribble");
+  return context.canUseSkill ? getChargedSkill(player, "dribble") : null;
 }
 
 function buildDribbleBallPath(input: {
@@ -10821,7 +11084,7 @@ function addSkillCharge(player: InternalLineupPlayer, skill: EPlayerSkill, amoun
   if (!current) {
     charges.push({ skill, charge: clamp(amount, 0, 100) });
   } else {
-    current.charge = clamp(current.charge + amount, 0, 100);
+    current.charge = clamp(Math.round((current.charge + amount) * 100) / 100, 0, 100);
   }
   player.skillCharges = charges;
 }
@@ -10845,13 +11108,31 @@ function addTickSkillCharge(lineups: InternalLineupPlayer[]) {
       EPlayerSkill.LIGHTNING_DRIBBLE,
       Math.round(24 * SIM_TICK_SECONDS * multiplier),
     );
+    // Shooting skills also build up over time, so a striker who shoots two or
+    // three times a match can still use one (plan.md 1.2).
+    const shootMultiplier = getClampedPlayerAiTendency(
+      player,
+      "shootSkillChargeMultiplier",
+      1,
+      0.6,
+      2,
+    );
+    addSkillCharge(
+      player,
+      EPlayerSkill.SHOOT_THUNDER,
+      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
+    );
+    addSkillCharge(
+      player,
+      EPlayerSkill.KAISER_SHOT,
+      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
+    );
+    addSkillCharge(
+      player,
+      EPlayerSkill.TANK_TACKLE,
+      SKILL_CHARGE_BALANCE.passiveTackleChargePerSecond * SIM_TICK_SECONDS,
+    );
   });
-}
-
-function isSkillReady(player: InternalLineupPlayer, skill: EPlayerSkill) {
-  return normalizeSkillCharges(player.raw.skills, player.skillCharges).some(
-    (item) => item.skill === skill && item.charge >= 100,
-  );
 }
 
 function consumeSkillCharge(player: InternalLineupPlayer, skill: EPlayerSkill | null) {
@@ -10879,45 +11160,17 @@ function resetUsedSkillChargeForSnapshot(
   }
 }
 
+/** Every skill check goes through the single gate in match-skills.util (plan.md 1.2). */
 function getChargedSkill(
   player: InternalLineupPlayer,
   phase: "shoot" | "dribble" | "tackle" | "build_up",
 ) {
-  if (phase === "shoot" && isSkillReady(player, EPlayerSkill.KAISER_SHOT)) {
-    return player.raw.skills.includes(EPlayerSkill.KAISER_SHOT) ? EPlayerSkill.KAISER_SHOT : null;
-  }
-
-  if (phase === "shoot" && isSkillReady(player, EPlayerSkill.SHOOT_THUNDER)) {
-    return player.raw.skills.includes(EPlayerSkill.SHOOT_THUNDER)
-      ? EPlayerSkill.SHOOT_THUNDER
-      : null;
-  }
-
-  if (phase === "dribble") {
-    if (
-      isSkillReady(player, EPlayerSkill.LIGHTNING_DRIBBLE) &&
-      player.raw.skills.includes(EPlayerSkill.LIGHTNING_DRIBBLE)
-    ) {
-      return EPlayerSkill.LIGHTNING_DRIBBLE;
-    }
-
-    if (
-      isSkillReady(player, EPlayerSkill.DRIBBLE_MAGIC) &&
-      player.raw.skills.includes(EPlayerSkill.DRIBBLE_MAGIC)
-    ) {
-      return EPlayerSkill.DRIBBLE_MAGIC;
-    }
-  }
-
-  if (phase === "tackle" && isSkillReady(player, EPlayerSkill.TANK_TACKLE)) {
-    return player.raw.skills.includes(EPlayerSkill.TANK_TACKLE) ? EPlayerSkill.TANK_TACKLE : null;
-  }
-
-  if (phase === "build_up" && isSkillReady(player, EPlayerSkill.EAGLE_EYE)) {
-    return player.raw.skills.includes(EPlayerSkill.EAGLE_EYE) ? EPlayerSkill.EAGLE_EYE : null;
-  }
-
-  return null;
+  return tryActivateSkill({
+    skills: player.raw.skills,
+    charges: normalizeSkillCharges(player.raw.skills, player.skillCharges),
+    role: player.role,
+    phase,
+  });
 }
 
 function buildSnapshot(input: {
@@ -11499,6 +11752,7 @@ function projectPlayers(input: {
       awayScore: input.awayScore,
       possessionTicks: onAttack ? input.possessionTicks : undefined,
       ball: input.ball,
+      playerDeficit: input.opponentLineup.length - input.teammateLineup.length,
     });
     const movementDeltaSeconds = input.actionDeltaSeconds;
     movementPlayer.stamina = updateMatchStamina({
@@ -12174,14 +12428,7 @@ function getRoleMoveFactor(player: InternalLineupPlayer, intent: PlayerMoveInten
 }
 
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "ST" {
-  if (role === "GK") return "GK";
-  if (role.includes("CB")) return "CB";
-  if (role === "LB" || role === "RB") return "FB";
-  if (role === "CDM" || role === "DM" || role.includes("DM")) return "DM";
-  if (role === "LW" || role === "RW" || role === "LM" || role === "RM") return "W";
-  if (role === "AM" || role === "CAM") return "CM";
-  if (role.includes("CM") || role === "CM") return "CM";
-  return "ST";
+  return toCoreMatchRole(role);
 }
 
 function attackDirection(side: Side) {

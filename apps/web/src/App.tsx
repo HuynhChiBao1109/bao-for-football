@@ -46,7 +46,7 @@ function RequireStarterTeam({ children }: { children: React.ReactNode }) {
         <div className="app-shell__inner auth-popup-shell__inner">
           <section className="game-panel game-panel--accent p-6 text-center">
             <div className="game-panel__content">
-              <p className="game-copy">Dang tai du lieu tai khoan...</p>
+              <p className="game-copy">Đang tải dữ liệu tài khoản...</p>
             </div>
           </section>
         </div>

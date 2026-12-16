@@ -15,6 +15,7 @@ const SHOT_EVENTS = new Set<EMatchEvent>([
   EMatchEvent.SHOOT,
   EMatchEvent.GOALKEEPER_SAVE,
   EMatchEvent.GOAL,
+  EMatchEvent.BLOCK,
 ]);
 
 export type SimMatchMetrics = {
@@ -45,7 +46,32 @@ export type SimMatchMetrics = {
   /** Shot origin distance to the goal centre, metres, per role bucket. */
   shotDistancesByRole: Partial<Record<SimRoleBucket, number[]>>;
   eventCounts: Record<string, number>;
+  /**
+   * Attack funnel (plan.md 1.0): open-play decisions of the ball carrier,
+   * bucketed by the carrier's distance to the goal it attacks.
+   */
+  carrierDecisions: number;
+  decisionsInBox: number;
+  decisionsNearBox: number;
+  decisionsMidRange: number;
+  shootDecisions: number;
+  /** Why shot options were rejected, by reason category. */
+  shotRejections: Record<string, number>;
 };
+
+export const FUNNEL_ZONES_M = Object.freeze({ box: 16.5, nearBox: 25, midRange: 35 });
+
+export function categorizeShotRejection(reason: string): string {
+  if (reason.startsWith("low expected goal value")) return "lowXg";
+  if (reason.startsWith("shoot score must beat")) return "beatenByAlternative";
+  if (reason.startsWith("minimum possession time")) return "settling";
+  return reason
+    .replace(/[^a-z]+/gi, " ")
+    .trim()
+    .split(" ")
+    .slice(0, 4)
+    .join("_");
+}
 
 const EVENT_NAMES: Record<number, string> = Object.fromEntries(
   Object.entries(EMatchEvent)
@@ -83,6 +109,12 @@ export function computeMatchMetrics(timeline: MatchSnapshot[]): SimMatchMetrics 
   let redCards = 0;
   let skillUsedEvents = 0;
   let presentationMs = 0;
+  let carrierDecisions = 0;
+  let decisionsInBox = 0;
+  let decisionsNearBox = 0;
+  let decisionsMidRange = 0;
+  let shootDecisions = 0;
+  const shotRejections: Record<string, number> = {};
 
   timeline.forEach((snapshot, index) => {
     presentationMs += snapshot.durationMs ?? 0;
@@ -118,6 +150,23 @@ export function computeMatchMetrics(timeline: MatchSnapshot[]): SimMatchMetrics 
         }
       });
     });
+
+    const decision = snapshot.tactical?.attackingDecision;
+    const decisionActor = decision ? previousById.get(decision.actorPlayerId) : undefined;
+    if (decision && decisionActor) {
+      // The decision is taken at the start of the frame, where the carrier
+      // stood in the previous snapshot.
+      carrierDecisions += 1;
+      const meters = distanceToGoalMeters(decisionActor, decisionActor.side);
+      if (meters <= FUNNEL_ZONES_M.box) decisionsInBox += 1;
+      else if (meters <= FUNNEL_ZONES_M.nearBox) decisionsNearBox += 1;
+      else if (meters <= FUNNEL_ZONES_M.midRange) decisionsMidRange += 1;
+      if (decision.kind === "shoot") shootDecisions += 1;
+      (decision.scores?.rejectedShots ?? []).forEach((rejected) => {
+        const category = categorizeShotRejection(rejected.reason);
+        shotRejections[category] = (shotRejections[category] ?? 0) + 1;
+      });
+    }
 
     if (event != null && SHOT_EVENTS.has(event) && snapshot.highlight.teamSide) {
       const shooter = allPlayers(snapshot).find(
@@ -163,6 +212,12 @@ export function computeMatchMetrics(timeline: MatchSnapshot[]): SimMatchMetrics 
     skillUsedEvents,
     shotDistancesByRole,
     eventCounts,
+    carrierDecisions,
+    decisionsInBox,
+    decisionsNearBox,
+    decisionsMidRange,
+    shootDecisions,
+    shotRejections,
   };
 }
 
@@ -183,6 +238,7 @@ export type SimAggregate = {
     homeWinRate: number;
   };
   skillActivationsPerMatch: Record<string, number>;
+  shotRejectionsPerMatch: Record<string, number>;
   shotDistanceByRole: Partial<Record<SimRoleBucket, { shots: number; avgMeters: number }>>;
   unfinishedMatches: number;
 };
@@ -206,6 +262,11 @@ const SCALAR_KEYS = [
   "redCards",
   "dribbles",
   "skillUsedEvents",
+  "carrierDecisions",
+  "decisionsInBox",
+  "decisionsNearBox",
+  "decisionsMidRange",
+  "shootDecisions",
 ] as const satisfies readonly (keyof SimMatchMetrics)[];
 
 function round(value: number, digits = 3) {
@@ -232,6 +293,13 @@ export function aggregateMetrics(
     }),
   );
 
+  const rejectionTotals: Record<string, number> = {};
+  list.forEach((item) =>
+    Object.entries(item.shotRejections ?? {}).forEach(([name, value]) => {
+      rejectionTotals[name] = (rejectionTotals[name] ?? 0) + value;
+    }),
+  );
+
   const distances: Partial<Record<SimRoleBucket, number[]>> = {};
   list.forEach((item) =>
     Object.entries(item.shotDistancesByRole).forEach(([bucket, values]) => {
@@ -254,6 +322,9 @@ export function aggregateMetrics(
     },
     skillActivationsPerMatch: Object.fromEntries(
       Object.entries(skillTotals).map(([name, value]) => [name, round(value / count)]),
+    ),
+    shotRejectionsPerMatch: Object.fromEntries(
+      Object.entries(rejectionTotals).map(([name, value]) => [name, round(value / count)]),
     ),
     shotDistanceByRole: Object.fromEntries(
       Object.entries(distances).map(([bucket, values]) => [
@@ -334,6 +405,9 @@ function flattenAggregate(aggregate: SimAggregate): Record<string, number> {
   Object.entries(aggregate.ratios).forEach(([key, value]) => (flat[`ratios.${key}`] = value));
   Object.entries(aggregate.skillActivationsPerMatch).forEach(
     ([key, value]) => (flat[`skill.${key}`] = value),
+  );
+  Object.entries(aggregate.shotRejectionsPerMatch ?? {}).forEach(
+    ([key, value]) => (flat[`shotRejection.${key}`] = value),
   );
   Object.entries(aggregate.shotDistanceByRole).forEach(([key, value]) => {
     if (value) flat[`shotDistance.${key}`] = value.avgMeters;

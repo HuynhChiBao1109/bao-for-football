@@ -11,7 +11,7 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 const variantClass: Record<Variant, string> = {
   primary: 'game-button-primary',
   secondary: 'game-button-secondary',
-  ghost: 'rounded-[14px] px-4 py-2 text-sm text-slate-300 hover:bg-white/5 transition',
+  ghost: 'game-button-ghost',
 };
 
 export function Button({

@@ -39,12 +39,8 @@ export function AdminLoginPage() {
         <section className="game-panel game-panel--accent scan-line overflow-hidden auth-popup-card p-5 sm:p-7">
           <div className="game-panel__content">
             <BrandLogo className="justify-center" compact />
-            <p className="game-header-kicker mt-4 justify-center">
-              <span className="pulse-dot" />
-              Admin Access
-            </p>
-            <h1 className="game-title mt-3 text-center text-3xl font-bold text-white sm:text-4xl">
-              Admin Login
+            <h1 className="game-title mt-5 text-center text-4xl font-bold text-white sm:text-5xl">
+              Đăng nhập quản trị
             </h1>
             <p className="game-copy mt-2 text-center text-sm sm:text-base">
               Trang đăng nhập riêng cho quản trị viên.
@@ -52,7 +48,7 @@ export function AdminLoginPage() {
 
             <form className="mt-5 space-y-4" onSubmit={submitAdminLogin}>
               <label className="block">
-                <span className="game-field-label">Admin Username</span>
+                <span className="game-field-label">Tên đăng nhập</span>
                 <input
                   type="text"
                   value={form.username}
@@ -62,7 +58,7 @@ export function AdminLoginPage() {
               </label>
 
               <label className="block">
-                <span className="game-field-label">Password</span>
+                <span className="game-field-label">Mật khẩu</span>
                 <input
                   type="password"
                   value={form.password}
@@ -78,7 +74,7 @@ export function AdminLoginPage() {
                 disabled={adminLoginMutation.isPending}
                 className="game-button-primary w-full"
               >
-                {adminLoginMutation.isPending ? 'Logging in...' : 'Login as Admin'}
+                {adminLoginMutation.isPending ? 'Đang đăng nhập...' : 'Đăng nhập'}
               </button>
             </form>
           </div>

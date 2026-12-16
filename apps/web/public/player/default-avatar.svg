@@ -1,18 +1,16 @@
-<svg width="256" height="256" viewBox="0 0 256 256" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Default RedLock player avatar">
-  <rect width="256" height="256" rx="32" fill="#060608"/>
-  <rect x="12" y="12" width="232" height="232" rx="24" fill="url(#bg)" stroke="#FF2E4A" stroke-opacity=".42" stroke-width="2"/>
-  <path d="M33 196C49 161 82 142 128 142C174 142 207 161 223 196V222H33V196Z" fill="#18080D"/>
-  <path d="M51 211C64 175 92 157 128 157C164 157 192 175 205 211" stroke="#FF2E4A" stroke-width="14" stroke-linecap="round"/>
-  <circle cx="128" cy="98" r="45" fill="#15151A" stroke="#FF2E4A" stroke-opacity=".45" stroke-width="4"/>
-  <path d="M89 92C98 63 118 49 149 52C131 61 116 74 104 92H89Z" fill="#FF2E4A" fill-opacity=".9"/>
-  <path d="M85 121C101 135 119 142 139 139C159 136 174 126 184 109" stroke="#FFB55E" stroke-width="8" stroke-linecap="round"/>
-  <path d="M60 39H196" stroke="#FF2E4A" stroke-opacity=".28" stroke-width="2"/>
-  <path d="M60 228H196" stroke="#FF2E4A" stroke-opacity=".28" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Cầu thủ">
   <defs>
-    <radialGradient id="bg" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(128 88) rotate(90) scale(156)">
-      <stop stop-color="#311018"/>
-      <stop offset=".48" stop-color="#12080B"/>
-      <stop offset="1" stop-color="#070709"/>
+    <radialGradient id="bg" cx="50%" cy="34%" r="72%">
+      <stop offset="0" stop-color="#2a191c"/>
+      <stop offset="1" stop-color="#0d0708"/>
     </radialGradient>
   </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <path d="M38 256c4-48 30-72 68-80l22 20 22-20c38 8 64 32 68 80z" fill="#e10a23"/>
+  <path d="M38 256c4-48 30-72 68-80l6 6c-30 10-50 32-54 74z" fill="#000" opacity=".2"/>
+  <path d="M218 256c-4-48-30-72-68-80l-6 6c30 10 50 32 54 74z" fill="#000" opacity=".12"/>
+  <path d="M112 148h32v28l-16 14-16-14z" fill="#3a2427"/>
+  <path d="M106 176l22 30 22-30-8-4-14 18-14-18z" fill="#f4f4f2"/>
+  <ellipse cx="128" cy="112" rx="40" ry="46" fill="#3a2427"/>
+  <path d="M88 110c-3-33 15-48 40-48 27 0 43 16 41 45-8-14-22-20-41-19-18 0-32 7-40 22z" fill="#160c0e"/>
 </svg>

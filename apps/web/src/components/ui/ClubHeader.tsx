@@ -1,4 +1,6 @@
+import type { ReactNode } from 'react';
 import './ClubHeader.css';
+import { CoinIcon, ScoutIcon, TrophyIcon } from '../icons';
 
 interface ClubHeaderProps {
   clubName: string;
@@ -23,7 +25,7 @@ export function ClubHeader({ clubName, clubLogo, budget, rankPoint }: ClubHeader
             {clubLogo ? (
               <img src={clubLogo} alt={clubName} className="club-header__logo" />
             ) : (
-              <div className="club-header__logo-placeholder">🏆</div>
+              <div className="club-header__logo-placeholder"><TrophyIcon /></div>
             )}
           </div>
           <div>
@@ -34,8 +36,8 @@ export function ClubHeader({ clubName, clubLogo, budget, rankPoint }: ClubHeader
 
         {/* Stats grid */}
         <div className="club-header__stats">
-          <StatItem icon="💰" label="Budget" value={Number(budget).toLocaleString()} />
-          <StatItem icon="⭐" label="Rank" value={`#${rankPoint}`} />
+          <StatItem icon={<CoinIcon size={18} />} label="Budget" value={Number(budget).toLocaleString()} />
+          <StatItem icon={<ScoutIcon size={18} />} label="Rank" value={`#${rankPoint}`} />
         </div>
       </div>
 
@@ -45,7 +47,7 @@ export function ClubHeader({ clubName, clubLogo, budget, rankPoint }: ClubHeader
   );
 }
 
-function StatItem({ icon, label, value }: { icon: string; label: string; value: string }) {
+function StatItem({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
   return (
     <div className="club-header__stat-item">
       <div className="club-header__stat-icon">{icon}</div>

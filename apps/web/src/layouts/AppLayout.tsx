@@ -18,10 +18,12 @@ export function AppLayout() {
       {hideAppChrome ? null : (
         <header className="redlock-topbar">
           <div className="redlock-brand" aria-label="RedLock">
-            REDLOCK
-            <small>Survival Football Academy</small>
+            <img className="redlock-brand__mark" src="/app/redlock-mark.svg" alt="" width={36} height={36} />
+            <span className="redlock-brand__text">
+              <strong>RedLock</strong>
+              <small>Học viện bóng đá sinh tồn</small>
+            </span>
           </div>
-          <span className="redlock-badge redlock-badge--dark">Ego Protocol Online</span>
         </header>
       )}
       <div className={`app-shell__inner${hideAppChrome ? ' app-shell__inner--fullscreen' : ''}`}>

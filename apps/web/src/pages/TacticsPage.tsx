@@ -274,34 +274,34 @@ export function TacticsPopup({
           <div className="game-panel__content">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <p className="game-header-kicker">Match Lineup</p>
-                <h2 className="game-title mt-3 text-3xl font-bold text-white">Saved Lineup</h2>
+                <p className="game-header-kicker">Trước trận</p>
+                <h2 className="game-title mt-3 text-4xl font-bold text-white">Đội hình đã lưu</h2>
                 <p className="game-copy mt-2">
-                  Review the current saved lineup before starting the match.
+                  Kiểm tra đội hình ra sân trước khi bắt đầu trận.
                 </p>
               </div>
               <button type="button" className="game-button-ghost px-3 py-2" onClick={onClose}>
-                Close
+                Đóng
               </button>
             </div>
 
-            {isLoading ? <Banner text="Loading saved lineup..." tone="info" /> : null}
+            {isLoading ? <Banner text="Đang tải đội hình đã lưu..." tone="info" /> : null}
             {error ? <Banner text={(error as Error).message} tone="error" /> : null}
 
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <span className="game-chip">
-                Formation <strong>{formation}</strong>
+                Sơ đồ <strong>{formation}</strong>
               </span>
               <span className="game-chip">
-                Starters <strong>{starterCount}/11</strong>
+                Đá chính <strong>{starterCount}/11</strong>
               </span>
             </div>
 
             <div className="mt-5 grid gap-4 lg:grid-cols-[1fr_300px]">
-              <div className="relative overflow-hidden rounded-[8px] border border-red-400/30 bg-[radial-gradient(circle_at_50%_20%,rgba(255,46,74,0.18),transparent_42%),linear-gradient(180deg,#123c28_0%,#0b2f20_42%,#071b14_100%)] p-4">
-                <div className="pointer-events-none absolute inset-4 rounded-[18px] border border-white/18" />
-                <div className="pointer-events-none absolute left-1/2 top-4 bottom-4 w-px -translate-x-1/2 bg-white/20" />
-                <div className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
+              <div className="relative overflow-hidden rounded-[6px] border border-white/10 bg-[repeating-linear-gradient(180deg,var(--rl-pitch)_0_8.33%,var(--rl-pitch-2)_8.33%_16.66%)] p-4">
+                <div className="pointer-events-none absolute inset-4 rounded-[3px] border border-white/25" />
+                <div className="pointer-events-none absolute left-4 right-4 top-1/2 h-px -translate-y-1/2 bg-white/25" />
+                <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/25" />
                 <div className="relative h-[640px] sm:h-[720px]">
                   {renderedSlots.map((slot) => {
                     const card = lineupBySlot[slot.slotId]
@@ -312,9 +312,9 @@ export function TacticsPopup({
                         key={slot.slotId}
                         className="absolute -translate-x-1/2 -translate-y-1/2 rounded-xl p-1 text-center"
                         style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
-                        title={card ? `${card.name} - ${slot.label}` : `${slot.label} - Empty`}
+                        title={card ? `${card.name} - ${slot.label}` : `${slot.label} - Trống`}
                       >
-                        <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-white/60 bg-black/30 shadow-[0_0_20px_rgba(0,0,0,0.35)]">
+                        <div className="mx-auto flex h-14 w-14 items-center justify-center overflow-hidden rounded-full border-2 border-[color:var(--rl-red)] bg-black shadow-[0_6px_14px_rgba(0,0,0,0.45)]">
                           <img
                             src={resolvePlayerAvatarUrl(card)}
                             alt={card?.name || slot.label}
@@ -325,19 +325,19 @@ export function TacticsPopup({
                             }}
                           />
                         </div>
-                        <p className="mt-1 text-[10px] font-bold uppercase text-red-100">
+                        <p className="mx-auto mt-1 w-fit rounded-[3px] bg-black/70 px-1.5 text-[10px] font-bold uppercase text-white">
                           {slot.label}
                         </p>
                         <p className="max-w-[96px] truncate text-xs font-semibold text-white">
-                          {card ? shortName(card.name) : 'Empty'}
+                          {card ? shortName(card.name) : 'Trống'}
                         </p>
                         {card ? (
                           <button
                             type="button"
-                            className="mt-1 rounded-full border border-red-300/25 bg-black/45 px-2 py-0.5 text-[10px] font-bold uppercase text-white transition hover:border-red-300/70 hover:bg-red-500/20"
+                            className="mt-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:border-white/50"
                             onClick={() => setDetailPlayerId(card.userPlayerId)}
                           >
-                            Detail
+                            Xem
                           </button>
                         ) : null}
                       </div>
@@ -347,18 +347,18 @@ export function TacticsPopup({
               </div>
 
               <div className="game-stat-card">
-                <p className="game-stat-card__label">Match Ready</p>
+                <p className="game-stat-card__label">Sẵn sàng ra sân</p>
                 <p className="game-stat-card__value">{starterCount}/11</p>
                 <p className="game-stat-card__hint">
-                  Match will use these saved players in their saved slots.
+                  Trận đấu dùng đúng các cầu thủ và vị trí đã lưu.
                 </p>
                 <div className="mt-5 border-t border-white/10 pt-4">
                   <div className="mb-3 flex items-center justify-between gap-3">
-                    <p className="text-xs font-black uppercase tracking-wider text-white">
-                      Starting XI
+                    <p className="text-sm font-bold text-white">
+                      Đội hình xuất phát
                     </p>
-                    <span className="text-[10px] font-bold uppercase text-red-200">
-                      Position / Player
+                    <span className="text-xs text-slate-400">
+                      Vị trí / Cầu thủ
                     </span>
                   </div>
                   <div className="grid gap-1.5">
@@ -377,11 +377,11 @@ export function TacticsPopup({
                           <span className="text-[10px] font-bold text-slate-500">
                             {String(index + 1).padStart(2, '0')}
                           </span>
-                          <span className="inline-flex h-6 items-center justify-center rounded-[4px] border border-red-400/35 bg-red-500/12 px-1 text-[10px] font-black uppercase text-red-100">
+                          <span className="inline-flex h-6 items-center justify-center rounded-[3px] bg-black px-1 text-[10px] font-bold uppercase text-[color:var(--rl-red-ink)]">
                             {slot.label}
                           </span>
-                          <span className="truncate text-xs font-bold text-white transition group-hover:text-red-200">
-                            {card?.name || 'Empty slot'}
+                          <span className="truncate text-xs font-semibold text-white transition-colors group-hover:text-[color:var(--rl-red-ink)]">
+                            {card?.name || 'Chưa xếp'}
                           </span>
                         </button>
                       );
@@ -394,11 +394,11 @@ export function TacticsPopup({
                   disabled={startCampaignMatch.isPending || starterCount < 11}
                   onClick={() => void startMatch()}
                 >
-                  {startCampaignMatch.isPending ? 'Starting...' : 'Start Match'}
+                  {startCampaignMatch.isPending ? 'Đang vào trận...' : 'Bắt đầu trận'}
                 </button>
                 {starterCount < 11 ? (
                   <p className="mt-3 text-sm text-amber-200">
-                    Save a full lineup before starting this match.
+                    Lưu đủ 11 cầu thủ đá chính để bắt đầu trận.
                   </p>
                 ) : null}
                 {startCampaignMatch.error ? (
@@ -666,25 +666,24 @@ export function TacticsPage({
         <div className="game-panel__content">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="game-header-kicker">Tactics Forge</p>
+              <p className="game-header-kicker">Chiến thuật</p>
               <h2 className="game-title mt-3 text-3xl font-bold text-white">
                 Bảng điều khiển lối chơi đội bóng
               </h2>
             </div>
             {isPopup && (
               <button type="button" className="game-button-ghost px-3 py-2" onClick={onClose}>
-                Close
+                Đóng
               </button>
             )}
           </div>
           <p className="game-copy mt-3 max-w-2xl text-base">
-            Chỉnh logic triển khai bóng, áp lực và gameplay modifiers, sau đó lưu thẳng sang service
-            realtime.
+            Chỉnh cách triển khai bóng, áp lực và các hệ số lối chơi. Thay đổi được lưu ngay cho trận đấu.
           </p>
 
           <p className="mt-4 text-sm leading-6 text-slate-300">
             Tactics Team ID:{' '}
-            <span className="font-semibold text-emerald-300">{tacticsTeamId || 'N/A'}</span>
+            <span className="font-semibold text-white">{tacticsTeamId || 'N/A'}</span>
             {sessionData?.team?.teamName ? ` · CLB: ${sessionData.team.teamName}` : ''}
           </p>
 
@@ -703,7 +702,7 @@ export function TacticsPage({
           )}
           {pendingCampaignMatchId && (
             <Banner
-              text="Save this tactics setup to start the selected campaign match."
+              text="Lưu chiến thuật này để bắt đầu trận campaign đã chọn."
               tone="info"
             />
           )}
@@ -711,7 +710,7 @@ export function TacticsPage({
           {!isLoading && (
             <form className="mt-5 space-y-4" onSubmit={submitForm}>
               <FormSelect
-                label="Formation"
+                label="Sơ đồ"
                 value={form.formation}
                 options={Object.keys(FORMATION_SLOTS)}
                 onChange={(v) => setForm((p) => ({ ...p, formation: v }))}
@@ -724,7 +723,7 @@ export function TacticsPage({
                 disabled={saveMutation.isPending || startCampaignMatch.isPending || !tacticsTeamId}
                 className="game-button-primary w-full"
               >
-                {saveMutation.isPending ? 'Đang lưu...' : 'Lưu Chiến Thuật'}
+                {saveMutation.isPending ? 'Đang lưu...' : 'Lưu chiến thuật'}
               </button>
             </form>
           )}
@@ -739,7 +738,7 @@ export function TacticsPage({
                   disabled={cards.length === 0}
                   className="game-button-secondary"
                 >
-                  Auto Format
+                  Tự xếp đội hình
                 </button>
                 <button
                   type="button"
@@ -747,12 +746,12 @@ export function TacticsPage({
                   disabled={saveMutation.isPending || !tacticsTeamId}
                   className="game-button-secondary"
                 >
-                  Lưu Lineup
+                  Lưu đội hình
                 </button>
               </div>
             </div>
 
-            <div className="rounded-[14px] border border-emerald-300/30 bg-emerald-500/10 px-4 py-3 text-sm">
+            <div className="rounded-[6px] border border-white/10 bg-[var(--rl-locker)] px-4 py-3 text-sm tabular-nums">
               <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
                 <span className="text-slate-200">
                   Đội hình chính:{' '}
@@ -761,26 +760,26 @@ export function TacticsPage({
                   </strong>
                 </span>
                 <span className="text-slate-200">
-                  Position Rating:{' '}
-                  <strong className="text-emerald-300">{starterRatingTotal}</strong>
+                  Điểm vị trí:{' '}
+                  <strong className="text-white">{starterRatingTotal}</strong>
                 </span>
                 <span className="text-slate-200">
-                  Average: <strong className="text-white">{starterRatingAverage.toFixed(1)}</strong>
+                  Trung bình: <strong className="text-white">{starterRatingAverage.toFixed(1)}</strong>
                 </span>
               </div>
             </div>
 
             <div className="grid gap-4 xl:grid-cols-[1fr_340px]">
-              <div className="relative overflow-hidden rounded-[22px] border border-emerald-300/25 bg-[radial-gradient(circle_at_50%_20%,rgba(52,211,153,0.18),transparent_42%),linear-gradient(180deg,#0f522f_0%,#0b3c23_40%,#072f1c_100%)] p-4">
-                <div className="pointer-events-none absolute inset-4 rounded-[18px] border border-white/18" />
-                <div className="pointer-events-none absolute left-1/2 top-4 bottom-4 w-px -translate-x-1/2 bg-white/20" />
-                <div className="pointer-events-none absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
+              <div className="relative overflow-hidden rounded-[6px] border border-white/10 bg-[repeating-linear-gradient(180deg,var(--rl-pitch)_0_8.33%,var(--rl-pitch-2)_8.33%_16.66%)] p-4">
+                <div className="pointer-events-none absolute inset-4 rounded-[3px] border border-white/25" />
+                <div className="pointer-events-none absolute left-4 right-4 top-1/2 h-px -translate-y-1/2 bg-white/25" />
+                <div className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/25" />
 
                 <div className="relative h-[680px] sm:h-[760px]">
                   {starters.map((slot) => (
                     <div
                       key={slot.slotId}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 text-center rounded-xl p-1 transition ${dragOverSlot === slot.slotId ? 'bg-white/10 ring-2 ring-emerald-300/70' : ''}`}
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 text-center rounded-[6px] p-1 transition-colors ${dragOverSlot === slot.slotId ? 'bg-white/10 ring-2 ring-white/70' : ''}`}
                       style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
                       onDragOver={(event) => {
                         event.preventDefault();
@@ -792,7 +791,7 @@ export function TacticsPage({
                       onDrop={(event) => onDropToSlot(event, slot.slotId)}
                     >
                       <div
-                        className="mx-auto flex h-14 w-14 cursor-grab items-center justify-center overflow-hidden rounded-full border-2 border-white/60 bg-black/30 shadow-[0_0_20px_rgba(0,0,0,0.35)] active:cursor-grabbing"
+                        className="mx-auto flex h-14 w-14 cursor-grab items-center justify-center overflow-hidden rounded-full border-2 border-[color:var(--rl-red)] bg-black shadow-[0_6px_14px_rgba(0,0,0,0.45)] active:cursor-grabbing"
                         draggable={Boolean(slot.playerId)}
                         onDragStart={(event) =>
                           slot.playerId &&
@@ -809,20 +808,20 @@ export function TacticsPage({
                           }}
                         />
                       </div>
-                      <p className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-100">
+                      <p className="mx-auto mt-1 w-fit rounded-[3px] bg-black/70 px-1.5 text-[10px] font-bold uppercase text-white">
                         {slot.label}
                       </p>
                       <p className="max-w-[90px] truncate text-xs font-semibold text-white">
                         {slot.card ? shortName(slot.card.name) : 'Trống'}
                       </p>
-                      <p className="text-[11px] text-emerald-200/80">POS {slot.score || '--'}</p>
-                      <p className="text-[10px] text-amber-200/85">
+                      <p className="text-[11px] tabular-nums text-white/75">POS {slot.score || '--'}</p>
+                      <p className="text-[10px] tabular-nums text-white/60">
                         Effect x{slot.effect ? slot.effect.toFixed(2) : '--'}
                       </p>
                       {slot.card && (
                         <button
                           type="button"
-                          className="mt-1 rounded-full border border-white/20 bg-black/45 px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-white transition hover:border-emerald-300/70 hover:bg-emerald-400/20"
+                          className="mt-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:border-white/50"
                           onClick={(event) => {
                             event.stopPropagation();
                             if (slot.card) {
@@ -831,7 +830,7 @@ export function TacticsPage({
                           }}
                           onMouseDown={(event) => event.stopPropagation()}
                         >
-                          Detail
+                          Xem
                         </button>
                       )}
                     </div>
@@ -857,14 +856,14 @@ export function TacticsPage({
                   {benchPlayers.map(({ card, primary, effect, rating }) => (
                     <div
                       key={card.userPlayerId}
-                      className="flex cursor-grab items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-2.5 active:cursor-grabbing"
+                      className="flex cursor-grab items-center gap-3 rounded-[6px] border border-white/10 bg-black/30 p-2.5 transition-colors hover:border-white/25 active:cursor-grabbing"
                       draggable
                       onDragStart={(event) => onDragStart(event, { playerId: card.userPlayerId })}
                     >
                       <img
                         src={resolvePlayerAvatarUrl(card)}
                         alt={card.name}
-                        className="h-10 w-10 rounded-full border border-white/20 bg-white/10 object-cover"
+                        className="h-10 w-10 rounded-full bg-black object-cover"
                         onError={(event) => {
                           event.currentTarget.onerror = null;
                           event.currentTarget.src = DEFAULT_PLAYER_AVATAR;

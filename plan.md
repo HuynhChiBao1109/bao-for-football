@@ -110,14 +110,57 @@
 ## Phase 1 – Sửa logic sai (P0)
 
 > Thứ tự làm đề xuất (theo baseline Phase 0): **1.0 → 1.3 → 1.5 → 1.6 → 1.2 → 1.4 → 1.1** (1.7 ✅ đã xong).
+>
+> **Tiến độ (2026-12-16):** ✅ 1.0 · ✅ 1.1 · ✅ 1.2 · ✅ 1.3 · ✅ 1.4 · ✅ 1.5 · ✅ 1.6 · ✅ 1.7 · 🟡 1.8 (còn khoảng cách, chuyển sang Phase 7).
+>
+> **Mốc cuối Phase 1** (200 trận, baseline đã được ghi lại):
+>
+> | Chỉ số | Phase 0 | Sau 1.0 / 1.3 / 1.5 | **Cuối Phase 1** | Mục tiêu |
+> |---|---|---|---|---|
+> | Bàn thắng / trận | 0.145 | 0.975 | **1.6** | 2.2 – 3.2 |
+> | Cú sút / đội | 0.155 | 6.8 | **6.8** | 9 – 16 |
+> | Sút trúng đích | 85.5 % | 43.2 % | **46.9 %** | 30 – 45 % |
+> | Thành bàn / cú sút | 46.8 % | 7.1 % | **11.6 %** | ~10 % |
+> | Chuyền thành công | 63.2 % | 83.8 % | **83.1 %** ✅ | 75 – 88 % |
+> | Tỉ lệ hoà | 87.5 % | 43.5 % | **33.5 %** | 20 – 32 % |
+> | Tranh chấp / trận | — | ~22 | **~34** | — |
+> | Phạm lỗi / trận | 0.115 | 0.5 | **7.6** | 10 – 25* |
+> | Thẻ vàng / trận | 0.045 | 0.26 | **1.2** | 2 – 5* |
+> | Thẻ đỏ / trận | 0.005 | 0 | **0.015** | ≤ 0.2 |
+> | Skill / trận (cả 6 skill) | 4/6 không bao giờ | 2/6 không bao giờ | **cả 6 đều có** (0.5 – 2.1) ✅ | không skill nào bằng 0 |
+>
+> \* Mục tiêu theo bóng đá thật. Engine chỉ có ~300 đường chuyền mỗi trận (thực tế ~900), nên số sự kiện chỉ bằng ~1/3. Tỉ lệ "lỗi / tranh chấp" (~22 %) và "thẻ / lỗi" (~16 %) đã sát thực tế.
+
+**Mốc kiểm tra sau 1.0 + 1.5 + 1.3** (200 trận, so với baseline Phase 0; baseline đã được ghi lại):
+
+| Chỉ số | Phase 0 | Hiện tại | Mục tiêu |
+|---|---|---|---|
+| Bàn thắng / trận | 0.145 | **0.975** | 2.2 – 3.2 |
+| Cú sút / đội | 0.155 | **6.8** | 9 – 16 |
+| Sút trúng đích | 85.5 % | **43.2 %** ✅ | 30 – 45 % |
+| Tỉ lệ thành bàn / cú sút | 46.8 % | **7.1 %** ✅ (thực tế ~10 %) | — |
+| Chuyền thành công | 63.2 % | **83.8 %** ✅ | 75 – 88 % |
+| Cắt bóng / trận | 148 | **50** | — |
+| Tỉ lệ hoà | 87.5 % | **43.5 %** | 20 – 32 % |
+| Khoảng cách sút (m) | ST 9.5 · W 12.8 | ST 21.1 · W 21.9 · CM 20.4 · FB 17.1 ✅ | ST < W ≈ CM < FB; CB chỉ sút trong 11 m |
+| Cầm bóng trong vòng cấm / trận | 3.7 | 1.9 | (xem 1.8) |
 > Mỗi việc: chạy `npm run sim:batch` trước và sau, đưa bảng so sánh vào PR, rồi chạy `npm run sim:baseline` khi đã chấp nhận thay đổi.
 
-### 1.0 Vì sao engine gần như không sút (mới, từ baseline)
+### 1.0 Vì sao engine gần như không sút (mới, từ baseline) — ✅ Đã xong
 - Trong batch, ghi lại ở mỗi frame có người cầm bóng trong 1/3 sân cuối: điểm của lựa chọn `shoot` so với các lựa chọn khác, và lý do lựa chọn `shoot` bị loại (xG < 0.075, tầm sút, kém hơn chuyền / dẫn 8 điểm, bị chặn…). Dữ liệu này đã có sẵn trong `snapshot.tactical.attackingDecision.scores`.
 - Thêm vào `sim-metrics.ts`: số lần người cầm bóng vào vòng cấm, số lần có lựa chọn sút hợp lệ, phân bố lý do bị loại.
 - **Hoàn thành khi:** biết được cổng nào đang chặn cú sút, có đề xuất sửa kèm số liệu. Phần sửa tự nó nằm ở 1.3.
+- **Kết quả:**
+  - Batch có thêm bảng "phễu tấn công": quyết định theo vùng (≤16.5 / 16.5–25 / 25–35 m), số quyết định sút và lý do loại phương án sút.
+  - Tìm ra 5 cổng chặn:
+    1. Điểm sút cùng thang ~40 trong khi chuyền/dẫn bóng ~80–90, lại thêm luật "phải hơn 8 điểm".
+    2. Ngưỡng xG ≥ 0.075.
+    3. Cú sút bị che thì bị huỷ thành rê bóng.
+    4. `pressure` bão hoà ở 1/3 cuối sân, khiến AI chuyền về liên tục.
+    5. Ít người vào vòng cấm.
+  - Cổng 1–3 đã sửa ở 1.3, cổng 4 ở 1.8, cổng 5 còn lại ở 1.8.
 
-### 1.1 Thẻ đỏ phải đuổi người (L24.1-1)
+### 1.1 Thẻ đỏ phải đuổi người (L24.1-1) — ✅ Đã xong
 - **Hiện trạng:** `match-tackle.util.ts` trả về `"red"` nhưng cầu thủ vẫn ở lại trên sân.
 - **Cách làm:**
   1. Thêm `sentOff: boolean` (hoặc `status: "on" | "off" | "subbed"`) cho cầu thủ trong snapshot.
@@ -126,8 +169,15 @@
   4. Đội thiếu người tự động hạ `defensiveLine` và `pressingIntensity` một bậc, qua match flow.
   5. Thủ môn bị đuổi: nếu còn quyền thay người thì thay thủ môn dự bị (cần Phase 2.1), nếu không thì đưa một cầu thủ trên sân vào khung thành.
 - **Test:** ép thẻ đỏ ở tick T. Sau T đội đó chỉ còn 10 người, không ai chạy vào slot đã trống, và thống kê `redCards` khớp.
+- **Đã làm:** `applySendOffs` chạy ở đầu mỗi tick.
+  - Cầu thủ bị thẻ đỏ rời sân, nên mọi AI, pressing và tranh chấp đều không còn thấy anh ta.
+  - Mất thủ môn: CB gần nhất vào gôn, một DM/CM lấp chỗ CB.
+  - Mất hậu vệ: DM/CM gần nhất lùi vào lấp chỗ.
+  - Match flow nhận `playerDeficit`: đội thiếu người pressing ít hơn và đá chặt hơn.
+  - Test: `match-send-off.test.js`.
+  - Chưa làm: thay thủ môn dự bị (cần thay người, Phase 2.2) và hiển thị danh sách bị đuổi trên UI.
 
-### 1.2 Hợp nhất điều kiện kích hoạt skill (L24.1-2, L24.1-3)
+### 1.2 Hợp nhất điều kiện kích hoạt skill (L24.1-2, L24.1-3) — ✅ Đã xong
 - **Hiện trạng:** hàm `tryActivateSkill` trong `match-skills.util.ts:64` không được gọi. Mỗi skill lại tự kiểm tra rải rác bằng `isSkillReady`. Ở `match-simulation.util.ts:5079`, nhánh Eagle Eye bị chặn khi có `forcedSelection`.
 - **Cách làm:**
   1. Biến `tryActivateSkill` thành **cổng duy nhất**: kiểm tra charge, vai trò được phép, phase, ngưỡng tình huống, rồi trả về `{skill, reason}`.
@@ -135,8 +185,17 @@
   3. **Eagle Eye:** cho skill chạy *sau* khi utility AI đã chọn người nhận. Nếu skill sẵn sàng và phase là build_up, nâng cấp đường chuyền đã chọn: tăng tỉ lệ thành công, cho phép đường chuyền dài hoặc chuyển cánh, rồi dùng quỹ đạo skill. Không bỏ qua `forcedSelection`.
   4. Ghi sự kiện `skill_activated` vào snapshot để frontend hiển thị và Phase 0 đếm được.
 - **Test:** cả 6 skill đều có ít nhất một lần kích hoạt trong batch 200 trận. Không skill nào kích hoạt khi cầu thủ có vai trò không được phép.
+- **Đã làm:**
+  - `tryActivateSkill` là cổng duy nhất (sở hữu, charge = 100, đúng tình huống, vai trò được phép); `getChargedSkill` gọi qua cổng này.
+  - Eagle Eye **nâng cấp đường chuyền AI đã chọn** nếu đường chuyền đáng giá.
+  - Skill rê bóng nổ cả trong tranh chấp bắt buộc.
+  - Skill sút và Tank Tackle có thêm nạp thụ động.
+  - Đội giả lập chỉ nhận skill mà vai trò được dùng.
+  - Test: `match-skills.test.js`.
+  - Không ghi sự kiện mới, vì `highlight.skill` / `SKILL_USED` đã đủ cho frontend và bộ đo.
+- **Kết quả (lần / trận):** Tank 2.1 · Lightning 1.1 · Thunder 0.8 · Magic 0.8 · Kaiser 0.6 · Eagle Eye 0.5.
 
-### 1.3 Thống nhất tầm sút (L24.1-4, L23-15)
+### 1.3 Thống nhất tầm sút (L24.1-4, L23-15) — ✅ Đã xong
 - **Hiện trạng:** utility AI dùng đơn vị toạ độ, còn `resolveDebugShotAction` dùng mét. Cổng sút ở luồng chính là `d ≤ max(maxShotDistance, 46)`, nên CB vẫn sút được.
 - **Cách làm:**
   1. Chọn **mét** làm đơn vị duy nhất. Thêm hàm `distanceToGoalMeters(pos, side)` dùng chung.
@@ -144,20 +203,87 @@
   3. Bỏ ngưỡng sàn `46` ở luồng chính và để utility AI là nơi quyết định duy nhất.
   4. Giữ logic "có đường chuyền tốt hơn" nhưng đặt nó trong utility AI, không để ở `resolveDebugShotAction`.
 - **Test:** trong batch sim, khoảng cách sút trung bình xếp đúng thứ tự vai trò, và CB sút ngoài 11 m dưới 1 % số lần.
+- **Đã làm:**
+  - `match-pitch.util.ts`: khung thành ở y = 4 / 96, khoảng cách tính bằng mét.
+  - `match-shot-range.util.ts`: một bảng tầm sút theo mét, dùng chung cho AI và engine.
+  - xG hiệu chỉnh theo bóng đá thật (`estimateShotExpectedGoal`).
+  - Điểm sút cùng thang với chuyền/dẫn bóng. Bỏ luật "phải hơn 8 điểm"; ngưỡng xG còn 0.015.
+  - Cú sút bị che thành **BLOCK**: tính là cú sút, bóng bật ra thành bóng lỏng.
+  - Xác suất ghi bàn neo vào xG của AI. Sai số ngắm tăng theo khoảng cách.
+  - Sửa lỗi thống kê có từ trước: cứu thua sau phạt góc trước đây bị tính là cú sút của đội thủ môn.
+  - Test: `match-shooting.test.js`.
+- **Kết quả:** CB sút trong lối chơi thường ngoài 11 m: 0 lần. Mọi cú sút của CB đều là đánh đầu từ phạt góc.
 
-### 1.4 Chuẩn hoá vai trò và hằng số sân (L24.1-8)
+### 1.4 Chuẩn hoá vai trò và hằng số sân (L24.1-8) — ✅ Đã xong
 - Tạo `match-roles.util.ts` chứa một hàm `normalizeRole(position)` duy nhất cho mọi module. LWB/RWB phải thành FB (hoặc WB riêng), không thành ST.
 - Tạo `match-pitch.constant.ts` chứa `OWN_GOAL_Y`, `OPP_GOAL_Y`, vạch vòng cấm, vạch giữa sân. Thay hết các số rời rạc (92, 96, 100, 4…) trong movement, defensive AI và tackle.
 - **Test:** unit test bảng ánh xạ vai trò, đồng thời grep để chắc không còn số ma liên quan tới khung thành.
+- **Đã làm:**
+  - `match-roles.util.ts` có một bảng; 6 module gọi về bảng này.
+  - Lỗi đã sửa: AI phòng ngự coi LCM/RCM là ST; movement/engine coi LWB/RWB là ST; AI tấn công/cấu trúc coi LM/RM là CM.
+  - Khung thành dùng `match-pitch.util.ts` (96 / 4) trong AI tấn công, AI phòng ngự, run timing.
+  - `ownGoalY` (92 / 8) của movement đổi tên thành `keeperBaseLineY`, vì đó là vạch đứng của thủ môn.
+  - Test: `match-roles.test.js`. Test này cũng kiểm tra các module không còn bảng riêng.
 
-### 1.5 Cắt bóng theo vị trí thực (L24.1-9)
+### 1.5 Cắt bóng theo vị trí thực (L24.1-9) — ✅ Đã xong
 - `resolveDebugPassInterception` phải dùng **vị trí hiện tại** của hậu vệ (`player.x/y` trong snapshot trước), không dùng anchor đội hình. Cộng thêm tầm với dựa trên `speed` và `anticipation` theo thời gian bóng bay.
 - **Test:** hậu vệ đứng chắn trên đường chuyền thì tỉ lệ cắt bóng cao. Hậu vệ có anchor nằm trên đường chuyền nhưng thực tế đứng xa thì tỉ lệ thấp.
+- **Chẩn đoán:**
+  - Quyết định cắt bóng *đã* dùng vị trí thực; chỉ điểm bóng rơi dùng anchor.
+  - Lỗi thật nằm ở công thức rủi ro:
+    - Người kèm đứng sát người nhận bị coi là "đứng trên đường chuyền".
+    - Chuyền ngắn chạm trần rủi ro 72 %, nên bị cắt ~60 %.
+    - Chuyền dài bị nhân hệ số < ngưỡng, nên gần như không bao giờ bị cắt.
+- **Đã làm:** `match-pass-interception.util.ts`.
+  - Bóng sệt: so thời gian bóng bay với thời gian hậu vệ chạy tới (vị trí và vận tốc thực, thời gian phản ứng, tầm với).
+  - Đoạn cuối đường bóng là tranh chấp lúc nhận bóng.
+  - Bóng bổng chỉ tranh chấp ở điểm rơi.
+  - Người cắt được là hậu vệ thắng tranh chấp, bóng nằm ở điểm cắt thực.
+  - Test: `match-pass-interception.test.js`.
+- **Kết quả:** chuyền ngắn 87 %, về 87 %, dài 74 %, chuyển cánh 82 %, chọc khe 37 %, tổng 84 %.
 
-### 1.6 Rê bóng không skill có kết quả thật (L24.1-5)
+### 1.6 Rê bóng không skill có kết quả thật (L24.1-5) — ✅ Đã xong
 - Tách thành một bước `resolveDribbleDuel(attacker, defender)` dùng `dribbling`, `agility`, `balance` (của người rê) đấu với `tackling`, `positioning`, `strength` (của người phòng ngự). Có 3 kết quả: vượt qua, mất bóng, phạm lỗi.
 - Bước tắc bóng hiện tại chỉ áp dụng khi người phòng ngự chủ động tắc. Hai bước không được trùng nhau.
 - **Test:** tỉ lệ rê thành công nằm trong khoảng 45–65 % và tăng theo chênh lệch chỉ số.
+- **Chẩn đoán:**
+  - Mỗi trận chỉ 3.6 pha vào bóng: hậu vệ áp sát 39 lần nhưng chờ mãi.
+  - ~50 lần mỗi trận người chuyền bị dí trong 2.5 đv mà engine không bao giờ xét tranh chấp lúc chuyền.
+  - Lỗi mỗi pha tắc khi đứng chỉ 4.5 %, còn thẻ mỗi lỗi lại ≥ 24 %.
+- **Đã làm:** dùng lại mô hình tắc bóng, thêm `forceChallenge`.
+  - Tranh chấp bắt buộc khi rê qua người, khi dẫn bóng vào hậu vệ đối mặt (≤ 6 đv), khi người pressing đã ở ≤ 3.2 đv.
+  - **Tranh chấp lúc ra chân:** người pressing ≤ 3 đv có 50 % kịp vào bóng trước khi chuyền.
+  - Công thức thành công riêng cho tranh chấp bắt buộc: khoảng 50/50, chênh lệch chỉ số có trọng số lớn.
+  - Hiệu chỉnh lỗi / thẻ (`TACKLE_BALANCE`); cầu thủ có thẻ vàng thận trọng hơn.
+  - Test: `match-duels.test.js`.
+- **Kết quả:**
+  - Ngang chỉ số: người dẫn bóng giữ bóng ~50 %, giỏi hơn ~70 %, kém hơn ~35 %.
+  - Mỗi trận ~34 tranh chấp, 7.6 lỗi, 1.2 thẻ vàng. Tank Tackle bắt đầu kích hoạt.
+
+### 1.8 Tạo cơ hội: vào vòng cấm, bớt chuyền về (mới) — 🟡 Làm được phần lớn, phần còn lại chuyển sang Phase 7
+- **Chẩn đoán:**
+  - Ở 25–35 m mỗi trận có ~23 lần chuyền về, 8 lần chuyền lên và 0.5 lần chuyền vào vòng cấm.
+  - Khi bóng ở trong 30 m, **43 % thời gian không có đồng đội nào trong vòng cấm** (trung bình 1.2 người). Thực tế thường có 2–4 người.
+  - Số người phòng ngự trong vòng cấm cũng thấp.
+- **Đã làm:**
+  - Thêm `closePressure`: chỉ đối thủ trong 7 đv mới tính là áp sát.
+  - Dùng `closePressure` cho thưởng "giải toả áp lực" (+22), thưởng/phạt chuyền về, quyền chuyền thay vì dẫn bóng, và cho xG.
+  - Kết quả: số lần cầm bóng sát vòng cấm tăng 20 → 27 mỗi trận, số cú sút ở đó tăng gần gấp đôi.
+- **Đã làm thêm:**
+  1. `applyMatchAttackingFlow` không còn làm rơi `playersInBox` / `width`.
+  2. Run timing có **tấn công vòng cấm**: 1–4 người theo `playersInBox`, chiếm cột gần / cột xa / chấm penalty / rìa vòng cấm, đứng sâu nhất có thể mà không việt vị.
+  3. Hàng thủ (`getShapeTarget`) tính từ vạch vôi thật và luôn đứng phía khung thành so với bóng, nên lùi vào vòng cấm khi bóng tới.
+  4. **Giá trị cơ hội của đường chuyền:** xG của người nhận dứt điểm tại điểm nhận × xác suất chuyền thành công. Chuyền vào vòng cấm được chọn 35 % khi có phương án (trước là 8 %).
+  5. Trần mềm cho điểm phương án.
+- **Kết quả:** khi bóng trong 30 m, có đồng đội trong vòng cấm 57 % thời gian (trước 43 %); bàn thắng 0.975 → 1.6.
+- **Còn lại (Phase 7):**
+  - Cầm bóng *trong* vòng cấm vẫn chỉ ~2.4 lần mỗi trận. Nguyên nhân: hậu vệ kèm người phía khung thành, còn tiền đạo đứng sau vạch an toàn việt vị 1.35 đv, nên cả hai chỉ "trườn" vào từng chút trong khi đợt tấn công đã kết thúc.
+  - Cần mô hình chạy cắt mặt / chạy vào khi bóng được tạt (thời điểm chạy theo đường chuyền), và cho hậu vệ giữ vạch thay vì lùi theo người.
+  - Cú sút / đội vẫn ~6.8 (mục tiêu 9–16).
+- **Hoàn thành khi:**
+  - Khi bóng trong 30 m, trung bình ≥ 2 đồng đội trong vòng cấm.
+  - Cầm bóng trong vòng cấm ≥ 10 lần mỗi trận.
+  - Đạt các mục tiêu Bàn thắng / trận (2.2–3.2), Cú sút / đội (9–16), Tỉ lệ hoà (20–32 %).
 
 ### 1.7 Tối ưu runtime: Redis, socket, HTTP — ✅ Đã xong (2026-12-16)
 
@@ -393,9 +519,9 @@ Tách theo thứ tự ít phụ thuộc trước:
 | Sprint (1–2 tuần) | Nội dung |
 |---|---|
 | S1 | ✅ Phase 0 (batch sim, test tất định, replay log, baseline) |
-| S2 | 1.0 chẩn đoán không sút + 1.3 tầm sút + 1.5 cắt bóng |
-| S3 | 1.6 rê bóng + 1.2 cổng skill / Eagle Eye + 1.4 chuẩn hoá vai trò + cân bằng lại |
-| S3b | 1.1 thẻ đỏ + 4.1 xoá code chết (1.7 ✅ đã xong) |
+| S2 | ✅ 1.0 chẩn đoán không sút + ✅ 1.3 tầm sút + ✅ 1.5 cắt bóng + 🟡 1.8 tạo cơ hội |
+| S3 | ✅ 1.6 rê bóng / tranh chấp + ✅ 1.2 cổng skill / Eagle Eye + ✅ 1.4 chuẩn hoá vai trò + ✅ 1.1 thẻ đỏ (1.7 ✅) |
+| S3b | 4.1 xoá code chết + Phase 7: số cú sút, vào vòng cấm, việt vị (0 lần / trận) |
 | S4 | 2.1 hàng đợi lệnh + 2.6 width/box + 2.7 bù giờ + Frontend 5.1 (chiến thuật) |
 | S5 | 2.2 thay người + 2.3 đổi sơ đồ + 2.8 hiệp phụ / luân lưu + Frontend 5.1 (thay người, sơ đồ) + 5.3 |
 | S6 | 2.4 chỉ đạo + 2.5 hô hào + Phase 3.1–3.2 + Frontend 5.2, 5.4 |

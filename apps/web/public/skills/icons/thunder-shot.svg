@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Thunder Shot">
+  <rect width="128" height="128" rx="18" fill="#120a0b"/>
+  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#e10a23" stroke-opacity=".55" stroke-width="2"/>
+  <circle cx="76" cy="76" r="24" fill="#f4f4f2"/>
+  <path d="M76 62l-10 7 4 12h12l4-12z" fill="#000"/>
+  <path d="M52 76h-6M56 92l-5 4M56 60l-5-4M100 76h6" stroke="#000" stroke-width="3" stroke-linecap="round"/>
+  <path d="M46 18 28 56h16l-12 34 34-44H48l14-28z" fill="#e10a23" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+</svg>

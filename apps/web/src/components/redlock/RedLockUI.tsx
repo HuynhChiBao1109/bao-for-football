@@ -53,10 +53,7 @@ type RankingRow = {
 export function AnimatedBackground() {
   return (
     <div className="redlock-bg" aria-hidden="true">
-      <div className="redlock-bg__grid" />
-      <div className="redlock-bg__scan" />
-      <div className="redlock-bg__flare redlock-bg__flare--left" />
-      <div className="redlock-bg__flare redlock-bg__flare--right" />
+      <div className="redlock-bg__haze" />
     </div>
   );
 }
@@ -85,7 +82,7 @@ export function StatBar({ label, value, max = 100, hint }: StatBarProps) {
   );
 }
 
-export function RedLockHero({ kicker = 'RedLock Academy', title, subtitle, cta, meta }: HeroProps) {
+export function RedLockHero({ kicker = 'Học viện RedLock', title, subtitle, cta, meta }: HeroProps) {
   return (
     <section className="redlock-hero">
       <div className="redlock-hero__content">
@@ -111,7 +108,14 @@ export function PlayerCard({
   return (
     <article className="redlock-player-card">
       <div className="redlock-player-card__head">
-        <img src={avatarUrl} alt={name} />
+        <img
+          src={avatarUrl}
+          alt={name}
+          onError={(event) => {
+            event.currentTarget.onerror = null;
+            event.currentTarget.src = DEFAULT_PLAYER_AVATAR;
+          }}
+        />
         <div>
           <p>{position}</p>
           <h3>{name}</h3>

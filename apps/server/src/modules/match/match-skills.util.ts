@@ -61,49 +61,40 @@ const SKILL_META: Record<
   },
 };
 
-export function tryActivateSkill(
-  skills: EPlayerSkill[],
-  role: string,
-  phase: "shoot" | "dribble" | "tackle" | "build_up",
-  random: () => number,
-): EPlayerSkill | null {
-  for (const skill of skills) {
-    const meta = SKILL_META[skill];
-    if (!meta) {
-      continue;
-    }
+export type SkillPhase = "shoot" | "dribble" | "tackle" | "build_up";
 
-    if (
-      phase === "shoot" &&
-      (skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT)
-    ) {
-      if ((meta.attackRole ?? []).includes(role) && random() > meta.triggerThreshold) {
-        return skill;
-      }
-    }
+/** Which skills can fire in which situation, in priority order. */
+const SKILLS_BY_PHASE: Record<SkillPhase, EPlayerSkill[]> = {
+  shoot: [EPlayerSkill.KAISER_SHOT, EPlayerSkill.SHOOT_THUNDER],
+  dribble: [EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.DRIBBLE_MAGIC],
+  tackle: [EPlayerSkill.TANK_TACKLE],
+  build_up: [EPlayerSkill.EAGLE_EYE],
+};
 
-    if (
-      phase === "dribble" &&
-      (skill === EPlayerSkill.DRIBBLE_MAGIC || skill === EPlayerSkill.LIGHTNING_DRIBBLE)
-    ) {
-      if ((meta.attackRole ?? []).includes(role) && random() > meta.triggerThreshold) {
-        return skill;
-      }
-    }
+export function isSkillAllowedForRole(skill: EPlayerSkill, role: string): boolean {
+  const allowed = SKILL_META[skill]?.attackRole;
+  return !allowed || allowed.includes(String(role ?? "").toUpperCase());
+}
 
-    if (phase === "tackle" && skill === EPlayerSkill.TANK_TACKLE) {
-      if ((meta.attackRole ?? []).includes(role) && random() > meta.triggerThreshold) {
-        return skill;
-      }
-    }
-
-    if (phase === "build_up" && skill === EPlayerSkill.EAGLE_EYE) {
-      if ((meta.attackRole ?? []).includes(role) && random() > meta.triggerThreshold) {
-        return skill;
-      }
-    }
+/**
+ * The single skill gate (plan.md 1.2): a skill fires only if the player owns
+ * it, its charge is full, the situation (phase) matches and the player's role
+ * is allowed to use it. Skills fire automatically when all hold (AI auto
+ * mode); coach control comes in Phase 3.2.
+ */
+export function tryActivateSkill(input: {
+  skills: EPlayerSkill[];
+  charges: Array<{ skill: EPlayerSkill; charge: number }>;
+  role: string;
+  phase: SkillPhase;
+}): EPlayerSkill | null {
+  for (const skill of SKILLS_BY_PHASE[input.phase]) {
+    if (!input.skills.includes(skill)) continue;
+    const charge = input.charges.find((item) => item.skill === skill)?.charge ?? 0;
+    if (charge < 100) continue;
+    if (!isSkillAllowedForRole(skill, input.role)) continue;
+    return skill;
   }
-
   return null;
 }
 

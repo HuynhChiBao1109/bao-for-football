@@ -69,7 +69,7 @@ export function LoginPage() {
     try {
       // check password confirmation
       if (registerForm.password !== registerForm.confirmPassword) {
-        setError('Password and confirm password do not match.');
+        setError('Mật khẩu nhập lại không khớp.');
         return;
       }
       await registerMutation.mutateAsync({
@@ -91,41 +91,45 @@ export function LoginPage() {
         <section className="game-panel game-panel--accent scan-line overflow-hidden auth-popup-card p-5 sm:p-7">
           <div className="game-panel__content">
             <BrandLogo className="justify-center" compact />
-            <h1 className="game-title mt-4 text-center text-3xl font-bold text-white sm:text-4xl">
-              {tab === AuthTab.Login ? 'REDLOCK LOGIN' : 'CREATE REDLOCK PROFILE'}
+            <h1 className="game-title mt-5 text-center text-4xl font-bold text-white sm:text-5xl">
+              {tab === AuthTab.Login ? 'Đăng nhập' : 'Tạo tài khoản'}
             </h1>
             <p className="game-copy mt-2 text-center text-sm sm:text-base">
               {tab === AuthTab.Login
-                ? 'Awaken Your Ego. Dominate The Field.'
-                : 'Enter the academy and fight for the striker seat.'}
+                ? 'Thức tỉnh bản ngã. Làm chủ sân cỏ.'
+                : 'Vào học viện và giành lấy vị trí tiền đạo.'}
             </p>
 
-            <div className="mt-5 flex gap-2 rounded-[20px] border border-white/8 bg-black/20 p-2">
+            <div className="mt-6 flex gap-1 rounded-[6px] border border-white/10 bg-black p-1" role="tablist">
               <button
                 className={tabClass(tab === AuthTab.Login)}
                 onClick={() => setTab(AuthTab.Login)}
                 type="button"
+                role="tab"
+                aria-selected={tab === AuthTab.Login}
               >
-                Login
+                Đăng nhập
               </button>
               <button
                 className={tabClass(tab === AuthTab.Register)}
                 onClick={() => setTab(AuthTab.Register)}
                 type="button"
+                role="tab"
+                aria-selected={tab === AuthTab.Register}
               >
-                Register
+                Đăng ký
               </button>
             </div>
 
             {tab === AuthTab.Login ? (
               <form className="mt-4 space-y-4" onSubmit={submitLogin}>
                 <Field
-                  label="Username"
+                  label="Tên đăng nhập"
                   value={loginForm.username}
                   onChange={(v) => setLoginForm((p) => ({ ...p, username: v }))}
                 />
                 <Field
-                  label="Password"
+                  label="Mật khẩu"
                   type="password"
                   value={loginForm.password}
                   onChange={(v) => setLoginForm((p) => ({ ...p, password: v }))}
@@ -135,24 +139,24 @@ export function LoginPage() {
                 {error && <p className="game-notice game-notice--error">{error}</p>}
 
                 <button type="submit" disabled={loading} className="game-button-primary w-full">
-                  {loading ? 'Logging in...' : 'Login'}
+                  {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
                 </button>
               </form>
             ) : (
               <form className="mt-4 space-y-4" onSubmit={submitRegister}>
                 <Field
-                  label="Username"
+                  label="Tên đăng nhập"
                   value={registerForm.username}
                   onChange={(v) => setRegisterForm((p) => ({ ...p, username: v }))}
                 />
                 <Field
-                  label="Password"
+                  label="Mật khẩu"
                   type="password"
                   value={registerForm.password}
                   onChange={(v) => setRegisterForm((p) => ({ ...p, password: v }))}
                 />
                 <Field
-                  label="Confirm Password"
+                  label="Nhập lại mật khẩu"
                   type="password"
                   value={registerForm.confirmPassword}
                   onChange={(v) => setRegisterForm((p) => ({ ...p, confirmPassword: v }))}
@@ -162,7 +166,7 @@ export function LoginPage() {
                 {error && <p className="game-notice game-notice--error">{error}</p>}
 
                 <button type="submit" disabled={loading} className="game-button-primary w-full">
-                  {loading ? 'Registering...' : 'Register'}
+                  {loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản'}
                 </button>
               </form>
             )}
@@ -199,6 +203,6 @@ function Field({
 
 function tabClass(active: boolean) {
   return active
-    ? 'flex-1 rounded-[16px] bg-white/12 px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] text-white transition'
-    : 'flex-1 rounded-[16px] px-4 py-2.5 text-xs font-semibold uppercase tracking-[0.18em] text-slate-400 transition hover:text-white';
+    ? 'flex-1 rounded-[4px] bg-[var(--rl-locker-2)] px-4 py-2 text-sm font-semibold text-white shadow-[inset_0_-2px_0_var(--rl-red)] transition-colors'
+    : 'flex-1 rounded-[4px] px-4 py-2 text-sm font-semibold text-slate-400 transition-colors hover:text-white';
 }
