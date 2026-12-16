@@ -1481,7 +1481,7 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 | Endpoint | Chức năng |
 |---|---|
 | `POST campaign/start` | Tạo trận mới hoặc tiếp tục trận đang dở |
-| `GET :id` | Trạng thái trận (ưu tiên dữ liệu Redis) |
+| `GET :id` | Trạng thái trận (ưu tiên dữ liệu Redis). `timeline` chỉ còn snapshot cuối (bản gọn) |
 | `POST :id/next-tick` | Sinh 1 tick (debug) |
 | `POST :id/auto-tick/start` / `stop` | Bật / tắt vòng lặp tự động phía server |
 | `PATCH :id/tactics` | **Đổi chiến thuật trong trận** |
@@ -1493,11 +1493,16 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 
 - Chuỗi `setTimeout` cho mỗi trận. Độ trễ = `clamp(durationMs của snapshot, 120, 10000) − thời gian xử lý`. Nhờ vậy nhịp phát bằng thời lượng thật của từng snapshot.
 - **Mỗi tick:**
-  1. Đọc Redis `match:{id}:runtime`.
-  2. Gọi `generateNextMatchTick(toàn bộ timeline, lineup, seed)`.
-  3. Nối snapshot vào timeline, ghi lại Redis.
+  1. Đọc Redis `match:{id}:runtime` (khoảng 90–120 KB, không tăng theo số frame).
+  2. Gọi `generateNextMatchTick(lịch sử nhẹ + snapshot cuối, lineup, seed)`.
+     - Engine chỉ đọc đầy đủ frame cuối.
+     - Các frame cũ hơn chỉ cần `frameId`, `possession`, `durationMs`, `ball.ownerPlayerId` và `highlight.event` (xem `match-history.util.ts`). Chúng dùng cho bộ đếm kiểm soát bóng và cửa sổ bảo vệ sau tranh chấp.
+     - Lịch sử được cắt chỉ còn chuỗi kiểm soát bóng hiện tại, thường dưới 40 frame và dưới 4 KB.
+     - Kết quả giống hệt khi truyền toàn bộ timeline: đã kiểm chứng trên 200 trận, hash trùng baseline.
+     - `frameId` mới bằng `frameId` của frame cuối + 1.
+  3. Ghi lại Redis gồm snapshot mới, lịch sử nhẹ đã cắt, và `homeLineup` / `awayLineup` = `null` (nghĩa là dùng cầu thủ của snapshot cuối).
   4. Lưu một dòng `match_events`.
-  5. Emit socket.
+  5. Emit socket với snapshot gọn (mục 20.3).
 - Mỗi trận chỉ có 1 tick chạy cùng lúc. `stop` đợi tick hiện tại emit xong. Gặp lỗi thì dừng vòng lặp.
 - **Kết thúc (MATCH_END):** cập nhật DB (FINISHED, tỉ số, snapshot cuối, `endedAt`), xử lý campaign, emit `match:completed`.
 - **Reset:** dừng auto-tick, xoá Redis, xoá event và stats, tạo seed mới và `simulationRunId` mới. Các lệnh reset đồng thời được gộp làm một.
@@ -1505,6 +1510,22 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 ### 20.3 Socket.IO
 
 - Xác thực bằng JWT. Client join room `match:{matchId}`.
+- **Định dạng truyền (`socket-wire.adapter.ts`, `web/src/lib/socketWire.ts`):**
+  - Mặc định mọi gói là **binary MessagePack** (`socket.io-msgpack-parser`), kèm **permessage-deflate**.
+  - Biến `SOCKET_WIRE_FORMAT` (server) và `VITE_SOCKET_WIRE_FORMAT` (web) nhận `msgpack` hoặc `json`. Hai phía **phải cùng giá trị**, nếu không thì không kết nối được.
+- **Snapshot gửi cho client là bản gọn (`match-client-snapshot.util.ts`):**
+  - Bỏ `tactical`.
+  - Với từng cầu thủ, bỏ `aiProfile`, `stats`, `teamTactics`, `defensiveTactics`, `attackingIntent`, `runTiming`, `defensiveAssignment`, `offside`, `tackleState`.
+  - Đặt `MATCH_SNAPSHOT_DEBUG=true` để gửi bản đầy đủ.
+  - Áp dụng cho socket, `GET :id` và `POST :id/next-tick`.
+- **Kích thước đo trên một trận thật:**
+
+| Cách gửi | KB / snapshot |
+|---|---|
+| Trước đây: JSON đầy đủ, không nén | ~85 |
+| Hiện tại: MessagePack gọn + deflate | ~1.9 |
+| `SOCKET_WIRE_FORMAT=json`: JSON gọn + deflate | ~1.5 |
+
 
 | Message | Hướng | Nội dung |
 |---|---|---|
@@ -1527,8 +1548,11 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 
 ### 20.5 Lưu trữ
 
-- **Redis:** toàn bộ runtime (timeline, lineup, seed, runId).
-- **DB `matches`:** `latestSnapshot`, lineup, tỉ số. ⚠️ Cột `timeline` không được ghi trong lúc đá.
+- **Redis `match:{id}:runtime`:** trạng thái, tỉ số, snapshot cuối, lịch sử nhẹ, seed, runId, và lineup khi khác cầu thủ của snapshot cuối (lúc giao bóng hoặc sau lệnh HLV).
+  - Cache kiểu cũ có `timeline` đầy đủ vẫn đọc được: hệ thống tự nâng cấp khi đọc.
+- **Redis `match:{id}:replay`:** replay log gồm seed, lineup giao bóng và lệnh HLV. Chỉ ghi khi giao bóng / reset và khi có lệnh HLV.
+- **DB `matches`:** `latestSnapshot`, lineup, tỉ số, `replay_log` (ghi khi có lệnh HLV và khi kết thúc trận).
+  - ⚠️ Cột `timeline` không được ghi trong lúc đá. Có thể dựng lại toàn bộ timeline từ `replay_log` bằng `replayMatch`.
 - **DB `match_events`:** một dòng cho mỗi tick.
 - ⚠️ `match_player_stats` không được ghi ở luồng chính.
 

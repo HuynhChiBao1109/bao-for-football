@@ -33,7 +33,7 @@ test("reset creates a new simulation run shared by HTTP state and runtime cache"
   };
   const redis = {
     del: async () => undefined,
-    setJson: async (_key, value) => cachedRuns.push(value),
+    setJson: async (key, value) => key.endsWith(":runtime") && cachedRuns.push(value),
   };
   const service = new MatchService(repository, {}, redis, {});
   service.buildKickoffLineups = async () => ({

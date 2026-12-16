@@ -10,6 +10,7 @@ import {
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from './useAuth';
 import { API_BASE_URL } from '../lib/apiClient';
+import { SOCKET_WIRE_OPTIONS } from '../lib/socketWire';
 
 const SOCKET_BASE_URL = import.meta.env.VITE_SOCKET_BASE_URL || API_BASE_URL;
 const SOCKET_PATH = import.meta.env.VITE_SOCKET_PATH || '/socket.io';
@@ -40,6 +41,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       path: SOCKET_PATH,
       transports: ['websocket'],
       auth: { token },
+      ...SOCKET_WIRE_OPTIONS,
     });
 
     const handleConnect = () => setIsConnected(true);

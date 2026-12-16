@@ -7,6 +7,7 @@ import {
   MatchLineups,
   MatchReplayLog,
 } from "../match-commands.util";
+import { appendMatchHistory, buildEngineHistory, MatchHistoryFrame } from "../match-history.util";
 import {
   generateNextMatchTick,
   MatchSnapshot,
@@ -14,7 +15,7 @@ import {
   SimulationTeamInput,
 } from "../match-simulation.util";
 
-/** Hard stop in case a regression prevents MATCH_END (a real match is ~1 000 frames). */
+/** Hard stop in case a regression prevents MATCH_END (a real match is ~600 frames). */
 export const SIM_MAX_FRAMES = 4_000;
 
 /**
@@ -39,25 +40,34 @@ export type ReplayOptions = {
   /** Keep every snapshot in the result (default true). Turn off for large batches. */
   keepTimeline?: boolean;
   maxFrames?: number;
+  /**
+   * "light" (default) feeds the engine exactly what MatchService keeps: the
+   * full latest snapshot plus trimmed light history. "full" feeds every
+   * previous snapshot; it exists to prove both give identical matches.
+   */
+  history?: "light" | "full";
 };
 
 /**
  * Plays a match exactly like MatchService.getNextTick does: one frame per
- * call, each built from all previous frames, with coach commands applied to
- * the lineups right before the frame they are stamped for.
+ * call, built from the previous frames, with coach commands applied to the
+ * lineups right before the frame they are stamped for.
  */
 export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {}): SimMatchResult {
   const keepTimeline = options.keepTimeline ?? true;
   const maxFrames = options.maxFrames ?? SIM_MAX_FRAMES;
-  const history: MatchSnapshot[] = [];
+  const useFullHistory = options.history === "full";
+  const timeline: MatchSnapshot[] = [];
   const frameHashes: string[] = [];
+  let lightHistory: MatchHistoryFrame[] = [];
+  let latestSnapshot: MatchSnapshot | null = null;
   let lineups: MatchLineups = { homeLineup: replay.homeLineup, awayLineup: replay.awayLineup };
   let finished = false;
 
   for (let frameId = 0; frameId < maxFrames; frameId += 1) {
     lineups = applyMatchCommandsForFrame(lineups, replay.commands, frameId);
     const result = generateNextMatchTick({
-      previousTicks: history,
+      previousTicks: useFullHistory ? timeline : buildEngineHistory(lightHistory, latestSnapshot),
       homeLineup: lineups.homeLineup,
       awayLineup: lineups.awayLineup,
       homeTeamId: replay.homeTeamId,
@@ -65,7 +75,9 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
     });
     if (!result) break;
 
-    history.push(result.snapshot);
+    latestSnapshot = result.snapshot;
+    lightHistory = appendMatchHistory(lightHistory, result.snapshot);
+    if (keepTimeline || useFullHistory) timeline.push(result.snapshot);
     frameHashes.push(hashMatchSnapshot(result.snapshot));
     options.onFrame?.(result.snapshot, frameId);
     lineups = { homeLineup: result.snapshot.homePlayers, awayLineup: result.snapshot.awayPlayers };
@@ -76,7 +88,7 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
     }
   }
 
-  return { replay, timeline: keepTimeline ? history : [], frameHashes, finished };
+  return { replay, timeline: keepTimeline ? timeline : [], frameHashes, finished };
 }
 
 export function createSimReplay(input: {

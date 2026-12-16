@@ -6,7 +6,8 @@ require("ts-node/register");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { MatchService } = require("../src/modules/match/match.service.ts");
-const { EMatchStatus } = require("../src/modules/match/enums");
+const { EMatchEvent, EMatchStatus } = require("../src/modules/match/enums");
+const { appendMatchHistory } = require("../src/modules/match/match-history.util.ts");
 const { createBatchMatchup } = require("../src/modules/match/simulation-lab/sim-batch.ts");
 const {
   createSimReplay,
@@ -104,6 +105,9 @@ test("a coach command changes only the frames from the one it is stamped for", (
 // reproducible from the replay log the service records.
 // ---------------------------------------------------------------------------
 
+const RUNTIME_KEY = "match:42:runtime";
+const REPLAY_KEY = "match:42:replay";
+
 function createInMemoryRedis() {
   const store = new Map();
   // Same JSON round trip as the real RedisService.
@@ -111,6 +115,7 @@ function createInMemoryRedis() {
     getJson: async (key) => (store.has(key) ? JSON.parse(store.get(key)) : null),
     setJson: async (key, value) => store.set(key, JSON.stringify(value)),
     del: async (key) => store.delete(key),
+    byteLength: (key) => Buffer.byteLength(store.get(key) ?? ""),
   };
 }
 
@@ -153,73 +158,131 @@ function createServiceHarness() {
     saveEvents: async () => undefined,
   };
   const redis = createInMemoryRedis();
-  const service = new MatchService(repository, { emitToRoom: () => undefined }, redis, {});
+  const packets = [];
+  const service = new MatchService(
+    repository,
+    { emitToRoom: (packet) => packets.push(packet) },
+    redis,
+    {},
+  );
   service.buildKickoffLineups = async () => kickoff;
-  return { service, redis, match, updates };
+  return { service, redis, match, updates, packets };
 }
 
-// The runtime cache stores the whole timeline, so every tick re-serialises it
-// (as production does). 260 frames keep the test fast while still covering
-// frames before, at and well after the command.
-const LIVE_FRAMES = 260;
-
-test("live ticks with a coach command replay exactly from the recorded replay log", async () => {
-  const { service, redis } = createServiceHarness();
-  await service.resetMatch(42);
-
-  const liveHashes = [];
-  for (let frame = 0; frame < LIVE_FRAMES; frame += 1) {
-    if (frame === COMMAND_FRAME) {
-      const applied = await service.updateTactics(42, { id: 1 }, AGGRESSIVE_TACTICS);
-      assert.equal(applied.side, "home");
-    }
-    const tick = await service.getNextTick(42, { emitSocket: false });
-    liveHashes.push(hashMatchSnapshot(tick.snapshot));
-  }
-
-  const { replay } = await redis.getJson("match:42:runtime");
-  assert.ok(replay, "a run started from kickoff records a replay log");
-  assert.deepEqual(
-    replay.commands.map(({ type, frameId, side }) => ({ type, frameId, side })),
-    [{ type: "tactics", frameId: COMMAND_FRAME, side: "home" }],
-  );
-
-  const replayed = replayMatch(replay, { keepTimeline: false, maxFrames: LIVE_FRAMES });
-  assert.deepEqual(replayed.frameHashes, liveHashes);
-});
-
-test("the final tick persists the replay log with the finished match", async () => {
-  const { service, redis, match, updates } = createServiceHarness();
-  await service.resetMatch(42);
-  const runtimeKey = "match:42:runtime";
-  const runtime = await redis.getJson(runtimeKey);
+test("light engine history gives exactly the same match as the full timeline", () => {
   const command = {
     type: "tactics",
     frameId: COMMAND_FRAME,
     side: "home",
     payload: AGGRESSIVE_TACTICS,
   };
-  const replay = { ...runtime.replay, commands: [command] };
+  const light = replayMatch(baseReplay([command]), { keepTimeline: false });
+  const full = replayMatch(baseReplay([command]), { keepTimeline: false, history: "full" });
 
-  // Jump to one frame before full time using the reference engine run.
+  assert.equal(light.finished, true);
+  assert.deepEqual(light.frameHashes, full.frameHashes);
+});
+
+test("trimmed history stays small and keeps every frame the engine can read", () => {
+  const timeline = replayMatch(baseReplay()).timeline;
+  let history = [];
+  let longest = 0;
+  timeline.forEach((snapshot) => {
+    history = appendMatchHistory(history, snapshot);
+    longest = Math.max(longest, history.length);
+    // The latest possession run must be fully retained.
+    const latest = history.at(-1);
+    let run = 0;
+    for (let index = timeline.indexOf(snapshot); index >= 0; index -= 1) {
+      if (timeline[index].possession !== latest.possession) break;
+      run += 1;
+    }
+    assert.ok(history.length >= run);
+  });
+
+  assert.ok(longest < timeline.length / 2, `history grew to ${longest} of ${timeline.length}`);
+});
+
+test("a full live match through MatchService replays exactly, with a bounded runtime cache", async () => {
+  const { service, redis, match, packets } = createServiceHarness();
+  await service.resetMatch(42);
+
+  const liveHashes = [];
+  let largestRuntimeBytes = 0;
+  let finished = false;
+  for (let frame = 0; frame < 4_000 && !finished; frame += 1) {
+    if (frame === COMMAND_FRAME) {
+      const applied = await service.updateTactics(42, { id: 1 }, AGGRESSIVE_TACTICS);
+      assert.equal(applied.side, "home");
+    }
+    const tick = await service.getNextTick(42, { emitSocket: frame === 300 });
+    liveHashes.push(hashMatchSnapshot(tick.snapshot));
+    largestRuntimeBytes = Math.max(largestRuntimeBytes, redis.byteLength(RUNTIME_KEY));
+    finished = tick.snapshot.highlight.event === EMatchEvent.MATCH_END;
+  }
+
+  assert.equal(finished, true);
+  // The old cache held every snapshot (~50 MB at full time); now it is the
+  // latest snapshot plus a few light frames.
+  assert.ok(largestRuntimeBytes < 400_000, `runtime cache reached ${largestRuntimeBytes} bytes`);
+
+  const replayLog = match.replayLog;
+  assert.ok(replayLog, "the finished match persists its replay log");
+  assert.deepEqual(
+    replayLog.commands.map(({ type, frameId, side }) => ({ type, frameId, side })),
+    [{ type: "tactics", frameId: COMMAND_FRAME, side: "home" }],
+  );
+  const replayed = replayMatch(replayLog, { keepTimeline: false });
+  assert.deepEqual(replayed.frameHashes, liveHashes);
+
+  // Socket packets carry slim client snapshots.
+  const snapshotPacket = packets.find(
+    (packet) => packet.event === "match:snapshot" || packet.data?.snapshot,
+  );
+  assert.ok(snapshotPacket, "a snapshot packet was emitted");
+  const sent = snapshotPacket.data.snapshot;
+  assert.equal(sent.tactical, undefined);
+  assert.equal(sent.homePlayers[0].aiProfile, undefined);
+  assert.equal(sent.homePlayers[0].runTiming, undefined);
+  assert.equal(typeof sent.homePlayers[0].x, "number");
+});
+
+test("a legacy full-timeline runtime cache is upgraded and finishes identically", async () => {
+  const { service, redis, match, updates } = createServiceHarness();
+  await service.resetMatch(42);
+  const runtime = await redis.getJson(RUNTIME_KEY);
+  const recorded = await redis.getJson(REPLAY_KEY);
+  const command = {
+    type: "tactics",
+    frameId: COMMAND_FRAME,
+    side: "home",
+    payload: AGGRESSIVE_TACTICS,
+  };
+  const replay = { ...recorded, commands: [command] };
+  await redis.setJson(REPLAY_KEY, replay);
+
+  // Write the cache the way the previous server version did, one frame before full time.
   const full = replayMatch(replay);
   const beforeEnd = full.timeline.slice(0, -1);
   const last = beforeEnd.at(-1);
-  await redis.setJson(runtimeKey, {
-    ...runtime,
+  const { history: _history, ...legacy } = runtime;
+  await redis.setJson(RUNTIME_KEY, {
+    ...legacy,
     timeline: beforeEnd,
     latestSnapshot: last,
     homeLineup: last.homePlayers,
     awayLineup: last.awayPlayers,
-    replay,
   });
 
   const tick = await service.getNextTick(42, { emitSocket: false });
 
-  assert.equal(tick.snapshot.highlight.event, 6); // EMatchEvent.MATCH_END
+  assert.equal(tick.snapshot.highlight.event, EMatchEvent.MATCH_END);
   assert.equal(hashMatchSnapshot(tick.snapshot), full.frameHashes.at(-1));
   const finishUpdate = updates.find((payload) => payload.status === EMatchStatus.FINISHED);
   assert.ok(finishUpdate, "the match is marked finished");
   assert.deepEqual(finishUpdate.replayLog, replay);
   assert.deepEqual(match.replayLog, replay);
+  const upgraded = await redis.getJson(RUNTIME_KEY);
+  assert.equal(upgraded.timeline, undefined);
+  assert.ok(Array.isArray(upgraded.history));
 });

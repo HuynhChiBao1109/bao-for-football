@@ -142,8 +142,8 @@ test("updating tactics during a match persists the team and replaces the runtime
     update: async (matchId, payload) => matchWrites.push({ matchId, payload }),
   };
   const redis = {
-    getJson: async () => runtime,
-    setJson: async (_key, payload) => runtimeWrites.push(payload),
+    getJson: async (key) => (key.endsWith(":runtime") ? runtime : null),
+    setJson: async (key, payload) => key.endsWith(":runtime") && runtimeWrites.push(payload),
   };
   const service = new MatchService(repository, {}, redis, {});
 

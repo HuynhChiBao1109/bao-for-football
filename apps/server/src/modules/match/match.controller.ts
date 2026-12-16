@@ -3,6 +3,7 @@ import { ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../../common/decorations/currentUser.decoration";
 import { MatchService } from "./match.service";
 import { AuthUser } from "../auth/types";
+import { toClientMatchSnapshot } from "./match-client-snapshot.util";
 
 @ApiTags("matches")
 @Controller("api/v1/matches")
@@ -25,7 +26,8 @@ export class MatchController {
 
   @Post(":matchId/next-tick")
   async getNextTick(@Param("matchId") matchId: number) {
-    return this.matchService.getNextTick(matchId);
+    const result = await this.matchService.getNextTick(matchId);
+    return { ...result, snapshot: toClientMatchSnapshot(result.snapshot) };
   }
 
   @Post(":matchId/auto-tick/start")

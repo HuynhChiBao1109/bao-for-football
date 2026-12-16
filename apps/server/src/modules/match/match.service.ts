@@ -31,6 +31,13 @@ import {
   MatchTacticsCommand,
 } from "./match-commands.util";
 import {
+  appendMatchHistory,
+  buildEngineHistory,
+  getNextFrameId,
+  MatchHistoryFrame,
+} from "./match-history.util";
+import { toClientMatchLineup, toClientMatchSnapshot } from "./match-client-snapshot.util";
+import {
   getLegacyTacticRatios,
   normalizeTeamTactics,
   type TeamTacticsInput,
@@ -52,17 +59,23 @@ type MatchRuntimeState = {
   clockSeconds: number;
   homeScore: number;
   awayScore: number;
-  homeLineup: unknown[];
-  awayLineup: unknown[];
-  timeline: MatchSnapshot[];
-  latestSnapshot: MatchSnapshot | null;
-  simulationSeed: number;
   /**
-   * Seed + kickoff lineups + coach commands of this run, enough to replay it
-   * frame by frame. Null when the run could not be recorded from kickoff
-   * (runtime cache rebuilt mid-match, or a cache written before replays existed).
+   * Lineups for the next frame when they differ from latestSnapshot's players
+   * (kickoff, or after a coach command). Null: use latestSnapshot's players.
+   * Storing them only when needed avoids a second copy of 22 players per tick.
    */
-  replay?: MatchReplayLog | null;
+  homeLineup: unknown[] | null;
+  awayLineup: unknown[] | null;
+  latestSnapshot: MatchSnapshot | null;
+  /**
+   * Light frames the engine still reads (see match-history.util). Replaces the
+   * full timeline that used to be rewritten to Redis on every tick (~50 MB of
+   * JSON by full time).
+   */
+  history: MatchHistoryFrame[];
+  simulationSeed: number;
+  /** Legacy caches (written before light history) carry the full timeline. */
+  timeline?: MatchSnapshot[];
 };
 
 type MatchTickOptions = {
@@ -126,35 +139,27 @@ export class MatchService implements IMatchService {
     const existingMatch = await this.repository.findMatchByCampaignMatchId(campaignMatchId);
     if (existingMatch) {
       if (existingMatch.status === EMatchStatus.IN_PROGRESS) {
-        const runtimeState = await this.redisService.getJson<MatchRuntimeState>(
-          this.getMatchRuntimeKey(existingMatch.id),
-        );
-        const runtimeTimeline = (runtimeState?.timeline ?? []).filter(Boolean);
+        const runtimeState = await this.readRuntimeState(existingMatch.id);
         const persistedTimeline = ((existingMatch.timeline ?? []) as MatchSnapshot[]).filter(
           Boolean,
         );
         const hasStarted = Boolean(
-          runtimeState?.latestSnapshot ||
+          this.hasRuntimeStarted(runtimeState) ||
           existingMatch.latestSnapshot ||
-          runtimeTimeline.length ||
           persistedTimeline.length,
         );
 
         if (!hasStarted) {
           await this.stopAutoTick(existingMatch.id);
-          const settledRuntimeState = await this.redisService.getJson<MatchRuntimeState>(
-            this.getMatchRuntimeKey(existingMatch.id),
-          );
-          const tickCompletedWhileSettling = Boolean(
-            settledRuntimeState?.latestSnapshot ||
-            settledRuntimeState?.timeline?.filter(Boolean).length,
-          );
+          const settledRuntimeState = await this.readRuntimeState(existingMatch.id);
+          const tickCompletedWhileSettling = this.hasRuntimeStarted(settledRuntimeState);
 
           if (tickCompletedWhileSettling) {
+            const settledLineups = this.getRuntimeLineups(settledRuntimeState);
             return {
               matchId: String(existingMatch.id),
-              homeLineup: settledRuntimeState?.homeLineup ?? existingMatch.homeLineup ?? [],
-              awayLineup: settledRuntimeState?.awayLineup ?? existingMatch.awayLineup ?? [],
+              homeLineup: settledLineups.homeLineup,
+              awayLineup: settledLineups.awayLineup,
             };
           }
 
@@ -200,10 +205,11 @@ export class MatchService implements IMatchService {
           });
         }
 
+        const runtimeLineups = runtimeState ? this.getRuntimeLineups(runtimeState) : null;
         return {
           matchId: String(existingMatch.id),
-          homeLineup: runtimeState?.homeLineup ?? existingMatch.homeLineup ?? [],
-          awayLineup: runtimeState?.awayLineup ?? existingMatch.awayLineup ?? [],
+          homeLineup: runtimeLineups?.homeLineup ?? existingMatch.homeLineup ?? [],
+          awayLineup: runtimeLineups?.awayLineup ?? existingMatch.awayLineup ?? [],
         };
       }
 
@@ -227,7 +233,7 @@ export class MatchService implements IMatchService {
       }
 
       await this.repository.deleteById(existingMatch.id);
-      await this.redisService.del(this.getMatchRuntimeKey(existingMatch.id));
+      await this.deleteRuntimeState(existingMatch.id);
     }
 
     const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
@@ -262,12 +268,12 @@ export class MatchService implements IMatchService {
       throw new NotFoundException("Match not found");
     }
 
-    const runtimeState = await this.redisService.getJson<MatchRuntimeState>(
-      this.getMatchRuntimeKey(matchId),
-    );
+    const runtimeState = await this.readRuntimeState(matchId);
     const persistedRunId = (match.latestSnapshot as MatchSnapshot | null)?.simulationRunId;
 
     if (runtimeState) {
+      const lineups = this.getRuntimeLineups(runtimeState);
+      const latestSnapshot = toClientMatchSnapshot(runtimeState.latestSnapshot);
       // Redis is the authoritative live-simulation view. Reading every mutable
       // field from the same generation prevents a GET spanning Reset from
       // combining an old database snapshot with the new runtime run ID.
@@ -278,23 +284,23 @@ export class MatchService implements IMatchService {
         clockSeconds: runtimeState.clockSeconds,
         homeScore: runtimeState.homeScore,
         awayScore: runtimeState.awayScore,
-        homeLineup: runtimeState.homeLineup,
-        awayLineup: runtimeState.awayLineup,
-        timeline: runtimeState.timeline,
-        latestSnapshot: runtimeState.latestSnapshot,
+        homeLineup: toClientMatchLineup(lineups.homeLineup as Record<string, unknown>[]),
+        awayLineup: toClientMatchLineup(lineups.awayLineup as Record<string, unknown>[]),
+        // Only the latest frame is kept; the web client reads latestSnapshot.
+        timeline: latestSnapshot ? [latestSnapshot] : [],
+        latestSnapshot,
       });
     }
 
     return Object.assign(match, {
       simulationRunId: persistedRunId,
+      latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
     });
   }
 
   async getNextTick(matchId: number, options: MatchTickOptions = {}) {
     const shouldEmitSocket = options.emitSocket ?? true;
-    const runtimeState = await this.redisService.getJson<MatchRuntimeState>(
-      this.getMatchRuntimeKey(matchId),
-    );
+    const runtimeState = await this.readRuntimeState(matchId);
 
     if (!runtimeState) {
       throw new NotFoundException(
@@ -307,11 +313,11 @@ export class MatchService implements IMatchService {
     }
 
     const simulationRunId = runtimeState.simulationRunId ?? this.createSimulationRunId(matchId);
-    const previousTicks = (runtimeState.timeline ?? []).filter(Boolean);
+    const lineups = this.getRuntimeLineups(runtimeState);
     const nextTick = generateNextMatchTick({
-      previousTicks,
-      homeLineup: (runtimeState.homeLineup ?? []) as any,
-      awayLineup: (runtimeState.awayLineup ?? []) as any,
+      previousTicks: buildEngineHistory(runtimeState.history, runtimeState.latestSnapshot),
+      homeLineup: lineups.homeLineup,
+      awayLineup: lineups.awayLineup,
       homeTeamId: runtimeState.homeTeamId ?? null,
       simulationSeed: runtimeState.simulationSeed,
     });
@@ -321,7 +327,6 @@ export class MatchService implements IMatchService {
     }
 
     nextTick.snapshot.simulationRunId = simulationRunId;
-    const timeline = [...previousTicks, nextTick.snapshot];
     const isFinished = nextTick.snapshot.highlight?.event === EMatchEvent.MATCH_END;
     let campaignCompletion: CampaignCompletionResult | null = null;
     const nextRuntimeState: MatchRuntimeState = {
@@ -332,10 +337,11 @@ export class MatchService implements IMatchService {
       clockSeconds: nextTick.snapshot.second,
       homeScore: nextTick.snapshot.homeScore,
       awayScore: nextTick.snapshot.awayScore,
-      homeLineup: nextTick.snapshot.homePlayers,
-      awayLineup: nextTick.snapshot.awayPlayers,
+      // The next frame starts from this snapshot's players.
+      homeLineup: null,
+      awayLineup: null,
       latestSnapshot: nextTick.snapshot,
-      timeline,
+      history: appendMatchHistory(runtimeState.history, nextTick.snapshot),
     };
 
     await this.redisService.setJson(this.getMatchRuntimeKey(matchId), nextRuntimeState);
@@ -351,7 +357,7 @@ export class MatchService implements IMatchService {
         awayScore: nextTick.snapshot.awayScore,
         status: EMatchStatus.FINISHED,
         endedAt: new Date(),
-        replayLog: runtimeState.replay ?? null,
+        replayLog: await this.redisService.getJson<MatchReplayLog>(this.getMatchReplayKey(matchId)),
       });
 
       campaignCompletion = await this.completeCampaignProgress(matchId);
@@ -401,9 +407,7 @@ export class MatchService implements IMatchService {
 
     await this.acquireMatchRuntimeLock(matchId);
     try {
-      const runtimeState = await this.redisService.getJson<MatchRuntimeState>(
-        this.getMatchRuntimeKey(matchId),
-      );
+      const runtimeState = await this.readRuntimeState(matchId);
       if (!runtimeState) {
         throw new NotFoundException("Match runtime cache not found");
       }
@@ -414,23 +418,22 @@ export class MatchService implements IMatchService {
       const tactics = normalizeTeamTactics(input, ownedTeam);
       const legacyRatios = getLegacyTacticRatios(tactics);
       const side = Number(ownedTeam.id) === Number(match.homeTeamId) ? "home" : "away";
-      // The command takes effect in the next generated frame, whose frameId is
-      // the current timeline length (see generateNextMatchTick).
+      // The command takes effect in the next generated frame.
       const command: MatchTacticsCommand = {
         type: "tactics",
-        frameId: (runtimeState.timeline ?? []).filter(Boolean).length,
+        frameId: getNextFrameId(runtimeState.latestSnapshot),
         side,
         payload: tactics,
       };
       const { homeLineup, awayLineup } = applyMatchCommand(
-        {
-          homeLineup: (runtimeState.homeLineup ?? []) as MatchRenderPlayer[],
-          awayLineup: (runtimeState.awayLineup ?? []) as MatchRenderPlayer[],
-        },
+        this.getRuntimeLineups(runtimeState),
         command,
       );
-      const replay = runtimeState.replay
-        ? { ...runtimeState.replay, commands: [...runtimeState.replay.commands, command] }
+      const recordedReplay = await this.redisService.getJson<MatchReplayLog>(
+        this.getMatchReplayKey(matchId),
+      );
+      const replay = Array.isArray(recordedReplay?.commands)
+        ? { ...recordedReplay, commands: [...recordedReplay.commands, command] }
         : null;
 
       await Promise.all([
@@ -447,8 +450,10 @@ export class MatchService implements IMatchService {
           ...runtimeState,
           homeLineup,
           awayLineup,
-          replay,
         }),
+        replay
+          ? this.redisService.setJson(this.getMatchReplayKey(matchId), replay)
+          : Promise.resolve(),
       ]);
 
       return {
@@ -587,7 +592,7 @@ export class MatchService implements IMatchService {
     }
 
     await this.stopAutoTick(matchId);
-    await this.redisService.del(this.getMatchRuntimeKey(matchId));
+    await this.deleteRuntimeState(matchId);
 
     const [homeTeam, awayTeam] = await Promise.all([
       this.repository.findTeamById(Number(match.homeTeamId)),
@@ -627,6 +632,55 @@ export class MatchService implements IMatchService {
 
   private getMatchRuntimeKey(matchId: number) {
     return `match:${matchId}:runtime`;
+  }
+
+  /** Written at kickoff and on coach commands only, not on every tick. */
+  private getMatchReplayKey(matchId: number) {
+    return `match:${matchId}:replay`;
+  }
+
+  private async deleteRuntimeState(matchId: number) {
+    await Promise.all([
+      this.redisService.del(this.getMatchRuntimeKey(matchId)),
+      this.redisService.del(this.getMatchReplayKey(matchId)),
+    ]);
+  }
+
+  /** Reads the runtime cache, upgrading a legacy full-timeline cache in memory. */
+  private async readRuntimeState(matchId: number): Promise<MatchRuntimeState | null> {
+    const state = await this.redisService.getJson<MatchRuntimeState>(
+      this.getMatchRuntimeKey(matchId),
+    );
+    if (!state) return null;
+    if (Array.isArray(state.history)) return state;
+
+    const timeline = (state.timeline ?? [])
+      .filter(Boolean)
+      .sort((left, right) => left.frameId - right.frameId);
+    const { timeline: _legacyTimeline, ...rest } = state;
+    return {
+      ...rest,
+      latestSnapshot: timeline.at(-1) ?? state.latestSnapshot ?? null,
+      history: timeline.reduce<MatchHistoryFrame[]>(
+        (history, snapshot) => appendMatchHistory(history, snapshot),
+        [],
+      ),
+    };
+  }
+
+  private hasRuntimeStarted(state: MatchRuntimeState | null) {
+    return Boolean(state?.latestSnapshot || state?.history?.length);
+  }
+
+  private getRuntimeLineups(state: MatchRuntimeState) {
+    return {
+      homeLineup: (state.homeLineup ??
+        state.latestSnapshot?.homePlayers ??
+        []) as MatchRenderPlayer[],
+      awayLineup: (state.awayLineup ??
+        state.latestSnapshot?.awayPlayers ??
+        []) as MatchRenderPlayer[],
+    };
   }
 
   private createSimulationSeed(matchId: number) {
@@ -679,23 +733,31 @@ export class MatchService implements IMatchService {
       awayScore: Number(match.awayScore ?? 0),
       homeLineup: match.homeLineup ?? [],
       awayLineup: match.awayLineup ?? [],
-      timeline,
-      latestSnapshot: (match.latestSnapshot as MatchSnapshot | null) ?? null,
+      latestSnapshot: timeline.at(-1) ?? (match.latestSnapshot as MatchSnapshot | null) ?? null,
+      history: timeline.reduce<MatchHistoryFrame[]>(
+        (history, snapshot) => appendMatchHistory(history, snapshot),
+        [],
+      ),
       simulationSeed,
-      // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
-      // (The database keeps latestSnapshot but not the timeline, so check both.)
-      replay:
-        timeline.length || match.latestSnapshot
-          ? null
-          : createMatchReplayLog({
-              simulationSeed,
-              homeTeamId: match.homeTeamId ?? null,
-              homeLineup: (match.homeLineup ?? []) as unknown as MatchRenderPlayer[],
-              awayLineup: (match.awayLineup ?? []) as unknown as MatchRenderPlayer[],
-            }),
     };
+    // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
+    // (The database keeps latestSnapshot but not the timeline, so check both.)
+    const replay =
+      timeline.length || match.latestSnapshot
+        ? null
+        : createMatchReplayLog({
+            simulationSeed,
+            homeTeamId: match.homeTeamId ?? null,
+            homeLineup: (match.homeLineup ?? []) as unknown as MatchRenderPlayer[],
+            awayLineup: (match.awayLineup ?? []) as unknown as MatchRenderPlayer[],
+          });
 
-    await this.redisService.setJson(this.getMatchRuntimeKey(match.id), runtimeState);
+    await Promise.all([
+      this.redisService.setJson(this.getMatchRuntimeKey(match.id), runtimeState),
+      replay
+        ? this.redisService.setJson(this.getMatchReplayKey(match.id), replay)
+        : this.redisService.del(this.getMatchReplayKey(match.id)),
+    ]);
   }
 
   private async completeCampaignProgress(
@@ -839,7 +901,7 @@ export class MatchService implements IMatchService {
         frameId: snapshot.frameId,
         tick: snapshot.tick,
         minute: snapshot.minute,
-        snapshot,
+        snapshot: toClientMatchSnapshot(snapshot),
       },
     });
 

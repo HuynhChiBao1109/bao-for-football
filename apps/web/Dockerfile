@@ -10,10 +10,12 @@ FROM dependencies AS build
 ARG VITE_API_BASE_URL=https://apifootball.b4f.site
 ARG VITE_SOCKET_BASE_URL=https://apifootball.b4f.site
 ARG VITE_SOCKET_PATH=/socket.io
+ARG VITE_SOCKET_WIRE_FORMAT=msgpack
 
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_SOCKET_BASE_URL=$VITE_SOCKET_BASE_URL
 ENV VITE_SOCKET_PATH=$VITE_SOCKET_PATH
+ENV VITE_SOCKET_WIRE_FORMAT=$VITE_SOCKET_WIRE_FORMAT
 
 COPY index.html ./
 COPY tsconfig.json tsconfig.app.json tsconfig.node.json vite.config.ts ./

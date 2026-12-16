@@ -6,6 +6,7 @@ import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { resolve } from "path";
 import { AppModule } from "./app.module";
+import { SocketWireAdapter } from "./modules/socket/socket-wire.adapter";
 
 const envCandidates = [
   resolve(process.cwd(), ".env"),
@@ -20,6 +21,8 @@ if (envPath) {
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  // Binary (MessagePack) + permessage-deflate socket packets; see socket-wire.adapter.ts.
+  app.useWebSocketAdapter(new SocketWireAdapter(app));
 
   const config = new DocumentBuilder()
     .setTitle("Fifam Server")

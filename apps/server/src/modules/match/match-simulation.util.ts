@@ -12,6 +12,7 @@ import {
   type TeamTactics,
 } from "src/modules/team/team-tactics";
 import { EMatchEvent } from "./enums";
+import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import {
   buildLightningDribbleTrajectory,
   buildEagleEyePassTrajectory,
@@ -1014,7 +1015,11 @@ export function simulateMatch(
 }
 
 export function generateNextMatchTick(input: {
-  previousTicks: MatchSnapshot[];
+  /**
+   * Frames generated so far, in any order. The latest one must be a full
+   * snapshot; older ones may be light history frames (see match-history.util).
+   */
+  previousTicks: ReadonlyArray<MatchSnapshot | MatchHistoryFrame>;
   homeLineup: MatchRenderPlayer[];
   awayLineup: MatchRenderPlayer[];
   homeTeamId: number | null;
@@ -1023,8 +1028,13 @@ export function generateNextMatchTick(input: {
   const previousTicks = [...input.previousTicks].sort(
     (left, right) => left.frameId - right.frameId,
   );
-  const frameId = previousTicks.length;
-  const latestTick = previousTicks.at(-1);
+  const latestTick = previousTicks.at(-1) as MatchSnapshot | undefined;
+  if (latestTick && !Array.isArray(latestTick.homePlayers)) {
+    throw new Error("generateNextMatchTick: the latest previous tick must be a full snapshot");
+  }
+  // Frame ids are consecutive from 0, so this equals the number of frames so
+  // far without requiring the whole history.
+  const frameId = getNextFrameId(latestTick ?? null);
   const homeLineup = input.homeLineup.map(toInternalLineupPlayer);
   const awayLineup = input.awayLineup.map(toInternalLineupPlayer);
   addTickSkillCharge([...homeLineup, ...awayLineup]);
@@ -3992,7 +4002,7 @@ function serializeAttackingDecision(decision: AttackingDecision) {
 }
 
 function resolveDebugPossessionTempoAction(input: {
-  previousTicks: MatchSnapshot[];
+  previousTicks: ReadonlyArray<MatchHistoryFrame>;
   latestEvent: EMatchEvent | null;
   actor: InternalLineupPlayer;
   attacking: InternalLineupPlayer[];
@@ -4474,7 +4484,10 @@ function getCombinationRunTargets(input: {
   return targets;
 }
 
-function countConsecutivePossessionTicks(previousTicks: MatchSnapshot[], possession: Side) {
+function countConsecutivePossessionTicks(
+  previousTicks: ReadonlyArray<MatchHistoryFrame>,
+  possession: Side,
+) {
   let count = 0;
   for (let index = previousTicks.length - 1; index >= 0; index -= 1) {
     if ((previousTicks[index]?.possession ?? possession) !== possession) break;
@@ -4483,7 +4496,10 @@ function countConsecutivePossessionTicks(previousTicks: MatchSnapshot[], possess
   return count;
 }
 
-function countConsecutiveOwnerTicks(previousTicks: MatchSnapshot[], ownerId: number) {
+function countConsecutiveOwnerTicks(
+  previousTicks: ReadonlyArray<MatchHistoryFrame>,
+  ownerId: number,
+) {
   let count = 0;
   for (let index = previousTicks.length - 1; index >= 0; index -= 1) {
     if (Number(previousTicks[index]?.ball?.ownerPlayerId) !== ownerId) break;
@@ -8765,7 +8781,10 @@ function getNextMatchClockSecond(latestTick: MatchSnapshot) {
   );
 }
 
-export function hasPostChallengeControlProtection(previousTicks: MatchSnapshot[], ownerId: number) {
+export function hasPostChallengeControlProtection(
+  previousTicks: ReadonlyArray<MatchHistoryFrame>,
+  ownerId: number,
+) {
   let firstOwnerTickIndex = previousTicks.length;
   let controlledDurationMs = 0;
 

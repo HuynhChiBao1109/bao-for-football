@@ -103,13 +103,13 @@
 2. **Bóng chủ yếu được giải quyết bằng cắt bóng:** 148 lần cắt bóng và 177 lần rê bóng mỗi trận, chỉ 2.9 lần tắc bóng, gần như không có phạm lỗi, không có việt vị. Đây là bằng chứng cho mục 1.5 (cắt bóng theo vị trí neo) và 1.6.
 3. **Skill:** charge của skill rê bóng và Eagle Eye có lên 100 nhưng hầu như không được dùng. Skill sút không bao giờ nạp vì không có cú sút. Tank Tackle không bao giờ kích hoạt. Những điểm này xác nhận mục 1.2.
 4. **Thời gian:** một trận trung bình có **~591 frame** (không phải 900). Đồng hồ trận (0–360 s) tăng đúng bằng `durationMs` của mỗi frame, và auto-tick cũng đợi đúng `durationMs`. Đã sửa lại mục 2.7 và mục 10 cho đúng.
-5. **Hiệu năng runtime:** mỗi tick server ghi **toàn bộ timeline** vào Redis. Cuối trận timeline khoảng 50 MB JSON, nên mỗi tick cuối trận phải serialize khoảng 50 MB, và engine cũng nhận toàn bộ lịch sử. Đã thêm mục 1.7.
+5. **Hiệu năng runtime:** mỗi tick server ghi **toàn bộ timeline** vào Redis. Cuối trận timeline khoảng 50 MB JSON, nên mỗi tick cuối trận phải serialize khoảng 50 MB, và engine cũng nhận toàn bộ lịch sử. → **Đã xử lý ở 1.7**: Redis còn ~100 KB mỗi tick, socket còn ~1.9 KB (binary).
 
 ---
 
 ## Phase 1 – Sửa logic sai (P0)
 
-> Thứ tự làm đề xuất (theo baseline Phase 0): **1.0 → 1.3 → 1.5 → 1.6 → 1.2 → 1.4 → 1.1 → 1.7**.
+> Thứ tự làm đề xuất (theo baseline Phase 0): **1.0 → 1.3 → 1.5 → 1.6 → 1.2 → 1.4 → 1.1** (1.7 ✅ đã xong).
 > Mỗi việc: chạy `npm run sim:batch` trước và sau, đưa bảng so sánh vào PR, rồi chạy `npm run sim:baseline` khi đã chấp nhận thay đổi.
 
 ### 1.0 Vì sao engine gần như không sút (mới, từ baseline)
@@ -159,16 +159,38 @@
 - Bước tắc bóng hiện tại chỉ áp dụng khi người phòng ngự chủ động tắc. Hai bước không được trùng nhau.
 - **Test:** tỉ lệ rê thành công nằm trong khoảng 45–65 % và tăng theo chênh lệch chỉ số.
 
-### 1.7 Không lưu toàn bộ timeline vào Redis mỗi tick (mới, từ baseline)
-- **Hiện trạng:**
-  - `getNextTick` đọc rồi ghi lại toàn bộ `timeline` (~600 snapshot, ~50 MB JSON cuối trận) vào Redis ở mỗi tick.
-  - `generateNextMatchTick` nhận toàn bộ lịch sử.
-  - Test chạy qua service với round-trip JSON mất khoảng 130 giây cho một trận, so với khoảng 2 giây khi chạy trong bộ nhớ.
-- **Cách làm:**
-  1. Đo xem `generateNextMatchTick` thực sự đọc bao nhiêu frame trước. Có thể dùng `hasPostChallengeControlProtection`, cửa sổ phản pressing, combination… Chỉ cần giữ N frame cuối, kèm các bộ đếm cần thiết.
-  2. Giữ trong Redis N frame cuối cộng replay log. Toàn bộ timeline đã dựng lại được từ replay log nếu cần.
-  3. GET trận và client chỉ cần `latestSnapshot` cộng N frame cuối.
-- **Hoàn thành khi:** `npm run sim:batch` báo hash **giống hệt** baseline, và thời gian xử lý một tick không tăng theo số frame đã đá.
+### 1.7 Tối ưu runtime: Redis, socket, HTTP — ✅ Đã xong (2026-12-16)
+
+| Hạng mục | Trước | Sau |
+|---|---|---|
+| Redis `runtime` mỗi tick | Toàn bộ timeline, đến ~50 MB JSON cuối trận | ~90–120 KB, **không tăng theo số frame**. Gồm snapshot cuối + lịch sử nhẹ (tối đa ~36 frame, dưới 4 KB) |
+| Lineup trong Redis | Lưu thêm một bản sao 22 cầu thủ mỗi tick | `null` = dùng cầu thủ của snapshot cuối. Chỉ lưu khi giao bóng hoặc sau lệnh HLV |
+| Replay log | — | Key riêng `match:{id}:replay`, chỉ ghi khi giao bóng / có lệnh HLV |
+| Một trận chạy qua `MatchService` (round-trip JSON) | ~130 s | **~2.5 s** |
+| Socket `match:snapshot` | ~85 KB JSON, không nén | **~1.9 KB**: binary MessagePack + snapshot gọn + permessage-deflate |
+| `GET :id` | Trả cả timeline (tới ~50 MB) | Chỉ snapshot cuối (bản gọn) |
+| Kết quả mô phỏng | — | **Không đổi**: hash 200 trận giống hệt baseline |
+
+- **Code:**
+  - `match-history.util.ts` (lịch sử nhẹ + cắt chính xác).
+  - `match-client-snapshot.util.ts` (snapshot gọn, có cờ `MATCH_SNAPSHOT_DEBUG`).
+  - `socket-wire.adapter.ts` và `web/src/lib/socketWire.ts` (định dạng truyền `msgpack` | `json`).
+  - `generateNextMatchTick` nhận lịch sử nhẹ, và `frameId` lấy từ frame cuối.
+- **Test:** `test/match-determinism.test.js` có 7 test:
+  - Lịch sử nhẹ cho kết quả giống hệt timeline đầy đủ.
+  - Lịch sử luôn giữ đủ chuỗi kiểm soát bóng.
+  - Cả trận chạy qua service thì cache Redis dưới 400 KB, socket gửi bản gọn, và replay khớp từng frame.
+  - Cache kiểu cũ được nâng cấp và cho kết quả giống hệt.
+- **Lưu ý triển khai:**
+  - Frontend và backend phải deploy **cùng lúc** vì định dạng socket đổi sang binary.
+  - Nếu cần quay lại JSON, đặt `SOCKET_WIRE_FORMAT=json` (backend) và cho web build lại với `VITE_SOCKET_WIRE_FORMAT=json`.
+  - Docker compose truyền chung một biến cho cả hai phía.
+- **Kafka: không dùng ở bước này.**
+  - Tick của một trận là vòng đọc-sửa-ghi trên một trạng thái nhỏ, đòi hỏi độ trễ thấp và chỉ một nơi ghi. Redis hợp với việc này. Kafka là log sự kiện, không phải nơi lưu trạng thái, nên sẽ thêm độ trễ và thêm broker phải vận hành mà không làm tick nhẹ hơn.
+  - Kafka chỉ đáng gắn khi:
+    1. Chạy nhiều instance server: phân vùng theo `matchId` để mỗi trận chỉ có một worker tick. Hiện timer auto-tick nằm trong bộ nhớ của một process.
+    2. Cần luồng sự kiện trận cho EXP, xếp hạng, thống kê, chống gian lận PvP (Phase 6).
+  - Khi đó dùng topic `match-events` (key = `matchId`), còn Redis vẫn giữ trạng thái live.
 
 ---
 
@@ -373,7 +395,7 @@ Tách theo thứ tự ít phụ thuộc trước:
 | S1 | ✅ Phase 0 (batch sim, test tất định, replay log, baseline) |
 | S2 | 1.0 chẩn đoán không sút + 1.3 tầm sút + 1.5 cắt bóng |
 | S3 | 1.6 rê bóng + 1.2 cổng skill / Eagle Eye + 1.4 chuẩn hoá vai trò + cân bằng lại |
-| S3b | 1.1 thẻ đỏ + 1.7 Redis timeline + 4.1 xoá code chết |
+| S3b | 1.1 thẻ đỏ + 4.1 xoá code chết (1.7 ✅ đã xong) |
 | S4 | 2.1 hàng đợi lệnh + 2.6 width/box + 2.7 bù giờ + Frontend 5.1 (chiến thuật) |
 | S5 | 2.2 thay người + 2.3 đổi sơ đồ + 2.8 hiệp phụ / luân lưu + Frontend 5.1 (thay người, sơ đồ) + 5.3 |
 | S6 | 2.4 chỉ đạo + 2.5 hô hào + Phase 3.1–3.2 + Frontend 5.2, 5.4 |
