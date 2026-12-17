@@ -108,7 +108,8 @@ test("IG3 / IG5: the rescue chance grows with the keeper, is never certain, and 
   const good = getIronGripRescueChance({ keeperQuality: 80 });
   const elite = getIronGripRescueChance({ keeperQuality: 95 });
   assert.ok(weak < good && good < elite);
-  assert.ok(weak >= 0.15 && elite <= 0.7);
+  // IG3 (2026-12-17): 0.08–0.45, lowered once the skill fires ≥ 2× a match.
+  assert.ok(weak >= 0.08 && elite <= 0.45);
   assert.ok(
     getIronGripRescueChance({ keeperQuality: 95, shotSkill: EPlayerSkill.SHOOT_THUNDER }) < elite,
   );

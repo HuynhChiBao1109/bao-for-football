@@ -1,13 +1,18 @@
-import { applyTeamTacticsToLineup, MatchRenderPlayer } from "./match-simulation.util";
+import { applyTeamTacticsToLineup, MatchRenderPlayer, MatchSnapshot } from "./match-simulation.util";
 import { TeamTactics } from "../team/team-tactics";
 
 /**
  * Coach commands are the only inputs that may change a running simulation.
  *
  * A command is stamped with the frame it first affects (`frameId`): the frame
- * produced by the next `generateNextMatchTick` call after the server accepted
- * it. Replaying the kickoff lineups, the seed and the ordered command list
- * therefore reproduces the exact same match, frame by frame.
+ * produced by the `generateNextMatchTick` call that applied it. Replaying the
+ * kickoff lineups, the seed and the ordered command list therefore reproduces
+ * the exact same match, frame by frame.
+ *
+ * plan.md 2.1: the server accepts a command into a queue (validated, rate
+ * limited) and applies it when it is due: at the start of the next tick, or
+ * later for commands that wait for a stoppage. Only applied commands are
+ * stamped and written to the replay log.
  */
 export const MATCH_REPLAY_VERSION = 1;
 
@@ -18,9 +23,141 @@ export type MatchTacticsCommand = {
   frameId: number;
   side: MatchCommandSide;
   payload: TeamTactics;
+  /** Server id of the queued command (feedback to the coach); not read by the engine. */
+  id?: string;
 };
 
 export type MatchCommand = MatchTacticsCommand;
+
+export type MatchCommandType = MatchCommand["type"];
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** A command waiting in the queue; it gets its frameId when it is applied. */
+export type QueuedMatchCommand = DistributiveOmit<MatchCommand, "frameId" | "id"> & {
+  id: string;
+  /** The frame that came next when the server accepted the command. */
+  acceptedFrameId: number;
+};
+
+export type MatchCommandQueue = {
+  /** In acceptance order. */
+  pending: QueuedMatchCommand[];
+  /** Frame of the last accepted command, by `${side}:${type}` (rate limit). */
+  lastAcceptedFrame: Record<string, number>;
+};
+
+/** When a command takes effect, as told to the coach. */
+export type MatchCommandApplyAt = "next_tick" | "dead_ball";
+
+type MatchCommandTiming = {
+  applyAt: MatchCommandApplyAt;
+  /** True when a queued command applies to the frame after `latestSnapshot`. */
+  isDue: (latestSnapshot: MatchSnapshot | null) => boolean;
+};
+
+/**
+ * One entry per command type. Formation, substitution, instruction, shout,
+ * skill and penalty-order commands join this table in plan.md 2.2–2.8 / 3.2.
+ */
+const MATCH_COMMAND_TIMING: Record<MatchCommandType, MatchCommandTiming> = {
+  tactics: { applyAt: "next_tick", isDue: () => true },
+};
+
+/** plan.md 2.1: at most one command per type and side within this many frames. */
+export const MATCH_COMMAND_COOLDOWN_FRAMES = 5;
+
+export type MatchCommandRejectionReason =
+  | "match_not_found"
+  | "not_in_progress"
+  | "not_your_match"
+  | "unsupported_type"
+  | "invalid_payload"
+  | "rate_limited";
+
+export type MatchCommandRejection = {
+  reason: MatchCommandRejectionReason;
+  message: string;
+  /** rate_limited: frames to wait before the same command type is accepted again. */
+  retryAfterFrames?: number;
+};
+
+export function isMatchCommandType(value: unknown): value is MatchCommandType {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(MATCH_COMMAND_TIMING, value);
+}
+
+export function getMatchCommandApplyAt(type: MatchCommandType): MatchCommandApplyAt {
+  return MATCH_COMMAND_TIMING[type].applyAt;
+}
+
+export function createMatchCommandQueue(): MatchCommandQueue {
+  return { pending: [], lastAcceptedFrame: {} };
+}
+
+/**
+ * Accepts a command into the queue unless the same side sent a command of the
+ * same type fewer than MATCH_COMMAND_COOLDOWN_FRAMES frames ago. `nextFrameId`
+ * is the frame the engine generates next.
+ */
+export function enqueueMatchCommand(
+  queue: MatchCommandQueue | null | undefined,
+  command: DistributiveOmit<QueuedMatchCommand, "acceptedFrameId">,
+  nextFrameId: number,
+):
+  | { ok: true; queue: MatchCommandQueue; queued: QueuedMatchCommand }
+  | { ok: false; rejection: MatchCommandRejection } {
+  const current = queue ?? createMatchCommandQueue();
+  const key = `${command.side}:${command.type}`;
+  const lastFrame = current.lastAcceptedFrame[key];
+  if (lastFrame !== undefined && nextFrameId - lastFrame < MATCH_COMMAND_COOLDOWN_FRAMES) {
+    const retryAfterFrames = lastFrame + MATCH_COMMAND_COOLDOWN_FRAMES - nextFrameId;
+    return {
+      ok: false,
+      rejection: {
+        reason: "rate_limited",
+        message: `One ${command.type} command per ${MATCH_COMMAND_COOLDOWN_FRAMES} ticks; retry in ${retryAfterFrames} ticks`,
+        retryAfterFrames,
+      },
+    };
+  }
+
+  const queued = { ...command, acceptedFrameId: nextFrameId } as QueuedMatchCommand;
+  return {
+    ok: true,
+    queued,
+    queue: {
+      pending: [...current.pending, queued],
+      lastAcceptedFrame: { ...current.lastAcceptedFrame, [key]: nextFrameId },
+    },
+  };
+}
+
+/**
+ * Removes the commands due for the frame after `latestSnapshot` and stamps
+ * them with `frameId`, in acceptance order. The rest stay queued.
+ */
+export function takeDueMatchCommands(
+  queue: MatchCommandQueue | null | undefined,
+  latestSnapshot: MatchSnapshot | null,
+  frameId: number,
+): { queue: MatchCommandQueue; commands: MatchCommand[] } {
+  const current = queue ?? createMatchCommandQueue();
+  const commands: MatchCommand[] = [];
+  const pending: QueuedMatchCommand[] = [];
+  for (const queued of current.pending) {
+    const timing = MATCH_COMMAND_TIMING[queued.type];
+    if (!timing?.isDue(latestSnapshot)) {
+      pending.push(queued);
+      continue;
+    }
+    const { acceptedFrameId: _acceptedFrameId, ...command } = queued;
+    commands.push({ ...command, frameId } as MatchCommand);
+  }
+  return {
+    queue: commands.length ? { ...current, pending } : current,
+    commands,
+  };
+}
 
 export type MatchLineups = {
   homeLineup: MatchRenderPlayer[];

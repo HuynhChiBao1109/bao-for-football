@@ -1,4 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { IMatchService } from "./interfaces/match-service.interface";
 import { MatchRepository } from "./match.repository";
@@ -36,9 +42,20 @@ import { ETeamType } from "../team/enums/team-type.enum";
 import { PlayerAiService } from "../player/player-ai.service";
 import {
   applyMatchCommand,
+  createMatchCommandQueue,
   createMatchReplayLog,
+  enqueueMatchCommand,
+  getMatchCommandApplyAt,
+  isMatchCommandType,
+  MatchCommand,
+  MatchCommandApplyAt,
+  MatchCommandQueue,
+  MatchCommandRejection,
+  MatchCommandSide,
+  MatchCommandType,
   MatchReplayLog,
-  MatchTacticsCommand,
+  QueuedMatchCommand,
+  takeDueMatchCommands,
 } from "./match-commands.util";
 import {
   appendMatchHistory,
@@ -84,6 +101,11 @@ type MatchRuntimeState = {
    */
   history: MatchHistoryFrame[];
   simulationSeed: number;
+  /**
+   * plan.md 2.1: accepted coach commands not applied yet, plus the rate-limit
+   * memory. Missing in caches written before the queue existed.
+   */
+  commandQueue?: MatchCommandQueue;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
@@ -91,6 +113,39 @@ type MatchRuntimeState = {
 type MatchTickOptions = {
   emitSocket?: boolean;
 };
+
+/** Body of POST /matches/:id/commands and of the match:command socket message. */
+export type MatchCommandInput = {
+  type?: unknown;
+  payload?: unknown;
+};
+
+/** What the coach gets back when a command is queued (plan.md 2.1). */
+export type MatchCommandReceipt = {
+  matchId: number;
+  commandId: string;
+  type: MatchCommandType;
+  side: MatchCommandSide;
+  teamId: number;
+  applyAt: MatchCommandApplyAt;
+  /** The next frame when the command was accepted; it applies there or later. */
+  acceptedFrameId: number;
+  payload: QueuedMatchCommand["payload"];
+};
+
+/** A refused command: HTTP status plus the reason sent to the coach. */
+export class MatchCommandRejectedException extends HttpException {
+  constructor(readonly rejection: MatchCommandRejection) {
+    super(
+      { message: rejection.message, reason: rejection.reason, retryAfterFrames: rejection.retryAfterFrames },
+      rejection.reason === "rate_limited"
+        ? HttpStatus.TOO_MANY_REQUESTS
+        : rejection.reason === "match_not_found"
+          ? HttpStatus.NOT_FOUND
+          : HttpStatus.BAD_REQUEST,
+    );
+  }
+}
 
 type CampaignCompletionResult = {
   stageCleared: boolean;
@@ -336,7 +391,16 @@ export class MatchService implements IMatchService {
     }
 
     const simulationRunId = runtimeState.simulationRunId ?? this.createSimulationRunId(matchId);
-    const lineups = this.getRuntimeLineups(runtimeState);
+    // plan.md 2.1: queued coach commands that are due take effect in this frame.
+    const { queue: commandQueue, commands: appliedCommands } = takeDueMatchCommands(
+      runtimeState.commandQueue,
+      runtimeState.latestSnapshot,
+      getNextFrameId(runtimeState.latestSnapshot),
+    );
+    const lineups = appliedCommands.reduce(
+      (current, command) => applyMatchCommand(current, command),
+      this.getRuntimeLineups(runtimeState),
+    );
     const nextTick = generateNextMatchTick({
       previousTicks: buildEngineHistory(runtimeState.history, runtimeState.latestSnapshot),
       homeLineup: lineups.homeLineup,
@@ -366,9 +430,28 @@ export class MatchService implements IMatchService {
       awayLineup: null,
       latestSnapshot: nextTick.snapshot,
       history: appendMatchHistory(runtimeState.history, nextTick.snapshot),
+      commandQueue,
     };
 
-    await this.redisService.setJson(this.getMatchRuntimeKey(matchId), nextRuntimeState);
+    // Applied commands join the replay log (Redis, and the database as before).
+    // null: a run resumed mid-match, which cannot be replayed.
+    let replayLog: MatchReplayLog | null | undefined;
+    if (appliedCommands.length) {
+      const recorded = await this.redisService.getJson<MatchReplayLog>(
+        this.getMatchReplayKey(matchId),
+      );
+      replayLog = Array.isArray(recorded?.commands)
+        ? { ...recorded, commands: [...recorded.commands, ...appliedCommands] }
+        : null;
+    }
+
+    await Promise.all([
+      this.redisService.setJson(this.getMatchRuntimeKey(matchId), nextRuntimeState),
+      replayLog ? this.redisService.setJson(this.getMatchReplayKey(matchId), replayLog) : null,
+      appliedCommands.length && !isFinished
+        ? this.repository.update(matchId, { replayLog: replayLog ?? null })
+        : null,
+    ]);
 
     if (isFinished) {
       await this.repository.update(matchId, {
@@ -381,7 +464,10 @@ export class MatchService implements IMatchService {
         awayScore: nextTick.snapshot.awayScore,
         status: EMatchStatus.FINISHED,
         endedAt: new Date(),
-        replayLog: await this.redisService.getJson<MatchReplayLog>(this.getMatchReplayKey(matchId)),
+        replayLog:
+          replayLog !== undefined
+            ? replayLog
+            : await this.redisService.getJson<MatchReplayLog>(this.getMatchReplayKey(matchId)),
       });
 
       campaignCompletion = await this.completeCampaignProgress(matchId);
@@ -417,6 +503,7 @@ export class MatchService implements IMatchService {
         isFinished,
         campaignCompletion,
         playerProgress,
+        appliedCommands,
       );
     }
 
@@ -424,6 +511,7 @@ export class MatchService implements IMatchService {
       ...nextTick,
       campaignCompletion,
       playerProgress,
+      appliedCommands,
     };
   }
 
@@ -628,78 +716,153 @@ export class MatchService implements IMatchService {
     });
   }
 
-  async updateTactics(matchId: number, user: AuthUser, input: TeamTacticsInput) {
+  /**
+   * plan.md 2.1: the one entry for coach commands (HTTP and socket). The
+   * command is checked and queued now; it takes effect when it is due (the
+   * next tick for most types), where it is stamped with that frame and written
+   * to the replay log. Refusals reach the coach with a reason.
+   */
+  async submitCommand(
+    matchId: number,
+    user: AuthUser,
+    input: MatchCommandInput,
+  ): Promise<MatchCommandReceipt> {
+    const reject = (rejection: MatchCommandRejection) =>
+      this.rejectCommand(matchId, user, input?.type, rejection);
+
     const match = await this.repository.findMatchById(matchId);
     if (!match) {
-      throw new NotFoundException("Match not found");
+      throw reject({ reason: "match_not_found", message: "Match not found" });
     }
     if (match.status !== EMatchStatus.IN_PROGRESS) {
-      throw new BadRequestException("Match is not in progress");
+      throw reject({ reason: "not_in_progress", message: "Match is not in progress" });
     }
-
     const ownedTeam = [match.homeTeam, match.awayTeam].find(
       (team) => team && String(team.userId ?? "") === String(user.id),
     );
     if (!ownedTeam) {
-      throw new BadRequestException("You do not own a team in this match");
+      throw reject({ reason: "not_your_match", message: "You do not own a team in this match" });
     }
+    const type = input?.type;
+    if (!isMatchCommandType(type)) {
+      throw reject({ reason: "unsupported_type", message: `Unsupported command type: ${String(type)}` });
+    }
+    const payload = this.normalizeCommandPayload(type, input.payload, ownedTeam);
+    if (!payload) {
+      throw reject({ reason: "invalid_payload", message: `Invalid ${type} command payload` });
+    }
+    const side: MatchCommandSide =
+      Number(ownedTeam.id) === Number(match.homeTeamId) ? "home" : "away";
 
+    let receipt: MatchCommandReceipt;
     await this.acquireMatchRuntimeLock(matchId);
     try {
       const runtimeState = await this.readRuntimeState(matchId);
-      if (!runtimeState) {
-        throw new NotFoundException("Match runtime cache not found");
-      }
-      if (runtimeState.status !== EMatchStatus.IN_PROGRESS) {
-        throw new BadRequestException("Match is not in progress");
+      if (!runtimeState || runtimeState.status !== EMatchStatus.IN_PROGRESS) {
+        throw reject({
+          reason: "not_in_progress",
+          message: runtimeState ? "Match is not in progress" : "Match runtime cache not found",
+        });
       }
 
-      const tactics = normalizeTeamTactics(input, ownedTeam);
-      const legacyRatios = getLegacyTacticRatios(tactics);
-      const side = Number(ownedTeam.id) === Number(match.homeTeamId) ? "home" : "away";
-      // The command takes effect in the next generated frame.
-      const command: MatchTacticsCommand = {
-        type: "tactics",
-        frameId: getNextFrameId(runtimeState.latestSnapshot),
-        side,
-        payload: tactics,
-      };
-      const { homeLineup, awayLineup } = applyMatchCommand(
-        this.getRuntimeLineups(runtimeState),
-        command,
+      const result = enqueueMatchCommand(
+        runtimeState.commandQueue,
+        { id: randomUUID(), type, side, payload },
+        getNextFrameId(runtimeState.latestSnapshot),
       );
-      const recordedReplay = await this.redisService.getJson<MatchReplayLog>(
-        this.getMatchReplayKey(matchId),
-      );
-      const replay = Array.isArray(recordedReplay?.commands)
-        ? { ...recordedReplay, commands: [...recordedReplay.commands, command] }
-        : null;
+      if (result.ok === false) {
+        throw reject(result.rejection);
+      }
 
       await Promise.all([
-        this.repository.updateTeamTactics(ownedTeam.id, {
-          ...tactics,
-          ...legacyRatios,
-        }),
-        this.repository.update(matchId, {
-          homeLineup: homeLineup as unknown as Record<string, unknown>[],
-          awayLineup: awayLineup as unknown as Record<string, unknown>[],
-          replayLog: replay,
-        }),
         this.redisService.setJson(this.getMatchRuntimeKey(matchId), {
           ...runtimeState,
-          homeLineup,
-          awayLineup,
+          commandQueue: result.queue,
         }),
-        replay
-          ? this.redisService.setJson(this.getMatchReplayKey(matchId), replay)
-          : Promise.resolve(),
+        this.persistAcceptedCommand(Number(ownedTeam.id), result.queued),
       ]);
 
-      return {
-        teamId: ownedTeam.id,
+      receipt = {
+        matchId: Number(matchId),
+        commandId: result.queued.id,
+        type,
         side,
-        ...tactics,
+        teamId: Number(ownedTeam.id),
+        applyAt: getMatchCommandApplyAt(type),
+        acceptedFrameId: result.queued.acceptedFrameId,
+        payload: result.queued.payload,
       };
+    } finally {
+      this.markAutoTickSettled(matchId);
+    }
+
+    this.socketService.emitToRoom({
+      roomId: `${ESocketChannel.USER}${String(user.id)}`,
+      event: ESocketEvent.MATCH_COMMAND_ACCEPTED,
+      data: receipt,
+    });
+    return receipt;
+  }
+
+  /** PATCH /matches/:id/tactics: a `tactics` command, answered in the old shape. */
+  async updateTactics(matchId: number, user: AuthUser, input: TeamTacticsInput) {
+    const receipt = await this.submitCommand(matchId, user, { type: "tactics", payload: input });
+    return {
+      ...receipt,
+      ...receipt.payload,
+    };
+  }
+
+  /** The command's payload in engine form, or null when it cannot be used. */
+  private normalizeCommandPayload(
+    type: MatchCommandType,
+    payload: unknown,
+    ownedTeam: TeamEntity,
+  ): QueuedMatchCommand["payload"] | null {
+    const isObject = Boolean(payload) && typeof payload === "object" && !Array.isArray(payload);
+    switch (type) {
+      case "tactics":
+        return isObject ? normalizeTeamTactics(payload as TeamTacticsInput, ownedTeam) : null;
+      default:
+        return null;
+    }
+  }
+
+  /** Side effects of an accepted command outside the match (none for most types). */
+  private async persistAcceptedCommand(teamId: number, command: QueuedMatchCommand) {
+    if (command.type === "tactics") {
+      // The team keeps the tactics for its next matches too.
+      await this.repository.updateTeamTactics(teamId, {
+        ...command.payload,
+        ...getLegacyTacticRatios(command.payload),
+      });
+    }
+  }
+
+  /** Tells the coach why a command was refused and returns the HTTP error. */
+  private rejectCommand(
+    matchId: number,
+    user: AuthUser,
+    type: unknown,
+    rejection: MatchCommandRejection,
+  ) {
+    this.socketService.emitToRoom({
+      roomId: `${ESocketChannel.USER}${String(user.id)}`,
+      event: ESocketEvent.MATCH_COMMAND_REJECTED,
+      data: {
+        matchId: Number(matchId),
+        type: typeof type === "string" ? type : null,
+        ...rejection,
+      },
+    });
+    return new MatchCommandRejectedException(rejection);
+  }
+
+  /** POST /matches/:id/next-tick: one frame, never alongside an auto tick or a command. */
+  async stepNextTick(matchId: number) {
+    await this.acquireMatchRuntimeLock(matchId);
+    try {
+      return await this.getNextTick(matchId);
     } finally {
       this.markAutoTickSettled(matchId);
     }
@@ -755,6 +918,7 @@ export class MatchService implements IMatchService {
           isFinished,
           nextTick.campaignCompletion,
           nextTick.playerProgress,
+          nextTick.appliedCommands,
         );
 
         if (isFinished) {
@@ -984,6 +1148,7 @@ export class MatchService implements IMatchService {
         [],
       ),
       simulationSeed,
+      commandQueue: createMatchCommandQueue(),
     };
     // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
     // (The database keeps latestSnapshot but not the timeline, so check both.)
@@ -1172,7 +1337,25 @@ export class MatchService implements IMatchService {
     isFinished: boolean,
     campaignCompletion: CampaignCompletionResult | null = null,
     playerProgress: PlayerProgressAward[] = [],
+    appliedCommands: MatchCommand[] = [],
   ) {
+    // plan.md 2.1: the coach sees which frame a command took effect in.
+    appliedCommands.forEach((command) =>
+      this.socketService.emitToRoom({
+        roomId: `${ESocketChannel.MATCH}${String(matchId)}`,
+        event: ESocketEvent.MATCH_COMMAND_APPLIED,
+        data: {
+          matchId: String(matchId),
+          simulationRunId: snapshot.simulationRunId,
+          commandId: command.id ?? null,
+          type: command.type,
+          side: command.side,
+          frameId: command.frameId,
+          minute: snapshot.minute,
+          clockLabel: snapshot.clockLabel,
+        },
+      }),
+    );
     this.emitSnapshot(matchId, snapshot);
 
     if (isFinished) {

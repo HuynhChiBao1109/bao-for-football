@@ -158,11 +158,13 @@ export const IRON_GRIP_BALANCE = Object.freeze({
   minGoalChance: 0,
   maxMeters: 200,
   /** IG3: rescue = base + (keeper quality − pivot) / scale, within [min, max]. */
-  rescueBase: 0.3,
+  // 2026-12-17: lowered from 0.30 / 0.15–0.70 once the skill fired ≥ 2× a
+  // match (batch: −0.2 goals per match on its own). Per-use effect, not frequency.
+  rescueBase: 0.12,
   rescuePivot: 75,
   rescueScale: 60,
-  minRescue: 0.15,
-  maxRescue: 0.7,
+  minRescue: 0.08,
+  maxRescue: 0.45,
   /** IG5: skill shots are harder to stop. */
   thunderPenalty: 0.15,
   kaiserPenalty: 0.1,

@@ -180,14 +180,22 @@ const ROLE_AWARENESS_BIAS: Record<SimRoleBucket, { attack: number; defense: numb
 };
 
 /** Skills a role may receive, so skill effects show up where they make sense. */
+// logic.md 8.5: the three special-player skills are in the pool too, so the
+// batch measures their balance (Iron Grip for keepers, Arc Cross for full-backs,
+// Crescent Shot for wingers).
 const ROLE_SKILLS: Record<SimRoleBucket, EPlayerSkill[]> = {
-  GK: [],
+  GK: [EPlayerSkill.IRON_GRIP],
   CB: [EPlayerSkill.TANK_TACKLE],
-  FB: [EPlayerSkill.TANK_TACKLE, EPlayerSkill.LIGHTNING_DRIBBLE],
+  FB: [EPlayerSkill.TANK_TACKLE, EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.ARC_CROSS],
   DM: [EPlayerSkill.TANK_TACKLE, EPlayerSkill.EAGLE_EYE],
   CM: [EPlayerSkill.EAGLE_EYE, EPlayerSkill.DRIBBLE_MAGIC],
   AM: [EPlayerSkill.EAGLE_EYE, EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.SHOOT_THUNDER],
-  W: [EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.DRIBBLE_MAGIC, EPlayerSkill.SHOOT_THUNDER],
+  W: [
+    EPlayerSkill.LIGHTNING_DRIBBLE,
+    EPlayerSkill.DRIBBLE_MAGIC,
+    EPlayerSkill.SHOOT_THUNDER,
+    EPlayerSkill.CRESCENT_SHOT,
+  ],
   ST: [EPlayerSkill.SHOOT_THUNDER, EPlayerSkill.KAISER_SHOT],
 };
 

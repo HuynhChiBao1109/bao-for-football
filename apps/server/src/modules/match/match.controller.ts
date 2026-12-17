@@ -26,8 +26,24 @@ export class MatchController {
 
   @Post(":matchId/next-tick")
   async getNextTick(@Param("matchId") matchId: number) {
-    const result = await this.matchService.getNextTick(matchId);
+    const result = await this.matchService.stepNextTick(matchId);
     return { ...result, snapshot: toClientMatchSnapshot(result.snapshot) };
+  }
+
+  /**
+   * plan.md 2.1: coach command {type, payload}, queued and applied when due
+   * (the next tick for "tactics"). Same as the match:command socket message.
+   */
+  @Post(":matchId/commands")
+  async submitCommand(
+    @Param("matchId") matchId: number,
+    @CurrentUser() user: AuthUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.matchService.submitCommand(matchId, user, {
+      type: body?.type,
+      payload: body?.payload,
+    });
   }
 
   @Post(":matchId/auto-tick/start")
@@ -40,6 +56,7 @@ export class MatchController {
     return this.matchService.stopAutoTick(matchId);
   }
 
+  /** Alias of a "tactics" command (plan.md 2.1), kept for existing clients. */
   @Patch(":matchId/tactics")
   async updateTactics(
     @Param("matchId") matchId: number,

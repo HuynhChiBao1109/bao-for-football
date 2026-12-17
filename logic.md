@@ -998,7 +998,7 @@ Chỉ số dùng: người rê = rê bóng (dribbling) 45 %, tăng tốc 25 %, t
 |---|---|
 | IG1 | **Nạp:** thụ động 2.0/s + 20 mỗi cú sút trúng đích anh ta phải đối mặt (đầy sau ~50 s) |
 | IG2 | **Khi nổ:** cú sút trúng đích có chút nguy hiểm (khả năng vào ≥ 0,04 hoặc sút trong 24 m), đủ charge. Cú sút quá dễ thì giữ skill lại. (Bản đầu dùng 0,08 / 20 m: với đội mạnh của người dùng thủ môn chỉ đối mặt ~1,75 cú trúng đích/trận nên chỉ nổ 0,56 lần/trận) |
-| IG3 | **Cứu bàn:** cú sút lẽ ra thành bàn được cứu với xác suất 0,30 + (chất lượng thủ môn − 75)/60, giới hạn 0,15–0,70 (thủ môn 95 ≈ 0,63). Không bao giờ chắc chắn |
+| IG3 | **Cứu bàn:** cú sút lẽ ra thành bàn được cứu với xác suất 0,12 + (chất lượng thủ môn − 75)/60, giới hạn 0,08–0,45 (thủ môn 88 ≈ 0,34, thủ môn 95 ≈ 0,45). Không bao giờ chắc chắn. *(2026-12-17: hạ từ 0,30 / 0,15–0,70: với tần suất ≥ 2 lần mỗi trận, batch 200 trận cho thấy Iron Grip một mình làm giảm 0,2 bàn mỗi trận (1,75 → 1,55), mạnh hơn nhiều so với mức skill sút cộng thêm; giảm hiệu quả mỗi lần, không giảm tần suất)* |
 | IG4 | **Bắt dính:** khi đã cứu, xác suất bắt dính tăng thêm (1 − p) × (0,35 + (gkKeeping − 75)/80), giới hạn 0,2–0,65 |
 | IG5 | **Gặp skill sút:** Thunder trừ 0,15, Kaiser trừ 0,10 vào xác suất cứu; cứu thành công thì Kaiser không "đóng băng" được thủ môn |
 | IG6 | **Hình ảnh:** vầng sáng ở thủ môn, nhãn "… dùng Iron Grip cứu thua" |

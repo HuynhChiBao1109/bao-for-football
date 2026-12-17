@@ -88,7 +88,7 @@
   - Mỗi lệnh có dạng `{type, frameId, side, payload}`, trong đó `frameId` là frame đầu tiên chịu tác dụng của lệnh.
   - Code dùng chung nằm ở `match-commands.util.ts` (`applyMatchCommand`, `applyMatchCommandsForFrame`), nên server và replay áp lệnh cùng một cách.
   - Replay log được ghi vào Redis khi bắt đầu hoặc reset trận, cập nhật mỗi lần đổi chiến thuật, và lưu vào DB khi đổi chiến thuật và khi kết thúc trận. Trận khôi phục giữa chừng (Redis mất dữ liệu) thì không có replay (`null`).
-  - Phase 2.1 sẽ mở rộng `MatchCommand` thêm các loại lệnh `substitution`, `formation`…
+  - Phase 2.1 đã thêm hàng đợi lệnh (`commandQueue` trong runtime). Các mục 2.2–2.8 thêm loại lệnh `substitution`, `formation`… vào cùng bảng.
 
 ### 0.3 Chụp mốc chuẩn (baseline) — ✅
 - File `test/fixtures/sim-baseline.json` (commit `c9b0edc`) gồm chỉ số gộp và hash frame cuối của từng trận trong 200 trận.
@@ -322,9 +322,9 @@
 
 ## Phase 2 – Mở rộng can thiệp của HLV (P1)
 
-**Nguyên tắc chung:** mọi lệnh HLV đi qua **một hàng đợi lệnh**. Lệnh được kiểm tra hợp lệ ngay khi nhận, nhưng **chỉ áp dụng ở đầu tick kế tiếp** (hoặc tại lần bóng chết tiếp theo, tuỳ loại), rồi được ghi vào `match_commands` (Phase 0.2).
+**Nguyên tắc chung:** mọi lệnh HLV đi qua **một hàng đợi lệnh**. Lệnh được kiểm tra hợp lệ ngay khi nhận, nhưng **chỉ áp dụng ở đầu tick kế tiếp** (hoặc tại lần bóng chết tiếp theo, tuỳ loại), rồi được ghi vào replay log (`matches.replay_log`, Phase 0.2).
 
-### 2.1 Hàng đợi lệnh HLV (nền tảng)
+### 2.1 Hàng đợi lệnh HLV (nền tảng) — ✅ Đã xong (2026-12-17)
 - Thêm `POST /api/v1/matches/:id/commands` và một sự kiện socket tương ứng. Lệnh có dạng `{type, payload}`.
 - Các loại lệnh:
 
@@ -341,6 +341,25 @@
 
 - Giới hạn tần suất: mỗi đội tối đa 1 lệnh mỗi loại trong 5 tick, để tránh spam và chiến thuật đổi giật cục.
 - Phản hồi cho HLV qua socket: `command_accepted` hoặc `command_rejected`, có lý do, và `command_applied` kèm số tick.
+
+**Đã làm:**
+
+| Hạng mục | Cách làm |
+|---|---|
+| Gửi lệnh | `POST /api/v1/matches/:id/commands` với body `{type, payload}`, hoặc socket `match:command` với `{matchId, type, payload}` (kết quả trả trong ack). `PATCH /:id/tactics` là alias của lệnh `tactics` và vẫn trả `{teamId, side, ...tactics}` như cũ |
+| Hàng đợi | `commandQueue` nằm trong runtime state ở Redis: `pending` (đã nhận, chưa áp) và `lastAcceptedFrame` (cho giới hạn tần suất). Reset trận thì hàng đợi được tạo mới |
+| Thời điểm áp | Mỗi loại lệnh khai báo `applyAt` và `isDue` trong `MATCH_COMMAND_TIMING` (`match-commands.util.ts`). `tactics`: tick kế tiếp. Các loại sau (vd. thay người chờ bóng chết) chỉ cần thêm một dòng vào bảng |
+| Áp lệnh | `getNextTick` rút các lệnh đến hạn (`takeDueMatchCommands`), đóng dấu `frameId` là frame đang sinh, áp vào lineup rồi mới sinh frame. Chỉ lệnh **đã áp** mới vào replay log (Redis + DB), nên replay vẫn khớp từng frame |
+| Kiểm tra khi nhận | Trận tồn tại và đang đá, user sở hữu một đội trong trận, `type` hợp lệ, `payload` dùng được, giới hạn tần suất. Lệnh bị từ chối không vào hàng đợi |
+| Giới hạn tần suất | Mỗi đội 1 lệnh mỗi loại trong 5 frame (`MATCH_COMMAND_COOLDOWN_FRAMES`), tính theo frame lúc nhận. Hai đội tính riêng |
+| Lỗi trả về | HTTP 429 khi quá tần suất, 404 khi không có trận, 400 cho lý do khác. Body có `message`, `reason` (`rate_limited`, `unsupported_type`, `invalid_payload`, `not_your_match`, `not_in_progress`, `match_not_found`) và `retryAfterFrames` |
+| Socket phản hồi | `match:command_accepted` và `match:command_rejected` gửi riêng cho HLV (room `user:<id>`). `match:command_applied` gửi cho room trận, **trước** snapshot của frame đó, gồm `commandId`, `type`, `side`, `frameId`, `minute`, `clockLabel` (không gửi payload) |
+| Khoá | Nhận lệnh, auto-tick và `POST next-tick` dùng chung khoá theo trận, nên một lệnh không bị mất khi tick ghi đè runtime |
+
+- **Code:** `match-commands.util.ts` (hàng đợi, bảng thời điểm, giới hạn tần suất), `match.service.ts` (`submitCommand`, `stepNextTick`, áp lệnh trong `getNextTick`), `match.gateway.ts` (socket `match:command`), `match.controller.ts`.
+- **Test:** `test/match-commands.test.js` (7 test): lệnh chờ tới tick kế tiếp và được đóng dấu đúng frame, giới hạn tần suất theo đội và loại, thứ tự áp, chạy qua service (nhận → áp ở frame kế tiếp → replay khớp hash), các lý do từ chối và gói socket, alias `PATCH /tactics`, ack của socket. `test/match-tactics.test.js` sửa theo cách mới (lệnh vào hàng đợi, chưa đổi lineup ngay).
+- **Frontend:** chưa đổi. Màn trận vẫn gọi `PATCH /tactics` nên vẫn chạy. Lắng nghe `command_*` và hiển thị tick áp dụng thuộc Phase 5.
+- **Engine:** không đổi, nên batch sim không đổi kết quả.
 
 ### 2.2 Thay người (đã chốt: theo luật FIFA/IFAB)
 - **Giờ chính thức:** mỗi đội 5 lượt thay, dùng trong tối đa 3 lần dừng trận. Thay người ở giờ nghỉ giữa hiệp không tính vào 3 lần này.

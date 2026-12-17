@@ -117,10 +117,10 @@ test("live tactic replacement preserves player state while replacing both AI pro
   assert.notEqual(updated.defensiveTactics.defensiveLine, player.defensiveTactics.defensiveLine);
 });
 
-test("updating tactics during a match persists the team and replaces the runtime lineup", async () => {
+test("updating tactics during a match persists the team and queues the change for the next tick", async () => {
   const teamWrites = [];
-  const matchWrites = [];
   const runtimeWrites = [];
+  const packets = [];
   const runtime = {
     matchId: 42,
     simulationRunId: "42:run",
@@ -139,13 +139,17 @@ test("updating tactics during a match persists the team and replaces the runtime
       awayTeam: { id: 2, userId: null, ...tactics() },
     }),
     updateTeamTactics: async (teamId, payload) => teamWrites.push({ teamId, payload }),
-    update: async (matchId, payload) => matchWrites.push({ matchId, payload }),
   };
   const redis = {
     getJson: async (key) => (key.endsWith(":runtime") ? runtime : null),
     setJson: async (key, payload) => key.endsWith(":runtime") && runtimeWrites.push(payload),
   };
-  const service = new MatchService(repository, {}, redis, {});
+  const service = new MatchService(
+    repository,
+    { emitToRoom: (packet) => packets.push(packet) },
+    redis,
+    {},
+  );
 
   const result = await service.updateTactics(
     42,
@@ -154,12 +158,19 @@ test("updating tactics during a match persists the team and replaces the runtime
   );
 
   assert.equal(result.side, "home");
+  assert.equal(result.teamId, 1);
   assert.equal(result.mentality, "ultra_attacking");
+  assert.equal(result.applyAt, "next_tick");
   assert.equal(teamWrites.length, 1);
   assert.equal(teamWrites[0].teamId, 1);
-  assert.equal(matchWrites.length, 1);
   assert.equal(runtimeWrites.length, 1);
-  assert.equal(runtimeWrites[0].homeLineup[0].x, 50);
-  assert.ok(runtimeWrites[0].homeLineup[0].teamTactics.risk > 0.5);
-  assert.equal(runtimeWrites[0].awayLineup[0].teamTactics, undefined);
+  // plan.md 2.1: queued, not applied yet; the next generated frame applies it.
+  const [queued] = runtimeWrites[0].commandQueue.pending;
+  assert.equal(queued.type, "tactics");
+  assert.equal(queued.side, "home");
+  assert.equal(queued.acceptedFrameId, 0);
+  assert.equal(queued.payload.mentality, "ultra_attacking");
+  assert.equal(runtimeWrites[0].homeLineup[0].teamTactics, undefined);
+  assert.equal(packets.at(-1).event, "match:command_accepted");
+  assert.equal(packets.at(-1).roomId, "user:9");
 });

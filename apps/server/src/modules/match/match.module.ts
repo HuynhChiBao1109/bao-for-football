@@ -5,6 +5,7 @@ import { MatchController } from "./match.controller";
 import { MatchEntity } from "./entities/match.entity";
 import { MatchRepository } from "./match.repository";
 import { MatchService } from "./match.service";
+import { MatchGateway } from "./match.gateway";
 import { TeamEntity } from "../team/entities/team.entity";
 import { MatchEventEntity } from "./entities/match-event.entity";
 import { MatchPlayerStatsEntity } from "./entities/match-player-stats.entity";
@@ -37,6 +38,6 @@ import { PlayerModule } from "../player/player.module";
     ]),
   ],
   controllers: [MatchController],
-  providers: [MatchRepository, MatchService],
+  providers: [MatchRepository, MatchService, MatchGateway],
 })
 export class MatchModule {}
