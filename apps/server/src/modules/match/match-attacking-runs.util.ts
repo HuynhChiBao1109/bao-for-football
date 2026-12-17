@@ -1,5 +1,5 @@
 import { attackingGoalCenter } from "./match-pitch.util";
-import { toCoreMatchRole } from "./match-roles.util";
+import { toCoreMatchRole, toMatchRole } from "./match-roles.util";
 
 export type RunTimingPoint = { x: number; y: number };
 export type RunTimingSide = "home" | "away";
@@ -203,7 +203,48 @@ export const BOX_ATTACK_BALANCE = Object.freeze({
   /** Score bonus for taking the box spot; penalty for dropping short instead. */
   boxSpotBonus: 30,
   dropShortPenalty: 16,
+  /**
+   * R12: chance weights for a box spot, drawn once per possession. A holding
+   * midfielder only ever takes the edge of the box.
+   */
+  runnerWeights: { ST: 1, AM: 0.8, W: 0.75, CM: 0.35, DM: 0.12 } as Record<string, number>,
+  farSideWingerWeight: 0.1,
+  /** Spot order per role: 0 near post, 1 far post, 2 penalty spot, 3 edge of the box. */
+  spotPreference: {
+    ST: [0, 1, 2, 3],
+    W: [1, 0, 2, 3],
+    AM: [2, 3, 1, 0],
+    CM: [3, 2, 1, 0],
+    DM: [3],
+  } as Record<string, number[]>,
 });
+
+/** R13: weights for the runs in behind (the striker = 1). */
+const DEEP_RUN_WEIGHTS: Record<string, number> = {
+  ST: 1,
+  AM: 0.75,
+  W: 0.68,
+  FB: 0.48,
+  CM: 0.4,
+  DM: 0.1,
+  CB: 0.05,
+  GK: 0,
+};
+/** Points of random spread in the deep-run order, drawn once per possession. */
+const DEEP_RUN_SPREAD = 4;
+
+/** Deterministic 0–1 value: the same possession always draws the same. */
+function hashUnit(seed: number) {
+  let value = Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b);
+  value ^= value >>> 13;
+  value = Math.imul(value, 0xc2b2ae35);
+  value ^= value >>> 16;
+  return ((value >>> 0) + 0.5) / 4_294_967_296;
+}
+
+function getPossessionSeed(input: AttackingRunTimingInput) {
+  return (input.tick - input.possessionTicks) * 7919;
+}
 
 const LANE_X: Record<RunLane, number> = {
   left_wide: 10,
@@ -688,20 +729,35 @@ function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPo
     { x: 50, y: depthToY(balance.penaltySpotDepth) },
     { x: ballLeft ? 58 : 42, y: depthToY(balance.boxEdgeDepth) },
   ];
-  const boxFit = (runner: RunTimingPlayer) => {
-    const role = String(runner.role).toUpperCase();
+  const weightOf = (runner: RunTimingPlayer) => {
+    const role = toMatchRole(runner.role);
     const farSide = ballLeft ? runner.position.x > 50 : runner.position.x < 50;
-    if (/ST|CF|SS/.test(role)) return 4;
-    if (/CAM|AM/.test(role)) return 3;
-    if (/LW|RW|LM|RM/.test(role)) return farSide ? 2.6 : 2;
-    if (/CM/.test(role) && !/CDM/.test(role)) return 1;
-    return 0;
+    return (
+      (balance.runnerWeights[role] ?? 0) + (role === "W" && farSide ? balance.farSideWingerWeight : 0)
+    );
   };
-  input.runners
-    .filter((runner) => runner.id !== input.carrier.id && boxFit(runner) > 0)
-    .sort((left, right) => boxFit(right) - boxFit(left) || left.id - right.id)
+  // Weighted draw without replacement (key = u^(1/w)): the striker goes in
+  // almost every time, a central midfielder now and then, a holding midfielder
+  // rarely (logic.md 27.2 R12).
+  const seed = getPossessionSeed(input);
+  const chosen = input.runners
+    .filter((runner) => runner.id !== input.carrier.id && weightOf(runner) > 0)
+    .map((runner) => ({
+      runner,
+      weight: weightOf(runner),
+      key: Math.pow(hashUnit(seed + runner.id * 104_729), 1 / weightOf(runner)),
+    }))
+    .sort((left, right) => right.key - left.key || left.runner.id - right.runner.id)
     .slice(0, count)
-    .forEach((runner, index) => output.set(runner.id, spots[index]));
+    .sort((left, right) => right.weight - left.weight || left.runner.id - right.runner.id);
+  const taken = new Set<number>();
+  chosen.forEach(({ runner }) => {
+    const preference = balance.spotPreference[toMatchRole(runner.role)] ?? [3];
+    const spot = preference.find((index) => !taken.has(index));
+    if (spot == null) return;
+    taken.add(spot);
+    output.set(runner.id, spots[spot]);
+  });
   return output;
 }
 
@@ -717,12 +773,15 @@ function allocateRunLanes(
     1,
     ATTACKING_RUN_BALANCE.maximumDeepRunners,
   );
+  const seed = getPossessionSeed(input);
   const ranked = input.runners
     .filter((runner) => runner.id !== input.carrier.id && normalizeRole(runner.role) !== "GK")
     .sort((left, right) => {
       const score = (player: RunTimingPlayer) =>
         getRunnerQuality(player) * 30 +
-        getRoleRunBias(player.role, "BehindLine") * 12 +
+        // R13: who tends to run in behind, with some spread per possession.
+        (DEEP_RUN_WEIGHTS[toMatchRole(player.role)] ?? 0.4) * 12 +
+        (hashUnit(seed + player.id * 31_337) - 0.5) * DEEP_RUN_SPREAD +
         Math.max(0, direction * player.velocity.y) * 0.8;
       return score(right) - score(left) || left.id - right.id;
     });

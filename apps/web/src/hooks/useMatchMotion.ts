@@ -2,9 +2,39 @@ import { useEffect, useRef, useState } from 'react';
 import { EPlayerSkill } from '../enums/skill';
 import type { MatchPitchPlayer, MatchSnapshot } from '../types';
 
+/**
+ * Presentation only. A skill plays in two beats: `charge`, where the pitch
+ * holds still while the player powers up, then `release`, where the frame
+ * plays normally and the effect follows the ball.
+ */
+export type SkillCast = {
+  skill: number;
+  actorId: string | null;
+  phase: 'charge' | 'release';
+  /** Length of the charge beat. */
+  chargeMs: number;
+  /** 0..1 through the current phase. */
+  progress: number;
+  /** Where the ball is going (Eagle Eye marks the landing spot). */
+  target: { x: number; y: number };
+};
+
+export type BallTrail = {
+  points: Array<{ x: number; y: number }>;
+  /** Changes a few times a second so lightning can re-draw its jags. */
+  seed: number;
+};
+
 export type RenderedMatchSnapshot = MatchSnapshot & {
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];
+  ball: MatchSnapshot['ball'] & {
+    /** Presentation only: height of the ball above the grass, in metres. */
+    height?: number;
+    /** Presentation only: recent ball positions while a skill drives the ball. */
+    trail?: BallTrail | null;
+  };
+  skillCast?: SkillCast | null;
 };
 
 const PASS_EVENT = 35;
@@ -21,7 +51,20 @@ const FOUL_EVENT = 49;
 const BLOCK_EVENT = 37;
 const INTERCEPTION_EVENT = 40;
 const CORNER_KICK_EVENT = 51;
+const GOAL_KICK_EVENT = 52;
+const THROW_IN_EVENT = 50;
 const PENALTY_EVENT = 53;
+/** Pitch size in metres: snapshot x runs across (68 m), y runs goal to goal (105 m). */
+const PITCH_WIDTH_M = 68;
+const PITCH_LENGTH_M = 105;
+/** Pass styles the engine plays in the air (match-flow.util.ts, "lofted"). */
+const LOFTED_PASS_STYLES = new Set(['long', 'lob', 'cross', 'switch']);
+/** Where the ball sits relative to the carrier while dribbling, in metres. */
+const CARRIER_BALL_DISTANCE_M = 0.95;
+/** Time constant for turning the ball around the carrier's feet. */
+const CARRIER_BALL_TURN_MS = 170;
+/** Further than this from the carrier, the ball is not at his feet (restarts, keeper). */
+const CARRIER_BALL_MAX_GAP_M = 3;
 const PASS_RELEASE_SHARE = 0.1;
 const TACKLE_CONTACT_SHARE = 0.3;
 const FULL_MATCH_DISPLAY_SECONDS = 90 * 60;
@@ -33,6 +76,29 @@ const MAX_INTERPOLATED_FRAME_GAP = 3;
 /** Pitch units a player cannot cover in one frame, unless the frame is long enough. */
 const PLAYER_JUMP_DISTANCE = 25;
 const PLAYER_JUMP_SPEED = 40;
+/** How long the pitch holds still while a skill charges, per skill. */
+const SKILL_CHARGE_MS: Record<number, number> = {
+  [EPlayerSkill.SHOOT_THUNDER]: 950,
+  [EPlayerSkill.KAISER_SHOT]: 950,
+  [EPlayerSkill.EAGLE_EYE]: 850,
+  [EPlayerSkill.DRIBBLE_MAGIC]: 600,
+  [EPlayerSkill.LIGHTNING_DRIBBLE]: 600,
+  [EPlayerSkill.TANK_TACKLE]: 600,
+};
+/** Skills whose ball leaves a visible stream behind it. */
+const TRAIL_SKILLS = new Set<number>([
+  EPlayerSkill.SHOOT_THUNDER,
+  EPlayerSkill.KAISER_SHOT,
+  EPlayerSkill.LIGHTNING_DRIBBLE,
+]);
+const TRAIL_MAX_POINTS = 16;
+const TRAIL_MIN_STEP = 0.35;
+const TRAIL_RESEED_MS = 70;
+/**
+ * The charge pause puts the view behind the server. Later frames are played
+ * up to this share faster until the pause is paid back.
+ */
+const CHARGE_CATCH_UP_SHARE = 0.18;
 
 function lerp(from: number, to: number, alpha: number) {
   return from + (to - from) * alpha;
@@ -53,6 +119,52 @@ function clamp(value: number, min: number, max: number) {
 
 function distance(left: { x: number; y: number }, right: { x: number; y: number }) {
   return Math.hypot(left.x - right.x, left.y - right.y);
+}
+
+function metresBetween(left: { x: number; y: number }, right: { x: number; y: number }) {
+  return Math.hypot(
+    ((left.x - right.x) * PITCH_WIDTH_M) / 100,
+    ((left.y - right.y) * PITCH_LENGTH_M) / 100,
+  );
+}
+
+/**
+ * Peak height (metres) of the ball's flight in this frame, 0 when it stays on
+ * the grass. Presentation only: the engine has no ball height, so the arc is
+ * derived from the kind of kick the snapshot reports.
+ */
+function getBallFlightPeak(snapshot: MatchSnapshot, from: { x: number; y: number }) {
+  if (snapshot.ball.ownerPlayerId) return 0;
+  const event = snapshot.highlight?.event;
+  const flightMetres = metresBetween(from, snapshot.ball);
+  if (flightMetres < 4) return 0;
+
+  const passStyle = String(snapshot.highlight?.passStyle ?? '');
+  const outcome = String(snapshot.highlight?.outcome ?? '');
+  const isClearance = event === PASS_EVENT && /^C\d/.test(outcome);
+
+  if ((event === PASS_EVENT && LOFTED_PASS_STYLES.has(passStyle)) || isClearance) {
+    return clamp(flightMetres * 0.2, 3, 13);
+  }
+  if (event === CORNER_KICK_EVENT || event === GOAL_KICK_EVENT) {
+    return clamp(flightMetres * 0.22, 4, 15);
+  }
+  if (event === FREE_KICK_EVENT && flightMetres > 18) {
+    return clamp(flightMetres * 0.16, 2.5, 8);
+  }
+  if (event === THROW_IN_EVENT) {
+    return clamp(flightMetres * 0.12, 1, 3);
+  }
+  if (event === SHOOT_EVENT || event === GOAL_EVENT || event === GOALKEEPER_SAVE_EVENT) {
+    return clamp(flightMetres * 0.05, 0.4, 2.2);
+  }
+  return 0;
+}
+
+/** Parabolic arc: 0 at kick and landing, 1 at the top. */
+function arc(progress: number) {
+  const value = clamp(progress, 0, 1);
+  return 4 * value * (1 - value);
 }
 
 /** The ball comes off a defender, the keeper or the woodwork during this frame. */
@@ -454,6 +566,12 @@ function interpolateSnapshot(
           x: lerp(ballFromX, next.ball.x, easedBallAlpha),
           y: lerp(ballFromY, next.ball.y, easedBallAlpha),
         });
+  const flightPeak = getBallFlightPeak(next, { x: ballFromX, y: ballFromY });
+  const flightProgress =
+    passBallPosition !== null
+      ? (easedBallAlpha - PASS_RELEASE_SHARE) / (1 - PASS_RELEASE_SHARE)
+      : easedBallAlpha;
+  const ballHeight = flightPeak > 0 ? flightPeak * arc(flightProgress) : 0;
   const previousDisplaySecond = getDisplaySecond(previous);
   const nextDisplaySecond = getDisplaySecond(next);
   const shouldInterpolateClock =
@@ -495,16 +613,206 @@ function interpolateSnapshot(
       ...next.ball,
       x: ballPosition.x,
       y: ballPosition.y,
+      height: ballHeight,
     },
     homePlayers,
     awayPlayers,
   };
 }
 
+type CarrierBallState = {
+  carrierId: string | null;
+  /** Direction from the carrier to the ball, in metre space (radians). */
+  angle: number;
+  /** Distance from the carrier to the ball, in metres. */
+  radius: number;
+  time: number;
+};
+
+function shortestAngleDelta(from: number, to: number) {
+  return Math.atan2(Math.sin(to - from), Math.cos(to - from));
+}
+
+/** Frames where the engine places the ball itself (set pieces, flights, duels). */
+function canKeepBallAtCarrierFeet(snapshot: MatchSnapshot) {
+  const event = snapshot.highlight?.event;
+  return (
+    Boolean(snapshot.ball.ownerPlayerId) &&
+    (snapshot.matchStep ?? 'play') === 'play' &&
+    !snapshot.restart &&
+    !snapshot.ball.skillTrajectory &&
+    !isBallFlightSnapshot(snapshot) &&
+    !isTackleMotionSnapshot(snapshot) &&
+    !isScrambleSnapshot(snapshot) &&
+    event !== FREE_KICK_EVENT &&
+    event !== CORNER_KICK_EVENT &&
+    event !== GOAL_KICK_EVENT &&
+    event !== THROW_IN_EVENT &&
+    event !== PENALTY_EVENT
+  );
+}
+
+/**
+ * While a player dribbles, the engine snapshots the ball wherever his facing
+ * puts it, so between frames it used to swing across his body. Here the ball
+ * stays at his feet, in front of where he is running, and turns around him
+ * smoothly when he changes direction. Presentation only.
+ */
+function keepBallAtCarrierFeet(
+  frame: RenderedMatchSnapshot,
+  previous: MatchSnapshot | null,
+  next: MatchSnapshot,
+  state: CarrierBallState,
+  now: number,
+): RenderedMatchSnapshot {
+  const ownerId = next.ball.ownerPlayerId ? String(next.ball.ownerPlayerId) : null;
+  const players = [...frame.homePlayers, ...frame.awayPlayers];
+  const carrier = ownerId ? findPlayerById(players, ownerId) : null;
+  const nextCarrier = ownerId
+    ? findPlayerById([...next.homePlayers, ...next.awayPlayers], ownerId)
+    : null;
+  const ballInHands = String(nextCarrier?.aiState ?? '').startsWith('KEEPER');
+
+  if (
+    !carrier ||
+    !nextCarrier ||
+    ballInHands ||
+    !canKeepBallAtCarrierFeet(next) ||
+    metresBetween(nextCarrier, next.ball) > CARRIER_BALL_MAX_GAP_M
+  ) {
+    state.carrierId = null;
+    return frame;
+  }
+
+  const toMetres = (point: { x: number; y: number }) => ({
+    x: (point.x * PITCH_WIDTH_M) / 100,
+    y: (point.y * PITCH_LENGTH_M) / 100,
+  });
+  const carrierM = toMetres(carrier);
+  const ballM = toMetres(frame.ball);
+  const elapsed = state.time ? clamp(now - state.time, 0, 64) : 16;
+  state.time = now;
+
+  if (state.carrierId !== ownerId) {
+    // New carrier: start from where the ball really is, then settle at his feet.
+    state.carrierId = ownerId;
+    state.angle = Math.atan2(ballM.y - carrierM.y, ballM.x - carrierM.x);
+    state.radius = Math.min(Math.hypot(ballM.x - carrierM.x, ballM.y - carrierM.y), CARRIER_BALL_MAX_GAP_M);
+  }
+
+  const previousCarrier = findPlayerById(
+    [...(previous?.homePlayers ?? []), ...(previous?.awayPlayers ?? [])],
+    ownerId,
+  );
+  const runFrom = toMetres(previousCarrier ?? nextCarrier);
+  const runTo = toMetres(nextCarrier);
+  const run = { x: runTo.x - runFrom.x, y: runTo.y - runFrom.y };
+  // Standing still: keep the ball where it is instead of following his facing.
+  const targetAngle = Math.hypot(run.x, run.y) > 0.3 ? Math.atan2(run.y, run.x) : state.angle;
+  const follow = 1 - Math.exp(-elapsed / CARRIER_BALL_TURN_MS);
+  state.angle += shortestAngleDelta(state.angle, targetAngle) * follow;
+  state.radius += (CARRIER_BALL_DISTANCE_M - state.radius) * follow;
+
+  return {
+    ...frame,
+    ball: {
+      ...frame.ball,
+      x: clamp(carrier.x + (Math.cos(state.angle) * state.radius * 100) / PITCH_WIDTH_M, 0, 100),
+      y: clamp(carrier.y + (Math.sin(state.angle) * state.radius * 100) / PITCH_LENGTH_M, 0, 100),
+      height: 0,
+    },
+  };
+}
+
+function skillOf(snapshot: MatchSnapshot | null) {
+  return Number(snapshot?.highlight?.skill ?? snapshot?.ball.skillTrajectory ?? 0) || 0;
+}
+
+/**
+ * The skill that starts with this frame, or 0. A skill the same player kept
+ * using from the previous frame does not charge again.
+ */
+function getChargingSkill(previous: MatchSnapshot | null, next: MatchSnapshot) {
+  const skill = skillOf(next);
+  if (!skill || !SKILL_CHARGE_MS[skill]) return 0;
+  if (
+    previous &&
+    skillOf(previous) === skill &&
+    String(previous.highlight?.actorPlayerId ?? '') === String(next.highlight?.actorPlayerId ?? '')
+  ) {
+    return 0;
+  }
+  return skill;
+}
+
+type TrailState = { frameKey: number; points: Array<{ x: number; y: number }> };
+
+function withSkillCast(
+  frame: RenderedMatchSnapshot,
+  next: MatchSnapshot,
+  skill: number,
+  phase: SkillCast['phase'],
+  progress: number,
+): RenderedMatchSnapshot {
+  return {
+    ...frame,
+    skillCast: {
+      skill,
+      actorId: next.highlight?.actorPlayerId ? String(next.highlight.actorPlayerId) : null,
+      phase,
+      chargeMs: SKILL_CHARGE_MS[skill] ?? 0,
+      progress: clamp(progress, 0, 1),
+      target: { x: next.ball.x, y: next.ball.y },
+    },
+  };
+}
+
+/** Keeps the last few ball positions of a skill frame for the ball's stream. */
+function withBallTrail(
+  frame: RenderedMatchSnapshot,
+  next: MatchSnapshot,
+  state: TrailState,
+  now: number,
+): RenderedMatchSnapshot {
+  const skill = skillOf(next);
+  if (!TRAIL_SKILLS.has(skill) || !next.ball.trajectory?.length) {
+    state.frameKey = -1;
+    state.points = [];
+    return frame;
+  }
+
+  const frameKey = frameIdOf(next);
+  if (state.frameKey !== frameKey) {
+    state.frameKey = frameKey;
+    state.points = [];
+  }
+  const point = { x: frame.ball.x, y: frame.ball.y };
+  const last = state.points[state.points.length - 1];
+  if (!last || distance(last, point) >= TRAIL_MIN_STEP) {
+    state.points = [...state.points, point].slice(-TRAIL_MAX_POINTS);
+  }
+
+  return {
+    ...frame,
+    ball: {
+      ...frame.ball,
+      trail: {
+        points: [...state.points.slice(0, -1), point],
+        seed: Math.floor(now / TRAIL_RESEED_MS),
+      },
+    },
+  };
+}
+
 export function useMatchMotion(
   snapshot: MatchSnapshot | null,
-  options: { onTickComplete?: (snapshot: MatchSnapshot) => void } = {},
+  options: {
+    onTickComplete?: (snapshot: MatchSnapshot) => void;
+    /** Hold the pitch while a skill charges (live match only). */
+    skillCharge?: boolean;
+  } = {},
 ) {
+  const skillChargeEnabled = Boolean(options.skillCharge);
   const [rendered, setRendered] = useState<RenderedMatchSnapshot | null>(snapshot);
   const lastRenderedRef = useRef<MatchSnapshot | null>(snapshot);
   const previousRef = useRef<MatchSnapshot | null>(snapshot);
@@ -517,10 +825,24 @@ export function useMatchMotion(
   const promotionLeadRef = useRef(0);
   const frameRef = useRef<number | null>(null);
   const promotionTimerRef = useRef<number | null>(null);
+  const carrierBallRef = useRef<CarrierBallState>({
+    carrierId: null,
+    angle: 0,
+    radius: 0,
+    time: 0,
+  });
+  const trailRef = useRef<TrailState>({ frameKey: -1, points: [] });
+  const skillChargeRef = useRef(skillChargeEnabled);
+  /** Charge time not yet won back by playing later frames a little faster. */
+  const chargeDebtRef = useRef(0);
 
   useEffect(() => {
     onTickCompleteRef.current = options.onTickComplete;
   }, [options.onTickComplete]);
+
+  useEffect(() => {
+    skillChargeRef.current = skillChargeEnabled;
+  }, [skillChargeEnabled]);
 
   useEffect(() => {
     if (!snapshot) {
@@ -554,12 +876,25 @@ export function useMatchMotion(
     const previous = lastRenderedRef.current ?? nextRef.current;
     const shouldSnapToTimeline = isTimelineDiscontinuity(previous, snapshot);
     const requestedDuration = Number(snapshot.durationMs ?? 400);
-    const baseDuration = clamp(
+    const serverDuration = clamp(
       Number.isFinite(requestedDuration) ? requestedDuration : 400,
       FRAME_DURATION_MIN_MS,
       FRAME_DURATION_MAX_MS,
     );
     const instantFrame = shouldSnapToTimeline || requestedDuration <= 0;
+    const chargingSkill =
+      skillChargeRef.current && !instantFrame ? getChargingSkill(previous, snapshot) : 0;
+    const chargeMs = chargingSkill ? SKILL_CHARGE_MS[chargingSkill] : 0;
+    // Win back earlier charge pauses on ordinary frames, a little at a time.
+    const catchUpMs =
+      instantFrame || chargingSkill
+        ? 0
+        : Math.min(chargeDebtRef.current, serverDuration * CHARGE_CATCH_UP_SHARE);
+    chargeDebtRef.current = instantFrame
+      ? 0
+      : Math.max(0, chargeDebtRef.current - catchUpMs) + chargeMs;
+    const baseDuration = Math.max(FRAME_DURATION_MIN_MS, serverDuration - catchUpMs);
+    const castSkill = skillChargeRef.current && !instantFrame ? skillOf(snapshot) : 0;
     const jitterBuffer = instantFrame
       ? 0
       : clamp(baseDuration * 0.3, 48, FRAME_JITTER_BUFFER_MAX_MS);
@@ -590,7 +925,7 @@ export function useMatchMotion(
     };
     promotionTimerRef.current = window.setTimeout(
       acknowledgeTick,
-      Math.max(16, promotionDuration + 32),
+      Math.max(16, promotionDuration + 32 + chargeMs),
     );
 
     const animate = (now: number) => {
@@ -599,16 +934,49 @@ export function useMatchMotion(
         return;
       }
 
-      const elapsed = now - startRef.current;
+      // rAF time can be a little earlier than the start stamp taken above.
+      const sinceStart = Math.max(0, now - startRef.current);
+      if (chargingSkill && sinceStart < chargeMs) {
+        // Charge: everyone holds where the last frame left them.
+        const held = interpolateSnapshot(
+          previousRef.current,
+          next,
+          0,
+          0,
+          playerMotionDurationRef.current,
+        );
+        setRendered(
+          withSkillCast(held, next, chargingSkill, 'charge', sinceStart / chargeMs),
+        );
+        frameRef.current = requestAnimationFrame(animate);
+        return;
+      }
+
+      const elapsed = sinceStart - chargeMs;
       const playerProgress = Math.min(1, elapsed / durationRef.current);
       const ballProgress = Math.min(1, elapsed / ballDurationRef.current);
-      const frame = interpolateSnapshot(
-        previousRef.current,
+      const moved = withBallTrail(
+        keepBallAtCarrierFeet(
+          interpolateSnapshot(
+            previousRef.current,
+            next,
+            playerProgress,
+            ballProgress,
+            playerMotionDurationRef.current,
+          ),
+          previousRef.current,
+          next,
+          carrierBallRef.current,
+          now,
+        ),
         next,
-        playerProgress,
-        ballProgress,
-        playerMotionDurationRef.current,
+        trailRef.current,
+        now,
       );
+      const frame =
+        castSkill && SKILL_CHARGE_MS[castSkill]
+          ? withSkillCast(moved, next, castSkill, 'release', ballProgress)
+          : moved;
       lastRenderedRef.current = frame;
       setRendered(frame);
 

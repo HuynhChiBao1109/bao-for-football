@@ -115,6 +115,37 @@ function toInt(value, fallback) {
   return Number.isFinite(num) ? Math.trunc(num) : fallback;
 }
 
+// Like toInt, but null (not only undefined) also falls back.
+function toOptionalInt(value, fallback) {
+  return value === null || value === undefined ? fallback : toInt(value, fallback);
+}
+
+// Same formulas as src/modules/player/player-stats.util.ts (logic.md 5.0), used when
+// a player in the JSON has no heading, jumping or kickingPower.
+function clampStat(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function heightFactor(height) {
+  return clampStat(50 + (Number(height ?? 180) - 175) * 2.2, 30, 99);
+}
+
+function deriveHeading({ finish, balance, height }) {
+  return Math.round(
+    clampStat(finish * 0.4 + balance * 0.25 + heightFactor(height) * 0.35, 1, 99),
+  );
+}
+
+function deriveJumping({ acceleration, balance, height }) {
+  return Math.round(
+    clampStat(acceleration * 0.45 + balance * 0.25 + heightFactor(height) * 0.3, 1, 99),
+  );
+}
+
+function deriveKickingPower({ finish, loftedPass, balance }) {
+  return Math.round(clampStat(finish * 0.45 + loftedPass * 0.35 + balance * 0.2, 1, 99));
+}
+
 function normalizePositions(value) {
   if (!Array.isArray(value)) {
     return [];
@@ -270,22 +301,34 @@ function normalizePlayer(item, leagueCountryName) {
     positions.some((position) => normalizeRoleName(position.position) === "GK") ||
     normalizeRoleName(item?.archetype) === "GK";
   const goalkeeperFallback = isGoalkeeper ? 75 : 24;
+  const height = toInt(item?.height, 180);
+  const finish = toInt(item?.finish, 75);
+  const loftedPass = toInt(item?.loftedPass, 75);
+  const balance = toInt(item?.balance, 75);
+  const acceleration = toInt(item?.acceleration, 75);
 
+  // Keys are DB column names (logic.md 5.0, migration 1787491200000).
   return {
     name,
     season,
     slug: createSlug(name, "player"),
     countryName: String(item?.country || leagueCountryName || "").trim() || null,
-    height: toInt(item?.height, 180),
+    height,
     body_type: bodyType,
-    pass: toInt(item?.pass, 75),
-    long_pass: toInt(item?.longPass, 75),
+    low_pass: toInt(item?.lowPass, 75),
+    lofted_pass: loftedPass,
     vision: toInt(item?.vision, 75),
-    shoot: toInt(item?.shoot, 75),
+    finish,
+    heading: toOptionalInt(item?.heading, deriveHeading({ finish, balance, height })),
+    jumping: toOptionalInt(item?.jumping, deriveJumping({ acceleration, balance, height })),
+    kicking_power: toOptionalInt(
+      item?.kickingPower,
+      deriveKickingPower({ finish, loftedPass, balance }),
+    ),
     tackle: toInt(item?.tackle, 75),
-    balance: toInt(item?.balance, 75),
+    balance,
     dribbling: toInt(item?.dribbling, 75),
-    acceleration: toInt(item?.acceleration, 75),
+    acceleration,
     speed: toInt(item?.speed, 75),
     stamina: toInt(item?.stamina, 75),
     gk_keeping: toInt(item?.gkKeeping, goalkeeperFallback),
@@ -591,7 +634,7 @@ async function migrateClubs(connection, leaguesWithCountryId, leagueByName) {
 
 async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByName) {
   const [existingRows] = await connection.execute(
-    "SELECT id, name, slug, season, country_id, club_id, height, body_type, `pass`, long_pass, vision, shoot, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions FROM players",
+    "SELECT id, name, slug, season, country_id, club_id, height, body_type, low_pass, lofted_pass, vision, finish, heading, jumping, kicking_power, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions FROM players",
   );
 
   const existingByKey = new Map();
@@ -625,9 +668,12 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
         height: player.height,
         body_type: player.body_type,
         pass: player.pass,
-        long_pass: player.long_pass,
+        lofted_pass: player.lofted_pass,
         vision: player.vision,
-        shoot: player.shoot,
+        finish: player.finish,
+        heading: player.heading,
+        jumping: player.jumping,
+        kicking_power: player.kicking_power,
         tackle: player.tackle,
         balance: player.balance,
         dribbling: player.dribbling,
@@ -653,10 +699,13 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
           record.club_id,
           record.height,
           record.body_type,
-          record.pass,
-          record.long_pass,
+          record.low_pass,
+          record.lofted_pass,
           record.vision,
-          record.shoot,
+          record.finish,
+          record.heading,
+          record.jumping,
+          record.kicking_power,
           record.tackle,
           record.balance,
           record.dribbling,
@@ -678,10 +727,13 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
         String(existing.club_id) !== String(record.club_id) ||
         Number(existing.height) !== Number(record.height) ||
         String(existing.body_type) !== String(record.body_type) ||
-        Number(existing.pass) !== Number(record.pass) ||
-        Number(existing.long_pass) !== Number(record.long_pass) ||
+        Number(existing.low_pass) !== Number(record.low_pass) ||
+        Number(existing.lofted_pass) !== Number(record.lofted_pass) ||
         Number(existing.vision) !== Number(record.vision) ||
-        Number(existing.shoot) !== Number(record.shoot) ||
+        Number(existing.finish) !== Number(record.finish) ||
+        Number(existing.heading) !== Number(record.heading) ||
+        Number(existing.jumping) !== Number(record.jumping) ||
+        Number(existing.kicking_power) !== Number(record.kicking_power) ||
         Number(existing.tackle) !== Number(record.tackle) ||
         Number(existing.balance) !== Number(record.balance) ||
         Number(existing.dribbling) !== Number(record.dribbling) ||
@@ -701,10 +753,13 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
           record.club_id,
           record.height,
           record.body_type,
-          record.pass,
-          record.long_pass,
+          record.low_pass,
+          record.lofted_pass,
           record.vision,
-          record.shoot,
+          record.finish,
+          record.heading,
+          record.jumping,
+          record.kicking_power,
           record.tackle,
           record.balance,
           record.dribbling,
@@ -725,13 +780,13 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
   await insertBatch(
     connection,
     "players",
-    "name, slug, season, country_id, club_id, height, body_type, `pass`, long_pass, vision, shoot, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions",
+    "name, slug, season, country_id, club_id, height, body_type, low_pass, lofted_pass, vision, finish, heading, jumping, kicking_power, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions",
     toInsert,
   );
 
   for (const values of toUpdate) {
     await connection.execute(
-      "UPDATE players SET slug = ?, country_id = ?, club_id = ?, height = ?, body_type = ?, `pass` = ?, long_pass = ?, vision = ?, shoot = ?, tackle = ?, balance = ?, dribbling = ?, acceleration = ?, speed = ?, stamina = ?, gk_keeping = ?, gk_reflex = ?, gk_diving = ?, gk_reach = ?, positions = ? WHERE id = ?",
+      "UPDATE players SET slug = ?, country_id = ?, club_id = ?, height = ?, body_type = ?, low_pass = ?, lofted_pass = ?, vision = ?, finish = ?, heading = ?, jumping = ?, kicking_power = ?, tackle = ?, balance = ?, dribbling = ?, acceleration = ?, speed = ?, stamina = ?, gk_keeping = ?, gk_reflex = ?, gk_diving = ?, gk_reach = ?, positions = ? WHERE id = ?",
       values,
     );
   }
@@ -1066,7 +1121,7 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
   }
 
   const [existingRows] = await connection.execute(
-    "SELECT id, name, slug, season, country_id, club_id, height, body_type, `pass`, long_pass, vision, shoot, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions FROM players",
+    "SELECT id, name, slug, season, country_id, club_id, height, body_type, low_pass, lofted_pass, vision, finish, heading, jumping, kicking_power, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions FROM players",
   );
   const existingByKey = new Map();
   for (const row of existingRows) {
@@ -1101,9 +1156,12 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
       height: player.height,
       body_type: player.body_type,
       pass: player.pass,
-      long_pass: player.long_pass,
+      lofted_pass: player.lofted_pass,
       vision: player.vision,
-      shoot: player.shoot,
+      finish: player.finish,
+      heading: player.heading,
+      jumping: player.jumping,
+      kicking_power: player.kicking_power,
       tackle: player.tackle,
       balance: player.balance,
       dribbling: player.dribbling,
@@ -1128,10 +1186,13 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
         record.club_id,
         record.height,
         record.body_type,
-        record.pass,
-        record.long_pass,
+        record.low_pass,
+        record.lofted_pass,
         record.vision,
-        record.shoot,
+        record.finish,
+        record.heading,
+        record.jumping,
+        record.kicking_power,
         record.tackle,
         record.balance,
         record.dribbling,
@@ -1153,10 +1214,13 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
       String(existing.club_id || "") !== String(record.club_id || "") ||
       Number(existing.height) !== Number(record.height) ||
       String(existing.body_type) !== String(record.body_type) ||
-      Number(existing.pass) !== Number(record.pass) ||
-      Number(existing.long_pass) !== Number(record.long_pass) ||
+      Number(existing.low_pass) !== Number(record.low_pass) ||
+      Number(existing.lofted_pass) !== Number(record.lofted_pass) ||
       Number(existing.vision) !== Number(record.vision) ||
-      Number(existing.shoot) !== Number(record.shoot) ||
+      Number(existing.finish) !== Number(record.finish) ||
+      Number(existing.heading) !== Number(record.heading) ||
+      Number(existing.jumping) !== Number(record.jumping) ||
+      Number(existing.kicking_power) !== Number(record.kicking_power) ||
       Number(existing.tackle) !== Number(record.tackle) ||
       Number(existing.balance) !== Number(record.balance) ||
       Number(existing.dribbling) !== Number(record.dribbling) ||
@@ -1176,10 +1240,13 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
         record.club_id,
         record.height,
         record.body_type,
-        record.pass,
-        record.long_pass,
+        record.low_pass,
+        record.lofted_pass,
         record.vision,
-        record.shoot,
+        record.finish,
+        record.heading,
+        record.jumping,
+        record.kicking_power,
         record.tackle,
         record.balance,
         record.dribbling,
@@ -1199,13 +1266,13 @@ async function migrateSpecialPlayers(connection, countryIdByName) {
   await insertBatch(
     connection,
     "players",
-    "name, slug, season, country_id, club_id, height, body_type, `pass`, long_pass, vision, shoot, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions",
+    "name, slug, season, country_id, club_id, height, body_type, low_pass, lofted_pass, vision, finish, heading, jumping, kicking_power, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach, positions",
     toInsert,
   );
 
   for (const values of toUpdate) {
     await connection.execute(
-      "UPDATE players SET slug = ?, country_id = ?, club_id = ?, height = ?, body_type = ?, `pass` = ?, long_pass = ?, vision = ?, shoot = ?, tackle = ?, balance = ?, dribbling = ?, acceleration = ?, speed = ?, stamina = ?, gk_keeping = ?, gk_reflex = ?, gk_diving = ?, gk_reach = ?, positions = ? WHERE id = ?",
+      "UPDATE players SET slug = ?, country_id = ?, club_id = ?, height = ?, body_type = ?, low_pass = ?, lofted_pass = ?, vision = ?, finish = ?, heading = ?, jumping = ?, kicking_power = ?, tackle = ?, balance = ?, dribbling = ?, acceleration = ?, speed = ?, stamina = ?, gk_keeping = ?, gk_reflex = ?, gk_diving = ?, gk_reach = ?, positions = ? WHERE id = ?",
       values,
     );
   }

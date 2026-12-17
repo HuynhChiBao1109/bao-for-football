@@ -277,7 +277,9 @@ export function planThrowIn(input: {
   const options = fillJobs(outfield, slots);
   options.forEach(({ player, slot }) => plan.set(player.id, { target: slot, role: "support" }));
 
-  const coverSlot = inPitch({ x: spot.x + inward * 18, y: spot.y + direction * 12 });
+  // Just outside the 22-unit circle round the thrower (≈ 24 units): he covers
+  // the second ball without adding to the crowd.
+  const coverSlot = inPitch({ x: spot.x + inward * 20, y: spot.y + direction * 13 });
   fillJobs(defenders, [
     ...options.map(({ slot }) => ({
       ...inPitch({

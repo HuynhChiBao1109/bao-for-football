@@ -28,10 +28,10 @@ function runner(id, role, x, y, quality = 82, overrides = {}) {
     preferredFoot: overrides.preferredFoot ?? "right",
     stamina: overrides.stamina ?? 0.9,
     stats: {
-      pass: quality,
-      longPass: quality,
+      lowPass: quality,
+      loftedPass: quality,
       dribbling: quality,
-      shoot: quality,
+      finish: quality,
       acceleration: quality,
       speed: quality,
       vision: quality,

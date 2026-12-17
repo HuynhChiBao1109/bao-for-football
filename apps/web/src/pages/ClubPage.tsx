@@ -40,6 +40,7 @@ import { GachaPage } from './GachaPage';
 import { PlayerDetailPopup } from './PlayerDetailPage';
 import { TacticsPopup } from './TacticsPage';
 import { DailyLoginPopup } from '../components/daily-login/DailyLoginPopup';
+import { BallParts } from '../components/match/BallSphere';
 import {
   CheckIcon,
   CloseIcon,
@@ -194,7 +195,7 @@ const LINEUP_POSITION_OPTIONS = [
   'RB',
   'CDM',
   'CM',
-  'AM',
+  'CAM',
   'LM',
   'RM',
   'LW',
@@ -225,13 +226,13 @@ function allowedRolesAtCoordinates(
     if (x < 28) return ['LM'];
     if (x > 72) return ['RM'];
     if (y >= 58) return ['CDM', 'CM'];
-    if (y <= 48) return ['AM', 'CM'];
-    return ['CM', 'CDM', 'AM'];
+    if (y <= 48) return ['CAM', 'CM'];
+    return ['CM', 'CDM', 'CAM'];
   }
 
   if (x < 32) return ['LW'];
   if (x > 68) return ['RW'];
-  if (y >= 34) return ['AM', 'SS'];
+  if (y >= 34) return ['CAM', 'SS'];
   return ['ST', 'SS'];
 }
 
@@ -691,7 +692,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
       Object.fromEntries(
         nextFormationSlots.map((slot) => {
           const saved = loadedBySlot.get(slot.slotId);
-          const savedRole = String(saved?.position || '').toUpperCase();
+          const savedRole = normalizePositionCode(String(saved?.position || '').toUpperCase());
           const role =
             slot.slotId === 'gk'
               ? 'GK'
@@ -1830,8 +1831,11 @@ function TrainingBall({ snapshot }: { snapshot: MatchSnapshot }) {
         eagleEye ? 'match-ball--eagle' : '',
       ].join(' ')}
       style={toHorizontalPitchPosition(snapshot.ball)}
-      aria-label="Ball"
-    />
+      role="img"
+      aria-label="Bóng"
+    >
+      <BallParts />
+    </div>
   );
 }
 
@@ -1880,8 +1884,8 @@ function playerOverall(card: UserPlayerCard) {
   const stats = card.totalStats ?? {};
   const values = [
     Number(stats.pace ?? 0),
-    Number(stats.shooting ?? 0),
-    Number(stats.passing ?? 0),
+    Number(stats.finish ?? 0),
+    Number(stats.lowPass ?? 0),
     Number(stats.dribbling ?? 0),
     Number(stats.defensiveAwareness ?? 0),
     Number(stats.gkReflex ?? 0),
@@ -1890,9 +1894,17 @@ function playerOverall(card: UserPlayerCard) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 50;
 }
 
+/** AM is the same position as CAM; older data still says AM. */
+function normalizePositionCode(position: string) {
+  return position === 'AM' ? 'CAM' : position;
+}
+
 function positionFit(card: UserPlayerCard, role: string) {
   const target = roleToPosition(role);
-  const positions = card.positions ?? [];
+  const positions = (card.positions ?? []).map((item) => ({
+    ...item,
+    position: normalizePositionCode(String(item.position ?? '').toUpperCase()),
+  }));
   const direct = positions.find((item) => item.position === target);
   if (direct) return Math.max(0.55, Number(direct.effect ?? 1));
   const broadMatch = positions.some((item) => {

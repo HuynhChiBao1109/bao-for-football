@@ -22,6 +22,7 @@ import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EMatchEvent } from "./enums";
 import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { resolveHeading, resolveJumping, resolveKickingPower } from "../player/player-stats.util";
 import { TeamEntity } from "../team/entities/team.entity";
 import { PlayerAiService } from "../player/player-ai.service";
 import {
@@ -1085,10 +1086,13 @@ export class MatchService implements IMatchService {
             return playerSkill?.slug ?? getPlayerSkillSlug(skill.skill) ?? `skill-${skill.skill}`;
           }),
           stats: {
-            pass: player.pass + item.bonusPass,
-            longPass: player.longPass + item.bonusPass,
+            lowPass: player.lowPass + item.bonusPass,
+            loftedPass: player.loftedPass + item.bonusPass,
             vision: player.vision + item.bonusPass,
-            shoot: player.shoot + item.bonusAttack,
+            finish: player.finish + item.bonusAttack,
+            heading: resolveHeading(player) + item.bonusAttack,
+            kickingPower: resolveKickingPower(player) + item.bonusAttack,
+            jumping: resolveJumping(player) + item.bonusAgility,
             tackle: player.tackle + item.bonusDefense,
             balance: player.balance + item.bonusAgility,
             dribbling: player.dribbling + item.bonusAgility,

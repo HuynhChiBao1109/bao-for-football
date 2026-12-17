@@ -83,7 +83,8 @@ test("S12: a block at the edge of the area rarely carries behind", () => {
 
 // --- S15–S17: parries ------------------------------------------------------
 
-test("S15–S17: parries go wide / behind / in front at about 45 / 30 / 25", () => {
+// logic.md 25.18 G11: mostly wide, fewer in front of goal than before (was 45 / 30 / 25).
+test("S15–S17: parries go wide / behind / in front at about 52 / 30 / 18", () => {
   const parries = collect((random) => {
     const x = 42.5 + random() * 15;
     return resolveKeeperParry({
@@ -94,9 +95,9 @@ test("S15–S17: parries go wide / behind / in front at about 45 / 30 / 25", () 
       random,
     });
   });
-  assert.ok(Math.abs(parries.share("S15") - 0.45) < 0.07, `S15 ${parries.share("S15")}`);
+  assert.ok(Math.abs(parries.share("S15") - 0.52) < 0.07, `S15 ${parries.share("S15")}`);
   assert.ok(Math.abs(parries.share("S16") - 0.3) < 0.07, `S16 ${parries.share("S16")}`);
-  assert.ok(Math.abs(parries.share("S17") - 0.25) < 0.07, `S17 ${parries.share("S17")}`);
+  assert.ok(Math.abs(parries.share("S17") - 0.18) < 0.07, `S17 ${parries.share("S17")}`);
 
   parries.groups.S15.forEach(({ target }) => assert.equal(isOut(target), false));
   parries.groups.S16.forEach(({ target }) => {

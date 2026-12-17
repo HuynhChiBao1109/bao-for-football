@@ -13,7 +13,8 @@ export const SHOT_RANGE_BY_ROLE_M: Readonly<Record<ShotRangeRole, number>> = Obj
   GK: 0,
   CB: 11,
   FB: 16,
-  DM: 17,
+  // R2: a holding midfielder still hits the odd second ball from 20 m.
+  DM: 19,
   CM: 20,
   AM: 23,
   W: 22,

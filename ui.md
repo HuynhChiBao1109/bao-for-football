@@ -176,8 +176,29 @@ Focus bàn phím: mọi phần tử tương tác có `:focus-visible` là vòng 
 - Nền trận là `--rl-black`, không phải xanh navy.
 - Đội nhà (người chơi) màu đỏ `--rl-home`, đội khách màu trắng `--rl-away`, giống quy ước áo sân nhà / sân khách.
 - Mặt sân: hai sọc cỏ `--rl-pitch` / `--rl-pitch-2`, vạch vôi trắng 70% độ mờ.
+- Khung thành nhìn từ trên xuống: xà ngang mảnh trên vạch vôi (có bóng đổ xuống cỏ), hai đầu cột tròn, lưới mắt cáo mịn sâu 2,4% nằm hẳn sau vạch vôi. Miệng khung thành phải khớp hai cột của engine (x 41,5–58,5, vạch vôi ở 4%/96%), nên không thu nhỏ về đúng tỉ lệ thật, nếu không bóng ghi bàn sẽ trông như đi ra ngoài cột.
 - Bảng tỉ số: Big Shoulders 900, số dạng tabular. Khi có bàn thắng, tỉ số được phép có glow đỏ ngắn.
 - Nút điều khiển trận: "Chiến thuật" là nút phụ; "Dừng trận" dùng viền đỏ; không dùng xanh teal / vàng cho nút.
+
+**Quả bóng** (`components/match/BallSphere.tsx`, dùng chung cho trận và phòng tập):
+- Bóng thật đen–trắng vẽ bằng SVG; lớp đổ bóng cầu đứng yên, chỉ các mảng ngũ giác xoay khi bóng di chuyển → nhìn như khối cầu. **Không có vệt sáng** phía sau bóng.
+- Bóng đổ (shadow) luôn nằm trên mặt cỏ. Khi bóng bổng, thân bóng nâng lên và to ra theo `--ball-height` (mét), bóng đổ nhỏ và mờ đi.
+- Độ cao do client tự tính trong `hooks/useMatchMotion.ts` (`getBallFlightPeak`), vì engine không có trục cao: chuyền `long`/`lob`/`cross`/`switch`, phá bóng (mã `C*`), phạt góc, phát bóng, đá phạt xa, ném biên, và cú sút (vòng cung thấp). Quỹ đạo là parabol.
+- Khi cầu thủ dẫn bóng, client giữ bóng trước chân theo hướng chạy (~0.95 m) và xoay mượt quanh người khi đổi hướng (`keepBallAtCarrierFeet`). Trước đây bóng đi theo hướng mặt do server tính từng tick nên quét qua lại thân người, nhìn như cầu thủ bị rung.
+- Hiệu ứng skill nằm **trên quả bóng** (viền sáng màu skill) và **trên mặt sân** dưới bóng (vòng/dấu riêng cho từng skill), cùng lớp phủ sân `SkillOverlay`. Không còn hiệu ứng nháy ở chân cầu thủ; cầu thủ dùng skill chỉ có vòng tĩnh quanh token.
+- Không dùng animation `steps()` làm bóng/cầu thủ giật.
+
+**Skill: tụ lực rồi thực thi** (`hooks/useMatchMotion.ts` + `components/match/SkillCast.tsx`, chỉ trận live, bật bằng `skillCharge: true`):
+- **Tụ lực (charge):** khi một tick mở đầu skill tới, client giữ nguyên khung hình cuối trong 950 ms (sút sấm sét, Kaiser), 850 ms (Mắt diều hâu) hoặc 600 ms (rê bóng ma thuật, rê bóng tia chớp, xe tăng). Cả sân phủ lớp `.skill-freeze` (ngả xám, tối đi); chỉ cầu thủ dùng skill (`.player-node--casting`) và quả bóng còn sáng. Quanh người và bóng là hào quang riêng của skill (`.skill-aura`): sét bọc người cho sút sấm sét, vòng năng lượng dồn vào cho Kaiser, tia lấp lánh xoay quanh cho rê bóng ma thuật, tia điện ở chân cho rê bóng tia chớp, khiên lục giác và vết nứt cho xe tăng. Mắt diều hâu thả **ống nhắm** (`.skill-reticle`) xuống điểm bóng sẽ rơi, xoay vào rồi khoá đỏ.
+- **Thực thi (release):** lớp phủ mờ đi trong 260 ms, mọi người chạy tiếp, tick skill chạy như thường. Sút sấm sét kéo theo **luồng sét** gấp khúc, Kaiser kéo một dải đỏ đặc, rê bóng tia chớp kéo vệt điện mảnh (`.skill-trail`, SVG vẽ cho cả sân ngang lẫn sân dọc). Ống nhắm ở lại đến khi bóng rơi.
+- Đây chỉ là trình diễn: engine không đổi. Thời gian tụ lực khiến client chậm hơn server, nên các tick thường sau đó được phát nhanh hơn tối đa 18% cho tới khi bù xong (`chargeDebtRef`).
+- Skill kéo dài nhiều tick bởi cùng một cầu thủ chỉ tụ lực ở tick đầu.
+
+**Thanh thể lực và nộ** (trên đầu token, `.player-status`):
+- Thanh trên cùng là thể lực (`stamina` 0–100 từ snapshot, đúng giá trị engine): xanh `--rl-ok`, dưới 60 chuyển vàng `--rl-gold`, dưới 40 chuyển cam. Bên dưới, mỗi skill có một thanh nộ đỏ. Các thanh co giãn bằng `scaleX` nên chạy mượt.
+- Nộ đầy: thanh sáng lên và có vệt sáng chạy qua; quanh cầu thủ có **vòng hào quang xoay** (`.player-ready-aura`), đỏ cho skill sức mạnh (1, 3, 5) và trắng cho skill kỹ thuật (2, 4, 6). Vòng tắt khi cầu thủ dùng skill.
+
+**Mobile (≤640px):** bỏ dải khán đài, khu kỹ thuật và đường hầm; sân chiếm hết chiều ngang, token cầu thủ `100cqw / 14.5`. Vì `.match-pitch` là size container (không góp chiều cao cho hàng lưới), `.match-pitch-shell` giữ chỗ bằng `--phone-pitch-width × 1.6`.
 
 ---
 

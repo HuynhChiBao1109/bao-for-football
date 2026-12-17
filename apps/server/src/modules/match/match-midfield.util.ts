@@ -28,7 +28,7 @@ export const MIDFIELD_BALANCE = Object.freeze({
   /** A forward always needs a midfielder this close to lay the ball off (N20). */
   layoffMeters: 17,
   /** N20: beyond these gaps he sets off at full speed, before the forward is stranded. */
-  connectorSprintMeters: 13,
+  connectorSprintMeters: 10,
   anchorSprintMeters: 23,
   /** Pocket search around the duty's base point. */
   pocketStepX: 3.5,
@@ -39,6 +39,21 @@ export const MIDFIELD_BALANCE = Object.freeze({
   minimumCarrierGap: 8,
   /** Rim of the box: nobody on support duty goes closer to the goal line. */
   rimDepth: 17,
+  /** N45 / N46: how much closer (units) another midfielder must be to take over as connector. */
+  connectorKeepUnits: 6,
+  /** R10: a holding midfielder is the last choice as connector. */
+  holdingConnectorPenalty: 6,
+  /** R10: the CAM stays the advanced midfielder unless he is much nearer the ball (≈ 15 units). */
+  attackingConnectorPenalty: 9,
+  /** N50: the CAM's pocket between the lines when a defender or midfielder has the ball. */
+  attackingMidfieldAhead: 13,
+  attackingMidfieldBallShare: 0.35,
+  /** N47 / R11: the attacking midfielder's spot next to a forward on the ball. */
+  attackingMidfieldBehind: 6,
+  attackingMidfieldBeside: 9,
+  attackingMidfieldInside: 17,
+  /** R14: depth of the edge of the box, where he waits for the cut-back or the rebound. */
+  boxEdgeDepth: 19,
 });
 
 const HALF_SPACE_OFFSET = 19;
@@ -64,6 +79,8 @@ export function assignMidfieldDuties(input: {
   ball: MidfieldPoint;
   carrierId: number;
   players: MidfieldPlayer[];
+  previousConnectorId?: number | null;
+  lastPasserId?: number | null;
 }): Map<number, MidfieldDuty> {
   const duties = new Map<number, MidfieldDuty>();
   const slotOf = (player: MidfieldPlayer) => player.formationAnchor ?? player.position;
@@ -81,16 +98,34 @@ export function assignMidfieldDuties(input: {
       getOwnGoalDepth(input.side, player.position.y) * 0.2
     );
   };
+  // Distance to the ball counts 0.6 per unit, so a kept duty is worth
+  // connectorKeepUnits of distance.
+  const keep = MIDFIELD_BALANCE.connectorKeepUnits * 0.6;
   const connectorScore = (player: MidfieldPlayer) =>
     -Math.abs(slotOf(player).x - input.ball.x) * 0.5 -
     Math.hypot(player.position.x - input.ball.x, player.position.y - input.ball.y) * 0.6 -
-    (toMatchRole(player.role) === "AM" ? 4 : 0);
+    (toMatchRole(player.role) === "AM" ? MIDFIELD_BALANCE.attackingConnectorPenalty : 0) -
+    (toMatchRole(player.role) === "DM" ? MIDFIELD_BALANCE.holdingConnectorPenalty : 0) +
+    (player.id === input.previousConnectorId ? keep : 0) +
+    (player.id === input.lastPasserId ? keep : 0);
   const pick = (duty: MidfieldDuty, score: (player: MidfieldPlayer) => number) => {
     const best = midfielders
       .filter((player) => !duties.has(player.id))
       .sort((left, right) => score(right) - score(left) || left.id - right.id)[0];
     if (best) duties.set(best.id, duty);
   };
+  // N49: the CAM plays N10 as long as somebody else can connect.
+  const attackingMidfielders = midfielders.filter((player) => toMatchRole(player.role) === "AM");
+  const others = midfielders.filter((player) => toMatchRole(player.role) !== "AM");
+  if (attackingMidfielders.length && others.length) {
+    attackingMidfielders.forEach((player) => duties.set(player.id, "advanced"));
+    const zone = getPossessionZone(input.side, input.ball.y);
+    const hasHolder = others.some((player) => toMatchRole(player.role) === "DM");
+    if (others.length === 1 && !hasHolder) {
+      duties.set(others[0].id, zone === "launch" ? "anchor" : "connector");
+      return duties;
+    }
+  }
   pick("anchor", anchorScore);
   pick("connector", connectorScore);
   midfielders
@@ -135,11 +170,21 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
     }
     if (input.duty === "connector") {
       return {
-        x: input.ball.x + inward * 12,
+        x: input.ball.x + inward * 10,
         y: fromGoal(clamp(ballGoalDepth + 6, rim, 40)),
       };
     }
     const isWideBall = Math.abs(input.ball.x - 50) >= 24;
+    if (toMatchRole(input.player.role) === "AM") {
+      // R14: at the edge of the box for the cut-back and the second ball, or
+      // just behind a central forward for the lay-off.
+      return isWideBall || !isForwardCarrier
+        ? { x: 50 + ballSide * 5, y: fromGoal(MIDFIELD_BALANCE.boxEdgeDepth) }
+        : {
+            x: input.ball.x - ballSide * MIDFIELD_BALANCE.attackingMidfieldBeside,
+            y: fromGoal(clamp(ballGoalDepth + MIDFIELD_BALANCE.attackingMidfieldBehind, rim, 32)),
+          };
+    }
     return isWideBall
       ? { x: 50 - ballSide * 9, y: fromGoal(clamp(ballGoalDepth, 12, 34)) }
       : { x: 50 - ballSide * 17, y: fromGoal(clamp(ballGoalDepth + 1, rim - 2, 36)) };
@@ -163,8 +208,25 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
   }
   if (input.duty === "connector") {
     return isForwardCarrier
-      ? { x: input.ball.x + inward * 10, y: ahead(-8) }
+      ? { x: input.ball.x + inward * 8, y: ahead(-7) }
       : { x: lerp(input.ball.x, 50 + ballSide * HALF_SPACE_OFFSET, 0.6), y: ahead(12) };
+  }
+  if (isForwardCarrier && toMatchRole(input.player.role) === "AM") {
+    // N47 / R11: just behind and inside the forward, ready for the lay-off.
+    const isCentralForward = Math.abs(input.ball.x - 50) < 15;
+    return isCentralForward
+      ? {
+          x: input.ball.x - ballSide * MIDFIELD_BALANCE.attackingMidfieldBeside,
+          y: ahead(-MIDFIELD_BALANCE.attackingMidfieldBehind),
+        }
+      : { x: input.ball.x + inward * MIDFIELD_BALANCE.attackingMidfieldInside, y: ahead(-1) };
+  }
+  if (toMatchRole(input.player.role) === "AM") {
+    // N50: between the opponent's lines, a little toward the ball.
+    return {
+      x: lerp(50, input.ball.x, MIDFIELD_BALANCE.attackingMidfieldBallShare),
+      y: ahead(MIDFIELD_BALANCE.attackingMidfieldAhead),
+    };
   }
   return { x: 50 - ballSide * HALF_SPACE_OFFSET, y: ahead(isForwardCarrier ? 3 : 10) };
 }

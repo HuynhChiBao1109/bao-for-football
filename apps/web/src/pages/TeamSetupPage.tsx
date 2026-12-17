@@ -10,10 +10,13 @@ import type { Club, ClubPlayerPreview } from '../types';
 
 function playerOverall(player: ClubPlayerPreview): number {
   const values = [
-    player.pass,
-    player.longPass,
+    player.lowPass,
+    player.loftedPass,
     player.vision,
-    player.shoot,
+    player.finish,
+    player.heading,
+    player.kickingPower,
+    player.jumping,
     player.tackle,
     player.balance,
     player.dribbling,
@@ -236,8 +239,8 @@ function TeamReviewModal({
   onConfirm: () => void;
 }) {
   const sortedPlayers = [...players].sort((a, b) => playerOverall(b) - playerOverall(a));
-  const attack = statAverage(players, ['shoot', 'dribbling', 'speed', 'acceleration']);
-  const buildUp = statAverage(players, ['pass', 'longPass', 'vision']);
+  const attack = statAverage(players, ['finish', 'heading', 'dribbling', 'speed', 'acceleration']);
+  const buildUp = statAverage(players, ['lowPass', 'loftedPass', 'vision']);
   const defense = statAverage(players, ['tackle', 'stamina', 'balance']);
 
   return (

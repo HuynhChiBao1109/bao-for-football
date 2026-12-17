@@ -1061,7 +1061,7 @@ function SkillCatalog({
   const [draft, setDraft] = useState({
     name: '',
     description: '',
-    buffType: 'shooting',
+    buffType: 'finish',
     buffValue: 3,
   });
   const [msg, setMsg] = useState('');
@@ -1113,11 +1113,14 @@ function SkillCatalog({
             className="game-input"
           >
             {[
-              'shooting',
-              'passing',
-              'longPass',
+              'finish',
+              'heading',
+              'kickingPower',
+              'lowPass',
+              'loftedPass',
               'vision',
               'pace',
+              'jumping',
               'dribbling',
               'stamina',
               'strength',

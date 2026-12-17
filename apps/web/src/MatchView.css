@@ -559,8 +559,8 @@
   --pitch-line-width: 2px;
   --pitch-column-size: calc(100cqw / 6);
   --pitch-player-size: calc(var(--pitch-column-size) / 3);
-  --pitch-ball-size: calc(var(--pitch-player-size) / 3);
-  --pitch-special-ball-size: calc(var(--pitch-player-size) / 2);
+  --pitch-ball-size: calc(var(--pitch-player-size) * 0.42);
+  --pitch-special-ball-size: calc(var(--pitch-player-size) * 0.52);
   position: relative;
   container-type: size;
   width: min(100%, 730px, calc((100svh - 256px) * 0.625));
@@ -595,8 +595,7 @@
 .pitch-line,
 .pitch-circle,
 .pitch-box,
-.pitch-spot,
-.pitch-goal {
+.pitch-spot {
   position: absolute;
   pointer-events: none;
 }
@@ -675,78 +674,14 @@
   top: 4%;
 }
 
-.pitch-goal {
-  left: 40.5%;
-  width: 19%;
-  height: 4.4%;
-  z-index: 3;
-  border: 2px solid var(--rl-floodlight);
-  background:
-    linear-gradient(90deg, rgb(255 255 255 / 32%) 1px, transparent 1px) 0 0 / 8px 100%,
-    linear-gradient(0deg, rgb(255 255 255 / 28%) 1px, transparent 1px) 0 0 / 100% 8px,
-    rgb(0 0 0 / 35%);
-}
-
-.pitch-goal::before,
-.pitch-goal::after {
-  position: absolute;
-  content: '';
-  background: var(--rl-floodlight);
-}
-
-.pitch-goal::before {
-  left: -5px;
-  right: -5px;
-  height: 4px;
-}
-
-.pitch-goal::after {
-  top: -5px;
-  bottom: -5px;
-  left: -5px;
-  right: -5px;
-  width: auto;
-  background: linear-gradient(
-    90deg,
-    var(--rl-floodlight) 0 4px,
-    transparent 4px calc(100% - 4px),
-    var(--rl-floodlight) calc(100% - 4px)
-  );
-}
-
-.pitch-goal--home {
-  bottom: max(1.1%, 6px);
-}
-
-.pitch-goal--home::before {
-  top: -5px;
-}
-
-.pitch-goal--home::after {
-  left: -5px;
-  right: -5px;
-}
-
-.pitch-goal--away {
-  top: max(1.1%, 6px);
-}
-
-.pitch-goal--away::before {
-  bottom: -5px;
-}
-
-.pitch-goal--away::after {
-  left: -5px;
-  right: -5px;
-}
-
 /* ------------------------------------------------------------------ */
 /* Player and ball positioning (driven by JS custom properties).      */
 /* Kept exactly as the motion hook expects; see media blocks below.   */
 /* ------------------------------------------------------------------ */
 
 .player-node,
-.match-ball {
+.match-ball,
+.skill-anchor {
   position: absolute;
   left: calc(var(--x, 50) * 1%);
   top: calc(var(--y, 50) * 1%);
@@ -754,7 +689,8 @@
   z-index: 4;
 }
 
-.player-node {
+.player-node,
+.skill-anchor {
   transform: translate3d(-50%, -50%, 0);
 }
 
@@ -766,12 +702,14 @@
 
 @supports (width: 1cqw) {
   .player-node,
-  .match-ball {
+  .match-ball,
+  .skill-anchor {
     left: 0;
     top: 0;
   }
 
-  .player-node {
+  .player-node,
+  .skill-anchor {
     transform: translate3d(var(--x-pos, 50cqw), var(--y-pos, 50cqh), 0) translate3d(-50%, -50%, 0);
   }
 
@@ -921,7 +859,6 @@
     color-mix(in srgb, var(--rl-floodlight) 30%, transparent),
     transparent 70%
   );
-  animation: matchPossessionHalo 920ms ease-in-out infinite alternate;
 }
 
 .player-node--highlight:not(.player-node--has-ball) .player-ground-ring {
@@ -1054,79 +991,6 @@
   font-size: 0.72em;
 }
 
-.player-rage-bars {
-  position: absolute;
-  top: calc(100% + 15px);
-  left: 50%;
-  display: grid;
-  gap: 1px;
-  width: clamp(32px, 2.9vw, 46px);
-  padding: 1px 2px;
-  border-radius: var(--r-chip);
-  background: color-mix(in srgb, var(--rl-black) 78%, transparent);
-  transform: translateX(-50%);
-}
-
-.match-pitch .player-rage-bars {
-  top: calc(100% + 1.8em);
-  width: 180%;
-  opacity: 0.68;
-  transition: opacity var(--dur-base) var(--ease-out);
-}
-
-.player-node--has-ball .player-rage-bars,
-.player-node--highlight .player-rage-bars,
-.player-node[class*='player-node--magic'] .player-rage-bars,
-.player-node[class*='player-node--lightning'] .player-rage-bars,
-.player-node[class*='player-node--kaiser'] .player-rage-bars,
-.player-node[class*='player-node--eagle'] .player-rage-bars,
-.player-node[class*='player-node--tank'] .player-rage-bars {
-  opacity: 1;
-}
-
-.player-rage-bar {
-  position: relative;
-  display: grid;
-  grid-template-columns: 10px 1fr;
-  align-items: center;
-  gap: 2px;
-  min-height: 5px;
-  overflow: hidden;
-}
-
-.player-rage-bar span {
-  color: var(--rl-chalk);
-  font-size: 0.34rem;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.player-rage-bar::after {
-  grid-column: 2;
-  height: 3px;
-  content: '';
-  border-radius: var(--r-pill);
-  background: color-mix(in srgb, var(--rl-floodlight) 16%, transparent);
-}
-
-.player-rage-bar i {
-  position: absolute;
-  left: 12px;
-  right: auto;
-  z-index: 1;
-  height: 3px;
-  border-radius: var(--r-pill);
-  background: var(--rl-floodlight);
-}
-
-.player-rage-bar[data-ready='true'] span {
-  color: var(--rl-red-ink);
-}
-
-.player-rage-bar[data-ready='true'] i {
-  background: var(--rl-red-ink);
-}
-
 /* Keeper actions (one-shot, transform only). */
 .player-node--keeper-dive .player-circle,
 .player-node--keeper-catch .player-circle {
@@ -1161,8 +1025,7 @@
 }
 
 /* Skill states. Red/white only; shape and motion tell them apart.     */
-/* Ring colour on the token is static; the foot effect loops only while */
-/* the skill is active.                                                  */
+/* Only a static ring on the token marks who is using a skill.         */
 .match-pitch .player-node--magic-dribble .player-circle,
 .match-pitch .player-node--lightning-dribble .player-circle,
 .match-pitch .player-node--eagle-eye .player-circle {
@@ -1178,62 +1041,8 @@
     0 0 0 3px var(--rl-red-ink);
 }
 
-.player-node--magic-dribble .player-circle::after,
-.player-node--lightning-dribble .player-circle::after,
-.player-node--tank-tackle .player-circle::after,
-.player-node--kaiser-shot .player-circle::after {
-  position: absolute;
-  left: 50%;
-  bottom: -32%;
-  width: 130%;
-  height: 34%;
-  content: '';
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.player-node--magic-dribble .player-circle::after {
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    color-mix(in srgb, var(--rl-floodlight) 75%, transparent),
-    transparent 64%
-  );
-  animation: magicFootBurst 0.34s ease-in-out infinite alternate;
-}
-
-.player-node--lightning-dribble .player-circle::after {
-  background: linear-gradient(90deg, transparent, var(--rl-floodlight), var(--rl-red-ink));
-  clip-path: polygon(0 44%, 35% 42%, 28% 0, 68% 45%, 55% 48%, 100% 100%, 46% 58%);
-  animation: lightningFootBurst 0.28s ease-in-out infinite alternate;
-}
-
-.player-node--tank-tackle .player-circle::after {
-  border-radius: 50%;
-  background: radial-gradient(
-    ellipse at 50% 50%,
-    color-mix(in srgb, var(--rl-red-ink) 80%, transparent),
-    transparent 66%
-  );
-  animation: tankImpactFoot 0.22s ease-in-out infinite alternate;
-}
-
-.player-node--kaiser-shot .player-circle::after {
-  height: 18%;
-  border-radius: var(--r-pill);
-  background: linear-gradient(90deg, transparent, var(--rl-red-ink), var(--rl-floodlight));
-  animation: kaiserFocusLine 0.28s ease-in-out infinite alternate;
-}
-
-.player-node--eagle-eye .player-circle::after {
-  position: absolute;
-  inset: -0.9em;
-  content: '';
-  border: 1px solid var(--rl-floodlight);
-  border-radius: 50%;
-  pointer-events: none;
-  animation: eagleScanRing 0.72s ease-out infinite;
-}
+/* Skill effects live on the ball and the grass (see Ball), not on the
+   player, so the token itself never pulses or shakes. */
 
 .player-node--slide-tackle {
   z-index: 7;
@@ -1282,25 +1091,95 @@
 /* Ball                                                                */
 /* ------------------------------------------------------------------ */
 
+/* The node sits on the grass at the ball's ground position. Inside it:
+   a shadow that stays on the grass, a skill decal on the grass, and the
+   sphere, which rises and grows with --ball-height (metres, set by the
+   motion hook for lofted balls, 0 on the ground). No trails. */
 .match-ball {
+  --ball-height: 0;
   aspect-ratio: 1;
-  border-radius: 50%;
   z-index: 6;
 }
 
 .match-pitch .match-ball {
   --ball-size: var(--pitch-ball-size);
+  --ball-glow: transparent;
   display: grid;
   place-items: center;
   width: var(--ball-size);
   height: var(--ball-size);
   overflow: visible;
   isolation: isolate;
-  border: 1px solid var(--rl-black);
-  background: radial-gradient(circle at 32% 28%, #fff 0 22%, var(--rl-floodlight) 48%, var(--rl-chalk) 100%);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 60%);
   z-index: 12;
 }
+
+.match-ball__shadow,
+.match-ball__fx,
+.match-ball__body {
+  grid-area: 1 / 1;
+  pointer-events: none;
+}
+
+/* Soft contact shadow, light from the top-left. It shrinks and fades as
+   the ball climbs, so a high ball reads as high. */
+.match-ball__shadow {
+  width: 115%;
+  height: 70%;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(0 0 0 / 62%) 0 35%, transparent 70%);
+  opacity: calc(0.9 - var(--ball-height) * 0.045);
+  transform: translate(calc(18% + var(--ball-height) * 4%), calc(32% + var(--ball-height) * 3%))
+    scale(calc(1 - var(--ball-height) * 0.028));
+}
+
+.match-ball__body {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--ball-glow);
+  transform: translate3d(0, calc(var(--ball-height) * var(--ball-size) * -0.55), 0)
+    scale(calc(1 + var(--ball-height) * 0.05));
+}
+
+.match-ball__sphere {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.match-ball__patches {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Panels turn only while the ball travels; the shading does not, so the
+   ball reads as a lit sphere. */
+.match-ball--moving .match-ball__patches {
+  animation: matchBallRoll 520ms linear infinite;
+}
+
+.match-ball--shot .match-ball__patches {
+  animation-duration: 260ms;
+}
+
+.match-ball--airborne .match-ball__patches {
+  animation-duration: 900ms;
+}
+
+/* A challenge for the ball: a dust ring on the grass, no shaking. */
+.match-pitch .match-ball--tackle .match-ball__fx {
+  width: 260%;
+  height: 160%;
+  border: 1px solid color-mix(in srgb, var(--rl-floodlight) 55%, transparent);
+  border-radius: 50%;
+  animation: ballDustRing 0.5s ease-out both;
+}
+
+/* ---- Skills: on the ball (glow ring) and on the grass (decal). ---- */
 
 .match-pitch
   .match-ball:is(
@@ -1312,226 +1191,149 @@
     .match-ball--eagle
   ) {
   --ball-size: var(--pitch-special-ball-size);
-  border-width: 2px;
   z-index: 14;
 }
 
-.match-ball__panel {
+.match-ball:is(.match-ball--thunder, .match-ball--tank, .match-ball--kaiser) {
+  --ball-glow: var(--rl-red);
+}
+
+.match-ball:is(.match-ball--magic, .match-ball--lightning, .match-ball--eagle) {
+  --ball-glow: var(--rl-floodlight);
+}
+
+.match-ball:is(
+    .match-ball--thunder,
+    .match-ball--magic,
+    .match-ball--lightning,
+    .match-ball--tank,
+    .match-ball--kaiser,
+    .match-ball--eagle
+  )
+  .match-ball__body {
+  box-shadow:
+    0 0 0 1.5px var(--ball-glow),
+    0 0 10px 2px color-mix(in srgb, var(--ball-glow) 65%, transparent);
+}
+
+.match-ball:is(
+    .match-ball--thunder,
+    .match-ball--magic,
+    .match-ball--lightning,
+    .match-ball--tank,
+    .match-ball--kaiser,
+    .match-ball--eagle
+  )
+  .match-ball__fx {
   position: relative;
-  z-index: 2;
-  width: 39%;
-  aspect-ratio: 1;
-  background: var(--rl-black);
-  clip-path: polygon(50% 0, 98% 35%, 79% 94%, 21% 94%, 2% 35%);
-  transform: rotate(-12deg);
+  z-index: 1;
+  width: 300%;
+  height: 300%;
+  border-radius: 50%;
 }
 
-.match-ball__trail {
+.match-ball:is(
+    .match-ball--thunder,
+    .match-ball--magic,
+    .match-ball--lightning,
+    .match-ball--tank,
+    .match-ball--kaiser,
+    .match-ball--eagle
+  )
+  .match-ball__fx::before,
+.match-ball:is(
+    .match-ball--thunder,
+    .match-ball--magic,
+    .match-ball--lightning,
+    .match-ball--tank,
+    .match-ball--kaiser,
+    .match-ball--eagle
+  )
+  .match-ball__fx::after {
   position: absolute;
-  right: 64%;
-  top: 50%;
-  z-index: -1;
-  width: 0;
-  height: max(1px, 0.14em);
-  border-radius: var(--r-pill);
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-50%) rotate(var(--ball-trail-angle-portrait, 0deg));
-  transform-origin: 100% 50%;
-}
-
-.match-pitch .match-ball--pass .match-ball__trail {
-  width: clamp(18px, 4.4cqw, 34px);
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--rl-floodlight) 70%, transparent)
-  );
-  opacity: 0.84;
-}
-
-.match-pitch .match-ball--shot .match-ball__trail {
-  width: clamp(24px, 5.8cqw, 44px);
-  background: linear-gradient(90deg, transparent, var(--rl-red-ink));
-  opacity: 0.9;
-}
-
-.match-pitch .match-ball--shot {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--rl-red-ink) 55%, transparent),
-    0 1px 2px rgb(0 0 0 / 60%);
-}
-
-.match-ball--pass .match-ball__panel {
-  animation: matchBallPanelSpin 420ms linear infinite;
-}
-
-.match-ball--shot .match-ball__panel {
-  animation: matchBallPanelSpin 260ms linear infinite;
-}
-
-.match-pitch .match-ball--tackle {
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--rl-floodlight) 60%, transparent),
-    0 1px 2px rgb(0 0 0 / 60%);
-  animation: tackleBallPop 0.24s steps(2, end) infinite;
-}
-
-/* Special-skill balls: red or white-hot, with a trail and a ring. */
-.match-ball--thunder::before,
-.match-ball--thunder::after,
-.match-ball--magic::before,
-.match-ball--lightning::before,
-.match-ball--lightning::after,
-.match-ball--tank::before,
-.match-ball--tank::after,
-.match-ball--kaiser::before,
-.match-ball--kaiser::after,
-.match-ball--eagle::before,
-.match-ball--eagle::after {
-  position: absolute;
+  inset: 0;
   content: '';
+  border-radius: 50%;
   pointer-events: none;
 }
 
-.match-pitch .match-ball.match-ball--thunder,
-.match-pitch .match-ball.match-ball--lightning {
-  border-color: var(--rl-red-ink);
-  background: radial-gradient(circle at 32% 28%, #fff 0 30%, var(--rl-floodlight) 60%, var(--rl-chalk));
-  box-shadow:
-    0 0 0 1px var(--rl-black),
-    0 0 8px color-mix(in srgb, var(--rl-floodlight) 70%, transparent);
+/* Thunder shot: a red scorch on the grass and a crackling ring that spins. */
+.match-ball--thunder .match-ball__fx::before {
+  background: radial-gradient(circle, color-mix(in srgb, var(--rl-red) 45%, transparent), transparent 62%);
 }
 
-.match-ball--thunder::before,
-.match-ball--lightning::before {
-  right: 60%;
-  top: 50%;
-  width: 520%;
-  height: 150%;
-  background: linear-gradient(90deg, transparent, var(--rl-red-ink) 55%, var(--rl-floodlight));
-  clip-path: polygon(0 42%, 34% 40%, 25% 2%, 65% 44%, 52% 48%, 100% 98%, 43% 58%);
-  transform: translateY(-50%);
+.match-ball--thunder .match-ball__fx::after {
+  inset: 14%;
+  background: repeating-conic-gradient(var(--rl-floodlight) 0 10deg, transparent 10deg 34deg);
+  mask: radial-gradient(circle, transparent 58%, #000 60% 68%, transparent 70%);
+  animation: ballSkillSpin 0.45s linear infinite;
 }
 
-.match-ball--thunder::before {
-  animation: thunderTrailFlash 0.2s steps(2, end) infinite;
-}
-
-.match-ball--thunder::after,
-.match-ball--lightning::after {
-  inset: -120%;
-  border: 2px solid color-mix(in srgb, var(--rl-floodlight) 75%, transparent);
-  border-radius: 50%;
-  animation: thunderRing 0.58s ease-out infinite;
-}
-
-.match-ball--lightning::after {
-  animation-duration: 0.38s;
-}
-
-.match-pitch .match-ball.match-ball--magic {
-  border-color: var(--rl-floodlight);
-  box-shadow:
-    0 0 0 1px var(--rl-black),
-    0 0 0 4px color-mix(in srgb, var(--rl-floodlight) 30%, transparent);
-  animation: magicBallBlink 0.18s steps(2, end) infinite;
-}
-
-.match-ball--magic::before {
-  right: 55%;
-  top: 50%;
-  width: 380%;
-  height: 80%;
-  border-radius: var(--r-pill);
-  background: linear-gradient(
-    90deg,
-    transparent,
-    color-mix(in srgb, var(--rl-floodlight) 80%, transparent)
+/* Magic dribble: two white arcs circling the ball. */
+.match-ball--magic .match-ball__fx::after {
+  inset: 18%;
+  background: conic-gradient(
+    var(--rl-floodlight) 0 70deg,
+    transparent 70deg 180deg,
+    var(--rl-floodlight) 180deg 250deg,
+    transparent 250deg
   );
-  transform: translateY(-50%);
+  mask: radial-gradient(circle, transparent 60%, #000 62% 70%, transparent 72%);
+  animation: ballSkillSpin 0.7s linear infinite;
 }
 
-.match-pitch .match-ball.match-ball--tank {
-  border-color: var(--rl-black);
-  background: radial-gradient(circle at 32% 28%, var(--rl-red-ink) 0 30%, var(--rl-red) 55%, var(--rl-blood));
-  box-shadow:
-    0 0 0 1px var(--rl-floodlight),
-    0 1px 2px rgb(0 0 0 / 60%);
-  animation: tankBallImpact 0.16s steps(2, end) infinite;
+.match-ball--magic .match-ball__fx::before {
+  background: radial-gradient(circle, color-mix(in srgb, var(--rl-floodlight) 22%, transparent), transparent 60%);
 }
 
-.match-ball--tank::before {
-  right: 60%;
-  top: 50%;
-  width: 360%;
-  height: 90%;
-  border-radius: var(--r-pill);
-  background: linear-gradient(90deg, transparent, var(--rl-red-ink));
-  transform: translateY(-50%);
+/* Lightning dribble: a fast dashed ring, white and red. */
+.match-ball--lightning .match-ball__fx::after {
+  inset: 12%;
+  background: repeating-conic-gradient(
+    var(--rl-floodlight) 0 8deg,
+    transparent 8deg 22deg,
+    var(--rl-red-ink) 22deg 30deg,
+    transparent 30deg 45deg
+  );
+  mask: radial-gradient(circle, transparent 60%, #000 62% 69%, transparent 71%);
+  animation: ballSkillSpin 0.3s linear infinite;
 }
 
-.match-ball--tank::after {
-  inset: -110%;
+/* Tank tackle: a red shockwave on the grass. */
+.match-ball--tank .match-ball__fx::before {
   border: 2px solid var(--rl-red-ink);
-  border-radius: 50%;
-  animation: tankShockwave 0.42s ease-out infinite;
+  animation: ballShockwave 0.6s ease-out infinite;
 }
 
-.match-pitch .match-ball.match-ball--kaiser {
-  border-color: var(--rl-floodlight);
-  background: radial-gradient(circle at 32% 28%, #fff 0 22%, var(--rl-red-ink) 46%, var(--rl-blood));
-  box-shadow:
-    0 0 0 1px var(--rl-black),
-    0 0 8px color-mix(in srgb, var(--rl-red-ink) 70%, transparent);
+.match-ball--tank .match-ball__fx::after {
+  background: radial-gradient(circle, color-mix(in srgb, var(--rl-red) 40%, transparent), transparent 55%);
 }
 
-.match-ball--kaiser::before {
-  right: 64%;
-  top: 50%;
-  width: 500%;
-  height: 50%;
-  border-radius: var(--r-pill);
-  background: linear-gradient(90deg, transparent, var(--rl-red-ink), var(--rl-floodlight));
-  transform: translateY(-50%);
+/* Kaiser shot: red and white rings turning against each other. */
+.match-ball--kaiser .match-ball__fx::before {
+  inset: 6%;
+  background: conic-gradient(var(--rl-red-ink) 0 120deg, transparent 120deg 180deg, var(--rl-red-ink) 180deg 300deg, transparent 300deg);
+  mask: radial-gradient(circle, transparent 62%, #000 64% 70%, transparent 72%);
+  animation: ballSkillSpin 0.55s linear infinite;
 }
 
-.match-ball--kaiser::after {
-  inset: -130%;
-  border: 2px solid var(--rl-red-ink);
-  border-radius: 50%;
-  animation: kaiserImpactRing 0.5s ease-out infinite;
+.match-ball--kaiser .match-ball__fx::after {
+  inset: 22%;
+  background: conic-gradient(var(--rl-floodlight) 0 90deg, transparent 90deg 180deg, var(--rl-floodlight) 180deg 270deg, transparent 270deg);
+  mask: radial-gradient(circle, transparent 58%, #000 60% 68%, transparent 70%);
+  animation: ballSkillSpin 0.55s linear infinite reverse;
 }
 
-.match-pitch .match-ball.match-ball--eagle {
-  border-color: var(--rl-black);
-  box-shadow:
-    0 0 0 1px var(--rl-floodlight),
-    0 1px 2px rgb(0 0 0 / 60%);
-}
-
-.match-ball--eagle::before {
-  right: 54%;
-  top: 50%;
-  width: 560%;
-  height: 80%;
-  border-radius: var(--r-pill);
-  background:
-    linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--rl-floodlight) 70%, transparent)
-    ),
-    repeating-linear-gradient(90deg, transparent 0 14px, rgb(0 0 0 / 40%) 15px 17px);
-  transform: translateY(-50%);
-  animation: eagleTrailPulse 0.48s ease-in-out infinite alternate;
-}
-
-.match-ball--eagle::after {
-  inset: -150%;
+/* Eagle eye: a reticle locked on the ball. */
+.match-ball--eagle .match-ball__fx::before {
+  inset: 10%;
   border: 1px solid var(--rl-floodlight);
-  border-radius: 50%;
-  animation: eagleScanRing 0.72s ease-out infinite;
+  background:
+    linear-gradient(var(--rl-floodlight), var(--rl-floodlight)) 50% 0 / 1px 22% no-repeat,
+    linear-gradient(var(--rl-floodlight), var(--rl-floodlight)) 50% 100% / 1px 22% no-repeat,
+    linear-gradient(var(--rl-floodlight), var(--rl-floodlight)) 0 50% / 22% 1px no-repeat,
+    linear-gradient(var(--rl-floodlight), var(--rl-floodlight)) 100% 50% / 22% 1px no-repeat;
+  animation: ballSkillSpin 3s linear infinite;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1721,49 +1523,59 @@
   animation-delay: -1.1s;
   background: var(--rl-floodlight);
 }
+
 .goal-confetti i:nth-child(3) {
   left: 24%;
   animation-delay: -0.45s;
   background: var(--rl-red-ink);
 }
+
 .goal-confetti i:nth-child(4) {
   left: 32%;
   animation-delay: -1.7s;
   background: var(--rl-floodlight);
 }
+
 .goal-confetti i:nth-child(5) {
   left: 40%;
   animation-delay: -0.8s;
 }
+
 .goal-confetti i:nth-child(6) {
   left: 48%;
   animation-delay: -2s;
   background: var(--rl-chalk);
 }
+
 .goal-confetti i:nth-child(7) {
   left: 56%;
   animation-delay: -0.25s;
   background: var(--rl-floodlight);
 }
+
 .goal-confetti i:nth-child(8) {
   left: 64%;
   animation-delay: -1.4s;
   background: var(--rl-red-ink);
 }
+
 .goal-confetti i:nth-child(9) {
   left: 72%;
   animation-delay: -0.65s;
   background: var(--rl-floodlight);
 }
+
 .goal-confetti i:nth-child(10) {
   left: 80%;
   animation-delay: -1.85s;
 }
+
 .goal-confetti i:nth-child(11) {
   left: 88%;
   animation-delay: -0.95s;
   background: var(--rl-chalk);
 }
+
 .goal-confetti i:nth-child(12) {
   left: 94%;
   animation-delay: -1.25s;
@@ -2543,64 +2355,23 @@
     left: 4%;
   }
 
-  .pitch-goal {
-    top: 40.5%;
-    width: 4.4%;
-    height: 19%;
-  }
-
-  .pitch-goal--home {
-    right: max(1.1%, 6px);
-    bottom: auto;
-    left: auto;
-  }
-
-  .pitch-goal--away {
-    top: 40.5%;
-    left: max(1.1%, 6px);
-  }
-
-  .pitch-goal::before {
-    top: -5px;
-    bottom: -5px;
-    left: auto;
-    width: 4px;
-    height: auto;
-  }
-
-  .pitch-goal--home::before {
-    left: -5px;
-  }
-
-  .pitch-goal--away::before {
-    right: -5px;
-  }
-
-  .pitch-goal::after {
-    inset: -5px;
-    width: auto;
-    background: linear-gradient(
-      0deg,
-      var(--rl-floodlight) 0 4px,
-      transparent 4px calc(100% - 4px),
-      var(--rl-floodlight) calc(100% - 4px)
-    );
-  }
-
   .player-node,
-  .match-ball {
+  .match-ball,
+  .skill-anchor {
     left: calc(var(--pitch-length, 50) * 1%);
     top: calc(var(--pitch-lateral, 50) * 1%);
   }
 
   @supports (width: 1cqw) {
     .player-node,
-    .match-ball {
+    .match-ball,
+    .skill-anchor {
       left: 0;
       top: 0;
     }
 
-    .player-node {
+    .player-node,
+    .skill-anchor {
       transform: translate3d(var(--landscape-x-pos, 50cqw), var(--landscape-y-pos, 50cqh), 0)
         translate3d(-50%, -50%, 0);
     }
@@ -2609,10 +2380,6 @@
       --ball-transform: translate3d(var(--landscape-x-pos, 50cqw), var(--landscape-y-pos, 50cqh), 0)
         translate3d(-50%, -50%, 0);
     }
-  }
-
-  .match-pitch .match-ball__trail {
-    transform: translateY(-50%) rotate(var(--ball-trail-angle-landscape, 0deg));
   }
 
   .match-pitch .player-avatar--fallback {
@@ -2657,24 +2424,7 @@
   .match-pitch .player-control-indicator {
     bottom: calc(100% + 0.35em);
     width: 38%;
-  }
-
-  .match-pitch .player-rage-bars {
-    top: calc(100% + 1.6em);
-    display: none;
-    width: 160%;
-  }
-
-  .match-pitch .player-node--has-ball .player-rage-bars,
-  .match-pitch .player-node--highlight .player-rage-bars,
-  .match-pitch .player-node[class*='player-node--magic'] .player-rage-bars,
-  .match-pitch .player-node[class*='player-node--lightning'] .player-rage-bars,
-  .match-pitch .player-node[class*='player-node--kaiser'] .player-rage-bars,
-  .match-pitch .player-node[class*='player-node--eagle'] .player-rage-bars,
-  .match-pitch .player-node[class*='player-node--tank'] .player-rage-bars {
-    display: grid;
-  }
-}
+  }}
 
 /* ------------------------------------------------------------------ */
 /* Tablet and phone: portrait pitch, scrolling content                 */
@@ -2789,19 +2539,22 @@
   }
 
   .player-node,
-  .match-ball {
+  .match-ball,
+  .skill-anchor {
     left: calc(var(--pitch-lateral, 50) * 1%);
     top: calc(var(--pitch-length, 50) * 1%);
   }
 
   @supports (width: 1cqw) {
     .player-node,
-    .match-ball {
+    .match-ball,
+    .skill-anchor {
       left: 0;
       top: 0;
     }
 
-    .player-node {
+    .player-node,
+    .skill-anchor {
       transform: translate3d(var(--portrait-x-pos, 50cqw), var(--portrait-y-pos, 50cqh), 0)
         translate3d(-50%, -50%, 0);
     }
@@ -2852,12 +2605,7 @@
     box-shadow: none;
     font-size: 1.8em;
     transform: translate(-50%, -50%);
-  }
-
-  .match-pitch .player-rage-bars {
-    top: calc(100% + 18px);
-  }
-}
+  }}
 
 @media (max-width: 640px) {
   .match-modal__head {
@@ -3023,22 +2771,6 @@
     width: 32%;
     height: 7.4%;
   }
-
-  .pitch-goal {
-    left: 40.5%;
-    width: 19%;
-    height: 4.8%;
-  }
-
-  .match-pitch .player-rage-bars {
-    display: none;
-  }
-
-  .match-pitch .player-node--has-ball .player-rage-bars,
-  .match-pitch .player-node--highlight .player-rage-bars {
-    display: grid;
-  }
-
   .player-control-indicator {
     bottom: calc(100% + 0.4em);
     width: 42%;
@@ -3083,6 +2815,56 @@
   }
 }
 
+/* Phones: the pitch is the screen. The crowd strips, technical areas and
+   tunnel are decoration that took a quarter of the width; drop them so the
+   pitch runs edge to edge and the tokens and ball can be larger. */
+@media (max-width: 640px) {
+  .match-view__content {
+    padding-inline: 8px;
+  }
+
+  /* The pitch is a size container, so it adds no height to its grid row;
+     the shell reserves the pitch's height explicitly. */
+  .match-view__content {
+    --phone-pitch-width: min(calc(100vw - 34px), calc((100svh - 176px) * 0.625));
+  }
+
+  .match-pitch-shell {
+    min-height: calc(var(--phone-pitch-width) * 1.6);
+    padding: 0;
+  }
+
+  .match-stadium {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    width: 100%;
+    padding-block: 0;
+  }
+
+  .match-stadium > .technical-area,
+  .match-stadium > .stadium-crowd,
+  .match-stadium > .stadium-tunnel {
+    display: none;
+  }
+
+  .match-pitch {
+    --pitch-line-width: 1.5px;
+    --pitch-player-size: calc(100cqw / 14.5);
+    justify-self: center;
+    width: min(100%, var(--phone-pitch-width));
+    min-width: 0;
+    border-radius: var(--r-panel);
+  }
+
+  .match-pitch .player-name {
+    font-size: 0.6875rem;
+  }
+
+  .match-scoreboard {
+    width: calc(100% - 16px);
+  }
+}
+
 @media (max-width: 430px) {
   /* Keep the red-card mark; the scoreboard right below names the match. */
   .match-modal__title strong {
@@ -3099,6 +2881,46 @@
 /* Keyframes. All transform/opacity.                                   */
 /* ------------------------------------------------------------------ */
 
+@keyframes matchBallRoll {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ballSkillSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes ballShockwave {
+  from {
+    opacity: 0.9;
+    transform: scale(0.35);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
+@keyframes ballDustRing {
+  from {
+    opacity: 0.85;
+    transform: scale(0.4);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(1);
+  }
+}
+
 @keyframes matchLivePulse {
   0%,
   100% {
@@ -3109,28 +2931,6 @@
   50% {
     opacity: 0.45;
     transform: scale(0.8);
-  }
-}
-
-@keyframes matchPossessionHalo {
-  from {
-    opacity: 0.72;
-    transform: translate(-50%, -50%) scale(0.94);
-  }
-
-  to {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1.04);
-  }
-}
-
-@keyframes matchBallPanelSpin {
-  from {
-    transform: rotate(-12deg);
-  }
-
-  to {
-    transform: rotate(348deg);
   }
 }
 
@@ -3193,66 +2993,6 @@
   }
 }
 
-@keyframes magicFootBurst {
-  from {
-    opacity: 0.58;
-    transform: translateX(-50%) scaleX(0.78);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.18);
-  }
-}
-
-@keyframes lightningFootBurst {
-  from {
-    opacity: 0.58;
-    transform: translateX(-50%) scaleX(0.82);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.12);
-  }
-}
-
-@keyframes tankImpactFoot {
-  from {
-    opacity: 0.62;
-    transform: translateX(-50%) scaleX(0.82);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.28);
-  }
-}
-
-@keyframes kaiserFocusLine {
-  from {
-    opacity: 0.62;
-    transform: translateX(-50%) scaleX(0.78);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(-50%) scaleX(1.2);
-  }
-}
-
-@keyframes eagleScanRing {
-  from {
-    opacity: 0.9;
-    transform: scale(0.64);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1.7);
-  }
-}
-
 @keyframes slideTackleBody {
   0% {
     transform: translate3d(0, 0, 0) scale(1);
@@ -3306,94 +3046,6 @@
 
   to {
     transform: translateY(-7px) scale(1.08);
-  }
-}
-
-@keyframes tackleBallPop {
-  0%,
-  100% {
-    transform: var(--ball-transform) translate(0, 0) scale(1);
-  }
-
-  50% {
-    transform: var(--ball-transform) translate(3px, -2px) scale(1.07);
-  }
-}
-
-@keyframes magicBallBlink {
-  0%,
-  100% {
-    transform: var(--ball-transform) translate(0, 0);
-  }
-
-  50% {
-    transform: var(--ball-transform) translate(4px, -3px);
-  }
-}
-
-@keyframes tankBallImpact {
-  0%,
-  100% {
-    transform: var(--ball-transform) translate(0, 0) scale(1);
-  }
-
-  50% {
-    transform: var(--ball-transform) translate(-4px, 2px) scale(1.08);
-  }
-}
-
-@keyframes thunderTrailFlash {
-  50% {
-    opacity: 0.42;
-    transform: translateY(-50%) scaleX(1.18);
-  }
-}
-
-@keyframes thunderRing {
-  from {
-    opacity: 0.92;
-    transform: scale(0.62);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1.55);
-  }
-}
-
-@keyframes tankShockwave {
-  from {
-    opacity: 0.9;
-    transform: scale(0.58);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1.65);
-  }
-}
-
-@keyframes kaiserImpactRing {
-  from {
-    opacity: 0.9;
-    transform: scale(0.52);
-  }
-
-  to {
-    opacity: 0;
-    transform: scale(1.58);
-  }
-}
-
-@keyframes eagleTrailPulse {
-  from {
-    opacity: 0.52;
-    transform: translateY(-50%) scaleX(0.78);
-  }
-
-  to {
-    opacity: 0.95;
-    transform: translateY(-50%) scaleX(1.12);
   }
 }
 
@@ -3570,5 +3222,840 @@
   to {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Skill cast: charge, then release                                   */
+/* ------------------------------------------------------------------ */
+
+/* A skill plays in two beats (useMatchMotion). Charge: the motion hook
+   holds every player where they are, this veil drains the colour from the
+   pitch, and only the player using the skill (and the ball) stay lit while
+   the aura builds. Release: the veil lifts, play resumes, and the ball
+   carries the skill (stream for shots, scope for Eagle Eye). */
+.match-pitch {
+  --cast-color: var(--rl-red);
+}
+
+.match-pitch[data-active-skill='2'],
+.match-pitch[data-active-skill='4'],
+.match-pitch[data-active-skill='6'] {
+  --cast-color: var(--rl-floodlight);
+}
+
+.skill-freeze {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    rgb(0 0 0 / 18%) 0 40%,
+    rgb(0 0 0 / 48%) 100%
+  );
+  backdrop-filter: grayscale(0.85) brightness(0.62) contrast(1.08);
+  opacity: 1;
+  transition: opacity 260ms ease-out;
+  animation: skillFreezeIn 140ms ease-out both;
+}
+
+.skill-freeze[data-phase='release'] {
+  opacity: 0;
+}
+
+.match-pitch .player-node--casting {
+  z-index: 11;
+}
+
+.match-pitch .player-node--casting .player-circle {
+  scale: 1.12;
+  box-shadow:
+    0 0 0 max(2px, 0.12em) var(--cast-color),
+    0 0 calc(var(--pitch-player-size) * 0.5) var(--cast-color);
+  transition: scale 160ms ease-out;
+}
+
+/* The casting player's name stays readable over the veil. */
+.match-pitch .player-node--casting .player-name {
+  opacity: 1;
+}
+
+.match-pitch .match-ball--charging {
+  --ball-glow: var(--cast-color);
+}
+
+.match-pitch .match-ball--charging .match-ball__body {
+  animation: ballChargeGlow 420ms ease-in-out infinite alternate;
+}
+
+/* Aura around the player (and the ball at his feet). */
+.match-pitch .skill-aura {
+  z-index: 13;
+  width: calc(var(--pitch-player-size) * 2.9);
+  height: calc(var(--pitch-player-size) * 2.9);
+  pointer-events: none;
+}
+
+.skill-aura__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: center;
+  animation: skillAuraCharge var(--charge-ms, 900ms) cubic-bezier(0.3, 0, 0.6, 1) both;
+}
+
+/* Time stops: one ripple leaves the player as the pitch freezes. */
+.skill-aura::before {
+  content: '';
+  position: absolute;
+  inset: 22%;
+  border: 2px solid var(--cast-color);
+  border-radius: 50%;
+  opacity: 0;
+  animation: skillFreezeRipple 520ms ease-out both;
+}
+
+/* The view box is centred on 0,0 (viewBox -50 -50 100 100), so shapes
+   turn and scale around the user-space origin, not 50% of the box. */
+.skill-aura__svg * {
+  vector-effect: non-scaling-stroke;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.skill-aura__glow {
+  fill: color-mix(in srgb, var(--cast-color) 30%, transparent);
+  filter: blur(6px);
+  animation: skillGlowPulse 300ms ease-in-out infinite alternate;
+}
+
+.skill-aura__ring {
+  fill: none;
+  stroke: var(--cast-color);
+  stroke-width: 1.5px;
+  stroke-dasharray: 3 5;
+  animation: ballSkillSpin 900ms linear infinite;
+}
+
+.skill-aura__bolt {
+  animation: skillBoltFlicker 240ms linear infinite;
+  animation-delay: calc(var(--bolt-index, 0) * -47ms);
+}
+
+.skill-aura__bolt-outer,
+.skill-aura__bolt-core {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.skill-aura__bolt-outer {
+  stroke: var(--rl-red);
+  stroke-width: 4px;
+  filter: drop-shadow(0 0 3px var(--rl-red));
+}
+
+.skill-aura__bolt-core {
+  stroke: #fff;
+  stroke-width: 1.4px;
+}
+
+.skill-aura[data-skill='4'] .skill-aura__bolt-outer {
+  stroke: color-mix(in srgb, var(--rl-floodlight) 70%, transparent);
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 2px var(--rl-floodlight));
+}
+
+.skill-aura[data-skill='4'] .skill-aura__bolt-core {
+  stroke: var(--rl-red);
+}
+
+/* Kaiser: rings of power fall onto the player, alternately red and white. */
+.skill-aura__converge {
+  fill: none;
+  stroke: var(--rl-red);
+  stroke-width: 3px;
+  opacity: 0;
+  animation: skillConverge calc(var(--charge-ms, 900ms) * 0.45) ease-in infinite;
+  animation-delay: calc(var(--ring-index, 0) * var(--charge-ms, 900ms) * -0.15);
+}
+
+.skill-aura__converge:nth-of-type(odd) {
+  stroke: var(--rl-floodlight);
+}
+
+.skill-aura__swirl {
+  fill: none;
+  stroke: var(--rl-red);
+  stroke-width: 3px;
+  stroke-dasharray: 18 10;
+  filter: drop-shadow(0 0 3px var(--rl-red));
+  animation: ballSkillSpin 360ms linear infinite;
+}
+
+/* Magic: a light orbit with three sparks circling the player. */
+.skill-aura__orbit {
+  fill: none;
+  stroke: var(--rl-floodlight);
+  stroke-width: 1.5px;
+  stroke-dasharray: 2 6;
+  animation: ballSkillSpin 2.4s linear infinite reverse;
+}
+
+.skill-aura__spark-arm {
+  rotate: calc(var(--spark-index, 0) * 120deg);
+  animation: skillOrbit 900ms linear infinite;
+}
+
+.skill-aura__spark {
+  fill: #fff;
+  filter: drop-shadow(0 0 3px var(--rl-floodlight));
+}
+
+/* Tank: a red shield plate and the ground cracking under it. */
+.skill-aura__shield {
+  fill: color-mix(in srgb, var(--rl-red) 16%, transparent);
+  stroke: var(--rl-red);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  animation: skillShieldPulse 300ms ease-in-out infinite alternate;
+}
+
+.skill-aura__cracks {
+  fill: none;
+  stroke: var(--rl-red);
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-dasharray: 60;
+  stroke-dashoffset: 60;
+  animation: skillCrackDraw calc(var(--charge-ms, 600ms) * 0.8) ease-out forwards;
+}
+
+/* Eagle Eye: a short focus on the passer. */
+.skill-aura__focus {
+  fill: none;
+  stroke: var(--rl-floodlight);
+  stroke-width: 2px;
+  animation: skillFocusIn calc(var(--charge-ms, 850ms) * 0.6) ease-out both;
+}
+
+/* Eagle Eye scope over the landing spot: it drops in and turns while the
+   pitch is frozen, locks red, then stays until the ball comes down. */
+.match-pitch .skill-reticle {
+  z-index: 13;
+  width: calc(var(--pitch-player-size) * 2.6);
+  height: calc(var(--pitch-player-size) * 2.6);
+  pointer-events: none;
+}
+
+.skill-reticle__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  animation: skillReticleDrop calc(var(--charge-ms, 850ms) * 0.65) cubic-bezier(0.2, 0.8, 0.2, 1)
+    both;
+}
+
+.skill-reticle__svg * {
+  vector-effect: non-scaling-stroke;
+  transform-box: view-box;
+  transform-origin: 0 0;
+}
+
+.skill-reticle__outer {
+  animation: ballSkillSpin 5s linear infinite;
+}
+
+.skill-reticle__dial {
+  fill: none;
+  stroke: rgb(255 255 255 / 70%);
+  stroke-width: 1.5px;
+  stroke-dasharray: 10 6;
+}
+
+.skill-reticle__ticks {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+
+/* The inner scope turns red once it has locked on. */
+.skill-reticle__cross {
+  fill: none;
+  stroke: var(--reticle-ink, #fff);
+  stroke-width: 2px;
+  stroke-linecap: round;
+}
+
+.skill-reticle__lens {
+  fill: rgb(255 255 255 / 8%);
+  stroke: var(--reticle-ink, #fff);
+  stroke-width: 1.5px;
+}
+
+.skill-reticle__dot {
+  fill: var(--reticle-ink, #fff);
+}
+
+.skill-reticle__inner {
+  animation: skillReticleLock 1ms linear both;
+  animation-delay: calc(var(--charge-ms, 850ms) * 0.7);
+}
+
+.skill-reticle[data-phase='release'] .skill-reticle__inner {
+  animation: skillReticleHold 500ms ease-in-out infinite alternate;
+  --reticle-ink: var(--rl-red);
+}
+
+/* Stream behind the ball after release. Drawn twice (wide and upright
+   pitch); the media blocks below show the one in use. */
+.skill-trail {
+  position: absolute;
+  inset: 0;
+  z-index: 11;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.skill-trail line {
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+}
+
+.skill-trail__outer {
+  stroke: var(--rl-red);
+  stroke-width: calc(var(--pitch-ball-size) * (0.2 + var(--trail-weight) * 0.6));
+  opacity: calc(var(--trail-weight) * 0.85);
+}
+
+.skill-trail__core {
+  stroke: #fff;
+  stroke-width: calc(var(--pitch-ball-size) * (0.06 + var(--trail-weight) * 0.16));
+  opacity: calc(0.2 + var(--trail-weight) * 0.8);
+}
+
+.skill-trail[data-skill='1'] {
+  filter: drop-shadow(0 0 4px var(--rl-red));
+}
+
+/* Kaiser: one smooth, heavy band of red. */
+.skill-trail[data-skill='5'] .skill-trail__outer {
+  stroke-width: calc(var(--pitch-ball-size) * (0.3 + var(--trail-weight) * 0.75));
+  opacity: calc(var(--trail-weight) * 0.7);
+}
+
+.skill-trail[data-skill='5'] .skill-trail__core {
+  stroke: color-mix(in srgb, var(--rl-red) 30%, #fff);
+}
+
+/* Lightning dribble: a thin white crackle at ground level. */
+.skill-trail[data-skill='4'] .skill-trail__outer {
+  stroke: var(--rl-floodlight);
+  stroke-width: calc(var(--pitch-ball-size) * (0.12 + var(--trail-weight) * 0.3));
+  opacity: calc(var(--trail-weight) * 0.6);
+}
+
+.skill-trail[data-skill='4'] .skill-trail__core {
+  stroke: var(--rl-red);
+}
+
+@media (min-width: 981px) {
+  .skill-trail__portrait {
+    display: none;
+  }
+}
+
+@media (max-width: 980px) {
+  .skill-trail__landscape {
+    display: none;
+  }
+}
+
+@keyframes skillFreezeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes skillFreezeRipple {
+  from {
+    opacity: 0.9;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+
+@keyframes skillAuraCharge {
+  0% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  85% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes skillGlowPulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes skillBoltFlicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  20% {
+    opacity: 0.2;
+  }
+  35% {
+    opacity: 0.95;
+  }
+  60% {
+    opacity: 0.35;
+  }
+  75% {
+    opacity: 1;
+  }
+}
+
+@keyframes skillConverge {
+  0% {
+    opacity: 0;
+    transform: scale(2.2);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+}
+
+@keyframes skillOrbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes skillShieldPulse {
+  from {
+    transform: scale(0.94);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes skillCrackDraw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes skillFocusIn {
+  from {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes skillReticleDrop {
+  from {
+    opacity: 0;
+    transform: scale(2.6) rotate(-70deg);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+@keyframes skillReticleLock {
+  to {
+    --reticle-ink: var(--rl-red);
+  }
+}
+
+@keyframes skillReticleHold {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(0.9);
+  }
+}
+
+@keyframes ballChargeGlow {
+  from {
+    box-shadow: 0 0 calc(var(--ball-size) * 0.3) calc(var(--ball-size) * 0.05) var(--ball-glow);
+  }
+  to {
+    box-shadow: 0 0 calc(var(--ball-size) * 0.9) calc(var(--ball-size) * 0.2) var(--ball-glow);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Player status: stamina and skill rage above the head               */
+/* ------------------------------------------------------------------ */
+
+/* One slim bar per value, like a unit's bars in a strategy game: stamina
+   on top (green, then gold and orange as the player tires), then one red
+   rage bar per skill. Bars fill with scaleX so updates glide. */
+.match-pitch .player-node {
+  --status-bar-h: max(2px, calc(var(--pitch-player-size) * 0.085));
+  --status-lift: max(2px, calc(var(--pitch-player-size) * 0.12));
+  --status-h: calc(var(--status-bars, 0) * (var(--status-bar-h) + 1px) + 1px);
+}
+
+.match-pitch .player-status {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + var(--status-lift));
+  z-index: 4;
+  display: grid;
+  gap: 1px;
+  width: 118%;
+  padding: 1px;
+  border-radius: 2px;
+  background: rgb(0 0 0 / 66%);
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+/* The possession marker sits above the bars. */
+.match-pitch .player-node .player-control-indicator {
+  bottom: calc(100% + var(--status-lift) + var(--status-h) + 2px);
+}
+
+.player-status__bar {
+  position: relative;
+  display: block;
+  height: var(--status-bar-h);
+  overflow: hidden;
+  border-radius: 1px;
+  background: rgb(255 255 255 / 14%);
+}
+
+.player-status__bar i {
+  position: absolute;
+  inset: 0;
+  background: var(--status-fill);
+  transform-origin: left center;
+  transition: transform 420ms linear;
+}
+
+.player-status__bar--stamina {
+  --status-fill: var(--rl-ok);
+}
+
+.player-status__bar--stamina[data-level='mid'] {
+  --status-fill: var(--rl-gold);
+}
+
+.player-status__bar--stamina[data-level='low'] {
+  --status-fill: #f2711c;
+}
+
+.player-status__bar--rage {
+  --status-fill: var(--rl-red);
+}
+
+/* Full rage: the bar brightens and a light sweeps across it. */
+.player-status__bar--rage[data-ready='true'] {
+  --status-fill: linear-gradient(
+    90deg,
+    var(--rl-red-ink) 0 35%,
+    #fff 48%,
+    var(--rl-red-ink) 62% 100%
+  );
+}
+
+.player-status__bar--rage[data-ready='true'] i {
+  background-size: 260% 100%;
+  animation: rageBarSweep 1.1s linear infinite;
+}
+
+/* Skill ready: a ring of energy turns around the player until he uses it.
+   Red for power skills (Thunder, Tank, Kaiser), white for finesse ones. */
+.player-ready-aura {
+  --ready-color: var(--rl-red);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 168%;
+  height: 168%;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.player-node[data-ready-skill='2'] .player-ready-aura,
+.player-node[data-ready-skill='4'] .player-ready-aura,
+.player-node[data-ready-skill='6'] .player-ready-aura {
+  --ready-color: var(--rl-floodlight);
+}
+
+.player-ready-aura::before,
+.player-ready-aura::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  border-radius: 50%;
+}
+
+/* Soft glow behind the token. */
+.player-ready-aura::before {
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--ready-color) 42%, transparent) 30%,
+    transparent 68%
+  );
+  animation: readyAuraBreathe 1.2s ease-in-out infinite alternate;
+}
+
+/* Two arcs chasing each other round a ring. */
+.player-ready-aura::after {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0 6%,
+    var(--ready-color) 20%,
+    transparent 34% 56%,
+    var(--ready-color) 70%,
+    transparent 84%
+  );
+  filter: drop-shadow(0 0 3px var(--ready-color));
+  mask: radial-gradient(circle, transparent 0 54%, #000 57% 64%, transparent 68%);
+  animation: readyAuraSpin 1.4s linear infinite;
+}
+
+@keyframes rageBarSweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+@keyframes readyAuraBreathe {
+  from {
+    opacity: 0.55;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes readyAuraSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* The skill's name announces the charge; once the skill plays out it
+   steps aside so the ball's path and the scope stay in view. */
+.match-pitch[data-skill-phase] .skill-overlay__label {
+  transition: opacity 220ms ease-out;
+}
+
+.match-pitch[data-skill-phase='release'] .skill-overlay__label {
+  opacity: 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Goals                                                               */
+/* ------------------------------------------------------------------ */
+
+/* Seen from above: a slim crossbar on the goal line with round post
+   caps, and a shallow net behind it. The mouth matches the engine's
+   posts (x 41.5-58.5, goal line at 4 %), so a goal always lands between
+   the posts; the net sits wholly behind the line. Base = upright pitch,
+   home goal at the bottom; the wide pitch turns it on its side. */
+.pitch-goal {
+  --goal-depth: 2.4%;
+  --goal-bar: max(2px, 0.45cqmin);
+  --goal-post: max(4px, 0.9cqmin);
+  --goal-net-edge: rgb(255 255 255 / 55%);
+  position: absolute;
+  left: 41.5%;
+  z-index: 3;
+  width: 17%;
+  height: var(--goal-depth);
+  border: 1px solid var(--goal-net-edge);
+  background:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 20%) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 20%) 0 1px, transparent 1px 5px),
+    rgb(0 0 0 / 30%);
+  pointer-events: none;
+}
+
+/* Crossbar: white, lit from the top-left, casting a short shadow. */
+.pitch-goal::before,
+.pitch-goal::after {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+}
+
+.pitch-goal::before {
+  left: calc(var(--goal-post) / -2);
+  right: calc(var(--goal-post) / -2);
+  height: var(--goal-bar);
+  border-radius: var(--goal-bar);
+  background: linear-gradient(180deg, #fff, #d9d9d6);
+  box-shadow: 1px 2px 3px rgb(0 0 0 / 55%);
+}
+
+/* Post caps at both ends of the bar. */
+.pitch-goal::after {
+  left: calc(var(--goal-post) / -2 - 1px);
+  right: calc(var(--goal-post) / -2 - 1px);
+  height: var(--goal-post);
+  background:
+    radial-gradient(circle at calc(var(--goal-post) / 2) 50%, #fff 0 45%, transparent 50%),
+    radial-gradient(
+      circle at calc(100% - var(--goal-post) / 2) 50%,
+      #fff 0 45%,
+      transparent 50%
+    );
+  background-repeat: no-repeat;
+  background-size: var(--goal-post) 100%;
+  background-position:
+    0 0,
+    100% 0;
+  filter: drop-shadow(1px 1px 1px rgb(0 0 0 / 50%));
+}
+
+.pitch-goal--away {
+  top: calc(4% - var(--goal-depth));
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+}
+
+.pitch-goal--away::before {
+  bottom: calc(var(--goal-bar) / -2);
+}
+
+.pitch-goal--away::after {
+  bottom: calc(var(--goal-post) / -2);
+}
+
+.pitch-goal--home {
+  bottom: calc(4% - var(--goal-depth));
+  border-top: 0;
+  border-radius: 0 0 3px 3px;
+}
+
+.pitch-goal--home::before {
+  top: calc(var(--goal-bar) / -2);
+}
+
+.pitch-goal--home::after {
+  top: calc(var(--goal-post) / -2);
+}
+
+@media (min-width: 981px) {
+  .pitch-goal {
+    top: 41.5%;
+    left: auto;
+    width: var(--goal-depth);
+    height: 17%;
+  }
+
+  .pitch-goal::before {
+    top: calc(var(--goal-post) / -2);
+    right: auto;
+    bottom: calc(var(--goal-post) / -2);
+    left: auto;
+    width: var(--goal-bar);
+    height: auto;
+    background: linear-gradient(90deg, #fff, #d9d9d6);
+  }
+
+  .pitch-goal::after {
+    top: calc(var(--goal-post) / -2 - 1px);
+    right: auto;
+    bottom: calc(var(--goal-post) / -2 - 1px);
+    left: auto;
+    width: var(--goal-post);
+    height: auto;
+    background:
+      radial-gradient(circle at 50% calc(var(--goal-post) / 2), #fff 0 45%, transparent 50%),
+      radial-gradient(
+        circle at 50% calc(100% - var(--goal-post) / 2),
+        #fff 0 45%,
+        transparent 50%
+      );
+    background-repeat: no-repeat;
+    background-size: 100% var(--goal-post);
+    background-position:
+      0 0,
+      0 100%;
+  }
+
+  .pitch-goal--home {
+    right: calc(4% - var(--goal-depth));
+    bottom: auto;
+    border: 1px solid var(--goal-net-edge);
+    border-left: 0;
+    border-radius: 0 3px 3px 0;
+  }
+
+  .pitch-goal--home::before {
+    top: calc(var(--goal-post) / -2);
+    left: calc(var(--goal-bar) / -2);
+  }
+
+  .pitch-goal--home::after {
+    left: calc(var(--goal-post) / -2);
+  }
+
+  .pitch-goal--away {
+    top: 41.5%;
+    left: calc(4% - var(--goal-depth));
+    border: 1px solid var(--goal-net-edge);
+    border-right: 0;
+    border-radius: 3px 0 0 3px;
+  }
+
+  .pitch-goal--away::before {
+    top: calc(var(--goal-post) / -2);
+    right: calc(var(--goal-bar) / -2);
+    bottom: calc(var(--goal-post) / -2);
+  }
+
+  .pitch-goal--away::after {
+    right: calc(var(--goal-post) / -2);
   }
 }

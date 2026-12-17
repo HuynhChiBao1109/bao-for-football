@@ -58,7 +58,7 @@ const LINEUP_POSITIONS = new Set([
   "RB",
   "CDM",
   "CM",
-  "AM",
+  "CAM",
   "LM",
   "RM",
   "LW",
@@ -66,6 +66,12 @@ const LINEUP_POSITIONS = new Set([
   "SS",
   "ST",
 ]);
+
+/** Older lineups and clients still send AM: it is the same position as CAM. */
+function normalizeLineupPosition(value: unknown): string {
+  const position = String(value || "").trim().toUpperCase();
+  return position === "AM" ? "CAM" : position;
+}
 
 function parseTeamId(value: string | number): number {
   const raw = String(value ?? "").trim();
@@ -177,7 +183,7 @@ export class TeamService implements ITeamService {
       ? input.lineup
           .map((item) => ({
             slotId: String(item?.slotId || "").trim(),
-            position: String(item?.position || "").trim().toUpperCase(),
+            position: normalizeLineupPosition(item?.position),
             userPlayerId: Number(item?.userPlayerId || 0),
             x: normalizePitchCoordinate(item?.x),
             y: normalizePitchCoordinate(item?.y),
@@ -267,7 +273,7 @@ export class TeamService implements ITeamService {
       },
       lineup: (team.teamFormations ?? []).map((item) => ({
         slotId: String(item.position?.slotId ?? ""),
-        position: String(item.position?.position ?? ""),
+        position: normalizeLineupPosition(item.position?.position ?? ""),
         userPlayerId: Number(item.userPlayerId),
         x: Number.isFinite(Number(item.position?.x)) ? Number(item.position.x) : undefined,
         y: Number.isFinite(Number(item.position?.y)) ? Number(item.position.y) : undefined,

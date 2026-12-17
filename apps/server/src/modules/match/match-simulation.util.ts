@@ -22,6 +22,7 @@ import {
   resolvePassInterception,
 } from "./match-pass-interception.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
+import { getDefenderCoverage, getOpenGoalFactor } from "./match-keeper-angle.util";
 import {
   buildLightningDribbleTrajectory,
   buildEagleEyePassTrajectory,
@@ -107,6 +108,7 @@ import {
   type AttackingPassStyle,
   type AttackingShotStyle,
   type AttackingTactics,
+  ATTACKING_AI_BALANCE,
   runAttackingUtilityAi,
 } from "./match-attacking-ai.util";
 import {
@@ -122,6 +124,7 @@ import {
   type DefensivePlan,
   type DefensiveState,
   type DefensiveTactics,
+  MIDFIELD_ROLE_DEFENDING,
   runDefensiveUtilityAi,
 } from "./match-defensive-ai.util";
 import {
@@ -395,6 +398,10 @@ type SetPiecePlayerTarget = {
   target: TrajectoryPoint;
   intent: PlayerMoveIntent;
   aiState: PlayerAIState;
+  /** An open-play attacking intent, not a set piece: it moves with the usual urgency (N48). */
+  openPlay?: boolean;
+  /** N44: the carrier needs him now. */
+  urgent?: boolean;
 };
 
 type MatchRestart = {
@@ -440,11 +447,17 @@ export type SimulationRosterPlayer = {
   positions: Array<{ position: string; effect: number }>;
   skills: EPlayerSkill[];
   skillSlugs: string[];
+  /** logic.md 5.0: lowPass / loftedPass replace pass / longPass; finish and heading replace shoot. */
   stats: {
-    pass: number;
-    longPass: number;
+    lowPass: number;
+    loftedPass: number;
     vision: number;
-    shoot: number;
+    finish: number;
+    heading: number;
+    /** Jump: who gets to a high ball first. */
+    jumping: number;
+    /** Power: how hard and how far the ball is struck. */
+    kickingPower: number;
     tackle: number;
     balance: number;
     dribbling: number;
@@ -852,7 +865,7 @@ type ResolvedAction = {
   skillLabel: string | null;
 };
 
-const FORMATION_LAYOUTS: Record<number, FormationSlot[]> = {
+export const FORMATION_LAYOUTS: Record<number, FormationSlot[]> = {
   [ETeamFormation.F433]: [
     { slotId: "gk", role: "GK", label: "GK", x: 50, y: 92 },
     { slotId: "lb", role: "LB", label: "LB", x: 18, y: 77 },
@@ -938,16 +951,16 @@ const SLOT_POSITION_MAP: Record<string, string[]> = {
   LB: ["LB"],
   RB: ["RB"],
   CB: ["CB"],
-  LCM: ["CM", "CDM", "AM"],
-  CM: ["CM", "CDM", "AM"],
-  RCM: ["CM", "CDM", "AM"],
+  LCM: ["CM", "CDM", "CAM"],
+  CM: ["CM", "CDM", "CAM"],
+  RCM: ["CM", "CDM", "CAM"],
   LM: ["LM", "LW"],
   RM: ["RM", "RW"],
   LW: ["LW", "LM", "ST"],
   RW: ["RW", "RM", "ST"],
-  ST: ["ST", "SS", "AM"],
-  LST: ["ST", "SS", "AM"],
-  RST: ["ST", "SS", "AM"],
+  ST: ["ST", "SS", "CAM"],
+  LST: ["ST", "SS", "CAM"],
+  RST: ["ST", "SS", "CAM"],
 };
 
 export function prepareMatchKickoffLineups(
@@ -1539,6 +1552,10 @@ export function generateNextMatchTick(input: {
       nextTick: actionTick,
       kind: restart.kind,
       wallPlayerIds: restart.wallPlayerIds,
+      minute,
+      lead:
+        (Number(latestTick.homeScore ?? 0) - Number(latestTick.awayScore ?? 0)) *
+        (freeKickSide === "home" ? 1 : -1),
     });
     const homeScore =
       Number(latestTick.homeScore ?? 0) + (freeKick.isGoal && freeKickSide === "home" ? 1 : 0);
@@ -2496,6 +2513,12 @@ export function generateNextMatchTick(input: {
         ? previousAttackingDecision.actionMemory
         : null,
     previousPasserId: latestTick.ball.lastPasserId ?? null,
+    previousConnectorId:
+      previousPositionState.attackingIntents?.find(
+        (intent) =>
+          intent.midfieldDuty === "connector" &&
+          attacking.some((player) => player.userPlayerId === intent.playerId),
+      )?.playerId ?? null,
     isBallInHands,
     isFirstTouch,
   });
@@ -3576,7 +3599,7 @@ function playSimpleAction(input: {
   if (roll < 0.22 + passBias * 0.1) {
     const receiver = partner ?? actor;
     const completed =
-      actor.raw.stats.pass + actor.raw.stats.vision * 0.35 + input.random() * 25 >=
+      actor.raw.stats.lowPass + actor.raw.stats.vision * 0.35 + input.random() * 25 >=
       (defender.raw.stats.tackle + defender.raw.stats.speed * 0.2) * 0.72;
     addPass(input.statsMap, actor.userPlayerId, completed);
     if (!completed) {
@@ -3684,7 +3707,7 @@ function playSimpleAction(input: {
       ? resolveSkillActivation(skill, createSkillContext(actor, defender, keeper, input.random))
       : null;
     const shotSuccess =
-      actor.raw.stats.shoot +
+      actor.raw.stats.finish +
         actor.raw.stats.dribbling * 0.3 +
         (activation?.attackBonus ?? 0) +
         input.random() * 30 >
@@ -3962,10 +3985,13 @@ function toInternalLineupPlayer(player: MatchRenderPlayer): InternalLineupPlayer
       skills,
       skillSlugs: player.skillSlugs,
       stats: player.stats ?? {
-        pass: 70,
-        longPass: 70,
+        lowPass: 70,
+        loftedPass: 70,
         vision: 70,
-        shoot: 70,
+        finish: 70,
+        heading: 70,
+        jumping: 70,
+        kickingPower: 70,
         tackle: 70,
         balance: 70,
         dribbling: 70,
@@ -4101,7 +4127,15 @@ function resolveClearanceAction(input: {
     from: input.ball,
     ownGoalY: ownGoal,
     kind: choice.kind,
-    quality: clamp((stats.longPass * 0.45 + stats.tackle * 0.35 + stats.balance * 0.2) / 100, 0, 1),
+    quality: clamp(
+      (stats.loftedPass * 0.3 +
+        stats.kickingPower * 0.25 +
+        stats.tackle * 0.3 +
+        stats.balance * 0.15) /
+        100,
+      0,
+      1,
+    ),
     pressure: decision.situation.closePressure,
     random: createDeterministicSkillRandom(input.nextTick * 43 + 5, actor.userPlayerId),
   });
@@ -4135,6 +4169,7 @@ function resolveAttackingUtilityDecision(input: {
   activeCombination?: MatchCombination | null;
   actionMemory?: AttackingActionMemory | null;
   previousPasserId?: number | null;
+  previousConnectorId?: number | null;
   /** The keeper holds the ball: nobody can close him down (G1–G3). */
   isBallInHands?: boolean;
   /** He plays the ball without controlling it first (N40–N43). */
@@ -4171,7 +4206,7 @@ function resolveAttackingUtilityDecision(input: {
         ballControl:
           player.raw.stats.dribbling * 0.5 +
           player.raw.stats.balance * 0.28 +
-          player.raw.stats.pass * 0.22,
+          player.raw.stats.lowPass * 0.22,
         agility:
           player.raw.stats.acceleration * 0.42 +
           player.raw.stats.balance * 0.34 +
@@ -4180,7 +4215,7 @@ function resolveAttackingUtilityDecision(input: {
           (player.raw.stats.vision * 0.38 +
             player.raw.stats.balance * 0.27 +
             player.raw.stats.dribbling * 0.2 +
-            player.raw.stats.shoot * 0.15) *
+            player.raw.stats.finish * 0.15) *
           clamp(
             0.9 +
               getClampedPlayerAiTendency(player, "flairBias", 0, 0, 1) * 0.08 +
@@ -4191,7 +4226,7 @@ function resolveAttackingUtilityDecision(input: {
         composure:
           player.raw.stats.vision * 0.44 +
           player.raw.stats.balance * 0.32 +
-          player.raw.stats.shoot * 0.24,
+          player.raw.stats.finish * 0.24,
         anticipation:
           player.raw.stats.vision * 0.5 +
           player.raw.stats.acceleration * 0.28 +
@@ -4202,15 +4237,16 @@ function resolveAttackingUtilityDecision(input: {
           player.raw.stats.speed * 0.28 +
           player.raw.stats.vision * 0.22 +
           getClampedPlayerAiTendency(player, "offBallRunBias", 1, 0.6, 2) * 7,
+        // logic.md 5.0: kicking power sets how far and how hard he can shoot.
         longShots:
-          player.raw.stats.shoot * 0.56 +
-          player.raw.stats.longPass * 0.18 +
-          player.raw.stats.dribbling * 0.12 +
-          player.raw.stats.balance * 0.14,
+          player.raw.stats.finish * 0.4 +
+          player.raw.stats.kickingPower * 0.32 +
+          player.raw.stats.loftedPass * 0.12 +
+          player.raw.stats.balance * 0.16,
         shotPower:
-          player.raw.stats.shoot * 0.68 +
-          player.raw.stats.balance * 0.18 +
-          player.raw.stats.acceleration * 0.14,
+          player.raw.stats.kickingPower * 0.7 +
+          player.raw.stats.finish * 0.15 +
+          player.raw.stats.balance * 0.15,
       },
       personality: {
         passBias: getClampedPlayerAiTendency(player, "passBias", 1, 0.45, 1.4),
@@ -4290,6 +4326,7 @@ function resolveAttackingUtilityDecision(input: {
         : null,
       actionMemory: input.actionMemory ?? null,
       previousPasserId: input.previousPasserId ?? null,
+      previousConnectorId: input.previousConnectorId ?? null,
       isBallInHands: input.isBallInHands ?? false,
       isFirstTouch: input.isFirstTouch ?? false,
     },
@@ -4368,7 +4405,7 @@ function resolveDefensiveUtilityPlan(input: {
           workRate * 0.32 +
           getClampedPlayerAiTendency(player, "riskTaking", 0.5, 0, 1) * 20,
         stamina,
-        teamwork: vision * 0.34 + player.raw.stats.pass * 0.24 + stamina * 0.2 + workRate * 0.22,
+        teamwork: vision * 0.34 + player.raw.stats.lowPass * 0.24 + stamina * 0.2 + workRate * 0.22,
         speed: player.raw.stats.speed,
         acceleration: player.raw.stats.acceleration,
       },
@@ -4386,7 +4423,7 @@ function resolveDefensiveUtilityPlan(input: {
       ballControl:
         player.raw.stats.dribbling * 0.52 +
         player.raw.stats.balance * 0.3 +
-        player.raw.stats.pass * 0.18,
+        player.raw.stats.lowPass * 0.18,
       vision: player.raw.stats.vision,
     };
   };
@@ -4570,6 +4607,8 @@ function getAttackingIntentTargets(
           target: intention.target,
           intent: getIntentForState(state),
           aiState: state,
+          openPlay: true,
+          urgent: Boolean(intention.isUrgent),
         },
       ];
     }),
@@ -5368,12 +5407,12 @@ function evaluatePassCompletionProbability(input: {
     input.passStyle === "cross" ||
     input.passDistance >= 27;
   const technique = isLongPass
-    ? input.actor.raw.stats.longPass * 0.44 +
-      input.actor.raw.stats.pass * 0.31 +
+    ? input.actor.raw.stats.loftedPass * 0.44 +
+      input.actor.raw.stats.lowPass * 0.31 +
       input.actor.raw.stats.vision * 0.25
-    : input.actor.raw.stats.pass * 0.58 +
+    : input.actor.raw.stats.lowPass * 0.58 +
       input.actor.raw.stats.vision * 0.27 +
-      input.actor.raw.stats.longPass * 0.15;
+      input.actor.raw.stats.loftedPass * 0.15;
   const distancePenalty =
     clamp((input.passDistance - 18) / 52, 0, 0.4) *
     (input.passStyle === "lob" ||
@@ -6602,8 +6641,8 @@ function getPassBreakFrame(input: {
 function getPasserAccuracy(passer: InternalLineupPlayer, passStyle: PassStyle) {
   const stats = passer.raw.stats;
   return isLoftedPassStyle(passStyle)
-    ? stats.longPass * 0.6 + stats.vision * 0.4
-    : stats.pass * 0.6 + stats.vision * 0.4;
+    ? stats.loftedPass * 0.6 + stats.vision * 0.4
+    : stats.lowPass * 0.6 + stats.vision * 0.4;
 }
 
 export const AERIAL_DUEL_BALANCE = Object.freeze({
@@ -6640,6 +6679,8 @@ function resolveDebugPassInterception(input: {
         speed: player.raw.stats.speed,
         acceleration: player.raw.stats.acceleration,
         tackle: player.raw.stats.tackle,
+        jumping: player.raw.stats.jumping,
+        heading: player.raw.stats.heading,
       };
     });
   const random = createDeterministicSkillRandom(
@@ -7419,6 +7460,7 @@ function resolveDebugDefensiveAction(input: {
     state: input.defender.tackleState,
     decisionRoll: random(),
     forceChallenge: input.forceChallenge,
+    roleCommitShare: getTackleCommitShare(input.defender.role),
   });
 
   if (evaluation.action === "approach") {
@@ -7674,7 +7716,7 @@ function resolveDebugShotAction(
       1,
     ),
   };
-  const technicalRangeAdjustment = clamp((input.shooter.raw.stats.shoot - 72) / 14, -2, 2);
+  const technicalRangeAdjustment = clamp((input.shooter.raw.stats.finish - 72) / 14, -2, 2);
   const tendencyRangeAdjustment = clamp((shootBias - 1) * 1.8 + (riskTaking - 0.5) * 0.8, -1, 2);
   const maxShotDistance = clamp(
     getRoleMaxShotDistance(role, hasPowerShotSkill) +
@@ -7798,29 +7840,38 @@ function resolveDebugShotAction(
   // ratings the AI derives differently.
   const sharedShotRange = getShotRangeMeters({
     role: input.shooter.role,
-    longShots: input.shooter.raw.stats.shoot * 0.7 + input.shooter.raw.stats.longPass * 0.3,
+    longShots:
+      input.shooter.raw.stats.finish * 0.5 +
+      input.shooter.raw.stats.kickingPower * 0.35 +
+      input.shooter.raw.stats.loftedPass * 0.15,
     hasPowerShotSkill,
   });
   // A defender in the lane blocks the shot with a probability that grows the
   // tighter he stands to it, not every time (plan.md Phase 7). The goal
   // chance below is divided by the chance of getting past him, so blockers
   // are not counted twice (xG already accounts for them).
-  const blockChance =
-    blockedLane && lane.score < 0.12
-      ? clamp(
-          SHOT_CONVERSION_BALANCE.blockChanceBase +
-            ((4.1 - Math.min(4.1, lane.distance)) / 4.1) * SHOT_CONVERSION_BALANCE.blockChanceTight,
-          0,
-          SHOT_CONVERSION_BALANCE.maxBlockChance,
-        )
-      : 0;
+  // logic.md 25.17 D9–D12: defenders cover part of the goal, height included;
+  // the shot is aimed at the rest.
+  const defenderCoverage = getDefenderCoverage({
+    shooter: input.ball,
+    goal: goalCenter,
+    defenders: input.defending
+      .filter((player) => normalizeRole(player.role) !== "GK")
+      .map((player) => getPlayerPosition(input.previousPositionState, player)),
+  });
+  const blockChance = clamp(
+    defenderCoverage * SHOT_CONVERSION_BALANCE.blockPerCoverage,
+    0,
+    SHOT_CONVERSION_BALANCE.maxBlockChance,
+  );
   const blockRoll = createDeterministicSkillRandom(
     input.nextTick * 29 + 13,
     input.shooter.userPlayerId * 5 + 3,
   )();
   const isBlocked = blockChance > 0 && blockRoll < blockChance;
+  // Q1: the AI chose the shot, the role range is only a comfort range for it.
   const shouldShoot = input.forcedShotStyle
-    ? distanceToGoal <= sharedShotRange + 3
+    ? distanceToGoal <= Math.max(sharedShotRange, ATTACKING_AI_BALANCE.shotMaximumDistance) + 3
     : distanceToGoal <= maxShotDistance &&
       positionAllowsShot &&
       !openPathToBetterShot &&
@@ -7830,7 +7881,9 @@ function resolveDebugShotAction(
         shotQuality >= betterChance.score + 0.08 - clamp((shootBias - 1) * 0.08, 0, 0.1));
 
   const blockedInRange =
-    Boolean(input.forcedShotStyle) && distanceToGoal <= sharedShotRange + 3 && isBlocked;
+    Boolean(input.forcedShotStyle) &&
+    distanceToGoal <= Math.max(sharedShotRange, ATTACKING_AI_BALANCE.shotMaximumDistance) + 3 &&
+    isBlocked;
   if (blockedInRange) {
     // A shot into a defender is a blocked shot, not a cancelled one: it counts
     // as an attempt and the deflection becomes a loose ball (plan.md 1.3).
@@ -7904,7 +7957,7 @@ function resolveDebugShotAction(
   );
 
   const shooterQuality =
-    input.shooter.raw.stats.shoot * 0.5 +
+    input.shooter.raw.stats.finish * 0.5 +
     input.shooter.raw.stats.dribbling * 0.16 +
     input.shooter.raw.stats.vision * 0.08;
   const keeperQuality =
@@ -7915,7 +7968,9 @@ function resolveDebugShotAction(
     ? resolveSkillActivation(skill, createSkillContext(input.shooter, keeper, keeper, skillRandom))
     : null;
   const longShotPenalty = clamp((distanceToGoal - baseMaxShotDistance + 4) / 18, 0, 0.42);
-  const blockedPenalty = clamp((8 - lane.distance) / 14, 0, 0.18);
+  // D13: a shot that gets past the defenders goes into the open part of the
+  // goal; it is not marked down again for them.
+  const blockedPenalty = 0;
   const unmarkedGoalBonus =
     clamp(
       unmarkedSpace * (distanceToGoal <= 18 ? 0.18 : distanceToGoal <= 26 ? 0.12 : 0.06),
@@ -7934,16 +7989,25 @@ function resolveDebugShotAction(
     0,
     hasPowerShotSkill ? 0.38 : 0.24,
   );
+  // logic.md 25.15: the keeper who has closed the angle saves more, one caught
+  // out of position less. The AI weighs shots with the same factor.
+  // Softened (^0.6): the keeper's quality and the save difficulty below already
+  // count part of what the angle measures.
+  const openGoalFactor = Math.pow(
+    getOpenGoalFactor({ shooter: input.ball, keeper: keeperPosition, goal: goalCenter }),
+    SHOT_CONVERSION_BALANCE.openGoalExponent,
+  );
   const goalChance = clamp(
-    targetSelection.metadata.expectedGoalValue +
-      shotQuality * 0.18 +
+    openGoalFactor *
+      (targetSelection.metadata.expectedGoalValue +
+        shotQuality * 0.18 +
       qualityEdge +
       unmarkedGoalBonus +
       skillGoalBonus -
       pressureGoalPenalty -
       composurePenalty * (hasPowerShotSkill ? 0.24 : 0.42) -
       longShotPenalty * (hasPowerShotSkill ? 0.5 : 0.9) -
-      blockedPenalty * (hasThunderShot ? 0.72 : hasKaiserShot ? 0.65 : 1.12),
+      blockedPenalty * (hasThunderShot ? 0.72 : hasKaiserShot ? 0.65 : 1.12)),
     targetSelection.metadata.isOnTarget ? 0.02 : 0,
     hasThunderShot
       ? distanceToGoal > 38
@@ -8079,6 +8143,7 @@ function resolveDebugShotAction(
       shotType,
       shotSpeed: targetSelection.metadata.shotSpeed,
       finalTarget: targetSelection.metadata.finalTargetAfterError,
+      distanceMeters: distanceToGoal,
     }) * (hasThunderShot ? 0.55 : hasKaiserShot ? 0.45 : 1);
   const isCaught = isKeeperSave && catchRoll < keeperCatchChance;
   // S15–S17: where the ball goes depends on the shot and the keeper's hands.
@@ -8190,6 +8255,29 @@ export const FREE_KICK_BALANCE = Object.freeze({
   /** Free kicks this close (metres to goal) are crossed into the box when not shot. */
   deliveryRangeMeters: 45,
   deliveryWinBase: 0.36,
+  /** logic.md 25.13 F1–F5: shot / cross / short pass weights (%) by distance, central spot. */
+  choiceBands: [
+    { maxMeters: 22, shoot: 75, cross: 10, short: 15 },
+    { maxMeters: 27, shoot: 55, cross: 25, short: 20 },
+    { maxMeters: 32, shoot: 22, cross: 45, short: 33 },
+    { maxMeters: 36, shoot: 8, cross: 50, short: 42 },
+    { maxMeters: 45, shoot: 0, cross: 55, short: 45 },
+  ],
+  /** F7: beyond this lateral offset (metres) the spot counts as wide. */
+  wideOffsetMeters: 15,
+  /** "Is a shot reasonable": below this estimated goal chance nobody shoots. */
+  minimumShotGoalChance: 0.035,
+  /** Cross accuracy drops beyond this distance, per metre. */
+  crossAccurateMeters: 35,
+  crossAccuracyDropPerMeter: 0.01,
+  /** Cross targets: near post, penalty spot, far post (depth from the goal line, units). */
+  crossSpots: [
+    { weight: 40, nearOffset: 6, depth: 7 },
+    { weight: 35, nearOffset: 0, depth: 11 },
+    { weight: 25, nearOffset: -7, depth: 8 },
+  ],
+  /** The team-mate offering a short free kick stands this far from the ball (units). */
+  shortOptionUnits: 11,
 });
 
 export const LOOSE_BALL_BALANCE = Object.freeze({
@@ -8231,7 +8319,11 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   /** Block chance when a defender stands in the shooting lane, rising as he gets tighter. */
   blockChanceBase: 0.25,
   blockChanceTight: 0.45,
-  maxBlockChance: 0.7,
+  maxBlockChance: 0.75,
+  /** logic.md 25.15: how strongly the open-goal factor moves the real chance. */
+  openGoalExponent: 0.6,
+  /** D12: chance of hitting a defender per unit of goal he covers. */
+  blockPerCoverage: 1.4,
   /** Shooter-vs-keeper rating gap (points) that moves the chance by 100 %. */
   qualityScale: 120,
   /** Share of the old power-shot skill bonus kept on top of xG. */
@@ -8381,7 +8473,7 @@ function choosePenaltyTaker(lineup: InternalLineupPlayer[]) {
       .map((player) => ({
         player,
         score:
-          player.raw.stats.shoot * 0.52 +
+          player.raw.stats.finish * 0.52 +
           player.raw.stats.balance * 0.18 +
           player.raw.stats.dribbling * 0.16 +
           player.raw.stats.vision * 0.08 +
@@ -8405,12 +8497,12 @@ function chooseFreeKickTaker(
       .map((player) => {
         const playerPosition = getPlayerPosition(positionState, player);
         const technique = shootingRange
-          ? player.raw.stats.shoot * 0.52 +
+          ? player.raw.stats.finish * 0.52 +
             player.raw.stats.vision * 0.2 +
             player.raw.stats.balance * 0.14 +
             player.raw.stats.dribbling * 0.14
-          : player.raw.stats.longPass * 0.42 +
-            player.raw.stats.pass * 0.34 +
+          : player.raw.stats.loftedPass * 0.42 +
+            player.raw.stats.lowPass * 0.34 +
             player.raw.stats.vision * 0.24;
         // Technique dominates: the specialist walks over even from 25 m away.
         const proximity = clamp(18 - pitchDistanceMeters(playerPosition, spot), -10, 18);
@@ -8484,7 +8576,7 @@ function resolvePenaltyKickAction(input: {
   const random = createDeterministicSkillRandom(input.nextTick, input.taker.userPlayerId);
   const keeperRandom = createDeterministicSkillRandom(input.nextTick + 7, keeper.userPlayerId);
   const shooterQuality =
-    input.taker.raw.stats.shoot * 0.58 +
+    input.taker.raw.stats.finish * 0.58 +
     input.taker.raw.stats.balance * 0.18 +
     input.taker.raw.stats.dribbling * 0.14 +
     input.taker.raw.stats.vision * 0.1;
@@ -8639,6 +8731,9 @@ function resolveFreeKickAction(input: {
   nextTick: number;
   kind?: MatchRestart["kind"];
   wallPlayerIds?: number[];
+  minute?: number;
+  /** Goals ahead (negative: behind), from the kicking side. */
+  lead?: number;
 }): {
   event: EMatchEvent;
   label: string;
@@ -8673,31 +8768,15 @@ function resolveFreeKickAction(input: {
         previousPositionState: input.previousPositionState,
       }).wallPlayerIds,
   };
-  const shotLane = evaluateShotLane({
-    from: input.ball,
-    to: { x: 50, y: goalY },
-    defending: input.defending.filter(
-      (player) => !wall.wallPlayerIds.includes(player.userPlayerId),
-    ),
-    previousPositionState: input.previousPositionState,
-  });
   const canShoot =
-    input.kind !== "indirect_free_kick" && distanceToGoal <= 34 && distanceToGoal >= 10;
-  const shotScore = clamp(
-    (34 - distanceToGoal) / 30 +
-      input.taker.raw.stats.shoot / 260 +
-      input.taker.raw.stats.vision / 360 +
-      shotLane.score * 0.18 -
-      wall.wallPlayerIds.length * 0.035,
-    0,
-    1,
-  );
-  const roll =
-    ((input.nextTick * 41 + input.taker.userPlayerId * 23 + wall.wallPlayerIds.length * 7) % 100) /
-    100;
-  const centralSpot = Math.abs(input.ball.x - 50) <= 22;
-  const shouldShoot =
-    canShoot && ((distanceToGoal <= 25 && centralSpot) || roll < shotScore * 0.5);
+    input.kind !== "indirect_free_kick" && distanceToGoal <= 36 && distanceToGoal >= 10;
+  const choice = chooseFreeKickOption({
+    ...input,
+    distanceToGoal,
+    wallCount: wall.wallPlayerIds.length,
+    canShoot,
+  });
+  const shouldShoot = choice === "shoot";
 
   if (shouldShoot) {
     const goalTarget = chooseShotTarget(input.ball, input.possession, input.nextTick);
@@ -8712,7 +8791,7 @@ function resolveFreeKickAction(input: {
     const goalChance = clamp(
       balance.goalAt18m -
         Math.max(0, distanceToGoal - 18) * balance.goalDropPerMeter +
-        (input.taker.raw.stats.shoot - 75) / 600 +
+        (input.taker.raw.stats.finish - 75) / 600 +
         (shouldCurveFreeKick ? 0.01 : 0) -
         wall.wallPlayerIds.length * 0.004,
       0.02,
@@ -8832,10 +8911,19 @@ function resolveFreeKickAction(input: {
 
   // Within crossing range a free kick is delivered into the box for the best
   // header, and defenders can clear it (Phase 7).
-  if (input.kind !== "indirect_free_kick" && distanceToGoal <= FREE_KICK_BALANCE.deliveryRangeMeters) {
+  if (choice === "cross") {
+    // Near post, penalty spot or far post (logic.md 25.13).
+    const spotRandom = createDeterministicSkillRandom(
+      input.nextTick * 43 + 17,
+      input.taker.userPlayerId,
+    );
+    const spots = FREE_KICK_BALANCE.crossSpots;
+    let spotRoll = spotRandom() * spots.reduce((sum, spot) => sum + spot.weight, 0);
+    const spot = spots.find((item) => (spotRoll -= item.weight) < 0) ?? spots[0];
+    const nearSide = input.ball.x < 50 ? -1 : 1;
     const deliveryTarget = {
-      x: clamp(50 + (input.ball.x < 50 ? -3 : 3), 38, 62),
-      y: clamp(goalY - attackDirection(input.possession) * 10, 6, 94),
+      x: clamp(50 + nearSide * spot.nearOffset, 38, 62),
+      y: clamp(goalY - attackDirection(input.possession) * spot.depth, 6, 94),
     };
     const header =
       input.attacking
@@ -8858,12 +8946,14 @@ function resolveFreeKickAction(input: {
         }))
         .sort((left, right) => right.score - left.score)[0]?.player ?? keeper;
     const deliveryQuality =
-      (input.taker.raw.stats.longPass * 0.6 + input.taker.raw.stats.vision * 0.4) / 100;
+      (input.taker.raw.stats.loftedPass * 0.6 + input.taker.raw.stats.vision * 0.4) / 100;
     const winChance = clamp(
       FREE_KICK_BALANCE.deliveryWinBase +
         (getCornerAerialRating(header) - getCornerDefensiveAerialRating(clearer)) / 160 +
-        (deliveryQuality - 0.75) * 0.4,
-      0.15,
+        (deliveryQuality - 0.75) * 0.4 -
+        Math.max(0, distanceToGoal - FREE_KICK_BALANCE.crossAccurateMeters) *
+          FREE_KICK_BALANCE.crossAccuracyDropPerMeter,
+      0.12,
       0.65,
     );
     const won =
@@ -8911,7 +9001,22 @@ function resolveFreeKickAction(input: {
     };
   }
 
+  // A short free kick goes to the man waiting next to the ball (25.13).
+  const shortOption =
+    choice === "short" && distanceToGoal <= FREE_KICK_BALANCE.deliveryRangeMeters
+      ? (input.attacking
+          .filter(
+            (player) => player.userPlayerId !== input.taker.userPlayerId && player.role !== "GK",
+          )
+          .map((player) => ({
+            player,
+            gap: distance(getPlayerPosition(input.previousPositionState, player), input.ball),
+          }))
+          .filter((item) => item.gap >= 4 && item.gap <= 18)
+          .sort((left, right) => left.gap - right.gap)[0]?.player ?? null)
+      : null;
   const receiver =
+    shortOption ??
     input.attacking
       .filter((player) => player.userPlayerId !== input.taker.userPlayerId && player.role !== "GK")
       .map((player) => {
@@ -8952,9 +9057,11 @@ function resolveFreeKickAction(input: {
     label:
       input.kind === "indirect_free_kick"
         ? "da phat gian tiep phoi hop"
-        : distanceToGoal > 34
-          ? "da phat xa trien khai bong"
-          : "da phat phoi hop",
+        : shortOption
+          ? `da phat ngan cho ${receiver.shortName}`
+          : distanceToGoal > 34
+            ? "da phat xa trien khai bong"
+            : "da phat phoi hop",
     decision: "pass",
     target: passTarget.target,
     ballPath: pathBetween(input.ball, passTarget.target),
@@ -8965,6 +9072,82 @@ function resolveFreeKickAction(input: {
     distanceToGoal,
     isGoal: false,
   };
+}
+
+/**
+ * logic.md 25.13: shot, cross or short free kick. Weights by distance (F1–F6)
+ * times the multipliers F7–F15, drawn with a deterministic random.
+ */
+function chooseFreeKickOption(input: {
+  taker: InternalLineupPlayer;
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  ball: TrajectoryPoint;
+  nextTick: number;
+  kind?: MatchRestart["kind"];
+  distanceToGoal: number;
+  wallCount: number;
+  canShoot: boolean;
+  minute?: number;
+  lead?: number;
+}): "shoot" | "cross" | "short" {
+  const balance = FREE_KICK_BALANCE;
+  const band = balance.choiceBands.find((item) => input.distanceToGoal <= item.maxMeters);
+  if (!band || input.kind === "indirect_free_kick") return "short";
+  const stats = input.taker.raw.stats;
+  const isWide = Math.abs(input.ball.x - 50) * 0.68 > balance.wideOffsetMeters;
+  const goalChance =
+    balance.goalAt18m -
+    Math.max(0, input.distanceToGoal - 18) * balance.goalDropPerMeter +
+    (stats.finish - 75) / 600 -
+    input.wallCount * 0.004;
+  const shotSkill = (input.taker.raw.skills ?? []).some(
+    (skill) => skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT,
+  );
+  const commitment = clamp(
+    Number(
+      input.attacking.find((player) => player.teamTactics)?.teamTactics?.freeKickCommitment ?? 0.5,
+    ),
+    0,
+    1,
+  );
+  const outfield = (lineup: InternalLineupPlayer[]) =>
+    lineup.filter(
+      (player) => normalizeRole(player.role) !== "GK" && player.userPlayerId !== input.taker.userPlayerId,
+    );
+  const bestHeader = Math.max(0, ...outfield(input.attacking).map(getCornerAerialRating));
+  const bestClearer = Math.max(0, ...outfield(input.defending).map(getCornerDefensiveAerialRating));
+  const late = (input.minute ?? 0) >= 80;
+  const lead = input.lead ?? 0;
+
+  let shoot =
+    input.canShoot && goalChance >= balance.minimumShotGoalChance
+      ? band.shoot *
+        (isWide ? 0.15 : 1) *
+        (stats.finish >= 85 ? 1.6 : stats.finish < 65 ? 0.4 : 1) *
+        (shotSkill ? 1.3 : 1)
+      : 0;
+  let cross =
+    band.cross *
+    (isWide ? 1.4 : 1) *
+    (stats.loftedPass >= 80 ? 1.2 : stats.loftedPass < 60 ? 0.7 : 1) *
+    (bestHeader - bestClearer >= 8 ? 1.3 : bestHeader - bestClearer <= -8 ? 0.7 : 1) *
+    (commitment >= 0.7 ? 1.3 : commitment <= 0.3 ? 0.7 : 1);
+  let short = band.short * (commitment >= 0.7 ? 0.8 : commitment <= 0.3 ? 1.3 : 1);
+  if (late && lead < 0) {
+    shoot *= 1.2;
+    cross *= 1.3;
+    short *= 0.6;
+  } else if (late && lead > 0) {
+    shoot *= 0.7;
+    cross *= 0.8;
+    short *= 1.5;
+  }
+  const roll =
+    createDeterministicSkillRandom(input.nextTick * 37 + 11, input.taker.userPlayerId)() *
+    (shoot + cross + short);
+  if (roll < shoot) return "shoot";
+  return roll < shoot + cross ? "cross" : "short";
 }
 
 export const KEEPER_CLAIM_BALANCE = Object.freeze({
@@ -9380,6 +9563,33 @@ function getFreeKickSetupTargetsForRestart(input: {
         : setup,
     );
   });
+  // 25.13: one team-mate outside the box offers the short free kick.
+  const spot = input.restart.spot;
+  const shortOption = input.attacking
+    .filter((player) => {
+      const target = targets.get(player.userPlayerId)?.target;
+      return (
+        player.userPlayerId !== input.restart.takerPlayerId &&
+        !["GK", "CB"].includes(normalizeRole(player.role)) &&
+        (!target || Math.abs(target.y - goalY) >= 24)
+      );
+    })
+    .sort(
+      (left, right) =>
+        distance(getPlayerPosition(input.positionState, left), spot) -
+        distance(getPlayerPosition(input.positionState, right), spot),
+    )[0];
+  if (shortOption) {
+    const towardCentre = spot.x < 50 ? 1 : -1;
+    targets.set(shortOption.userPlayerId, {
+      target: {
+        x: clamp(spot.x + towardCentre * FREE_KICK_BALANCE.shortOptionUnits, 6, 94),
+        y: clamp(spot.y - direction * 3, 6, 94),
+      },
+      intent: "support",
+      aiState: "PASS_SUPPORT",
+    });
+  }
   return targets;
 }
 
@@ -9896,7 +10106,13 @@ function calculateShotAccuracy(input: {
   angleScore: number;
   shooterVelocity: TrajectoryPoint;
 }) {
-  const stat = clamp(input.shooter.raw.stats.shoot / 100, 0.35, 1.15);
+  const stat = clamp(
+    (input.shotType === "HEADER_SHOT"
+      ? input.shooter.raw.stats.heading
+      : input.shooter.raw.stats.finish) / 100,
+    0.35,
+    1.15,
+  );
   const widePenalty = clamp(Math.abs(input.ball.x - 50) / 42, 0, 0.32);
   const distancePenalty = clamp((input.distanceToGoal - 16) / 30, 0, 0.38);
   const typeModifier =
@@ -10083,6 +10299,23 @@ function calculateSaveDifficulty(input: {
   );
 }
 
+/** logic.md 25.18 G8–G10. */
+export const KEEPER_CATCH_BALANCE = Object.freeze({
+  base: 0.54,
+  centrality: 0.15,
+  /** Shots from further than this (metres) are easier to hold… */
+  longShotMeters: 18,
+  longShotBonus: 0.12,
+  /** …from closer than this harder. */
+  closeShotMeters: 10,
+  closeShotPenalty: 0.15,
+  saveDifficulty: 0.3,
+  speedShare: 0.6,
+  typeShare: 0.6,
+  min: 0.08,
+  max: 0.85,
+});
+
 function calculateKeeperCatchChance(input: {
   keeper: InternalLineupPlayer;
   shooterQuality: number;
@@ -10091,6 +10324,8 @@ function calculateKeeperCatchChance(input: {
   shotType: ShotType;
   shotSpeed: number;
   finalTarget: TrajectoryPoint;
+  /** Metres from the shot to the goal. */
+  distanceMeters?: number;
 }) {
   const handling =
     input.keeper.raw.stats.gkKeeping * 0.46 +
@@ -10112,16 +10347,20 @@ function calculateKeeperCatchChance(input: {
               ? -0.02
               : 0.04;
 
+  const balance = KEEPER_CATCH_BALANCE;
+  const meters = input.distanceMeters ?? 14;
   return clamp(
-    0.22 +
-      centrality * 0.24 +
-      clamp((handling - input.shooterQuality + 12) / 190, -0.08, 0.22) +
-      clamp((input.keeperQuality - 62) / 210, -0.05, 0.12) -
-      input.saveDifficulty * 0.36 -
-      speedPenalty -
-      typePenalty,
-    0.04,
-    0.62,
+    balance.base +
+      centrality * balance.centrality +
+      (meters > balance.longShotMeters ? balance.longShotBonus : 0) -
+      (meters < balance.closeShotMeters ? balance.closeShotPenalty : 0) +
+      clamp((handling - input.shooterQuality) / 190, -0.12, 0.15) +
+      clamp((input.keeperQuality - 70) / 210, -0.06, 0.08) -
+      input.saveDifficulty * balance.saveDifficulty -
+      speedPenalty * balance.speedShare -
+      typePenalty * balance.typeShare,
+    balance.min,
+    balance.max,
   );
 }
 
@@ -10528,6 +10767,64 @@ function getDisplayMatchClock(clockSecond: number) {
   return `${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}`;
 }
 
+/** logic.md 25.16: the referee ends a half only when neither side has the advantage. */
+export const END_OF_HALF_BALANCE = Object.freeze({
+  /** E2: a ball this close to either goal line (units) is still a live attack. */
+  finalThirdUnits: 30,
+  /** E3: a carrier past halfway with this few outfield defenders goal-side is a counter. */
+  counterDefenders: 3,
+  /** E7: after this much extra time (match minutes) he blows anyway, a penalty apart. */
+  maxExtraMinutes: 2,
+});
+
+/** Why the referee waits at the end of a half, or null when he can blow (E1–E7). */
+function getEndOfHalfBlocker(latestTick: MatchSnapshot): "penalty" | "attack" | null {
+  const balance = END_OF_HALF_BALANCE;
+  const event = latestTick.highlight?.event;
+  const side: Side = latestTick.possession ?? "home";
+  const ball = latestTick.ball;
+  // E6: a penalty given is always taken.
+  if (event === EMatchEvent.PENALTY) return "penalty";
+  if (event === EMatchEvent.FOUL && isPenaltyFoul(side, ball)) return "penalty";
+  if (latestTick.matchStep !== "play") return null;
+  const attackedGoalY = side === "home" ? 4 : 96;
+  const depthToAttackedGoal = Math.abs(ball.y - attackedGoalY);
+  const depthToNearestGoal = Math.min(Math.abs(ball.y - 4), Math.abs(ball.y - 96));
+  // E5: a corner, or a free kick or throw-in in the attacking half / third.
+  if (event === EMatchEvent.CORNER_KICK) return "attack";
+  if ((event === EMatchEvent.FREE_KICK || event === EMatchEvent.FOUL) && depthToAttackedGoal < 46) {
+    return "attack";
+  }
+  if (event === EMatchEvent.THROW_IN) {
+    return depthToAttackedGoal <= balance.finalThirdUnits ? "attack" : null;
+  }
+  // E4: goal kicks and other restarts in the team's own half are neutral.
+  if (event === EMatchEvent.GOAL_KICK) return null;
+  // E2: the ball near either goal.
+  if (depthToNearestGoal <= balance.finalThirdUnits) return "attack";
+  // E3: a counter-attack under way.
+  const attackers = side === "home" ? latestTick.homePlayers : latestTick.awayPlayers;
+  const defenders = side === "home" ? latestTick.awayPlayers : latestTick.homePlayers;
+  const carrier = attackers.find((player) => player.userPlayerId === ball.ownerPlayerId);
+  if (carrier && depthToAttackedGoal < 46) {
+    const goalSide = defenders.filter(
+      (player) =>
+        normalizeRole(player.role) !== "GK" &&
+        Math.abs(player.y - attackedGoalY) < depthToAttackedGoal,
+    ).length;
+    if (goalSide <= balance.counterDefenders) return "attack";
+  }
+  return null;
+}
+
+function canBlowForTime(latestTick: MatchSnapshot, secondsOver: number) {
+  const blocker = getEndOfHalfBlocker(latestTick);
+  if (!blocker) return true;
+  if (blocker === "penalty") return false;
+  // E7: the clock seconds of two match minutes.
+  return secondsOver >= (MATCH_CLOCK_SECONDS / 90) * END_OF_HALF_BALANCE.maxExtraMinutes;
+}
+
 function resolveMatchLifecycleAction(
   latestTick: MatchSnapshot,
   nextTick: number,
@@ -10561,7 +10858,11 @@ function resolveMatchLifecycleAction(
     };
   }
 
-  if (latestTick.phase === "first_half" && nextSecond >= halfTimeSecond) {
+  if (
+    latestTick.phase === "first_half" &&
+    nextSecond >= halfTimeSecond &&
+    canBlowForTime(latestTick, nextSecond - halfTimeSecond)
+  ) {
     return {
       event: EMatchEvent.FIRST_HALF_END,
       label: "Ket thuc hiep 1",
@@ -10570,7 +10871,11 @@ function resolveMatchLifecycleAction(
     };
   }
 
-  if (latestTick.phase === "second_half" && nextSecond >= MATCH_CLOCK_SECONDS) {
+  if (
+    latestTick.phase === "second_half" &&
+    nextSecond >= MATCH_CLOCK_SECONDS &&
+    canBlowForTime(latestTick, nextSecond - MATCH_CLOCK_SECONDS)
+  ) {
     return {
       event: EMatchEvent.MATCH_END,
       label: "Het gio",
@@ -11207,7 +11512,7 @@ function resolveLooseBallContest(input: {
     };
     const style = latestTick.highlight?.passStyle;
     const chance = getHeavyTouchChance({
-      technique: winner.raw.stats.dribbling * 0.6 + winner.raw.stats.pass * 0.4,
+      technique: winner.raw.stats.dribbling * 0.6 + winner.raw.stats.lowPass * 0.4,
       opponentDistance: rivalArrival?.distance ?? 99,
       passLength: distance(from, landing),
       lofted: style != null && isLoftedPassStyle(style),
@@ -11264,7 +11569,7 @@ function resolveLooseBallContest(input: {
             isCombination: latestTick.highlight?.combination != null,
             isOpponentClose: opponentIsClose,
             goalMeters: distanceToAttackingGoal(winner.side, landing),
-            technique: (winner.raw.stats.dribbling * 0.5 + winner.raw.stats.pass * 0.5) / 100,
+            technique: (winner.raw.stats.dribbling * 0.5 + winner.raw.stats.lowPass * 0.5) / 100,
           })),
   };
 }
@@ -11759,7 +12064,8 @@ function resolveCornerDeliveryResult(input: {
     random,
   });
   const attackerQuality =
-    attacker.raw.stats.shoot * 0.42 +
+    attacker.raw.stats.heading * 0.28 +
+    attacker.raw.stats.jumping * 0.14 +
     attacker.raw.stats.balance * 0.28 +
     attacker.raw.stats.speed * 0.12 +
     attacker.raw.stats.acceleration * 0.08 +
@@ -11934,27 +12240,31 @@ function getCornerDeliveryTarget(input: {
   };
 }
 
+/** logic.md 5.0: heading decides the aerial duel; the role adds less now that heading is real. */
 function getCornerAerialRating(player: InternalLineupPlayer) {
   const role = normalizeRole(player.role);
   return (
-    player.raw.stats.balance * 0.36 +
-    player.raw.stats.shoot * 0.26 +
-    player.raw.stats.speed * 0.14 +
-    player.raw.stats.acceleration * 0.12 +
-    player.raw.stats.stamina * 0.08 +
-    (role === "ST" ? 16 : role === "CB" ? 12 : role === "CM" ? 5 : 0)
+    player.raw.stats.heading * 0.32 +
+    player.raw.stats.jumping * 0.26 +
+    player.raw.stats.balance * 0.16 +
+    player.raw.stats.speed * 0.08 +
+    player.raw.stats.acceleration * 0.08 +
+    player.raw.stats.stamina * 0.06 +
+    (role === "ST" ? 8 : role === "CB" ? 6 : role === "CM" ? 3 : 0)
   );
 }
 
 function getCornerDefensiveAerialRating(player: InternalLineupPlayer) {
   const role = normalizeRole(player.role);
   return (
-    player.raw.stats.balance * 0.3 +
-    player.raw.stats.tackle * 0.3 +
-    player.raw.stats.speed * 0.12 +
-    player.raw.stats.acceleration * 0.1 +
-    player.raw.stats.stamina * 0.08 +
-    (role === "CB" ? 18 : role === "FB" ? 8 : role === "DM" ? 6 : 0)
+    player.raw.stats.heading * 0.24 +
+    player.raw.stats.jumping * 0.22 +
+    player.raw.stats.tackle * 0.16 +
+    player.raw.stats.balance * 0.12 +
+    player.raw.stats.speed * 0.08 +
+    player.raw.stats.acceleration * 0.06 +
+    player.raw.stats.stamina * 0.02 +
+    (role === "CB" ? 10 : role === "FB" ? 5 : role === "DM" ? 4 : 0)
   );
 }
 
@@ -12238,12 +12548,18 @@ function assignCornerRoles(input: {
     { x: 50, y: atDepth(17) },
   ];
   const shortSlot = { x: nearLeft ? 16 : 84, y: atDepth(8) };
+  // One slot for every player who stays out of the box: with few runners an
+  // unplaced player used to keep an old target on the goal line.
   const restSlots: TrajectoryPoint[] = [
     { x: 40, y: atDepth(44) },
     { x: 60, y: atDepth(44) },
     { x: 50, y: atDepth(54) },
     { x: 28, y: atDepth(48) },
     { x: 72, y: atDepth(48) },
+    { x: 50, y: atDepth(26) },
+    { x: far(22), y: atDepth(32) },
+    { x: near(24), y: atDepth(36) },
+    { x: 50, y: atDepth(36) },
   ];
   const zonalSlots: TrajectoryPoint[] = [
     { x: near(6.5), y: atDepth(1.5) },
@@ -12411,7 +12727,8 @@ function getSetPieceRunnerCount(
 function getSetPieceAttackingPriority(player: InternalLineupPlayer) {
   const role = normalizeRole(player.role);
   return (
-    player.raw.stats.shoot * 0.34 +
+    player.raw.stats.heading * 0.2 +
+    player.raw.stats.finish * 0.14 +
     player.raw.stats.balance * 0.22 +
     player.raw.stats.speed * 0.14 +
     player.raw.stats.acceleration * 0.12 +
@@ -12555,14 +12872,14 @@ function createSkillContext(
   random: () => number,
 ) {
   return {
-    actorShoot: actor.raw.stats.shoot,
+    actorFinish: actor.raw.stats.finish,
     actorDribbling: actor.raw.stats.dribbling,
     actorSpeed: actor.raw.stats.speed,
     keeperReflex: keeper.raw.stats.gkReflex,
     keeperDiving: keeper.raw.stats.gkDiving,
     keeperReach: keeper.raw.stats.gkReach,
     defenderTackle: defender.raw.stats.tackle,
-    attackScore: actor.raw.stats.shoot + actor.raw.stats.dribbling,
+    attackScore: actor.raw.stats.finish + actor.raw.stats.dribbling,
     defenseScore: defender.raw.stats.tackle + keeper.raw.stats.gkKeeping,
     random,
   };
@@ -13784,7 +14101,13 @@ function projectPlayers(input: {
     movementPlayer.targetPosition = target;
     movementPlayer.state = aiState;
     const movementUrgency =
-      input.matchStep === "play" && !hasBall && !setPieceTarget && !keeperAction && !chaseOrder
+      input.matchStep === "play" &&
+      !hasBall &&
+      // Pass, carry and shot frames hand the team's intents over as targets;
+      // they used to skip the urgency, so the connector jogged (N44).
+      (!setPieceTarget || (setPieceTarget.openPlay && !input.restartRun)) &&
+      !keeperAction &&
+      !chaseOrder
         ? getMovementUrgency({
             side: player.side,
             role: player.role,
@@ -13792,7 +14115,8 @@ function projectPlayers(input: {
             position: { x: prev.x, y: prev.y },
             target,
             ball: input.ball,
-            isUrgentSupport: onAttack && Boolean(attackingIntent?.isUrgent),
+            isUrgentSupport:
+              onAttack && Boolean(setPieceTarget?.urgent ?? attackingIntent?.isUrgent),
           })
         : null;
     movementPlayer.movementUrgency = movementUrgency;
@@ -13851,7 +14175,9 @@ function projectPlayers(input: {
               passInFlight:
                 passInFlight && movementUrgency !== "sprint" && aiState !== "TRACK_RUNNER",
               isUrgentSupport:
-                onAttack && movementUrgency === "sprint" && Boolean(attackingIntent?.isUrgent),
+                onAttack &&
+                movementUrgency === "sprint" &&
+                Boolean(setPieceTarget?.urgent ?? attackingIntent?.isUrgent),
             }));
       updatePlayerMovement(movementPlayer, movementDeltaSeconds, movementSpeedMultiplier);
     }
@@ -14316,6 +14642,14 @@ function getMovementUrgency(input: {
     return "sprint";
   }
   return distance(input.position, input.target) >= balance.jogDistance ? "jog" : null;
+}
+
+/** R16: a holding midfielder goes into the tackle more readily, an attacking one less. */
+function getTackleCommitShare(role: string): number {
+  const value = toMatchRole(role);
+  return value === "DM" || value === "CM" || value === "AM"
+    ? MIDFIELD_ROLE_DEFENDING.tackleCommit[value]
+    : 0;
 }
 
 function getMovementDeltaScale(input: {
@@ -14844,15 +15178,17 @@ function getMovementTeamTactics(players: InternalLineupPlayer[]) {
 function playerFitScore(player: SimulationRosterPlayer, slot: FormationSlot): number {
   const preferred = SLOT_POSITION_MAP[slot.role] ?? [slot.label];
   const positionScore = player.positions.reduce((best, item) => {
-    const normalized = String(item.position || "").toUpperCase();
+    const position = String(item.position || "").toUpperCase();
+    // Players saved before the rename still carry AM (same position as CAM).
+    const normalized = position === "AM" ? "CAM" : position;
     return preferred.includes(normalized) ? Math.max(best, Number(item.effect ?? 0)) : best;
   }, 0);
   if (slot.role === "GK")
     return positionScore * 100 + player.stats.gkKeeping + player.stats.gkReflex;
   return (
     positionScore * 100 +
-    player.stats.shoot * 0.55 +
-    player.stats.pass * 0.35 +
+    player.stats.finish * 0.55 +
+    player.stats.lowPass * 0.35 +
     player.stats.speed * 0.1
   );
 }

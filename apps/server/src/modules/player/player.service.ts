@@ -5,6 +5,7 @@ import { AuthUser } from "../auth/types";
 import { getPlayerSkillSlug } from "./enum/player-skill.enum";
 import { PlayerEntity } from "./entities/player-admin.entity";
 import { UserPlayerEntity } from "./entities/player-user.entity";
+import { resolveHeading, resolveJumping, resolveKickingPower } from "./player-stats.util";
 
 export type UserPlayerCardResponse = {
   userPlayerId: number;
@@ -72,11 +73,14 @@ export class PlayerService implements IPlayerService {
     skills: Array<{ skill: number }>,
   ): UserPlayerCardResponse {
     const baseStats = {
-      shooting: player.shoot,
-      passing: player.pass,
-      longPass: player.longPass,
+      finish: player.finish,
+      heading: resolveHeading(player),
+      kickingPower: resolveKickingPower(player),
+      lowPass: player.lowPass,
+      loftedPass: player.loftedPass,
       vision: player.vision,
-      attackingAwareness: Math.round((player.shoot + player.vision) / 2),
+      jumping: resolveJumping(player),
+      attackingAwareness: Math.round((player.finish + player.vision) / 2),
       defensiveAwareness: player.tackle,
       duels: Math.round((player.tackle + player.balance) / 2),
       pace: player.speed,
@@ -88,16 +92,19 @@ export class PlayerService implements IPlayerService {
       standingTackle: player.tackle,
       slidingTackle: player.tackle,
       dribbling: player.dribbling,
-      curve: Math.round((player.shoot + player.longPass) / 2),
+      curve: Math.round((player.finish + player.loftedPass) / 2),
       gkParrying: player.gkKeeping,
       gkReflex: player.gkReflex,
       gkReach: player.gkReach,
     };
     const bonusStats = {
-      shooting: userPlayer.bonusAttack,
-      passing: userPlayer.bonusPass,
-      longPass: userPlayer.bonusPass,
+      finish: userPlayer.bonusAttack,
+      heading: userPlayer.bonusAttack,
+      kickingPower: userPlayer.bonusAttack,
+      lowPass: userPlayer.bonusPass,
+      loftedPass: userPlayer.bonusPass,
       vision: userPlayer.bonusPass,
+      jumping: userPlayer.bonusAgility,
       attackingAwareness: userPlayer.bonusAttack,
       defensiveAwareness: userPlayer.bonusDefense,
       duels: userPlayer.bonusDefense,

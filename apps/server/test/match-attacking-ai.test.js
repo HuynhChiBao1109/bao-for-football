@@ -29,10 +29,13 @@ function player(id, role, x, y, overrides = {}) {
     preferredFoot: overrides.preferredFoot ?? "right",
     stamina: overrides.stamina ?? 0.9,
     stats: {
-      pass: 78,
-      longPass: 76,
+      lowPass: 78,
+      loftedPass: 76,
       vision: 80,
-      shoot: 75,
+      finish: 75,
+      heading: 72,
+      jumping: 72,
+      kickingPower: 74,
       balance: 76,
       dribbling: 77,
       acceleration: 78,
@@ -113,7 +116,7 @@ test("a defender inside the passing corridor raises interception risk and remove
 
 test("an open high-quality close chance beats pass and dribble utility", () => {
   const carrier = player(1, "ST", 50, 12, {
-    stats: { shoot: 96, vision: 76, dribbling: 84, balance: 88 },
+    stats: { finish: 96, vision: 76, dribbling: 84, balance: 88 },
   });
   const decision = runAttackingUtilityAi(
     {
@@ -121,7 +124,9 @@ test("an open high-quality close chance beats pass and dribble utility", () => {
         carrier,
         ball: carrier.position,
         teammates: [carrier, player(2, "RW", 70, 20)],
-        opponents: [player(22, "GK", 43, 4, { teamId: 2 })],
+        // The keeper in the middle of his goal: a keeper caught at the near post
+        // leaves more of the goal open and raises xG (logic.md 25.15).
+        opponents: [player(22, "GK", 50, 6, { teamId: 2 })],
         tactics: {
           risk: 0.6,
           tempo: 0.8,
@@ -187,7 +192,7 @@ test("pass generator supports one-touch, one-two, switch, cross, cut-back and ba
 
 test("a difficult long cross is less accurate than a short pass to the same receiver", () => {
   const carrier = player(1, "RW", 80, 18, {
-    stats: { pass: 82, longPass: 82, vision: 82 },
+    stats: { lowPass: 82, loftedPass: 82, vision: 82 },
   });
   const receiver = player(2, "ST", 52, 15, { velocity: { x: 0, y: -2 } });
   const context = situation({
@@ -240,7 +245,7 @@ test("off-ball communication creates distinct overlap, third-man and support tar
 
 test("pressure and fatigue increase controlled execution error", () => {
   const calm = situation({ opponents: [player(22, "GK", 50, 5, { teamId: 2 })] });
-  const tiredCarrier = player(1, "CM", 50, 55, { stamina: 0.25, stats: { pass: 62 } });
+  const tiredCarrier = player(1, "CM", 50, 55, { stamina: 0.25, stats: { lowPass: 62 } });
   const pressured = situation({
     carrier: tiredCarrier,
     ball: tiredCarrier.position,
@@ -561,10 +566,13 @@ test("live match ticks publish attacking intentions and coordinated defensive as
       skills: [],
       skillSlugs: [],
       stats: {
-        pass: 78,
-        longPass: 76,
+        lowPass: 78,
+        loftedPass: 76,
         vision: 79,
-        shoot: role === "ST" ? 88 : 73,
+        finish: role === "ST" ? 88 : 73,
+        heading: 72,
+        jumping: 72,
+        kickingPower: 74,
         tackle: role === "CB" ? 84 : 72,
         balance: 78,
         dribbling: 77,

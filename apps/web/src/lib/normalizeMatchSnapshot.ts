@@ -42,6 +42,7 @@ function toPitchPlayer(
         .filter((item) => Number.isFinite(item.skill) && item.skill > 0)
     : skills.map((skill) => ({ skill, charge: 0 }));
   const offside = raw.offside as MatchPitchPlayer['offside'] | undefined;
+  const stamina = raw.stamina === undefined || raw.stamina === null ? NaN : Number(raw.stamina);
 
   return {
     id,
@@ -52,6 +53,7 @@ function toPitchPlayer(
     teamSide,
     skills,
     skillCharges,
+    stamina: Number.isFinite(stamina) ? clampPercent(stamina, 0) : null,
     x,
     y,
     homeX: clampPercent(raw.homeX, x),
@@ -137,6 +139,7 @@ export function normalizeSnapshot(
         : null,
       skill: snapshot?.highlight?.skill ?? null,
       outcome: snapshot?.highlight?.outcome ?? null,
+      passStyle: snapshot?.highlight?.passStyle ?? null,
       kickoffWhistle: Boolean(snapshot?.highlight?.kickoffWhistle),
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>

@@ -560,48 +560,54 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 | Từng cặp áo đỏ – trắng chồng lên nhau khắp sân | Defensive AI kèm mọi đối thủ có điểm đe doạ ≥ 0.34, không giới hạn khu vực | 8.6 |
 | Hậu vệ đứng quá sâu khi tấn công, lùi về chậm | Vị trí bám sơ đồ gốc; state HOLD_LINE là tốc độ đi bộ | 8.7 |
 
-### 8.1 Cuộc đua tới bóng – B1–B10, P7
+### 8.1 Cuộc đua tới bóng – B1–B10, P7 ✅
 
 - Module mới `match-ball-race.util.ts`: tính thời gian tới bóng cho 22 người, giao việc B1–B6, phân định B7–B9.
 - Dùng ở hai chỗ: `projectPlayers` (ai chạy, tốc độ nào) và `resolveLooseBallContest` (ai được bóng).
 - Khi chuyền: nếu đồng đội khác tới sớm hơn ≥ 0.35 s thì người đó nhận bóng.
 - **Nghiệm thu:** thủ môn đẩy bóng ra trước mặt thì ≥ 2 người mỗi đội chạy nước rút tới bóng; người sút luôn lao theo.
+- **Kết quả:** đạt, có test. Người sút lao theo khi bóng bật ra trong 30 đv; xa hơn là việc của người khác.
 
-### 8.2 Chuyền và nhận bóng – P2, P4, P5, P6, P10
+### 8.2 Chuyền và nhận bóng – P2, P4, P5, P6, P10 🟡
 
 - `match-pass-interception.util.ts`: mỗi pha cắt có thêm kết quả "giữ được" hoặc "bóng văng ra".
 - Chuyền hỏng theo kỹ thuật, áp lực, cự ly. Khống chế lỗi theo lực bóng, người kèm, kỹ thuật.
 - **Nghiệm thu:** tỉ lệ theo logic.md 25.12; chuyền thành công vẫn trong 76–86 %.
+- **Kết quả:** đủ các kết cục. Chuyền thành công 86,9 % (200 trận), cao hơn mục tiêu gần 1 điểm.
 
-### 8.3 Sút và thủ môn – S1, S4, S11–S19, T4, T6
+### 8.3 Sút và thủ môn – S1, S4, S11–S19, T4, T6 🟡
 
 - Chặn bóng có 3 hướng: bật ra, ra sau vạch (phạt góc), giữ được. Cột dọc / xà ngang. Hướng thủ môn đẩy theo cú sút, không theo số tick.
 - Trống phía trước thì dẫn tiếp; bóng bật ra gần khung thành thì đá bồi một chạm.
 - **Nghiệm thu:** bàn thắng / cú sút vẫn ~10 %; có bàn từ đá bồi; phạt góc tăng từ các pha chặn bóng.
+- **Kết quả:** S1, S4, S11–S19 có trong trận. Bàn / cú sút 13,3 % (mục tiêu ~10 %). Phạt góc 1,26 → 2,21 mỗi trận. T4, T6 chưa làm.
 
-### 8.4 Phá bóng và không chiến – C1–C13, A1–A5, G3–G5
+### 8.4 Phá bóng và không chiến – C1–C13, A1–A5, G3–G5 🟡
 
 - Lựa chọn `clear` trong utility AI, cộng phá một chạm (C2) và phá bằng đầu (A3, A4).
 - **Nghiệm thu:** 4–12 lần phá mỗi đội mỗi trận; phá từ phạt góc thật sự đưa bóng ra xa.
+- **Kết quả:** C1, C3, C5, C6, A3, A4, A6, G4, G5 có trong trận; khoảng 3 lần phá mỗi đội mỗi trận, vẫn dưới mục tiêu. Chưa có A1 ngoài phạt góc, A2, A5, G3.
 
-### 8.5 Bóng chết không dịch chuyển tức thời – T1–T3
+### 8.5 Bóng chết không dịch chuyển tức thời – T1–T3 ✅
 
 - Ném biên: 3–4 người gần nhất mỗi đội lại gần, số còn lại giữ đội hình.
 - Bỏ dịch chuyển tức thời; thời gian chuẩn bị tính theo quãng chạy.
 - Phát bóng ngắn hoặc dài.
 - **Nghiệm thu:** không ai di chuyển > 12 đv trong một frame ném biên.
+- **Kết quả:** module `match-restart.util.ts`. Tốc độ dàn xếp tối đa 16 đv/s (trước 196). Quanh chỗ ném biên tối đa 4 người mỗi đội (trước tới 7). Còn: ngay sau quả ném, cầu thủ tấn công vẫn hơi dồn lại; ném dài hiếm.
 
-### 8.6 Phòng ngự khu vực – M10–M15
+### 8.6 Phòng ngự khu vực – M10–M15 ✅
 
 - Chỉ kèm người trong khu vực của mình và khi nguy hiểm. Hàng hậu vệ và hàng tiền vệ thành hàng ngang, dịch theo bóng. Tiền đạo không kèm trung vệ.
 - **Nghiệm thu:** nhìn UI thấy rõ 2 hàng phòng ngự; ≤ 2 cặp dính nhau ngoài vùng bóng.
+- **Kết quả:** trên UI thấy rõ hai hàng ngang; 1,0 cặp dính nhau mỗi frame.
 
-### 8.7 Hậu vệ dâng và lùi – M5, X2 (đang làm)
+### 8.7 Hậu vệ dâng và lùi – M5, X2 🟡
 
 - ✅ Tuyến cuối bám theo bóng (cách 25–33 đv). ✅ Tiền đạo đối phương giữ đúng vạch việt vị. ✅ Chạy nước rút khi bị vượt qua.
-- Còn: đo lại sau 8.6.
+- Còn: đo riêng X2 với hàng thủ mới.
 
-### 8.8 Khoá lại
+### 8.8 Khoá lại ✅
 
 - Test cho từng nhóm mã case. Batch 200 trận, ghi baseline mới. Quay lại UI và so trước / sau.
 - Cập nhật trạng thái 🆕 / 🟡 → ✅ trong logic.md.
@@ -639,15 +645,76 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - Khi có bóng: `RestDefense` bám ngang theo tiền đạo đối phương. Khi mất bóng: `match-defensive-ai.util.ts`.
 - **Nghiệm thu:** lúc đối phương phất dài, hậu vệ gần nhất cách tiền đạo ≤ 5 đv (trung vị).
 
-### 9.6 Phá hàng thủ đã vào vị trí – K8–K12 (logic.md 26.9)
+### 9.6 Phá hàng thủ đã vào vị trí – K8–K12 (logic.md 26.9) ✅
 
 - Lý do: hàng thủ mới giữ cự ly tốt, số cú sút tụt từ 11,3 xuống khoảng 6–7 vì tấn công gần như không tạt và không chọc khe.
 - Tạt vào điểm, chọc khe vào khoảng trống, tiền đạo bứt tốc sau lưng hàng thủ.
 - **Nghiệm thu:** 10–15 cú sút, 1,2–1,9 bàn, 1–4 lần việt vị mỗi trận; hàng thủ không bị nới lỏng.
 
-### 9.7 Kiểm tra
+### 9.7 Kiểm tra ✅
 
 - Test theo mã case, batch 200 trận, quay UI và so trước / sau.
+- **Kết quả (2026-12-17):** 216 test qua. Baseline mới đã ghi. Bảng trước / sau ở logic.md 26.8.
+- Đạt: phất dài sau khi giành bóng, chuyền dài ở Z1, lên bóng bằng phối hợp, sút xa khi vòng cấm đông, số cú sút và bàn thắng, việt vị.
+- Chưa đạt: tiền vệ ở gần tiền đạo (60 %, mục tiêu 85 %); mất bóng lại sau khi giành ở Z1 (41 %, mục tiêu 38 %); chuyền về hậu vệ xa (0,33, mục tiêu 0,3).
+
+---
+
+## Phase 10 – Tiền vệ theo vị trí, hỗ trợ tiền đạo
+
+> Đặc tả: [logic.md mục 27](logic.md#27-tiền-vệ-theo-vị-trí-dm-cm-am).
+
+### 10.1 Batch sim có DM / AM
+
+- `sim-roster.ts`: mỗi đội một kiểu tuyến giữa (toàn CM; một DM; một AM; DM và AM), đặt qua `savedPosition`. AM đứng cao hơn ô mặc định, DM thấp hơn.
+- **Nghiệm thu:** mỗi vị trí xuất hiện ở ≥ 1/3 số trận.
+
+### 10.2 Hỗ trợ tiền đạo – N44–N48
+
+- Khung chuyền / dẫn / sút áp mức khẩn cấp cho đồng đội. Giữ vai N8, chuyền rồi đi. Điểm đứng N10 cho AM.
+- **Nghiệm thu:** ≥ 85 % tiền đạo / cánh có bóng có tiền vệ trong 17 m.
+
+### 10.3 Xu hướng khi có bóng – R1–R9
+
+- Điểm cộng / trừ theo vị trí trong `scoreOption` (`match-attacking-ai.util.ts`).
+
+### 10.4 Xu hướng không bóng – R10–R14
+
+- Chọn người vào vòng cấm và chạy sau lưng hàng thủ theo trọng số (`match-attacking-runs.util.ts`). Điểm đứng N10.
+
+### 10.5 Xu hướng phòng ngự – R15–R20
+
+- `match-defensive-ai.util.ts`: phân biệt AM với CM, chọn người áp sát, tắc bóng, chắn đường chuyền, phản pressing, lùi về.
+
+### 10.6 Kiểm tra
+
+- Test theo mã case, batch 200 trận, bảng 27.4 theo vị trí, quay UI.
+
+---
+
+## Phase 11 – Đổi chỉ số: finish, heading, lowPass, loftedPass
+
+> Đặc tả: [logic.md 5.0](logic.md#50-đổi-chỉ-số-chuyền-và-dứt-điểm-2026-12-17).
+
+### 11.1 Server, dữ liệu, UI
+
+- Entity: thuộc tính `finish` / `lowPass` / `loftedPass` trên cột cũ, cột mới `heading`. Mọi service (player, gacha, daily login, training, match) đọc tên mới; `heading` trống thì suy ra từ finish, balance, height.
+- Dữ liệu seed (`league.json`, `special_player.json`, `migrate.js`): đổi tên trường, thêm heading.
+- Web: kiểu dữ liệu, thẻ cầu thủ, trang chi tiết, trang admin, điểm đội hình.
+
+### 11.2 Engine và batch sim
+
+- Mọi chỗ dùng `shoot` / `pass` / `longPass` chuyển sang chỉ số đúng nghĩa (bảng 5.0). Không chiến dùng `heading`.
+- `sim-roster`: chỉ số theo vị trí (CB, ST đánh đầu tốt; W, CAM chuyền sệt và dứt điểm…).
+- Test đổi theo.
+
+### 11.3 Đổi tên cột DB (sau, khi tắt server)
+
+- Migration đổi `shoot` → `finish`, `pass` → `low_pass`, `long_pass` → `lofted_pass`, rồi mới đổi tên cột trong entity. Phải chạy khi server đang tắt, vì server tự `synchronize` lúc khởi động.
+
+### 11.4 Kiểm tra
+
+- tsc server + web, toàn bộ test, batch 200 trận (so với baseline), xem UI thẻ cầu thủ và trang chi tiết.
 
 ---
 

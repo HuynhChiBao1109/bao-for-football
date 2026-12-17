@@ -87,6 +87,9 @@ export type AttackingStructureInput = {
   carrierRole?: string;
   /** Used to find free pockets and to keep opposing forwards marked. */
   opponents?: Array<{ id: number; role: string; position: StructurePoint }>;
+  /** N45 / N46: who was the connector, and who played the last pass. */
+  previousConnectorId?: number | null;
+  lastPasserId?: number | null;
 };
 
 export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
@@ -315,6 +318,8 @@ function allocateSupportRoles(
     ball: input.ball,
     carrierId: input.carrierId,
     players: [...remaining.values()],
+    previousConnectorId: input.previousConnectorId,
+    lastPasserId: input.lastPasserId,
   });
   const assign = (
     player: AttackingStructurePlayer,

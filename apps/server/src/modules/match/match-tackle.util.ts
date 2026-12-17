@@ -76,6 +76,11 @@ export type TackleEvaluationInput = {
    * Cooldown, recovery and reach still apply.
    */
   forceChallenge?: boolean;
+  /**
+   * logic.md 27.2 R16: how much more (or less) readily this position goes in,
+   * as a share of the commitment (DM +0.25, AM −0.2).
+   */
+  roleCommitShare?: number;
 };
 
 export type TackleResolution = {
@@ -338,7 +343,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
       (style === "sliding" && danger < 0.48 ? 0.12 : 0),
     0.12,
     0.92,
-  );
+  ) * (1 + (input.roleCommitShare ?? 0));
 
   if (!input.forceChallenge && input.decisionRoll > commitmentScore) {
     return { ...base, action: "approach", reason: "wait_for_touch", style: null };

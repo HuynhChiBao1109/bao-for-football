@@ -35,6 +35,7 @@
 24. [Vấn đề đã biết, code chết & việc chưa làm](#24-vấn-đề-đã-biết-code-chết--việc-chưa-làm)
 25. [Danh mục tình huống & mọi kết cục](#25-danh-mục-tình-huống--mọi-kết-cục)
 26. [Triển khai bóng, tiền vệ và vòng cấm đông người](#26-triển-khai-bóng-tiền-vệ-và-vòng-cấm-đông-người)
+27. [Tiền vệ theo vị trí: DM, CM, AM](#27-tiền-vệ-theo-vị-trí-dm-cm-am)
 
 ---
 
@@ -372,18 +373,52 @@ ball = {
 
 ## 5. Thiết kế cầu thủ & chỉ số
 
+### 5.0 Đổi chỉ số chuyền và dứt điểm (2026-12-17)
+
+> Đặc tả viết trước khi code (plan.md Phase 11). Thay `shoot` bằng `finish` + `heading`; thay `pass`, `longPass` bằng `lowPass` + `loftedPass`.
+
+| Chỉ số mới | Nghĩa | Thay cho | Dùng ở (engine) |
+|---|---|---|---|
+| `finish` | Dứt điểm bằng chân | `shoot` | Mọi cú sút bằng chân: xG, độ chính xác, tầm sút, sút xa, sút phạt, penalty, chọn người đá penalty / đá phạt trực tiếp |
+| `heading` | Đánh đầu | (trước đây suy ra từ shoot·0.48 + bal·0.32 + acc·0.2) | Không chiến cả tấn công và phòng ngự: tranh bóng bổng, phạt góc, tạt, đánh đầu phá (A3), đánh đầu ghi bàn (xG cú đánh đầu dùng heading thay finish) |
+| `lowPass` | Chuyền sệt | `pass` | Chuyền ngắn, bật tường, chọc khe sệt, chuyền về, căng ngược, chuyền một chạm; độ chính xác, lỗi chuyền, kiểm soát bóng, kỹ thuật |
+| `loftedPass` | Chuyền bổng | `longPass` | Chuyền dài, đổi cánh, chọc khe bổng, tạt, phạt góc, đá phạt treo, phát bóng dài, chất lượng phá bóng |
+| `vision` | Không đổi | | Nhìn thấy đường chuyền (25.14), chọn phương án |
+| `jumping` | Bật nhảy | (mới) | Không chiến: ai chạm bóng bổng trước. Cùng `heading` quyết định tranh chấp đầu (tấn công và phòng ngự) |
+| `kickingPower` | Lực chân | (trước đây suy ra trong shotPower, longShots) | Lực và tầm cú sút (sút xa, sút căng, tầm sút tối đa), tầm chuyền bổng chính xác, độ xa của phá bóng và phát bóng, sút phạt từ xa |
+
+**Chỉ số dẫn xuất đổi theo:** ballControl, technique dùng lowPass; longShots = finish·0.4 + kickingPower·0.32 + loftedPass·0.12 + bal·0.16; shotPower = kickingPower·0.7 + finish·0.15 + bal·0.15; composure, confidence dùng finish; curve (thẻ) = TB(finish, loftedPass); teamwork dùng lowPass.
+
+**Không chiến:** sức không chiến tấn công = heading·0.32 + jumping·0.26 + balance·0.16 + tốc độ, tăng tốc, thể lực; phòng ngự = heading·0.24 + jumping·0.22 + tackle·0.16 + balance·0.12 + tốc độ, tăng tốc, thể lực. Cú đánh đầu ghi bàn dùng heading cho độ chính xác.
+
+**Lực chân:**
+- Tầm sút: phần cộng thêm cho người sút xa giỏi (1.3) tính từ longShots, nên lực chân lớn thì sút được xa hơn.
+- Chuyền bổng: ngưỡng bắt đầu trừ điểm vì quá xa dời thêm (kickingPower − 70)·0.3 m.
+- Phá bóng và phát bóng bay xa hơn.
+
+**Khi chưa có dữ liệu** (cầu thủ cũ, cột còn trống), với `h = clamp(50 + (height − 175)·2.2, 30, 99)`:
+- `heading` = finish·0.4 + balance·0.25 + h·0.35
+- `jumping` = acceleration·0.45 + balance·0.25 + h·0.3
+- `kickingPower` = finish·0.45 + loftedPass·0.35 + balance·0.2
+
+Từ nay `height` có ảnh hưởng: cầu thủ cao đánh đầu và bật nhảy tốt hơn.
+
+**Bonus của user:** `bonusPass` cộng vào lowPass, loftedPass, vision; `bonusAttack` cộng vào finish, heading, kickingPower; `bonusAgility` cộng thêm vào jumping.
+
+**DB:** để server tự `synchronize` khi khởi động mà không mất dữ liệu, tên cột giữ nguyên ở bước này: `shoot` → thuộc tính `finish`, `pass` → `lowPass`, `long_pass` → `loftedPass`; thêm cột mới `heading`, `jumping`, `kicking_power` (cho phép trống). Đổi tên cột trong DB là bước riêng (migration, chạy khi tắt server).
+
 ### 5.1 Chỉ số gốc (`players`, mặc định 75; khi thiếu trong mô phỏng = 70)
 
 | Nhóm | Chỉ số |
 |---|---|
-| Chuyền | `pass`, `longPass`, `vision` |
-| Dứt điểm | `shoot` |
+| Chuyền | `lowPass`, `loftedPass`, `vision` (5.0) |
+| Dứt điểm | `finish`, `heading` (5.0) |
 | Phòng ngự | `tackle` |
 | Kỹ thuật / thể chất | `balance`, `dribbling`, `acceleration`, `speed`, `stamina` |
 | Thủ môn | `gkKeeping`, `gkReflex`, `gkDiving`, `gkReach` |
 | Khác | `height` (180), `bodyType` (NORMAL/FAT/THIN/LEAN/STOCKY), `season` (normal/icon/legend/big_match/CURRENT), `positions` JSON `[{position, rating 0..1}]`, `skills` |
 
-- ⚠️ `height` và `bodyType` **không được engine dùng**. Khả năng không chiến được suy ra từ balance, shoot, tackle, speed, … (mục 17.4).
+- `height` được dùng để suy ra `heading` khi cầu thủ chưa có giá trị (5.0). `bodyType` vẫn chưa được engine dùng.
 - Vị trí server: GK, LB, CB, RB, CDM, CM, AM, LM, RM, ST, RW, LW, SS. Web có thêm LWB, RWB, CAM, LMF, RMF, DMF, CMF, AMF, CF.
 
 ### 5.2 Bản sao cầu thủ của user (`user_players`)
@@ -393,8 +428,8 @@ ball = {
 
 | Bonus | Cộng vào |
 |---|---|
-| `bonusPass` | pass, longPass, vision |
-| `bonusAttack` | shoot |
+| `bonusPass` | lowPass, loftedPass, vision |
+| `bonusAttack` | finish, heading |
 | `bonusDefense` | tackle, stamina |
 | `bonusAgility` | balance, dribbling, acceleration, speed |
 | `bonusGoalkeeping` | 4 chỉ số GK |
@@ -403,14 +438,14 @@ ball = {
 
 ### 5.3 Chỉ số hiển thị trên thẻ (API `/players`)
 
-shooting = shoot · passing = pass · longPass · vision · attackingAwareness = TB(shoot, vision) · defensiveAwareness = tackle · duels = TB(tackle, balance) · pace = speed · stamina · balance · technique = TB(dribbling, vision) · determination = TB(stamina, balance) · strength = balance · standing/slidingTackle = tackle · dribbling · curve = TB(shoot, longPass) · gkParrying = gkKeeping · gkReflex · gkReach.
+finish · heading · kickingPower · lowPass · loftedPass · jumping (5.0; heading, jumping, kickingPower suy ra nếu trống) · vision · attackingAwareness = TB(finish, vision) · defensiveAwareness = tackle · duels = TB(tackle, balance) · pace = speed · stamina · balance · technique = TB(dribbling, vision) · determination = TB(stamina, balance) · strength = balance · standing/slidingTackle = tackle · dribbling · curve = TB(finish, loftedPass) · gkParrying = gkKeeping · gkReflex · gkReach. Bonus: finish, heading, kickingPower + bonusAttack; lowPass, loftedPass + bonusPass; jumping + bonusAgility.
 
 **Điểm đội hình (`lineupRating.ts`):** tổng có trọng số theo vai trò.
 
 | Vai trò | Trọng số |
 |---|---|
-| ST | shooting .34, attackingAwareness .20, pace .18, dribbling .12, technique .08, strength .08 |
-| CB | defensiveAwareness .30, standingTackle .24, duels .20, strength .16, longPass .10 |
+| ST | finish .26, heading .08, attackingAwareness .20, pace .18, dribbling .12, technique .08, strength .08 |
+| CB | defensiveAwareness .30, standingTackle .24, duels .20, strength .08, heading .08, loftedPass .10 |
 | … | Đủ 11 profile theo vai trò trong file |
 
 Nhân thêm hệ số hợp vị trí: đúng vị trí → `max(0.55, effect)`; gần đúng → 0.88; sai → 0.62.
@@ -444,8 +479,10 @@ Nhân thêm hệ số hợp vị trí: đúng vị trí → `max(0.55, effect)`;
 | speed | Tốc độ tối đa (`clamp(speed/100, 0.78, 1.12)`), dự đoán chạy chỗ, rê bóng, tắc, không chiến, xếp người đá penalty/góc |
 | acceleration | Gia tốc (`10.8·clamp(acc/100, 0.8, 1.12)`), chạy chỗ, chọc khe, rê bóng |
 | stamina | Thể lực hiện tại → tốc độ, phạt khi pressing/tắc (mục 18) |
-| pass / longPass / vision | Xác suất chuyền thành công, lỗi thực hiện, chọn người đá phạt, rủi ro bị cắt bóng |
-| shoot | Tầm sút tối đa, chất lượng sút, độ chính xác, xG, chọn người đá penalty |
+| lowPass / loftedPass / vision | Xác suất chuyền thành công (sệt / bổng), lỗi thực hiện, chọn người đá phạt, rủi ro bị cắt bóng; vision quyết định đường chuyền nhìn thấy |
+| finish | Tầm sút tối đa, chất lượng sút, độ chính xác, xG, chọn người đá penalty |
+| heading / jumping | Tranh chấp bóng bổng, đánh đầu ghi bàn và phá bóng |
+| kickingPower | Lực và tầm sút, tầm chuyền bổng, độ xa phá bóng |
 | dribbling / balance | Rê qua người, giữ bóng khi bị tắc, độ chính xác khi sút trong lúc chạy |
 | tackle | Tắc bóng, cắt bóng, kèm người, chọn người đứng hàng rào |
 | gk* | Cứu thua, bắt dính, đẩy bóng, penalty |
@@ -717,6 +754,29 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | Tank | 0 | 24 + tP·0.18 (tP = tackle·0.48 + defenseScore·0.08) | tP + r·30 > drib·0.62 + spd·0.24 |
 | Kaiser | 32 + shoot·0.2 | (reflex·0.16 + diving·0.1 + reach·0.08)·0.62 | — |
 | Eagle Eye | 24 + attackScore·0.18 + spd·0.08 | tackle·0.2 | — |
+
+**Cập nhật 2026-12-17 (đặc tả viết trước khi code).** Đo 100 trận trên engine hiện tại:
+
+| Skill | Mỗi trận | Kết quả |
+|---|---|---|
+| Thunder Shot | 0.53 cú sút | Vào 11 %, chệch 38 %, bị cứu 51 % |
+| Kaiser Shot | 0.50 cú sút | Vào 28 % |
+| Eagle Eye | 1.82 đường chuyền | 0.5 % dẫn tới cú sút trong 3 nhịp |
+
+Skill sút khó vào vì chịu đủ các luật mới: hậu vệ che góc (25.17) và thủ môn che góc (25.15), cộng với việc nổ cả ở cú sút từ xa, xG thấp. Eagle Eye nổ ở bất kỳ đường chuyền dài, chọc khe hay đổi cánh nào, kể cả khi người nhận không có cơ hội.
+
+| Mã | Luật |
+|---|---|
+| KS1 | Skill sút chỉ nổ khi cú sút đáng dùng: trong 30 m và xG của cú sút (chưa tính skill) ≥ 0.05. Nếu không thì sút thường và giữ nguyên charge |
+| KS2 | **Sút xuyên người:** khả năng bị hậu vệ chặn × 0.4 (Thunder) / × 0.5 (Kaiser) |
+| KS3 | **Thủ môn khó đọc:** ảnh hưởng của vị trí thủ môn (25.15) giảm mạnh: hệ số góc trống lấy mũ 0.25 (Thunder) / 0.3 (Kaiser) |
+| KS4 | **Chính xác:** sai số hướng sút × 0.5, nên phần lớn cú sút skill trúng đích |
+| KS5 | Mục tiêu: Thunder vào 35–45 %, Kaiser 40–50 % số lần dùng |
+| EE1 | **Eagle Eye chỉ nổ khi thấy một đường chuyền để tiền đạo sút ngay:** có đồng đội ST / W / CAM không việt vị mà tại điểm nhận (≤ 20 m trước khung thành) cú sút một chạm có xG ≥ 0.15 (đã tính hậu vệ che góc và thủ môn) |
+| EE2 | Khi nổ, skill "nhìn thấy" đường chuyền đó và thay cho đường chuyền AI định chọn. Bóng tới đúng chỗ, không bị cắt, không chuyền hỏng |
+| EE3 | Người nhận **sút một chạm**, không khống chế (cộng 25 điểm cho lựa chọn sút). Chỉ khi không có cách sút nào mới xử lý bình thường |
+| EE4 | Không có cơ hội như vậy thì skill không nổ và giữ nguyên charge |
+| EE5 | Mục tiêu: ≥ 70 % số lần dùng dẫn tới cú sút ngay sau đó |
 
 **Thunder Shot:**
 - Luôn là POWER_SHOT, đường bóng thẳng.
@@ -1921,31 +1981,33 @@ Ba luật bắt buộc:
 | 🟡 Chỉ xét người nhận, 1 đối thủ, 1 đồng đội | Thủ môn đẩy bóng ra nhưng chỉ một người chạy |
 | 🟡 Đội thủ bị hãm còn 58–72 % tốc độ khi bóng bay | Mọi người như đứng chờ người nhận |
 
+Đã sửa (2026-12-16): ≥ 2 người mỗi đội đuổi theo bóng bật ra; hậu vệ đang bám người chạy (X6) không bị hãm tốc khi bóng bay.
+
 ### 25.3 Sút bóng
 
 **Trước khi sút (quyết định):**
 
 | Mã | Tình huống | Quyết định | Trạng thái |
 |---|---|---|---|
-| S1 | Trống phía trước, dẫn thêm vài bước thì xG cao hơn | **Dẫn tiếp**, chưa sút | 🆕 |
+| S1 | Trống phía trước, dẫn thêm vài bước thì xG cao hơn | **Dẫn tiếp**, chưa sút | ✅ |
 | S2 | Đồng đội ở vị trí tốt hơn rõ rệt | Chuyền | ✅ |
 | S3 | Góc quá hẹp hoặc bị che | Cắt ngược ra, chuyền hoặc giữ bóng | ✅ |
-| S4 | Bóng bật ra ngay trước mặt, gần khung thành | **Đá bồi một chạm** | 🟡 |
+| S4 | Bóng bật ra ngay trước mặt, gần khung thành | **Đá bồi một chạm** | ✅ |
 
 **Sau khi sút (kết cục):**
 
 | Mã | Kết cục | Bóng đi đâu | Ai phản ứng | Tiếp theo | Trạng thái |
 |---|---|---|---|---|---|
 | S10 | **Vào lưới** | Trong khung thành | Ăn mừng | Giao bóng | ✅ |
-| S11 | **Hậu vệ chặn, bóng bật ra trước mặt** | 3–9 đv, hướng ngẫu nhiên về phía sân | Cuộc đua tới bóng (B1–B8) | Đá bồi, phá bóng hoặc phản công | 🟡 bóng luôn rơi sát chân người chặn |
-| S12 | **Hậu vệ chặn, bóng đổi hướng ra sau vạch** | Qua đường biên ngang | Dàn xếp | **Phạt góc** | 🟡 đang bị tính thành phát bóng lên |
-| S13 | **Hậu vệ chặn và giữ được bóng** | Dưới chân hậu vệ | Đội thủ chuyển sang tấn công | Chuyền hoặc phá | 🆕 |
+| S11 | **Hậu vệ chặn, bóng bật ra trước mặt** | 3–9 đv, hướng ngẫu nhiên về phía sân | Cuộc đua tới bóng (B1–B8) | Đá bồi, phá bóng hoặc phản công | ✅ |
+| S12 | **Hậu vệ chặn, bóng đổi hướng ra sau vạch** | Qua đường biên ngang | Dàn xếp | **Phạt góc** | ✅ |
+| S13 | **Hậu vệ chặn và giữ được bóng** | Dưới chân hậu vệ | Đội thủ chuyển sang tấn công | Chuyền hoặc phá | ✅ |
 | S14 | **Thủ môn bắt dính** | Trong tay thủ môn | Đội tấn công lùi về, đội thủ toả ra | Phát động (G1–G3) | ✅ |
-| S15 | **Thủ môn đẩy ra hai bên** (an toàn) | Sang biên, 12–22 đv | Cuộc đua tới bóng | Tạt lại hoặc phá | 🟡 hướng theo số tick |
-| S16 | **Thủ môn đẩy qua vạch** | Ra sau khung thành | Dàn xếp | **Phạt góc** | 🟡 |
-| S17 | **Thủ môn đẩy ra trước mặt** (nguy hiểm) | 5–12 đv trước khung thành | Người sút và 2 đồng đội ập vào; 3 hậu vệ lao ra; thủ môn bật dậy sau 0.7 s | **Đá bồi** hoặc phá bóng | 🟡 chỉ một người chạy |
-| S18 | **Trúng cột dọc / xà ngang, dội ra** | 6–16 đv về phía sân | Như S17, nhưng thủ môn không có bóng | Đá bồi hoặc phá bóng | 🆕 |
-| S19 | **Trúng cột dọc, đi ra ngoài** | Sau vạch | – | Phát bóng lên | 🆕 |
+| S15 | **Thủ môn đẩy ra hai bên** (an toàn) | Sang biên, 12–22 đv | Cuộc đua tới bóng | Tạt lại hoặc phá | ✅ |
+| S16 | **Thủ môn đẩy qua vạch** | Ra sau khung thành | Dàn xếp | **Phạt góc** | ✅ |
+| S17 | **Thủ môn đẩy ra trước mặt** (nguy hiểm) | 5–12 đv trước khung thành | Người sút và 2 đồng đội ập vào; 3 hậu vệ lao ra; thủ môn bật dậy sau 0.7 s | **Đá bồi** hoặc phá bóng | ✅ |
+| S18 | **Trúng cột dọc / xà ngang, dội ra** | 6–16 đv về phía sân | Như S17, nhưng thủ môn không có bóng | Đá bồi hoặc phá bóng | ✅ |
+| S19 | **Trúng cột dọc, đi ra ngoài** | Sau vạch | – | Phát bóng lên | ✅ |
 | S20 | **Chệch khung thành** | Sau vạch | – | Phát bóng lên | ✅ |
 
 **Thủ môn chọn bắt hay đẩy theo:** độ mạnh và độ khó cú sút, khoảng cách tới góc, chỉ số bắt bóng. Đẩy ra **trước mặt** xảy ra khi bóng đi gần người mà thủ môn bắt kém; cú sút vào góc thường bị đẩy ra ngoài hoặc sang biên.
@@ -1957,15 +2019,15 @@ Xét **theo đúng thứ tự bóng gặp vật cản**, case đầu tiên xảy
 | Mã | Kết cục | Điều kiện | Bóng đi đâu | Ai phản ứng | Trạng thái |
 |---|---|---|---|---|---|
 | P1 | **Việt vị** | Người nhận ở dưới hàng thủ lúc bóng rời chân | Điểm việt vị | Đội thủ đá phạt gián tiếp | ✅ |
-| P2 | **Bị chặn ngay chân người chuyền** | Đối thủ ≤ 3.5 đv trước mặt, đúng hướng chuyền | Bật ra 2–8 đv, có thể ra biên | Cuộc đua tới bóng | 🆕 |
+| P2 | **Bị chặn ngay chân người chuyền** | Đối thủ ≤ 3.5 đv trước mặt, đúng hướng chuyền | Bật ra 2–8 đv, có thể ra biên | Cuộc đua tới bóng | ✅ |
 | P3 | **Bị cắt, đối thủ giữ được bóng** | Hậu vệ tới đường bóng sớm, đủ thời gian khống chế | Chân hậu vệ | Đội kia chuyển sang phòng ngự | ✅ |
-| P4 | **Bị chạm, bóng văng ra** | Hậu vệ với tới sát nút (vừa kịp chạm) | Đổi hướng, 3–10 đv | Cuộc đua tới bóng | 🆕 mọi pha cắt đều giữ gọn bóng |
-| P5 | **Chuyền hỏng: quá mạnh, quá nhẹ, lệch** | Kỹ thuật thấp, bị áp lực, chuyền xa, chuyền khó | Lệch 3–12 đv khỏi đích | Ai gần hơn thì lấy, **không chờ người nhận** | 🟡 sai số quá nhỏ |
-| P6 | **Chuyền ra ngoài sân** | Chuyền hỏng sát biên | Qua vạch | Ném biên / phát bóng lên | 🟡 |
-| P7 | **Đồng đội khác lấy bóng** | Đồng đội khác tới điểm rơi sớm hơn người nhận ≥ 0.35 s | Chân đồng đội đó | Người nhận ban đầu chạy chỗ tiếp | 🆕 **lỗi bạn báo** |
-| P8 | **Bóng bổng: không chiến** | Kiểu long / switch / lob / cross có đối thủ ở điểm rơi | Xem 25.6 | Hai người bật nhảy, người xung quanh đón bóng hai | 🟡 thắng là có bóng ngay |
-| P9 | **Thủ môn ra cản** | Chọc khe hoặc tạt rơi gần thủ môn | Tay hoặc chân thủ môn | Xem 25.8 | 🆕 |
-| P10 | **Nhận bóng lỗi** | Bóng mạnh, bị kèm sát, kỹ thuật thấp | Bật 1.5–5 đv khỏi chân | Cuộc đua tới bóng, người nhận có lợi thế | 🆕 |
+| P4 | **Bị chạm, bóng văng ra** | Hậu vệ với tới sát nút (vừa kịp chạm) | Đổi hướng, 3–10 đv | Cuộc đua tới bóng | ✅ |
+| P5 | **Chuyền hỏng: quá mạnh, quá nhẹ, lệch** | Kỹ thuật thấp, bị áp lực, chuyền xa, chuyền khó | Lệch 3–12 đv khỏi đích | Ai gần hơn thì lấy, **không chờ người nhận** | ✅ |
+| P6 | **Chuyền ra ngoài sân** | Chuyền hỏng sát biên | Qua vạch | Ném biên / phát bóng lên | ✅ |
+| P7 | **Đồng đội khác lấy bóng** | Đồng đội khác tới điểm rơi sớm hơn người nhận ≥ 0.35 s | Chân đồng đội đó | Người nhận ban đầu chạy chỗ tiếp | ✅ |
+| P8 | **Bóng bổng: không chiến** | Kiểu long / switch / lob / cross có đối thủ ở điểm rơi | Xem 25.6 | Hai người bật nhảy, người xung quanh đón bóng hai | ✅ |
+| P9 | **Thủ môn ra cản** | Chọc khe hoặc tạt rơi gần thủ môn | Tay hoặc chân thủ môn | Xem 25.8 | ✅ |
+| P10 | **Nhận bóng lỗi** | Bóng mạnh, bị kèm sát, kỹ thuật thấp | Bật 1.5–5 đv khỏi chân | Cuộc đua tới bóng, người nhận có lợi thế | ✅ |
 | P11 | **Nhận bóng tốt** | Còn lại | Chân người nhận | Quyết định tiếp (mục 12) | ✅ |
 
 **Khi bóng đang bay tới người nhận:**
@@ -1998,10 +2060,10 @@ Xét **theo đúng thứ tự bóng gặp vật cản**, case đầu tiên xảy
 |---|---|---|---|
 | A1 | Tiền đạo, trong tầm sút | **Đánh đầu** về khung thành → mọi kết cục S10–S20 | 🟡 chỉ ở phạt góc |
 | A2 | Đội tấn công, xa khung thành | Đánh đầu nhả lại cho đồng đội gần nhất, hoặc khống chế nếu không ai kèm | 🟡 |
-| A3 | Hậu vệ, trong vòng cấm | **Đánh đầu phá ra** 12–25 đv, hướng ra biên; cuộc đua bóng hai | 🟡 bóng bị gắn lại vào chân hậu vệ |
-| A4 | Hậu vệ, dưới áp lực lớn | Phá qua vạch → **phạt góc**, hoặc ra biên → ném biên | 🆕 |
+| A3 | Hậu vệ, trong vòng cấm | **Đánh đầu phá ra** 12–25 đv, hướng ra biên; cuộc đua bóng hai | ✅ |
+| A4 | Hậu vệ, dưới áp lực lớn | Phá qua vạch → **phạt góc**, hoặc ra biên → ném biên | ✅ |
 | A5 | Không ai chạm được | Bóng nảy qua, cuộc đua tới bóng phía sau | 🆕 |
-| A6 | Thủ môn | Bắt gọn, hoặc **đấm bóng** ra 12–20 đv | 🆕 |
+| A6 | Thủ môn | Bắt gọn, hoặc **đấm bóng** ra 12–20 đv | ✅ |
 
 ### 25.7 Phá bóng
 
@@ -2036,8 +2098,8 @@ Trạng thái: 🆕 toàn bộ.
 | G1 | Có bóng trong tay, đồng đội gần trống | Ném hoặc lăn ngắn cho CB / FB | ✅ |
 | G2 | Có bóng trong tay, đối phương dâng cao | Ném hoặc đá nhanh phản công | 🟡 |
 | G3 | Có bóng trong tay, bị khoá đường ngắn | Đá dài → không chiến (25.6) | 🆕 |
-| G4 | Bóng bổng rơi trong tầm với gần khung thành | Ra bắt (A6) hoặc đấm; bỏ lỡ thì khung thành trống | 🆕 |
-| G5 | Chọc khe sau lưng hàng thủ, thủ môn tới trước | Lao ra ôm hoặc phá (quét) | 🆕 |
+| G4 | Bóng bổng rơi trong tầm với gần khung thành | Ra bắt (A6) hoặc đấm; bỏ lỡ thì khung thành trống | ✅ |
+| G5 | Chọc khe sau lưng hàng thủ, thủ môn tới trước | Lao ra ôm hoặc phá (quét) | ✅ |
 | G6 | Đối mặt 1v1 | Lao ra thu hẹp góc | 🟡 |
 | G7 | Vừa đẩy bóng ra | Bật dậy sau 0.7 s, về giữa khung thành hoặc chụp bóng nếu gần nhất | 🟡 |
 
@@ -2047,11 +2109,11 @@ Trạng thái: 🆕 toàn bộ.
 
 | Mã | Tình huống | Các phương án và kết cục | Xếp người | Trạng thái |
 |---|---|---|---|---|
-| T1 | **Ném biên** | Ném ngắn cho người trống; ném dọc biên; ném về; ném dài vào vòng cấm ở 1/3 cuối. Có thể bị cắt hoặc bật ra | **Chỉ 3–4 người gần nhất mỗi đội** lại gần; những người khác giữ đội hình | 🟡 cả 20 người dồn một góc và dịch chuyển tức thời |
-| T2 | **Phát bóng lên** | Ngắn cho CB nếu không bị ép; dài → không chiến ở giữa sân | Hai CB mở rộng; đối phương dâng lên hoặc lùi về theo pressing | 🟡 chỉ một kiểu |
+| T1 | **Ném biên** | Ném ngắn cho người trống; ném dọc biên; ném về; ném dài vào vòng cấm ở 1/3 cuối. Có thể bị cắt hoặc bật ra | **Chỉ 3–4 người gần nhất mỗi đội** lại gần; những người khác giữ đội hình | ✅ |
+| T2 | **Phát bóng lên** | Ngắn cho CB nếu không bị ép; dài → không chiến ở giữa sân | Hai CB mở rộng; đối phương dâng lên hoặc lùi về theo pressing | ✅ |
 | T3 | **Phạt góc** | Tạt → không chiến (25.6): đánh đầu, phá, đấm, bắt, trôi qua. Hoặc đá ngắn | Mục 17.4 | 🟡 thiếu phá ra thật, đấm, đá ngắn |
 | T4 | **Đá phạt gần** | Sút thẳng: vào, trúng rào **bật ra**, cứu, cột dọc, chệch | Hàng rào, 3 người chờ đá bồi | 🟡 trúng rào là rào có bóng |
-| T5 | **Đá phạt xa** | Treo vào → không chiến; chuyền ngắn | Như phạt góc | ✅ |
+| T5 | **Đá phạt xa** | Chuyền ngắn, treo vào → không chiến, hoặc sút (hiếm). Xem 25.13 | Như phạt góc, thêm một người đứng gần nhận chuyền ngắn | ✅ |
 | T6 | **Penalty** | Vào / bắt dính / **đẩy ra** (cuộc đua đá bồi) / cột dọc / ra ngoài | Mọi người ngoài vòng cấm, **lao vào khi sút** | 🟡 |
 | T7 | **Giao bóng** | Chuyền về tuyến sau | Hai đội ở phần sân mình | ✅ |
 | T8 | **Việt vị** | Đá phạt gián tiếp, đá nhanh | Đội hình dâng lên | ✅ |
@@ -2083,6 +2145,8 @@ Trạng thái: 🆕 toàn bộ.
 |---|---|
 | 🟡 Mỗi đối thủ ở mọi nơi trên sân đều có một người kèm | Từng cặp áo đỏ – trắng chồng lên nhau khắp sân, không thấy hàng thủ |
 
+Đã sửa (2026-12-16): M10–M15 có trong `match-defensive-ai.util.ts`. Độ lệch độ sâu của hàng hậu vệ giảm từ 20,9 xuống 7,7 đv, của hàng tiền vệ từ 18,5 xuống 5,6 đv.
+
 ### 25.11 Chuyển trạng thái
 
 | Mã | Tình huống | Đội vừa mất bóng | Đội vừa có bóng |
@@ -2112,6 +2176,168 @@ Trạng thái: ✅ nước rút khi bị vượt qua (đã sửa) · 🟡 phản
 | Cầu thủ di chuyển > 12 đv trong 1 frame bóng sống hoặc ném biên | 0 |
 
 ---
+
+### 25.13 Đá phạt: sút, treo hay chuyền ngắn
+
+> Đặc tả viết trước khi code (2026-12-17). Trước đây đá phạt 25–45 m chỉ có sút (kể cả từ 34 m, khoảng 25–30 % số lần) hoặc treo, và luôn treo vào cùng một điểm. Không bao giờ có chuyền ngắn.
+
+Người đá chọn một trong ba cách. Tỉ lệ lấy từ bảng gốc theo vị trí quả phạt, rồi nhân với các hệ số bên dưới, cuối cùng chia lại cho tổng bằng 100 %. Bốc thăm tất định.
+
+**Bảng gốc (%, quả phạt ở trung lộ, lệch tâm ≤ 15 m):**
+
+| Mã | Khoảng cách tới khung thành | Sút | Treo vào vòng cấm | Chuyền ngắn |
+|---|---|---|---|---|
+| F1 | ≤ 22 m | 75 | 10 | 15 |
+| F2 | 22–27 m | 55 | 25 | 20 |
+| F3 | 27–32 m | 22 | 45 | 33 |
+| F4 | 32–36 m | 8 | 50 | 42 |
+| F5 | 36–45 m | 0 | 55 | 45 |
+| F6 | > 45 m, hoặc đá phạt gián tiếp (F15) | 0 | 0 | 100: triển khai như đá phạt giữa sân |
+
+**Hệ số:**
+
+| Mã | Điều kiện | Sút | Treo | Ngắn |
+|---|---|---|---|---|
+| F7 | Quả phạt ở biên (lệch tâm > 15 m) | × 0.15 (góc hẹp) | × 1.4 | × 1 |
+| F8 | Người đá sút tốt (shoot ≥ 85) / kém (< 65) | × 1.6 / × 0.4 | | |
+| F9 | Có skill sút (Thunder Shot, Kaiser Shot) | × 1.3 | | |
+| F10 | Người đá chuyền dài tốt (longPass ≥ 80) / kém (< 60) | | × 1.2 / × 0.7 | |
+| F11 | Trong vòng cấm đội mình thắng không chiến rõ (người đánh đầu tốt nhất hơn hậu vệ tốt nhất) / thua rõ | | × 1.3 / × 0.7 | |
+| F12 | HLV đưa nhiều người lên đá phạt / ít người | | × 1.3 / × 0.7 | × 0.8 / × 1.3 |
+| F13 | Đang thua, từ phút 80 | × 1.2 | × 1.3 | × 0.6 |
+| F14 | Đang dẫn, từ phút 80 | × 0.7 | × 0.8 | × 1.5 |
+| F15 | Đá phạt gián tiếp (thường sau việt vị, ở xa khung thành) | × 0 | × 0 | chỉ chuyền ngắn |
+
+**Luật "sút có hợp lý không":** xác suất ghi bàn ước tính của cú sút phạt (công thức T4: 11 % ở 18 m, giảm 0,42 điểm mỗi mét, cộng chỉ số người sút) dưới 3,5 % thì tỉ lệ sút về 0. Vì vậy sút từ ngoài 32 m gần như chỉ dành cho người sút rất tốt.
+
+**Thực hiện từng cách:**
+
+| Cách | Diễn biến |
+|---|---|
+| Sút | Như T4: vào, trúng rào bật ra, thủ môn cứu / đẩy ra, cột dọc, chệch |
+| Treo | Chọn một trong ba điểm: cột gần 40 %, chấm penalty 35 %, cột xa 25 %. Đồng đội đánh đầu tốt nhất gần điểm đó tranh với hậu vệ tốt nhất gần đó. Đá càng xa (> 35 m) bóng càng kém chính xác: khả năng đồng đội thắng giảm 1 điểm mỗi mét. Thua thì hậu vệ phá ra (A3 / A4) |
+| Ngắn | Chuyền cho người đứng gần (8–12 m), rồi đội triển khai tiếp như bóng sống |
+
+**Đội hình chuẩn bị:** ngoài người trong vòng cấm và hàng rào, luôn có **một người đứng cách bóng 8–12 m**, lệch về phía trung lộ, để nhận chuyền ngắn.
+
+**Kỳ vọng (batch sim):** đá phạt 25–36 m: sút 20–40 %, treo 35–50 %, chuyền ngắn 20–40 %. Đá phạt 36–45 m: không sút.
+
+**Trạng thái:** ✅ (`chooseFreeKickOption`, test `match-free-kick.test.js`). Đo 100 trận:
+
+| Khoảng cách | Trước: sút / treo / ngắn | Sau: sút / treo / ngắn |
+|---|---|---|
+| ≤ 22 m | 92 / 8 / 0 % | 70 / 10 / 20 % |
+| 22–27 m | 68 / 32 / 0 % | 57 / 21 / 21 % |
+| 27–32 m | 35 / 65 / 0 % | 26 / 44 / 29 % |
+| 32–36 m | 17 / 83 / 0 % | 9 / 51 / 40 % |
+| 36–45 m | 0 / 100 / 0 % | 0 / 61 / 39 % |
+
+Chuyền ngắn luôn tới người đứng cạnh bóng (7–9 m) và đội giữ được bóng. Bàn từ đá phạt trực tiếp: 0,10 → 0,07 mỗi trận.
+
+### 25.14 Ai được sút, và người cầm bóng nhìn thấy gì
+
+> Đặc tả viết trước khi code (2026-12-17). Đo 30 trận: khi đã vào trong 22 m, LW / RW sút ngang tiền đạo (28–50 % số lần cầm bóng). Nhưng từ 22–30 m họ gần như không bao giờ sút (0–4 %), vì tầm sút theo vị trí đang là luật cứng: W 22 m, CB 11 m, DM 19 m; vượt tầm là không được sút dù cơ hội tốt. Ngoài ra AI tấn công coi LM / RM là CM, nên cầu thủ chạy cánh trong 4-4-2, 3-5-2… không có hành vi của W.
+
+**Nguyên tắc:** cơ hội quyết định có sút hay không. Vị trí chỉ đẩy tỉ lệ lên xuống, và càng có cơ hội rõ thì vị trí càng ít ảnh hưởng.
+
+| Mã | Luật |
+|---|---|
+| Q1 | **Tầm sút theo vị trí là tầm "thoải mái", không phải giới hạn.** Ai cũng có lựa chọn sút trong 34 m nếu có đường sút. Vượt tầm của vị trí thì mỗi mét trừ 3 điểm, nên CB sút từ 16 m vẫn có (hiếm), từ 25 m gần như không |
+| Q2 | **Cơ hội lớn xoá khác biệt vị trí.** Điểm cộng / trừ theo vị trí (R1, R3, tầm sút Q1) giảm dần theo xG và mất hẳn từ xG 0.25. CB trống trước khung thành sau phạt góc vẫn sút như tiền đạo |
+| Q3 | **Cú sút phải hợp lý:** xG dưới ngưỡng tối thiểu (2.5 %) thì không sút, ở mọi vị trí |
+| Q4 | **W cắt vào trong.** Ở 1/3 cuối, cầu thủ chạy cánh có thêm hướng dẫn bóng chéo vào trong về phía rìa vòng cấm, ưu tiên khi cắt vào thì sút bằng chân thuận (LW thuận chân phải, RW thuận chân trái). Đi dọc biên để tạt vẫn là một lựa chọn |
+| Q5 | LM / RM được đối xử như W trong AI tấn công (dẫn bóng, rê, sút, chạy chỗ) |
+
+**Tầm nhìn: chỉ chọn đường chuyền mình nhìn thấy.**
+
+| Mã | Luật |
+|---|---|
+| Q6 | Đồng đội trong 15 m luôn được nhìn thấy |
+| Q7 | Phía trước mặt (lệch ≤ 35° so với hướng nhìn) luôn thấy trong 15 m + vision·0.35 m (vision 80 → 43 m, vision 50 → 32 m). Ngoài góc đó, hoặc xa hơn, khả năng nhìn thấy giảm theo khoảng cách; vision cao thì giảm chậm: ở 30 m lệch sang bên, vision 80 thấy ~85 %, vision 50 thấy ~70 %; ở 45 m, vision 90 thấy ~50 %, vision 50 thấy ~15 % |
+| Q8 | Đồng đội phía sau lưng (lệch hướng mặt > 100°) khó thấy hơn, trừ người vision cao |
+| Q9 | Bị ép sát thì tầm nhìn hẹp lại |
+| Q10 | Đường chuyền không nhìn thấy không được xét. Nếu không còn đường chuyền tốt, người cầm bóng dẫn, che bóng, hoặc **sút nếu trong tầm và cú sút hợp lý** (Q3) |
+
+Bốc thăm tất định theo nhịp và người nhận, nên cùng một nhịp không đổi kết quả.
+
+**Dẫn tiếp hay sút khi hậu vệ đuổi phía sau** (bổ sung cho S1, 25.3). Lỗi thấy trên UI: tiền đạo dẫn bóng trước, hai hậu vệ đuổi phía sau còn cách khá xa, vậy mà tiền đạo vẫn sút xa với tỉ lệ vào thấp. Nguyên nhân: S1 tắt hẳn khi có đối thủ trong 7 đv, **kể cả người đang đuổi phía sau**.
+
+| Mã | Luật |
+|---|---|
+| Q11 | Chỉ đối thủ **phía trước** (đứng giữa bóng và khung thành, hoặc ngang hàng và đang áp vào) mới là sức ép chặn S1. Người đuổi phía sau không chặn việc dẫn tiếp |
+| Q12 | **Người đuổi có kịp không:** so tốc độ người đuổi với tốc độ dẫn bóng (speed, tăng tốc, rê bóng). Nếu tới điểm sút tốt hơn mà người đuổi chưa kịp áp sát thì dẫn tiếp; sức ép lúc sút sau được ước tính từ khoảng cách còn lại lúc đó |
+| Q13 | **Tự tin:** người nhanh hoặc rê bóng giỏi cần ít lợi thế hơn để quyết định dẫn tiếp, và ít bị mất bóng khi dẫn |
+| Q14 | Sút ngay khi: có hậu vệ phía trước áp sát trong ~3 m; người đuổi sẽ bắt kịp trước điểm sút tốt hơn; thủ môn lao ra (G6); hoặc vị trí hiện tại đã đủ tốt (xG bây giờ ≥ xG sau khi dẫn) |
+
+**Kỳ vọng (batch sim):**
+- Cú sút mỗi cầu thủ mỗi trận: W ≥ 0.5 × ST.
+- CB, FB, DM vẫn có cú sút trên 200 trận (> 0), phần lớn từ trong 16 m.
+- Tổng cú sút 10–15, bàn thắng 1.2–1.9 mỗi trận.
+- Người vision thấp chuyền dài ít hơn người vision cao.
+
+### 25.15 Đối mặt thủ môn: sút khi góc còn rộng
+
+> Đặc tả viết trước khi code (2026-12-17). Lỗi thấy trên UI: cầu thủ đối mặt thủ môn dẫn bóng quá sâu vào vòng cấm thay vì sút khi góc còn rộng; vào sâu thì thủ môn đã áp sát, che gần hết khung thành, cuối cùng lại phải chuyền. Nguyên nhân: cả AI lẫn engine đều không tính vị trí thủ môn khi đánh giá cú sút, nên luôn nghĩ "càng gần càng dễ vào".
+
+**Góc trống:** nhìn từ người sút, khung thành chiếm một góc; thủ môn (thân người và tầm với ~1.6 m mỗi bên) che một phần của góc đó. `phần trống = 1 − góc bị che / góc khung thành`. So với lúc thủ môn đứng giữa khung thành ở chỗ thủ môn thường đứng (cách vạch bằng 1/4 khoảng cách sút, từ 1 đến 4.5 m), phần trống này nhân vào khả năng ghi bàn (từ 0.1 đến 1.4 lần).
+
+| Mã | Tình huống | Quyết định |
+|---|---|---|
+| O1 | Thủ môn còn ở gần vạch, người sút cách 12–18 m, góc rộng | **Sút**. Dẫn thêm chỉ làm thủ môn kịp lao ra |
+| O2 | Thủ môn đứng yên trên vạch, người sút còn xa (> 18 m), không ai đuổi kịp | Dẫn thêm vài bước rồi sút (S1, Q11–Q13) |
+| O3 | Thủ môn đã lao ra áp sát (≤ 4 m), lệch một bên | Sút vào phía trống, hoặc lốp bóng nếu người sút kỹ thuật tốt |
+| O4 | Thủ môn áp sát, che kín khung thành, có đồng đội trống bên cạnh | Chuyền ngang cho đồng đội sút vào khung thành trống (OVL-13) |
+| O5 | Đang dẫn chéo ra biên | Góc hẹp dần: AI thấy xG giảm theo từng bước nên sút sớm hoặc trả lại, không dẫn ra sát đường biên ngang |
+
+**Khi đánh giá "dẫn thêm rồi sút" (S1):** dự đoán thủ môn lao về phía bóng trong lúc người kia dẫn (khoảng 6 đv/s, tối đa ~12 đv khỏi vạch), rồi tính góc trống ở điểm sút sau.
+
+**Engine:** khả năng vào thật của cú sút cũng nhân hệ số góc trống này, để AI và kết quả trận đấu khớp nhau.
+
+### 25.16 Thổi hết hiệp: chỉ khi không bên nào đang có lợi thế
+
+> Đặc tả viết trước khi code (2026-12-17). Trước đây hết 45:00 / 90:00 là thổi ngay, kể cả khi bóng đang trong vòng cấm hay đang chờ đá penalty.
+
+| Mã | Lúc hết giờ | Thổi? |
+|---|---|---|
+| E1 | Bóng ở 1/3 giữa sân, không đội nào đang phản công | Thổi |
+| E2 | Bóng ở 1/3 cuối sân của một trong hai đội (đang tấn công, bóng bật ra, vừa sút) | Chờ |
+| E3 | Phản công đang diễn ra: người cầm bóng đã qua giữa sân và chỉ còn ≤ 3 hậu vệ phía trước | Chờ |
+| E4 | Bóng chết: phát bóng lên, ném biên hoặc đá phạt ở phần sân nhà của đội được hưởng | Thổi |
+| E5 | Chờ đá phạt góc, đá phạt ở phần sân đối phương, ném biên ở 1/3 cuối | Chờ tới khi pha bóng kết thúc |
+| E6 | Penalty đã thổi | **Luôn cho đá xong** rồi mới thổi |
+| E7 | Đã quá giờ hơn 2 phút (theo đồng hồ trận) | Thổi ở lúc đầu tiên không có penalty đang chờ |
+
+Đồng hồ vẫn chạy trong lúc chờ; hiệp 2 vẫn bắt đầu từ 45:00.
+
+### 25.17 Hậu vệ đứng trước khung thành chỉ che một phần
+
+> Đặc tả viết trước khi code (2026-12-17). Lỗi thấy trên UI: có hậu vệ đứng trước khung thành là cú sút gần như không bao giờ vào. Đo 60 trận: cú sút có hậu vệ trên đường bóng bị chặn 51 %; khi không bị chặn, khả năng vào vẫn bị trừ thêm tới 0.2 (gần bằng toàn bộ khả năng vào), nên gần như chắc chắn không thành bàn. Tổng cộng 33 % cú sút bị chặn; mức thường gặp ngoài đời là khoảng 25 %.
+
+**Nguyên tắc:** khung thành có chiều rộng và chiều cao; giao diện 2D không cho thấy. Một hậu vệ chỉ che được một phần góc sút, người sút nhắm vào phần còn trống.
+
+| Mã | Luật |
+|---|---|
+| D9 | Mỗi hậu vệ (không tính thủ môn) giữa người sút và khung thành che một góc: thân người ±0.75 m, thêm ±0.75 m nếu đứng trong 5 m trước người sút (đưa chân chặn) |
+| D10 | **Chiều cao:** hậu vệ càng xa người sút thì bóng càng dễ đi bổng qua người. Phần che được nhân 0.95 (trong 3 m), 0.8 (3–8 m), 0.6 (xa hơn) |
+| D11 | Nhiều hậu vệ: cộng phần che của họ (phần chồng lên nhau chỉ tính một lần) |
+| D12 | Khả năng cú sút trúng hậu vệ = phần che (tối đa 75 %) |
+| D13 | Không trúng hậu vệ thì bóng đi vào phần trống: **không trừ thêm**. Khả năng vào chỉ còn phụ thuộc thủ môn (25.15) và chất lượng cú sút |
+| D14 | AI dùng cùng cách tính để đánh giá đường sút, nên có hậu vệ trước mặt mà góc còn rộng thì vẫn sút |
+
+**Kỳ vọng:** khoảng 22–28 % cú sút bị chặn; cú sút có hậu vệ trên đường bóng vẫn thành bàn ở mức thấp hơn nhưng không bằng 0.
+
+### 25.18 Thủ môn bắt dính hay đẩy ra
+
+> Đặc tả viết trước khi code (2026-12-17). Đo 60 trận: thủ môn đẩy ra 82 %, chỉ bắt dính 18 %; khi đẩy, bóng rơi trước mặt khung thành tới 42 % số lần với cú sút vào giữa. 65 % bóng đẩy ra thuộc về đội phòng ngự.
+
+| Mã | Tình huống | Kết cục |
+|---|---|---|
+| G8 | Sút xa (> 18 m), vào giữa, không quá căng | **Bắt dính** là chính (~65–75 %) |
+| G9 | Sút gần (< 10 m), căng, vào góc | Phần lớn là đẩy ra (bắt dính ~20–30 %) |
+| G10 | Thủ môn bắt bóng tốt (gkKeeping, gkReach cao) | Bắt dính nhiều hơn |
+| G11 | Đẩy ra: hướng bóng | Sang hai bên là chính; ra sau vạch (phạt góc) khi cú sút vào góc; rơi trước mặt khung thành ít hơn (~25 % với cú sút vào giữa, ~8 % với cú sút vào góc), nhiều hơn khi thủ môn bắt bóng kém |
+
+**Kỳ vọng:** thủ môn bắt dính 45–55 % số pha cứu thua.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
@@ -2293,18 +2519,20 @@ Nhờ bị bám sát, đường phất dài có xác suất thành công thấp 
 
 ### 26.8 Mục tiêu cân bằng
 
-Cột "Trước" đo trên 20 trận lúc viết đặc tả. Cột "Mục tiêu" là mục tiêu thiết kế của game, không phải số liệu giải đấu thật.
+Cột "Trước" đo trên 20 trận lúc viết đặc tả. Cột "Sau" đo ngày 2026-12-17 trên code đã gộp cả phòng ngự khu vực: cú sút và bàn thắng lấy từ 200 trận, các chỉ số còn lại từ 30 trận. Cột "Mục tiêu" là mục tiêu thiết kế của game, không phải số liệu giải đấu thật.
 
-| Chỉ số (mỗi trận) | Trước | Mục tiêu |
-|---|---|---|
-| Giành bóng ở Z1 rồi phất dài trong vài nhịp đầu | 28 % | ≤ 15 % |
-| Giành bóng ở Z1 rồi mất lại trước khi qua giữa sân | 52 % | ≤ 38 % |
-| Lên được giữa sân bằng phối hợp so với bằng phất dài | 2.2 : 2.25 | ≥ 2 : 1 |
-| Tỉ lệ chuyền dài trong các đường chuyền ở Z1 | 23 % | ≤ 14 % |
-| Tiền đạo / cánh có bóng mà có tiền vệ trong 17 m | 72 % | ≥ 85 % |
-| Tiền đạo / cánh chuyền về hậu vệ xa > 25 m | 0.85 | ≤ 0.3 |
-| Sút từ ≥ 16 m khi vòng cấm đông | 0.65 | ≤ 0.4 |
-| Cú sút / bàn thắng | 11.3 / 1.4 | 10–15 / 1.2–1.9 |
+| Chỉ số (mỗi trận) | Trước | Sau | Mục tiêu |
+|---|---|---|---|
+| Giành bóng ở Z1 rồi phất dài trong vài nhịp đầu | 28 % | 14 % ✅ | ≤ 15 % |
+| Giành bóng ở Z1 rồi mất lại trước khi qua giữa sân | 52 % | 41 % 🟡 | ≤ 38 % |
+| Lên được giữa sân bằng phối hợp so với bằng phất dài | 2.2 : 2.25 | 4.2 : 1 ✅ | ≥ 2 : 1 |
+| Tỉ lệ chuyền dài trong các đường chuyền ở Z1 | 23 % | 9 % ✅ | ≤ 14 % |
+| Tiền đạo / cánh có bóng mà có tiền vệ trong 17 m | 72 % | 60 % 🟡 | ≥ 85 % |
+| Tiền đạo / cánh chuyền về hậu vệ xa > 25 m | 0.85 | 0.33 🟡 | ≤ 0.3 |
+| Sút từ ≥ 16 m khi vòng cấm đông | 0.65 | 0.07 ✅ | ≤ 0.4 |
+| Cú sút / bàn thắng | 11.3 / 1.4 | 10.2 / 1.36 ✅ | 10–15 / 1.2–1.9 |
+
+Chỉ số tiền vệ hỗ trợ tụt khi có phòng ngự khu vực: hai hàng ngang của đối thủ chặn tiền vệ ở giữa. Tiền vệ được giao đúng điểm đứng (cách tiền đạo khoảng 12 m) nhưng tới chậm.
 
 ### 26.9 Phá hàng thủ đã vào vị trí
 
@@ -2319,3 +2547,93 @@ Khi hàng thủ giữ đúng cự ly (25.10, M10–M15), chuyền ngắn và d�
 | K12 | Bóng chọc khe bay sau lưng hậu vệ | Hậu vệ phải **xoay người** nên chậm hơn người đang chạy đà; hậu vệ đã chạy lùi sẵn thì không bị chậm |
 
 Hệ quả mong muốn: tạt, chọc khe và việt vị tăng lên; sút xa khi vòng cấm đông vẫn hiếm (K1).
+
+Trạng thái: ✅ K8–K12 (`match-chance-creation.util.ts`; người nhận nước rút theo bóng chọc khe). Đo 30 trận: 13 đường chọc khe và 3,8 quả tạt mỗi trận; 1,3 lần việt vị.
+
+## 27. Tiền vệ theo vị trí: DM, CM, AM
+
+> Đặc tả viết trước khi code (plan.md Phase 10). Trạng thái dùng cùng ký hiệu với mục 25: ✅ / 🟡 / 🆕.
+
+### 27.1 Nguyên tắc: xu hướng, không phải luật cấm
+
+- Vị trí chỉ **đẩy tỉ lệ** lên hoặc xuống. CM vẫn sút và vẫn vào vòng cấm, chỉ ít hơn AM. DM vẫn có thể ghi bàn, chỉ hiếm.
+- Không có lựa chọn nào bị khoá theo vị trí. Xu hướng được áp theo ba cách:
+  1. **Điểm cộng / trừ** vào điểm của từng lựa chọn (mục 12). Nhiễu ngẫu nhiên vẫn giữ nguyên, nên lựa chọn kém hơn vẫn thỉnh thoảng được chọn.
+  2. **Trọng số** khi chọn người làm một việc (ai vào vòng cấm, ai chạy sau lưng hàng thủ, ai phản pressing). Chọn bằng số ngẫu nhiên tất định, giữ nguyên trong một pha bóng để không đổi qua đổi lại.
+  3. **Điểm đứng** theo nhiệm vụ N6 / N8 / N10 (26.3).
+- Chỉ số và tính cách cầu thủ vẫn quyết định nhiều hơn vị trí. Một CM sút xa giỏi sẽ sút nhiều hơn một AM sút kém.
+- Vị trí lấy từ vị trí HLV xếp (CDM / CM / AM). Ô trên sơ đồ chỉ là nơi đứng mặc định.
+
+### 27.2 Bảng xu hướng
+
+**Khi đội có bóng, người đang cầm bóng:**
+
+| Mã | Xu hướng | DM | CM | AM |
+|---|---|---|---|---|
+| R1 | Điểm cộng khi sút | −5 | 0 | +5 |
+| R2 | Tầm sút tối đa (m, 1.3) | 19 | 20 | 23 |
+| R3 | Thêm cho cú sút từ ≥ 20 m | −4 | 0 | +4 |
+| R4 | Dẫn bóng (hệ số, đã có) | 0.62 | 0.86 | 0.98 |
+| R5 | Rê qua người (hệ số, đã có) | 0.38 | 0.68 | 0.94 |
+| R6 | Chuyền giữ bóng: ngang, về, ra biên khi chắc ăn | +4 | +2 | 0 |
+| R7 | Chuyền quyết định: chọc khe, xuyên tuyến, đường chuyền tạo cơ hội | −3 | +1 | +5 |
+| R8 | Giữ nhịp: giữ bóng / chờ khi không có phương án rõ ràng tốt hơn | +2 | +3 | 0 |
+| R9 | Đổi cánh | +3 | +3 | 0 |
+
+**Khi đội có bóng, không cầm bóng:**
+
+| Mã | Xu hướng | DM | CM | AM |
+|---|---|---|---|---|
+| R10 | Nhiệm vụ ưu tiên (26.3) | N6 | N8 | N10 |
+| R11 | Chỗ đứng khi tiền đạo / cánh có bóng | Sau bóng 18–24 m, giữa sân, chắn đường phản công | Cạnh bóng 10–14 m, chéo về phía trong | **Ngay sau hoặc cạnh tiền đạo 8–12 m**, khe giữa hai tuyến: nhận bóng nhả lại và sút |
+| R12 | Trọng số được chọn vào vòng cấm khi bóng ở Z3 (ST = 1, W = 0.6) | 0.12, chỉ ô rìa vòng cấm | 0.35 | 0.8 |
+| R13 | Trọng số chạy sau lưng hàng thủ (ST = 1) | 0.1 | 0.4 | 0.75 |
+| R14 | Đứng rìa vòng cấm chờ bóng bật ra / căng ngược | Hiếm | Đôi khi | Thường xuyên |
+
+**Khi đội không có bóng:**
+
+| Mã | Xu hướng | DM | CM | AM |
+|---|---|---|---|---|
+| R15 | Được chọn làm người áp sát ở trung lộ (M10) | Cao | Vừa | Thấp, trừ khi bóng ở phần sân đối phương |
+| R16 | Ra chân tắc bóng khi trong tầm | +25 % | 0 | −20 % |
+| R17 | Chắn đường chuyền vào chân tiền đạo (X7) | Luôn ưu tiên | Khi ở gần | Hiếm |
+| R18 | Phản pressing ngay sau khi mất bóng (X1) | Ít: giữ vị trí trước hàng thủ | Vừa | Nhiều |
+| R19 | Lùi về khi bị phản công | Nước rút về trước hàng thủ ngay | Nước rút nếu bị vượt qua | Chạy nhẹ; ở lại làm điểm phản công khi đội đã đủ người phía sau |
+| R20 | Lấp chỗ trung vệ bị kéo ra ngoài | Có | Không | Không |
+| R21 | Chỗ đứng trong khối phòng ngự có tổ chức (M12, M13) | Trong hàng tiền vệ, chắn trước hàng hậu vệ | Trong hàng tiền vệ | **Không đứng trong hàng tiền vệ:** đứng trước hàng đó 6–10 m, giữa hàng tiền vệ và tiền đạo (hình 4-4-1-1 / 4-1-4-1), chắn DM đối phương, sẵn sàng phản công. Chỉ lùi vào hàng khi bóng ở 1/3 sân nhà và thiếu người |
+
+### 27.3 Tiền vệ hỗ trợ tiền đạo
+
+Đo ngày 2026-12-17: tiền vệ được giao đúng điểm đứng (cách tiền đạo khoảng 12 m) nhưng thực tế cách 18–20 m. Có ba nguyên nhân:
+
+- Trong khung chuyền, dẫn bóng và sút, điểm đến của đồng đội đi qua một nhánh riêng không xét mức khẩn cấp, nên tiền vệ chỉ chạy nhẹ dù đã được đánh dấu "cần tới ngay".
+- Vai N8 đổi người gần như mỗi nhịp vì chỉ xét ai gần bóng nhất. Người vừa chạy được nửa đường lại bị đổi sang việc khác.
+- N10 luôn ra khe phía xa bóng, kể cả khi tiền đạo đang cần người nhả bóng.
+
+| Mã | Luật |
+|---|---|
+| N44 | Bóng đang bay tới tiền đạo / cánh, hoặc họ đang có bóng, mà N8 cách > 10 m (N6 > 23 m): người đó **nước rút** tới điểm hỗ trợ. Áp dụng ở **mọi** loại khung hình |
+| N45 | **Giữ nhiệm vụ:** N8 của nhịp trước giữ vai cho tới khi một tiền vệ khác gần bóng hơn ≥ 6 đv |
+| N46 | **Chuyền rồi đi:** tiền vệ vừa chuyền cho tiền đạo được ưu tiên làm N8, nếu không xa bóng hơn người kia ≥ 6 đv |
+| N47 | AM (N10) khi tiền đạo / cánh có bóng ở Z2 / Z3: đứng khe ngay sau hoặc cạnh người đó 8–12 m, phía trong (R11) |
+| N48 | Ngoài các việc trên, cầu thủ tấn công cách điểm đến ≥ 4 đv thì chạy nhẹ, không đi bộ (25.10: không ai đứng chờ) |
+| N49 | **CAM luôn là N10.** Vai được chia theo thứ tự: CAM nhận N10 trước; DM (nếu có) nhận N6; CM gần bóng nhất nhận N8. Đội chỉ có CM và CAM ở trung tâm: CM làm N8 (hoặc N6 khi bóng ở Z1), CAM vẫn đá cao. CAM chỉ làm N8 khi không còn tiền vệ nào khác. Đo 2026-12-17: trước khi sửa, CAM làm N8 68 % và N6 9 % thời gian, nên đứng sau tiền đạo tới 20 m |
+| N50 | CAM làm N10 khi bóng ở Z2 và người cầm bóng không phải tiền đạo: đứng **khe giữa hai tuyến của đối thủ**, lệch nhẹ về phía bóng, trước bóng khoảng 13 đv, sau tiền đạo 8–12 m |
+
+Ô vòng cấm theo vị trí (R12): ST ưu tiên cột gần, W cột xa, CAM chấm penalty rồi rìa vòng cấm, CM rìa vòng cấm, DM chỉ rìa vòng cấm. Người được chọn bốc thăm một lần mỗi pha bóng, nên cùng một pha không đổi người.
+
+Lỗi phụ đã sửa: ở phạt góc, nếu ít người vào vòng cấm thì những người còn lại không có chỗ đứng và giữ điểm đến cũ ngay sát vạch khung thành. Giờ ai không vào vòng cấm cũng có một chỗ đứng ngoài vòng cấm.
+
+### 27.4 Mục tiêu cân bằng
+
+Batch sim phải có đủ DM / CM / AM: mỗi đội ngẫu nhiên một kiểu tuyến giữa (toàn CM; có một DM; có một AM; có DM và AM).
+
+| Chỉ số (mỗi cầu thủ, mỗi trận) | Mục tiêu |
+|---|---|
+| Cú sút | AM ≥ 1.6 × CM; DM ≤ 0.5 × CM và vẫn > 0 trên 200 trận |
+| Số khung hình có mặt trong vòng cấm khi đội ở Z3 | AM > CM > DM > 0 |
+| Tắc bóng + cắt bóng | DM ≥ 1.3 × CM; AM ≤ 0.8 × CM |
+| Số đường chuyền | CM nhiều nhất trong ba vị trí; DM có tỉ lệ chuyền thành công cao nhất |
+| Đường chuyền dẫn tới cú sút trong 3 nhịp | AM nhiều nhất |
+| Tiền đạo / cánh có bóng mà có tiền vệ trong 17 m | ≥ 85 % |
+| Chỉ số chung (26.8: cú sút, bàn thắng, chuyền về hậu vệ xa…) | Không xấu đi |

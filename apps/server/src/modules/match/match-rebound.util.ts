@@ -60,10 +60,11 @@ export const REBOUND_BALANCE = Object.freeze({
   blockReboundMin: 3,
   blockReboundMax: 9,
   /** Parries: shares for a shot at the body → a shot into the corner. */
-  parryBehindShareCentre: 0.2,
-  parryBehindShareCorner: 0.42,
-  parryFrontShareCentre: 0.42,
-  parryFrontShareCorner: 0.1,
+  // logic.md 25.18 G11: mostly to the sides; in front of goal less often.
+  parryBehindShareCentre: 0.22,
+  parryBehindShareCorner: 0.4,
+  parryFrontShareCentre: 0.28,
+  parryFrontShareCorner: 0.08,
   /** How much a poor handler adds to the front share. */
   parryHandlingWeight: 0.14,
   /** Of the shots that miss the target, how many hit the frame. */

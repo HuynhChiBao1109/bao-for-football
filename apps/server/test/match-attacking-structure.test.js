@@ -32,10 +32,13 @@ function player(id, role, x, y, overrides = {}) {
     preferredFoot: overrides.preferredFoot ?? "right",
     stamina: overrides.stamina ?? 0.9,
     stats: {
-      pass: 80,
-      longPass: 78,
+      lowPass: 80,
+      loftedPass: 78,
       vision: 82,
-      shoot: 74,
+      finish: 74,
+      heading: 72,
+      jumping: 72,
+      kickingPower: 74,
       balance: 78,
       dribbling: 76,
       acceleration: 78,
@@ -170,7 +173,7 @@ test("a defender prefers a safe midfield connection over a direct pass that skip
 });
 
 test("direct play remains available against a high line when no safe midfield outlet exists", () => {
-  const carrier = player(1, "CB", 50, 76, { stats: { longPass: 92, vision: 90 } });
+  const carrier = player(1, "CB", 50, 76, { stats: { loftedPass: 92, vision: 90 } });
   const striker = player(4, "ST", 50, 48, {
     velocity: { x: 0, y: -4 },
     stats: { acceleration: 91, speed: 92 },
@@ -198,13 +201,13 @@ test("direct play remains available against a high line when no safe midfield ou
 
 test("Shoot is absent outside the role/attribute range and records explicit penalties inside it", () => {
   const carrier = player(7, "CM", 50, 56, {
-    stats: { shoot: 66, longShots: 48, shotPower: 60, technique: 68, composure: 70 },
+    stats: { finish: 66, longShots: 48, shotPower: 60, technique: 68, composure: 70 },
   });
   const far = situation({ carrier, ball: carrier.position, teammates: [carrier, player(8, "CM", 35, 58)] });
   assert.equal(generateAttackingOptions(far).some((option) => option.kind === "shoot"), false);
 
   const closer = player(11, "ST", 54, 20, {
-    stats: { shoot: 88, longShots: 82, shotPower: 87, technique: 85, composure: 86 },
+    stats: { finish: 88, longShots: 82, shotPower: 87, technique: 85, composure: 86 },
   });
   const closeSituation = situation({
     carrier: closer,
@@ -225,7 +228,7 @@ test("a newly received ball makes a routine shot less attractive during control-
   // plan.md 1.3: first-time shots are allowed, but a routine (xG < 0.2) shot
   // straight after receiving loses utility compared with a settled carrier.
   const carrier = player(11, "ST", 50, 21, {
-    stats: { shoot: 82, longShots: 74, shotPower: 82, technique: 80, composure: 80 },
+    stats: { finish: 82, longShots: 74, shotPower: 82, technique: 80, composure: 80 },
   });
   const base = {
     carrier,
@@ -315,10 +318,13 @@ test("an extended live simulation circulates frequently and uses midfield receiv
       skills: [],
       skillSlugs: [],
       stats: {
-        pass: 78,
-        longPass: 76,
+        lowPass: 78,
+        loftedPass: 76,
         vision: 79,
-        shoot: role === "ST" ? 88 : 72,
+        finish: role === "ST" ? 88 : 72,
+        heading: 72,
+        jumping: 72,
+        kickingPower: 74,
         tackle: role === "CB" ? 84 : 72,
         balance: 78,
         dribbling: 76,

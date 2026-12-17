@@ -27,6 +27,9 @@ export type InterceptionDefender = {
   speed: number;
   acceleration: number;
   tackle: number;
+  /** logic.md 5.0: the aerial contest uses jump and heading when known. */
+  jumping?: number;
+  heading?: number;
 };
 
 export type PassInterceptionStyle =
@@ -168,6 +171,15 @@ function qualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
   return clamp(1 + (defender.tackle - passerAccuracy) / 160, 0.7, 1.3);
 }
 
+/** In the air the defender's jump and heading count as much as his tackling. */
+function aerialQualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
+  const aerial =
+    defender.jumping != null && defender.heading != null
+      ? defender.tackle * 0.3 + defender.jumping * 0.4 + defender.heading * 0.3
+      : defender.tackle;
+  return clamp(1 + (aerial - passerAccuracy) / 160, 0.7, 1.3);
+}
+
 /** K12: a defender caught square has to turn; one already running back does not. */
 function getTurnDelay(input: PassInterceptionInput, defender: InterceptionDefender) {
   if (input.passStyle !== "through") return 0;
@@ -256,7 +268,7 @@ function aerialCandidate(
   const base = balance.aerialBaseChance[input.passStyle] ?? balance.aerialBaseChance.long;
   const chance =
     clamp(base + advantage / balance.aerialDistanceScale, 0, balance.maxAerialChance) *
-    qualityFactor(defender, input.passerAccuracy);
+    aerialQualityFactor(defender, input.passerAccuracy);
   return chance > 0
     ? {
         defenderId: defender.id,

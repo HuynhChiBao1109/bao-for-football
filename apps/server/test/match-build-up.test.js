@@ -41,10 +41,10 @@ const player = (id, role, x, y, overrides = {}) => ({
   preferredFoot: "right",
   stamina: 0.9,
   stats: {
-    pass: 80,
-    longPass: 78,
+    lowPass: 80,
+    loftedPass: 78,
     vision: 80,
-    shoot: 78,
+    finish: 78,
     balance: 78,
     dribbling: 76,
     acceleration: 78,

@@ -45,6 +45,19 @@ export function trimMatchHistory(history: MatchHistoryFrame[]): MatchHistoryFram
   while (possessionStart > 0 && history[possessionStart - 1].possession === latest.possession) {
     possessionStart -= 1;
   }
+  // Keep the possession run before the latest one too: a first-time rebound
+  // re-runs the tick for the side that won the ball, and its possession count
+  // reaches back into that run (light and full history must agree).
+  if (possessionStart > 0) {
+    const previousPossession = history[possessionStart - 1].possession;
+    possessionStart -= 1;
+    while (
+      possessionStart > 0 &&
+      history[possessionStart - 1].possession === previousPossession
+    ) {
+      possessionStart -= 1;
+    }
+  }
 
   const ownerId = Number(latest.ball?.ownerPlayerId);
   let ownerStart = history.length - 1;

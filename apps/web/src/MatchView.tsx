@@ -2,7 +2,7 @@ import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import './MatchView.css';
-import { useMatchMotion } from './hooks/useMatchMotion';
+import { useMatchMotion, type RenderedMatchSnapshot } from './hooks/useMatchMotion';
 import {
   useResetMatch,
   useStartAutoMatchTick,
@@ -24,6 +24,8 @@ import type { CampaignCompletion, MatchPitchPlayer, MatchSnapshot } from './type
 import { useSession } from './hooks/useSession';
 import { useTactics } from './hooks/useTactics';
 import { TacticsControls } from './components/TacticsControls';
+import { BallParts } from './components/match/BallSphere';
+import { SkillCastLayer } from './components/match/SkillCast';
 import { DEFAULT_TACTICS } from './lib/tactics';
 
 const MATCH_EVENT = {
@@ -440,15 +442,17 @@ const PlayerCircle = memo(function PlayerCircle({
   activeHighlight,
   celebrating,
   slideTackleActive,
+  casting,
   mirrorY,
 }: {
   player: MatchPitchPlayer;
   activeHighlight: boolean;
   celebrating: boolean;
   slideTackleActive: boolean;
+  /** Charging a skill: lit above the frozen pitch. */
+  casting: boolean;
   mirrorY: boolean;
 }) {
-  const style = toPitchPosition(player, mirrorY);
   const teamClass = player.teamSide === 'away' ? 'player-circle--away' : 'player-circle--home';
   const isGoalkeeper = player.position === 'GK';
   const keeperAction =
@@ -459,6 +463,26 @@ const PlayerCircle = memo(function PlayerCircle({
         : player.aiState === 'KEEPER_HOLD'
           ? 'hold'
           : null;
+  const skillCharges = player.skillCharges ?? [];
+  // A full bar wraps the player in the skill's colour until he uses it.
+  const readySkill = player.activeSkill
+    ? null
+    : (skillCharges.find((item) => item.charge >= 100)?.skill ?? null);
+  const stamina =
+    player.stamina === null || player.stamina === undefined ? null : Number(player.stamina);
+  const statusLabel = [
+    stamina !== null ? `thể lực ${Math.round(stamina)}%` : '',
+    ...skillCharges.map(
+      (item) => `nộ ${skillName(item.skill) ?? 'kỹ năng'} ${Math.round(item.charge)}%`,
+    ),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const statusBars = (stamina !== null ? 1 : 0) + skillCharges.length;
+  const style = {
+    ...toPitchPosition(player, mirrorY),
+    '--status-bars': statusBars,
+  } as CSSProperties;
   const diveDirection =
     Number(player.move?.directionX ?? player.vx ?? 0) < -0.08
       ? 'left'
@@ -476,6 +500,8 @@ const PlayerCircle = memo(function PlayerCircle({
         activeHighlight ? 'player-node--highlight' : '',
         celebrating ? 'player-node--celebrating' : '',
         slideTackleActive ? 'player-node--slide-tackle' : '',
+        casting ? 'player-node--casting' : '',
+        readySkill ? 'player-node--skill-ready' : '',
         player.activeSkill === EPlayerSkill.DRIBBLE_MAGIC ? 'player-node--magic-dribble' : '',
         player.activeSkill === EPlayerSkill.LIGHTNING_DRIBBLE
           ? 'player-node--lightning-dribble'
@@ -489,12 +515,14 @@ const PlayerCircle = memo(function PlayerCircle({
       }
       data-team-side={player.teamSide}
       data-position={player.position}
+      data-ready-skill={readySkill ?? undefined}
       style={style}
       role="img"
-      aria-label={`${player.name}, số ${player.jerseyNumber ?? player.id}, ${player.position}, ${player.teamSide === 'away' ? 'đội khách' : 'đội nhà'}${player.hasBall ? ', đang giữ bóng' : ''}`}
+      aria-label={`${player.name}, số ${player.jerseyNumber ?? player.id}, ${player.position}, ${player.teamSide === 'away' ? 'đội khách' : 'đội nhà'}${player.hasBall ? ', đang giữ bóng' : ''}${statusLabel ? `, ${statusLabel}` : ''}${readySkill ? `, sẵn sàng ${skillName(readySkill) ?? 'kỹ năng'}` : ''}`}
       title={`${player.name} - ${player.position}`}
     >
       <span className="player-ground-ring" aria-hidden="true" />
+      {readySkill ? <span className="player-ready-aura" aria-hidden="true" /> : null}
       <span className="player-control-indicator" aria-hidden="true" />
       <div className={`player-circle ${teamClass}`}>
         {player.avatarUrl ? (
@@ -519,20 +547,27 @@ const PlayerCircle = memo(function PlayerCircle({
         />
       ) : null}
       <span className="player-name">{getPlayerDisplayName(player.name)}</span>
-      {player.skillCharges?.length ? (
-        <div className="player-rage-bars" aria-label={`Nộ kỹ năng của ${player.name}`}>
-          {player.skillCharges.map((item) => (
-            <div
-              className="player-rage-bar"
+      {stamina !== null || skillCharges.length ? (
+        <span className="player-status" aria-hidden="true">
+          {stamina !== null ? (
+            <span
+              className="player-status__bar player-status__bar--stamina"
+              data-level={stamina < 40 ? 'low' : stamina < 60 ? 'mid' : 'high'}
+            >
+              <i style={{ transform: `scaleX(${(Math.min(100, Math.max(0, stamina)) / 100).toFixed(3)})` }} />
+            </span>
+          ) : null}
+          {skillCharges.map((item) => (
+            <span
+              className="player-status__bar player-status__bar--rage"
+              data-skill={item.skill}
               data-ready={item.charge >= 100}
               key={`${player.id}-${item.skill}`}
-              title={`${skillName(item.skill) ?? 'Kỹ năng'} ${Math.round(item.charge)}%`}
             >
-              <span>{skillCode(item.skill)}</span>
-              <i style={{ width: `${Math.min(100, Math.max(0, item.charge))}%` }} />
-            </div>
+              <i style={{ transform: `scaleX(${(Math.min(100, Math.max(0, item.charge)) / 100).toFixed(3)})` }} />
+            </span>
           ))}
-        </div>
+        </span>
       ) : null}
     </div>
   );
@@ -544,6 +579,7 @@ const PlayerLayer = memo(function PlayerLayer({
   highlightedPlayerId,
   celebratingSide,
   slideTackleActorId,
+  castingPlayerId,
   mirrorY,
 }: {
   homePlayers: MatchPitchPlayer[];
@@ -551,6 +587,7 @@ const PlayerLayer = memo(function PlayerLayer({
   highlightedPlayerId?: string | null;
   celebratingSide?: 'home' | 'away' | null;
   slideTackleActorId?: string | null;
+  castingPlayerId?: string | null;
   mirrorY: boolean;
 }) {
   return (
@@ -562,6 +599,7 @@ const PlayerLayer = memo(function PlayerLayer({
           activeHighlight={Boolean(highlightedPlayerId && player.id === highlightedPlayerId)}
           celebrating={Boolean(celebratingSide && player.teamSide === celebratingSide)}
           slideTackleActive={Boolean(slideTackleActorId && player.id === slideTackleActorId)}
+          casting={Boolean(castingPlayerId && String(player.id) === castingPlayerId)}
           mirrorY={mirrorY}
         />
       ))}
@@ -569,21 +607,20 @@ const PlayerLayer = memo(function PlayerLayer({
   );
 });
 
-function Ball({ snapshot, mirrorY }: { snapshot: MatchSnapshot; mirrorY: boolean }) {
-  const currentLateral = clampPercent(snapshot.ball.x);
-  const currentLength = clampPercent(mirrorY ? 100 - snapshot.ball.y : snapshot.ball.y);
-  const sourceLateral = Number.isFinite(snapshot.ball.fromX)
-    ? clampPercent(Number(snapshot.ball.fromX))
-    : currentLateral;
-  const sourceLength = Number.isFinite(snapshot.ball.fromY)
-    ? clampPercent(mirrorY ? 100 - Number(snapshot.ball.fromY) : Number(snapshot.ball.fromY))
-    : currentLength;
-  const lateralDelta = currentLateral - sourceLateral;
-  const lengthDelta = currentLength - sourceLength;
+function Ball({
+  snapshot,
+  charging,
+  mirrorY,
+}: {
+  snapshot: MatchSnapshot & { ball: MatchSnapshot['ball'] & { height?: number } };
+  /** A skill is charging: the ball waits at the player's feet, lit. */
+  charging: boolean;
+  mirrorY: boolean;
+}) {
+  const height = Math.max(0, Number(snapshot.ball.height ?? 0));
   const style = {
     ...toPitchPosition(snapshot.ball, mirrorY),
-    '--ball-trail-angle-portrait': `${Math.atan2(lengthDelta, lateralDelta) * (180 / Math.PI)}deg`,
-    '--ball-trail-angle-landscape': `${Math.atan2(lateralDelta, lengthDelta) * (180 / Math.PI)}deg`,
+    '--ball-height': height.toFixed(3),
   } as CSSProperties;
   const thunderShot = isThunderShot(snapshot);
   const magicDribble = isMagicDribble(snapshot);
@@ -591,6 +628,7 @@ function Ball({ snapshot, mirrorY }: { snapshot: MatchSnapshot; mirrorY: boolean
   const lightningDribble = isLightningDribble(snapshot);
   const kaiserShot = isKaiserShot(snapshot);
   const eagleEye = isEagleEye(snapshot);
+  const moving = !snapshot.ball.ownerPlayerId || isShotEvent(snapshot) || isPassEvent(snapshot);
 
   return (
     <div
@@ -599,6 +637,9 @@ function Ball({ snapshot, mirrorY }: { snapshot: MatchSnapshot; mirrorY: boolean
         isShotEvent(snapshot) ? 'match-ball--shot' : '',
         isPassEvent(snapshot) ? 'match-ball--pass' : '',
         isTackleEvent(snapshot) ? 'match-ball--tackle' : '',
+        moving && !charging ? 'match-ball--moving' : '',
+        charging ? 'match-ball--charging' : '',
+        height > 0.4 ? 'match-ball--airborne' : '',
         thunderShot ? 'match-ball--thunder' : '',
         magicDribble ? 'match-ball--magic' : '',
         lightningDribble ? 'match-ball--lightning' : '',
@@ -608,10 +649,9 @@ function Ball({ snapshot, mirrorY }: { snapshot: MatchSnapshot; mirrorY: boolean
       ].join(' ')}
       style={style}
       role="img"
-      aria-label="Bóng"
+      aria-label={height > 0.4 ? 'Bóng đang bay' : 'Bóng'}
     >
-      <span className="match-ball__trail" aria-hidden="true" />
-      <span className="match-ball__panel" aria-hidden="true" />
+      <BallParts />
     </div>
   );
 }
@@ -927,7 +967,7 @@ function StadiumCrowd({ side }: { side: 'north' | 'south' }) {
   );
 }
 
-function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
+function MatchPitch({ snapshot }: { snapshot: RenderedMatchSnapshot }) {
   const highlightedPlayerId = snapshot.highlight?.actorPlayerId;
   const mirrorY = snapshot.phase === 'second_half';
   const tunnelActive =
@@ -949,6 +989,10 @@ function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
     ? [...snapshot.homePlayers, ...snapshot.awayPlayers].find(
         (player) => String(player.id) === String(visualOwner.id),
       )
+    : null;
+  const skillCast = snapshot.skillCast ?? null;
+  const castingActor = skillCast?.actorId
+    ? (visualPlayers.find((player) => String(player.id) === skillCast.actorId) ?? null)
     : null;
   const visualSnapshot =
     visualOwner && originalOwner
@@ -975,7 +1019,11 @@ function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
           <span className="technical-area__coach technical-area__coach--one" />
           <span className="technical-area__coach technical-area__coach--two" />
         </div>
-        <div className="match-pitch" data-active-skill={activeSkill}>
+        <div
+          className="match-pitch"
+          data-active-skill={activeSkill}
+          data-skill-phase={skillCast?.phase}
+        >
           <PitchLines />
           <PlayerLayer
             homePlayers={visualHomePlayers}
@@ -983,9 +1031,21 @@ function MatchPitch({ snapshot }: { snapshot: MatchSnapshot }) {
             highlightedPlayerId={highlightedPlayerId}
             celebratingSide={celebratingSide}
             slideTackleActorId={slideTackleActorId}
+            castingPlayerId={skillCast?.phase === 'charge' ? skillCast.actorId : null}
             mirrorY={mirrorY}
           />
-          <Ball snapshot={visualSnapshot} mirrorY={mirrorY} />
+          <SkillCastLayer
+            cast={skillCast}
+            trail={snapshot.ball.trail ?? null}
+            actorStyle={castingActor ? toPitchPosition(castingActor, mirrorY) : null}
+            targetStyle={skillCast ? toPitchPosition(skillCast.target, mirrorY) : null}
+            mirrorY={mirrorY}
+          />
+          <Ball
+            snapshot={visualSnapshot}
+            charging={skillCast?.phase === 'charge'}
+            mirrorY={mirrorY}
+          />
           <SkillOverlay skill={activeSkill} />
           <GoalOverlay
             key={`${snapshot.frameId ?? snapshot.tick ?? 'goal'}-${snapshot.homeScore}-${snapshot.awayScore}`}
@@ -1053,6 +1113,7 @@ export function MatchView() {
   const resetMatch = useResetMatch(matchId);
   const renderedSnapshot = useMatchMotion(snapshot, {
     onTickComplete: ackActiveTick,
+    skillCharge: true,
   });
   const isMatchEnded = renderedSnapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);

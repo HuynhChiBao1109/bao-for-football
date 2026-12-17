@@ -20,25 +20,38 @@ export class CampainRepository {
     private readonly teamRepository: Repository<TeamEntity>,
   ) {}
 
+  /**
+   * Campaigns with their matches, but only the match columns the campaign
+   * screens use. Loading the whole match (timeline, snapshot, replay log,
+   * lineups: several MB of JSON) made MySQL fail the ORDER BY with "Out of
+   * sort memory".
+   */
+  private campainWithMatches() {
+    return this.repository
+      .createQueryBuilder("campain")
+      .leftJoinAndSelect("campain.campainMatches", "campainMatch")
+      .leftJoinAndSelect("campainMatch.competitor", "competitor")
+      .leftJoin("campainMatch.match", "match")
+      .addSelect([
+        "match.id",
+        "match.campainId",
+        "match.status",
+        "match.homeTeamId",
+        "match.awayTeamId",
+        "match.homeScore",
+        "match.awayScore",
+        "match.currentMinute",
+        "match.startedAt",
+        "match.endedAt",
+      ]);
+  }
+
   async getListCampainByTeamId(teamId: number) {
-    const listCampain = await this.repository.find({
-      where: {
-        teamId,
-      },
-      relations: {
-        campainMatches: {
-          competitor: true,
-          match: true,
-        },
-      },
-      order: {
-        id: "ASC",
-        campainMatches: {
-          level: "ASC",
-        },
-      },
-    });
-    return listCampain;
+    return this.campainWithMatches()
+      .where("campain.teamId = :teamId", { teamId })
+      .orderBy("campain.id", "ASC")
+      .addOrderBy("campainMatch.level", "ASC")
+      .getMany();
   }
 
   async createCompainNormal(teamId: number): Promise<CampainMatchEntity[]> {
@@ -81,18 +94,9 @@ export class CampainRepository {
   }
 
   async getCompainByTeamAndType(teamId: number, type: ECampainType): Promise<CampainEntity> {
-    const campain = await this.repository.findOne({
-      where: {
-        teamId,
-        type,
-      },
-      relations: {
-        campainMatches: {
-          competitor: true,
-          match: true,
-        },
-      },
-    });
-    return campain;
+    return this.campainWithMatches()
+      .where("campain.teamId = :teamId", { teamId })
+      .andWhere("campain.type = :type", { type })
+      .getOne();
   }
 }

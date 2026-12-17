@@ -58,17 +58,30 @@ export class PlayerEntity extends AbstractEntity {
   })
   bodyType: EPlayerBody;
 
-  @Column({ name: "pass", type: "int", default: 75 })
-  pass: number;
+  // logic.md 5.0. Renamed from pass, long_pass, shoot by migration
+  // 1787491200000-RenamePlayerStatColumns (plan.md 11.3).
+  @Column({ name: "low_pass", type: "int", default: 75 })
+  lowPass: number;
 
-  @Column({ name: "long_pass", type: "int", default: 75 })
-  longPass: number;
+  @Column({ name: "lofted_pass", type: "int", default: 75 })
+  loftedPass: number;
 
   @Column({ name: "vision", type: "int", default: 75 })
   vision: number;
 
-  @Column({ name: "shoot", type: "int", default: 75 })
-  shoot: number;
+  @Column({ name: "finish", type: "int", default: 75 })
+  finish: number;
+
+  // Nullable: older rows have no value yet. Read through resolveHeading,
+  // resolveJumping and resolveKickingPower (player-stats.util.ts).
+  @Column({ name: "heading", type: "int", nullable: true })
+  heading: number | null;
+
+  @Column({ name: "jumping", type: "int", nullable: true })
+  jumping: number | null;
+
+  @Column({ name: "kicking_power", type: "int", nullable: true })
+  kickingPower: number | null;
 
   @Column({ name: "tackle", type: "int", default: 75 })
   tackle: number;

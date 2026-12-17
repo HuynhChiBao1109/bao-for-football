@@ -8,7 +8,11 @@ import {
   TEAM_PLAY_STYLES,
   TeamTactics,
 } from "../../team/team-tactics";
-import { SimulationRosterPlayer, SimulationTeamInput } from "../match-simulation.util";
+import {
+  FORMATION_LAYOUTS,
+  SimulationRosterPlayer,
+  SimulationTeamInput,
+} from "../match-simulation.util";
 import { isSkillAllowedForRole } from "../match-skills.util";
 
 /**
@@ -132,7 +136,7 @@ export const SIM_FORMATIONS: ETeamFormation[] = [
   ETeamFormation.F541,
 ];
 
-export type SimRoleBucket = "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "ST";
+export type SimRoleBucket = "GK" | "CB" | "FB" | "DM" | "CM" | "AM" | "W" | "ST";
 
 export function getSimRoleBucket(role: string | null | undefined): SimRoleBucket {
   const value = String(role ?? "").toUpperCase();
@@ -140,7 +144,8 @@ export function getSimRoleBucket(role: string | null | undefined): SimRoleBucket
   if (value === "CB" || value === "LCB" || value === "RCB") return "CB";
   if (["LB", "RB", "LWB", "RWB"].includes(value)) return "FB";
   if (["CDM", "DM", "LDM", "RDM"].includes(value)) return "DM";
-  if (["CM", "LCM", "RCM", "AM", "CAM"].includes(value)) return "CM";
+  if (["AM", "CAM", "LAM", "RAM"].includes(value)) return "AM";
+  if (["CM", "LCM", "RCM"].includes(value)) return "CM";
   if (["LW", "RW", "LM", "RM"].includes(value)) return "W";
   return "ST";
 }
@@ -148,13 +153,14 @@ export function getSimRoleBucket(role: string | null | undefined): SimRoleBucket
 type StatKey = keyof SimulationRosterPlayer["stats"];
 
 const ROLE_STAT_BIAS: Record<SimRoleBucket, Partial<Record<StatKey, number>>> = {
-  GK: { gkKeeping: 14, gkReflex: 14, gkDiving: 12, gkReach: 12, shoot: -30, dribbling: -20 },
-  CB: { tackle: 10, balance: 4, shoot: -14, dribbling: -8, speed: -2 },
-  FB: { speed: 6, acceleration: 6, stamina: 6, tackle: 4, shoot: -8 },
-  DM: { tackle: 7, pass: 4, longPass: 4, stamina: 6, shoot: -6 },
-  CM: { pass: 7, vision: 7, longPass: 5, stamina: 4 },
-  W: { speed: 8, acceleration: 8, dribbling: 8, shoot: 2, tackle: -10 },
-  ST: { shoot: 12, dribbling: 4, balance: 4, tackle: -14, longPass: -4 },
+  GK: { gkKeeping: 14, gkReflex: 14, gkDiving: 12, gkReach: 12, finish: -30, heading: -20, jumping: 6, kickingPower: 4, dribbling: -20 },
+  CB: { tackle: 10, balance: 4, heading: 10, jumping: 8, finish: -14, dribbling: -8, speed: -2 },
+  FB: { speed: 6, acceleration: 6, stamina: 6, tackle: 4, heading: -2, finish: -8, loftedPass: 2 },
+  DM: { tackle: 7, lowPass: 5, loftedPass: 4, stamina: 6, heading: 2, jumping: 2, kickingPower: 3, finish: -6 },
+  CM: { lowPass: 7, vision: 7, loftedPass: 5, stamina: 4, kickingPower: 3 },
+  AM: { vision: 7, finish: 6, dribbling: 6, lowPass: 5, kickingPower: 4, heading: -4, tackle: -8 },
+  W: { speed: 8, acceleration: 8, dribbling: 8, finish: 2, heading: -6, jumping: -4, loftedPass: 3, tackle: -10 },
+  ST: { finish: 12, heading: 6, jumping: 4, kickingPower: 6, dribbling: 4, balance: 4, tackle: -14, loftedPass: -4 },
 };
 
 /** Skills a role may receive, so skill effects show up where they make sense. */
@@ -164,6 +170,7 @@ const ROLE_SKILLS: Record<SimRoleBucket, EPlayerSkill[]> = {
   FB: [EPlayerSkill.TANK_TACKLE, EPlayerSkill.LIGHTNING_DRIBBLE],
   DM: [EPlayerSkill.TANK_TACKLE, EPlayerSkill.EAGLE_EYE],
   CM: [EPlayerSkill.EAGLE_EYE, EPlayerSkill.DRIBBLE_MAGIC],
+  AM: [EPlayerSkill.EAGLE_EYE, EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.SHOOT_THUNDER],
   W: [EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.DRIBBLE_MAGIC, EPlayerSkill.SHOOT_THUNDER],
   ST: [EPlayerSkill.SHOOT_THUNDER, EPlayerSkill.KAISER_SHOT],
 };
@@ -173,10 +180,13 @@ function buildStats(random: SimRandom, level: number, bucket: SimRoleBucket) {
   const outfieldGk = bucket === "GK" ? 0 : -50;
   const stat = (key: StatKey, extra = 0) => jitter(random, level + (bias[key] ?? 0) + extra, 5);
   return {
-    pass: stat("pass"),
-    longPass: stat("longPass"),
+    lowPass: stat("lowPass"),
+    loftedPass: stat("loftedPass"),
     vision: stat("vision"),
-    shoot: stat("shoot"),
+    finish: stat("finish"),
+    heading: stat("heading"),
+    jumping: stat("jumping"),
+    kickingPower: stat("kickingPower"),
     tackle: stat("tackle"),
     balance: stat("balance"),
     dribbling: stat("dribbling"),
@@ -206,6 +216,32 @@ export function createSimTactics(random: SimRandom, variety: "default" | "random
   };
 }
 
+/**
+ * logic.md 27.4: the batch needs holding and attacking midfielders too. Each
+ * team draws one midfield shape; the coach's position (CDM / AM) is saved on
+ * a central midfield slot, a CAM a little higher and a CDM a little deeper.
+ */
+type MidfieldShape = "flat" | "holding" | "attacking" | "both";
+const MIDFIELD_SHAPES: MidfieldShape[] = ["flat", "holding", "attacking", "both"];
+const AM_HEIGHT = 9;
+const DM_DEPTH = 5;
+
+function getMidfieldPositions(formation: ETeamFormation, shape: MidfieldShape) {
+  const central = FORMATION_SLOTS[formation]
+    .map((slot) => slot.slotId)
+    .filter((slotId) => ["lcm", "cm", "rcm"].includes(slotId));
+  const positions = new Map<string, "CDM" | "CAM">();
+  if (shape === "flat" || !central.length) return positions;
+  const middle = central.includes("cm") ? "cm" : null;
+  if (shape === "holding") positions.set(middle ?? central[0], "CDM");
+  if (shape === "attacking") positions.set(middle ?? central[central.length - 1], "CAM");
+  if (shape === "both") {
+    positions.set(middle ?? central[0], "CDM");
+    positions.set(central[central.length - 1], "CAM");
+  }
+  return positions;
+}
+
 export type SimTeamOptions = {
   teamId: number;
   /** userPlayerId of the first player; ids must not collide between teams. */
@@ -225,25 +261,36 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
   const level = options.level ?? 75;
   const tactics = options.tactics ?? createSimTactics(random, "default");
   const skillRate = options.skillRate ?? 0.45;
+  // Own stream, so the rest of the roster stays the same for a given seed.
+  const midfieldShape = pick(createSimRandom(options.seed + 0x5eed), MIDFIELD_SHAPES);
+  const midfieldPositions = getMidfieldPositions(formation, midfieldShape);
+  const layout = FORMATION_LAYOUTS[formation] ?? [];
 
   const players = FORMATION_SLOTS[formation].map((slot, index): SimulationRosterPlayer => {
-    const bucket = getSimRoleBucket(slot.role);
+    const savedPosition = midfieldPositions.get(slot.slotId) ?? null;
+    const role = savedPosition ?? slot.role;
+    const bucket = getSimRoleBucket(role);
+    const slotY = layout.find((item) => item.slotId === slot.slotId)?.y;
+    const savedY =
+      savedPosition && slotY != null
+        ? slotY + (savedPosition === "CAM" ? -AM_HEIGHT : DM_DEPTH)
+        : null;
     // Only skills the slot role may use (match-skills.util gate, plan.md 1.2).
-    const choices = ROLE_SKILLS[bucket].filter((skill) => isSkillAllowedForRole(skill, slot.role));
+    const choices = ROLE_SKILLS[bucket].filter((skill) => isSkillAllowedForRole(skill, role));
     const skills = choices.length && random() < skillRate ? [pick(random, choices)] : [];
     const id = options.firstPlayerId + index;
     return {
       userPlayerId: id,
       playerId: id,
       teamId: options.teamId,
-      name: `${slot.role}-${id}`,
+      name: `${role}-${id}`,
       slug: null,
       aiProfile: DEFAULT_PLAYER_AI_PROFILE,
       savedSlotId: slot.slotId,
-      savedPosition: null,
+      savedPosition,
       savedX: null,
-      savedY: null,
-      positions: [{ position: slot.role, effect: 1 }],
+      savedY,
+      positions: [{ position: role, effect: 1 }],
       skills,
       skillSlugs: skills.map((skill) => getPlayerSkillSlug(skill) ?? `skill-${skill}`),
       stats: buildStats(random, level, bucket),

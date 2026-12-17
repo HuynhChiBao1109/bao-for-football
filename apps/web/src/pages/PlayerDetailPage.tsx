@@ -14,9 +14,11 @@ import type { UserPlayerCard } from '../types';
 import type { StatKey } from '../lib/constants';
 
 const STAT_LABELS: Record<StatKey, string> = {
-  shooting: 'Dứt điểm',
-  passing: 'Chuyền ngắn',
-  longPass: 'Chuyền dài',
+  finish: 'Dứt điểm',
+  heading: 'Đánh đầu',
+  kickingPower: 'Lực sút',
+  lowPass: 'Chuyền sệt',
+  loftedPass: 'Chuyền bổng',
   vision: 'Tầm nhìn',
   attackingAwareness: 'Nhận thức tấn công',
   defensiveAwareness: 'Nhận thức phòng thủ',
@@ -24,6 +26,7 @@ const STAT_LABELS: Record<StatKey, string> = {
   pace: 'Tốc độ',
   stamina: 'Thể lực',
   balance: 'Thăng bằng',
+  jumping: 'Bật nhảy',
   technique: 'Kỹ thuật',
   determination: 'Quyết đoán',
   strength: 'Sức mạnh',
@@ -37,10 +40,13 @@ const STAT_LABELS: Record<StatKey, string> = {
 };
 
 const STAT_GROUPS: Array<{ title: string; items: StatKey[] }> = [
-  { title: 'Sút & chuyền', items: ['shooting', 'passing', 'longPass', 'curve', 'vision', 'technique'] },
+  {
+    title: 'Sút & chuyền',
+    items: ['finish', 'heading', 'kickingPower', 'curve', 'lowPass', 'loftedPass', 'vision'],
+  },
   {
     title: 'Thể chất',
-    items: ['stamina', 'pace', 'balance', 'strength', 'duels', 'determination'],
+    items: ['stamina', 'pace', 'balance', 'strength', 'jumping', 'duels', 'determination'],
   },
   {
     title: 'Tư duy',
@@ -48,7 +54,7 @@ const STAT_GROUPS: Array<{ title: string; items: StatKey[] }> = [
   },
   {
     title: 'Kỹ thuật',
-    items: ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'passing', 'curve'],
+    items: ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'lowPass', 'curve'],
   },
   { title: 'Thủ môn', items: ['gkParrying', 'gkReflex', 'gkReach'] },
 ];
@@ -60,10 +66,10 @@ const RADAR_AXES: Array<{ key: string; label: string; items: StatKey[] }> = [
     label: 'Phòng ngự',
     items: ['defensiveAwareness', 'standingTackle', 'slidingTackle'],
   },
-  { key: 'pass', label: 'Chuyền', items: ['passing', 'longPass', 'vision'] },
+  { key: 'pass', label: 'Chuyền', items: ['lowPass', 'loftedPass', 'vision'] },
   { key: 'dribble', label: 'Rê bóng', items: ['dribbling', 'technique', 'balance'] },
-  { key: 'shoot', label: 'Sút', items: ['shooting', 'curve', 'attackingAwareness'] },
-  { key: 'offense', label: 'Tấn công', items: ['shooting', 'attackingAwareness', 'pace'] },
+  { key: 'shoot', label: 'Sút', items: ['finish', 'kickingPower', 'curve'] },
+  { key: 'offense', label: 'Tấn công', items: ['finish', 'heading', 'attackingAwareness', 'pace'] },
 ];
 
 function resolveMediaUrl(value: string | undefined | null): string {

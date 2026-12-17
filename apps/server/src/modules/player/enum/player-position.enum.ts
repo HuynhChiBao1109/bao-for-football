@@ -5,7 +5,7 @@ export enum EPlayerPosition {
   RB = "RB",
   CDM = "CDM",
   CM = "CM",
-  AM = "AM",
+  CAM = "CAM",
   LM = "LM",
   RM = "RM",
   ST = "ST",

@@ -2,7 +2,8 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
 
 export type SkillContext = {
-  actorShoot: number;
+  /** logic.md 5.0: the shooter's finishing. */
+  actorFinish: number;
   actorDribbling: number;
   actorSpeed: number;
   keeperReflex: number;
@@ -37,7 +38,7 @@ const SKILL_META: Record<
   [EPlayerSkill.DRIBBLE_MAGIC]: {
     label: "Magic Dribble",
     triggerThreshold: 0.42,
-    attackRole: ["LW", "RW", "ST", "LST", "RST", "LM", "RM", "LCM", "CM", "RCM"],
+    attackRole: ["LW", "RW", "ST", "LST", "RST", "LM", "RM", "LCM", "CM", "RCM", "CAM"],
   },
   [EPlayerSkill.TANK_TACKLE]: {
     label: "Tank Tackle",
@@ -71,9 +72,13 @@ const SKILLS_BY_PHASE: Record<SkillPhase, EPlayerSkill[]> = {
   build_up: [EPlayerSkill.EAGLE_EYE],
 };
 
+/** AM is the same position as CAM; the lists only name CAM. */
+const ROLE_ALIASES: Record<string, string> = { AM: "CAM", LAM: "CAM", RAM: "CAM" };
+
 export function isSkillAllowedForRole(skill: EPlayerSkill, role: string): boolean {
   const allowed = SKILL_META[skill]?.attackRole;
-  return !allowed || allowed.includes(String(role ?? "").toUpperCase());
+  const value = String(role ?? "").toUpperCase();
+  return !allowed || allowed.includes(ROLE_ALIASES[value] ?? value);
 }
 
 /**
@@ -109,7 +114,7 @@ export function resolveSkillActivation(
     return {
       skill,
       label: SKILL_META[skill].label,
-      attackBonus: 28 + context.actorShoot * 0.16,
+      attackBonus: 28 + context.actorFinish * 0.16,
       defensePenalty: keeperPenalty * 0.55,
       event: EMatchEvent.SKILL_USED,
     };
@@ -165,7 +170,7 @@ export function resolveSkillActivation(
     return {
       skill,
       label: SKILL_META[skill].label,
-      attackBonus: 32 + context.actorShoot * 0.2,
+      attackBonus: 32 + context.actorFinish * 0.2,
       defensePenalty: keeperStability * 0.62,
       event: EMatchEvent.SKILL_USED,
     };

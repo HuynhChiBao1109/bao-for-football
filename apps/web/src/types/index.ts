@@ -50,10 +50,13 @@ export type ClubPlayerPreview = {
   clubId?: number | null;
   height?: number;
   bodyType?: string;
-  pass?: number;
-  longPass?: number;
+  lowPass?: number;
+  loftedPass?: number;
   vision?: number;
-  shoot?: number;
+  finish?: number;
+  heading?: number;
+  jumping?: number;
+  kickingPower?: number;
   tackle?: number;
   balance?: number;
   dribbling?: number;
@@ -548,6 +551,8 @@ export type MatchPitchPlayer = {
   teamSide?: 'home' | 'away';
   skills?: number[];
   skillCharges?: Array<{ skill: number; charge: number }>;
+  /** Current match stamina, 0-100 (the engine drains it from the player's stamina stat). */
+  stamina?: number | null;
   x: number;
   y: number;
   homeX?: number;
@@ -636,6 +641,8 @@ export type MatchSnapshot = {
     skill?: number | null;
     /** Case id of logic.md section 25 (S17, P4, B9…); unset for the plain outcome. */
     outcome?: string | null;
+    /** Pass style of a PASS event (short, through, long, lob, cross, switch…). */
+    passStyle?: string | null;
     kickoffWhistle?: boolean;
   };
   homePlayers: MatchPitchPlayer[];
