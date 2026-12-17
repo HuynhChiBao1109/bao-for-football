@@ -15,6 +15,8 @@ import {
   getDeflectionSpeed,
   getHeaderClearanceSpeed,
   getKickFlightScale,
+  getLoftedFlightKind,
+  getLoftedFlightSeconds,
   getKickedClearanceDurationMs,
   getKickedClearanceSpeed,
   getLoftedBounceKeep,
@@ -6599,6 +6601,9 @@ function findEagleEyeFinishSpot(input: {
   const spots: TrajectoryPoint[] = [
     { x: position.x, y: position.y },
     { x: lerp(position.x, 50, 0.15), y: position.y + direction * balance.leadUnits },
+    // EE8: into his run in behind.
+    { x: lerp(position.x, 50, 0.25), y: position.y + direction * balance.runLeadUnits },
+    { x: lerp(position.x, 50, 0.3), y: position.y + direction * balance.deepRunLeadUnits },
   ].map((spot) => ({ x: clamp(spot.x, 20, 80), y: clamp(spot.y, 6, 94) }));
   const finishing = clamp(
     (input.receiver.raw.stats.finish * 0.62 +
@@ -6699,13 +6704,14 @@ function resolveEagleEyePassAction(input: {
         defending: input.defending,
         previousPositionState: input.previousPositionState,
       });
-      const passReleaseTimeSeconds = getPassReleaseProjectionSeconds(previous, "through");
+      // EE8: played at once, so he is judged where he stands now.
+      const passReleaseTimeSeconds = EAGLE_EYE_BALANCE.releaseSeconds;
       const passerPosition =
         input.previousPositionState.players.get(input.actor.userPlayerId) ?? input.actor.anchors;
       const offsideSnapshot = captureOffsideSnapshot({
         passer: input.actor,
         receiver: player,
-        receiverPosition: projectReceiverPositionAtPass(previous, "through", target.point),
+        receiverPosition: { x: previous.x, y: previous.y },
         passStartTick: input.nextTick,
         ball: input.ball,
         defending: input.defending,
@@ -6718,6 +6724,8 @@ function resolveEagleEyePassAction(input: {
           passReleaseTimeSeconds,
         ),
       });
+      // EE8: the skill sees the line: never a man offside when it is played.
+      if (offsideSnapshot?.wasReceiverOffsideAtPass) return null;
       return {
         player,
         ballTarget: target.point,
@@ -7828,6 +7836,20 @@ function resolveKeeperPassIntervention(input: {
   )?.seconds;
   if (keeperSeconds == null || receiverSeconds == null) return null;
   if (keeperSeconds + balance.marginSeconds > receiverSeconds) return null;
+  // logic.md 25.33 WG5: a high ball is decided where it comes down. A receiver
+  // who is there before it drops makes it a contest (the A6 claim above and the
+  // aerial duel, 25.21), not the keeper's sweep.
+  if (
+    isLofted &&
+    receiverSeconds <=
+      getLoftedFlightSeconds(
+        ballFlightMeters(input.ball, landing),
+        getLoftedFlightKind(input.passStyle, false),
+      ) +
+        balance.marginSeconds
+  ) {
+    return null;
+  }
   if (input.random() >= balance.chance) return null;
   if (depth <= balance.handsDepth) {
     // logic.md 8.2 IG7: a charged Iron Grip also shows when he beats the forward to it.
@@ -9399,18 +9421,28 @@ function getSkillShotRangeShare(distanceToGoal: number): number {
 /** logic.md 8.3 EE1–EE3: Eagle Eye looks for a pass the forward can finish first time. */
 export const EAGLE_EYE_BALANCE = Object.freeze({
   // logic.md 8.3 EE8: wide enough to be used 2+ times a match (were 20 / 0.15).
-  maxGoalMeters: 24,
-  minFirstTimeXg: 0.1,
+  maxGoalMeters: 26,
+  minFirstTimeXg: 0.05,
+  /** EE8: the skill pass leaves at once: no wind-up before it is played (s). */
+  releaseSeconds: 0,
   /** The forward can get there while the ball is in the air (units). */
-  maxRunUnits: 6,
+  maxRunUnits: 10,
   /** Lead in front of him when he is not played to feet. */
   leadUnits: 3,
+  /** EE8: the ball into his run in behind, this far ahead toward goal… */
+  runLeadUnits: 6,
+  /** …or into the space behind the line (a sprint of the skill pass's flight). */
+  deepRunLeadUnits: 9,
+  /** EE9: at the drop he keeps it unless a defender is this much earlier (s)… */
+  receiverPrioritySeconds: 0.6,
+  /** …and he may be this late to the drop and still take it (s). */
+  receiverWindowSeconds: 0.6,
   /** Never into the keeper's area: this far from the goal line at least. */
   minGoalLineUnits: 10,
   /** The keeper must be at least this much further from the spot… */
   keeperMarginUnits: 4,
-  /** …and every defender this much. */
-  defenderMarginUnits: 1.5,
+  /** …and every defender this much (EE9 settles the race at the drop). */
+  defenderMarginUnits: 0.5,
 });
 
 export const FREE_KICK_BALANCE = Object.freeze({
@@ -13044,9 +13076,15 @@ function resolveLooseBallContest(input: {
     droppingStyle != null &&
     isLoftedPassStyle(droppingStyle) &&
     getAlongFlightMeters(latestTick, favourite.player.position) < -LOFTED_SHORT_OF_BALL_METERS;
+  // logic.md 8.3 EE9: an Eagle Eye ball drops onto the forward's run.
+  const isEagleEyeBall =
+    isDeliveredPass && latestTick.highlight?.skill === EPlayerSkill.EAGLE_EYE;
+  const favouriteWindowSeconds = isEagleEyeBall
+    ? EAGLE_EYE_BALANCE.receiverWindowSeconds
+    : LOOSE_BALL_BALANCE.controlWindowSeconds;
   const favouriteIsThere =
     favourite != null &&
-    favourite.seconds <= LOOSE_BALL_BALANCE.controlWindowSeconds &&
+    favourite.seconds <= favouriteWindowSeconds &&
     !isShortOfDroppingBall;
   // logic.md 25.23 BF7: a ball nobody reaches rolls on and keeps its remaining pace.
   const advanced = favouriteIsThere ? null : advanceLooseBallWithSpeed(latestTick);
@@ -13055,9 +13093,11 @@ function resolveLooseBallContest(input: {
   const race: RaceOutcome = resolveBallRace({
     arrivals,
     point: ball,
-    windowSeconds: LOOSE_BALL_BALANCE.controlWindowSeconds,
+    windowSeconds: favouriteIsThere ? favouriteWindowSeconds : LOOSE_BALL_BALANCE.controlWindowSeconds,
     favouriteId,
-    favouriteSeconds: LOOSE_BALL_BALANCE.receiverPrioritySeconds,
+    favouriteSeconds: isEagleEyeBall
+      ? EAGLE_EYE_BALANCE.receiverPrioritySeconds
+      : LOOSE_BALL_BALANCE.receiverPrioritySeconds,
     random,
   });
 
@@ -16183,9 +16223,14 @@ function projectPlayers(input: {
       intent = "run";
       aiState = tactical.state;
     } else if (isIntendedReceiver && !hasLooseBall) {
+      // logic.md 8.3 EE9: the Eagle Eye ball drops onto his spot: he goes
+      // there to hit it first time instead of meeting it on its way.
+      const awaitsEagleEyeDrop = input.activeSkill === EPlayerSkill.EAGLE_EYE;
       target = receivesToFeet
         ? { x: prev.x, y: prev.y }
-        : runsOntoPass
+        : awaitsEagleEyeDrop
+          ? { x: input.ball.x, y: input.ball.y }
+          : runsOntoPass
           ? {
               x: clamp(
                 input.ball.x + (ballAhead.x / ballAheadDistance) * RACE_CHASE_BALANCE.runThrough,

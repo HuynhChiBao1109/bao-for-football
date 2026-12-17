@@ -111,7 +111,8 @@ export const SKILL_CHARGE_RULES = Object.freeze({
     [EPlayerSkill.DRIBBLE_MAGIC]: 1.5,
     [EPlayerSkill.LIGHTNING_DRIBBLE]: 2,
     [EPlayerSkill.TANK_TACKLE]: 0.8,
-    [EPlayerSkill.EAGLE_EYE]: 1.3,
+    // logic.md 8.3 EE8: each use needs a forward in a first-time spot.
+    [EPlayerSkill.EAGLE_EYE]: 2.2,
     [EPlayerSkill.IRON_GRIP]: 2,
     [EPlayerSkill.ARC_CROSS]: 2,
   } as Record<EPlayerSkill, number>,
@@ -135,6 +136,9 @@ export const SKILL_CHARGE_RULES = Object.freeze({
   readyShotBonus: 50,
   readyDribbleBonus: 40,
   readyCrossBonus: 45,
+  /** EE10: Eagle Eye charged, nobody placed: keeping the ball this close to goal (m). */
+  readyEagleHoldBonus: 15,
+  readyEagleHoldMeters: 45,
 });
 
 /** logic.md 8.3 EE7: the chance a charged Eagle Eye holder plays the pass now. */

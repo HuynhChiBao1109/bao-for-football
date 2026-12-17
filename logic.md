@@ -3173,8 +3173,26 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 | WG2 | **AI tính thủ môn:** khả năng thủ môn lao ra bắt / đấm bóng bổng và quét bóng khi tới trước người nhận được tính bằng **chính công thức của engine** (A6 / G4 / G5, dùng chung một chỗ), nhân vào khả năng thành công của đường bóng. Thủ môn càng gần điểm rơi, càng ít người chen, càng dễ lấy |
 | WG3 | **Còn khoảng trống thì dẫn tiếp xuống biên ngang:** người dẫn bóng ở biên, còn cách biên ngang > 14 đơn vị và hành lang biên phía trước trống (không ai trong ±7 đơn vị ngang phía trước), quả tạt sớm bị trừ điểm tới 14, nhiều hơn khi khoảng trống rộng và người dẫn bóng nhanh, rê tốt; người thích tạt sớm (crossBias > 1,05, hoặc có skill tạt) bị trừ ít hơn (40 %). Có người chặn phía trước thì không trừ: tạt hoặc dẫn vào trong (Q4 cắt vào chân thuận, skill Crescent) như cũ |
 | WG4 | Từ sát biên ngang (≤ 12 đơn vị) có thêm chuyền ngược cho người ở rìa vòng cấm (cut-back, đã có), và tạt vào điểm người chạy sẽ tới (K8) |
+| WG5 | **Bóng bổng được quyết định ở điểm rơi:** luật thủ môn lao ra quét (G5) so ai tới điểm rơi trước nhưng bỏ qua thời gian bóng bay, nên thủ môn đứng cách 5 đơn vị luôn "thắng" tiền đạo đang chạy vào dù bóng còn bay 1,5 s. Nay với bóng bổng: người nhận tới trước khi bóng rơi thì đó là tranh chấp (thủ môn vẫn có thể bắt bóng theo A6 và tranh chấp trên không 25.21), không còn là quét; bóng sệt và bóng tới trước người nhận giữ như cũ. AI tính cùng cách (WG2) |
+| WG6 | **Không sút từ góc hẹp khi còn lựa chọn khác:** cú sút trong 20 m nhưng lệch ngang nhiều (tỉ lệ lệch ngang / chiều sâu từ 0,7, đủ ở 1,3) bị trừ tới 30 điểm **sau trần mềm của điểm** (điểm sút gần như luôn ở trên trần, trừ trước trần thì gần như không còn tác dụng), giảm dần khi xG còn khá (hết trừ ở xG 0,18 — góc vẫn ổn hoặc thủ môn đứng sai chỗ). Người dẫn bóng khi đó thường dẫn vào trong (Q4, chân thuận), tạt hoặc chuyền ngược |
 
 **Mục tiêu:** bóng bổng rơi vào khu 5m50 và bị thủ môn lấy giảm mạnh; người chạy cánh xuống tới biên ngang nhiều hơn; chuyền ngược tăng; tỉ lệ người tấn công thắng bóng tạt tăng; số cú sút / bàn không giảm; đổi quyền kiểm soát không tăng quá 10 %.
+
+**Kết quả (cùng bản mã, chỉ khác WG1–WG6; lối chơi biên 16 trận mỗi bên, tổng thể batch 200 trận):**
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Bóng bổng từ biên bị thủ môn lấy | 28 % | 13,6 % |
+| Người tấn công giữ được: tạt sớm / tạt giữa / tạt từ sát biên ngang | 36 / 30 / 44 % | 54 / 48 / 86 % |
+| Quả tạt / trận | 4,4 | 3,8 |
+| Dẫn vào trong (trong các lần cầm bóng ở biên 1/3 cuối) | 3 % | 5 % |
+| Sút góc hẹp / trận (vào lưới) | 1,13 (6 %) | 1,25 (15 %) |
+| Xuống tới biên ngang / trận; chuyền ngược / trận | 0,44; 0,13 | 0,38; 0,06 |
+| Batch: bàn / trận; cú sút / đội | 2,02; 5,35 | 2,13; 5,54 |
+| Batch: quyết định có bóng trong vòng cấm / trận | 2,90 | 3,38 |
+| Batch: chuyền thành công; bị cắt bóng / trận; phạt góc / trận | 0,819; 33,8; 0,91 | 0,824; 32,9; 1,04 |
+
+**Chưa đạt:** WG3 chưa làm người chạy cánh xuống tới biên ngang nhiều hơn (hành lang biên phía trước hiếm khi trống — hậu vệ biên đối phương thường đứng chặn trước), nên chuyền ngược vẫn hiếm. Việc tiếp theo nếu cần: cho người dẫn bóng tấn công khoảng trống **sau lưng** hậu vệ biên (làn ngoài) khi anh ta đứng lệch vào trong, thay vì chỉ trừ điểm quả tạt sớm. WG6 chỉ giảm nhẹ sút góc hẹp vì điểm sút gần như bão hoà (xG 0,05 đã ≈ 92 điểm); ~10 % số cú sút từ góc hẹp vẫn nằm trong mức thường gặp.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

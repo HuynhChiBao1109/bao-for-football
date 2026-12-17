@@ -64,9 +64,17 @@ export function estimateKeeperSweepChance(input: {
   receiverSeconds: number;
   depth: number;
   lateral: number;
+  /**
+   * WG5: a high ball's time in the air. A receiver who is there before it drops
+   * contests it instead (the claim and the aerial duel decide).
+   */
+  flightSeconds?: number;
 }): number {
   const balance = KEEPER_SWEEP_BALANCE;
   if (input.depth > balance.maxDepth || input.lateral > balance.halfWidth) return 0;
-  const lead = input.receiverSeconds - input.keeperSeconds - balance.marginSeconds;
+  const lead =
+    input.receiverSeconds -
+    Math.max(input.keeperSeconds, input.flightSeconds ?? 0) -
+    balance.marginSeconds;
   return balance.chance * clamp(0.5 + lead / SWEEP_READ_SECONDS, 0, 1);
 }

@@ -891,6 +891,16 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - `match-tackle.util.ts`: `CONTAINMENT_LEAD_BALANCE`, điểm chắn của pha tiếp cận để tắc dẫn trước theo nhận thức và lùi 1 đơn vị về phía khung thành (PA5).
 - Test: `test/match-press-lead.test.js`. Đo: góc chạy so với điểm đánh chặn, tỉ lệ ở phía sau tiền đạo, áp sát trong 2 m, giành bóng.
 
+## Phase 25 – Tiền đạo cánh: tạt có chủ đích, thủ môn và góc hẹp
+
+> Đặc tả: logic.md 25.33 (WG1–WG6).
+
+- `match-keeper-claim.util.ts` (mới): `KEEPER_CLAIM_BALANCE`, `KEEPER_SWEEP_BALANCE`, `getKeeperAerialClaimChance` (A6 / G4), `estimateKeeperSweepChance` (G5 + WG5), dùng chung cho engine và AI.
+- `match-simulation.util.ts`: `resolveKeeperAerialClaim` dùng công thức chung (không đổi số); WG5 trong `resolveKeeperPassIntervention` (bóng bổng người nhận tới trước khi rơi thì không còn là thủ môn quét).
+- `match-attacking-ai.util.ts`: `WING_PLAY_BALANCE`; WG1 `keepOutOfKeeperZone`; WG2 `estimateKeeperRisk` trong khả năng thành công; WG3 `getEarlyCrossPenalty` (luật đội); WG6 `getTightAngleShotPenalty` (sau trần mềm).
+- Test: `test/match-wing-play.test.js`. Đo: `wide.js` (bóng bổng từ biên theo vùng, ai lấy, dẫn vào trong, góc hẹp, chuyền ngược) và batch 200 trận A/B.
+- Còn mở: tấn công khoảng trống sau lưng hậu vệ biên để xuống biên ngang (WG3 chưa đủ).
+
 ---
 
 ## 8. Lộ trình đề xuất

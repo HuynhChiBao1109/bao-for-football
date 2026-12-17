@@ -38,6 +38,7 @@ import {
 } from "./match-keeper-angle.util";
 import { CHANCE_CREATION_BALANCE, getCrossTarget, getThroughTarget } from "./match-chance-creation.util";
 import { getLoftedFlightSeconds } from "./match-ball-flight.util";
+import { estimateKeeperSweepChance, getKeeperAerialClaimChance } from "./match-keeper-claim.util";
 import { estimateLoftedDeliveryLoss, getWeakFootShare } from "./match-lofted-pass.util";
 import {
   estimatePassInterceptionChance,
@@ -732,6 +733,140 @@ export function isRunTriggeredByPass(
   return hashUnit(situation.tick * 2_654_435 + receiver.id * 40_503 + 911) < chance;
 }
 
+/** logic.md 25.33: wide play in the final third. */
+export const WING_PLAY_BALANCE = Object.freeze({
+  /** WG1: lofted balls inside the box width are aimed at least this far from the goal line. */
+  keeperZoneDepth: 7,
+  boxHalfWidth: 20,
+  /** WG3: an early cross is one played further than this from the goal line (units). */
+  earlyCrossDepth: 14,
+  /** WG3: depth over which the early-cross penalty builds up to full. */
+  earlyCrossRamp: 12,
+  /** WG3: half-width of the flank corridor ahead that must be free (units). */
+  corridorHalfWidth: 7,
+  /** WG3: free run ahead (units) from which the penalty starts and is full. */
+  spaceFrom: 5,
+  spaceFull: 15,
+  maxPenalty: 14,
+  /** WG3: a crosser by taste (crossBias > 1.05) or with Arc Cross keeps this share. */
+  crosserShare: 0.4,
+  /** WG2: keeper reach the passer assumes (0–1); he does not know the keeper's stats. */
+  assumedKeeperReach: 0.7,
+  /** WG6: tight-angle shots: within this many metres, lateral / depth above `from`... */
+  tightAngleMaxMeters: 20,
+  tightAngleFrom: 0.7,
+  /** ...fully tight this much further on. */
+  tightAngleRamp: 0.6,
+  tightAnglePenalty: 30,
+  /** WG6: from this xG on the angle is fair enough: no penalty. */
+  tightAngleFairXg: 0.18,
+});
+
+/**
+ * WG3: points an early cross loses while the flank ahead is still open, more
+ * for a quick, skilful runner; a crosser by taste loses less.
+ */
+export function getEarlyCrossPenalty(situation: AttackingSituation): number {
+  const balance = WING_PLAY_BALANCE;
+  const carrier = situation.carrier.position;
+  const depth = Math.abs(situation.goal.y - carrier.y);
+  if (depth <= balance.earlyCrossDepth) return 0;
+  const ahead = (point: AttackingPoint) => (carrier.y - point.y) * -situation.direction;
+  const blockers = situation.opponents.filter(
+    (opponent) =>
+      normalizeRole(opponent.role) !== "GK" &&
+      Math.abs(opponent.position.x - carrier.x) <= balance.corridorHalfWidth &&
+      ahead(opponent.position) > -1,
+  );
+  const space = blockers.length
+    ? Math.min(...blockers.map((opponent) => Math.max(0, ahead(opponent.position))))
+    : depth;
+  const spaceShare = clamp01((space - balance.spaceFrom) / (balance.spaceFull - balance.spaceFrom));
+  const lateShare = clamp01((depth - balance.earlyCrossDepth) / balance.earlyCrossRamp);
+  const runner = clamp01(
+    (situation.carrier.stats.speed + situation.carrier.stats.dribbling) / 200,
+  );
+  const personality = situation.carrier.personality;
+  const crosser = (personality?.crossBias ?? 1) > 1.05 || Boolean(personality?.arcCrossReady);
+  return (
+    balance.maxPenalty *
+    spaceShare *
+    lateShare *
+    (0.6 + 0.4 * runner) *
+    (crosser ? balance.crosserShare : 1)
+  );
+}
+
+/**
+ * WG6: points a shot from a tight angle loses (within 20 m, wide of the goal),
+ * none once its xG is decent (the angle is still fair, or the keeper is caught out).
+ */
+export function getTightAngleShotPenalty(situation: AttackingSituation, expectedGoal: number): number {
+  const balance = WING_PLAY_BALANCE;
+  const carrier = situation.carrier.position;
+  const lateral = Math.abs(carrier.x - situation.goal.x) * 0.68;
+  const depth = Math.abs(carrier.y - situation.goal.y) * 1.05;
+  if (depth > balance.tightAngleMaxMeters) return 0;
+  const tightness = clamp01(
+    (lateral / Math.max(1, depth) - balance.tightAngleFrom) / balance.tightAngleRamp,
+  );
+  const lowValue = clamp01((balance.tightAngleFairXg - expectedGoal) / balance.tightAngleFairXg);
+  return balance.tightAnglePenalty * tightness * lowValue;
+}
+
+/** WG1: a lofted ball inside the box width is not aimed into the keeper's own area. */
+function keepOutOfKeeperZone(situation: AttackingSituation, target: AttackingPoint): AttackingPoint {
+  const balance = WING_PLAY_BALANCE;
+  if (Math.abs(target.x - 50) > balance.boxHalfWidth) return target;
+  const depth = (target.y - situation.goal.y) * -situation.direction;
+  if (depth >= balance.keeperZoneDepth) return target;
+  return { x: target.x, y: situation.goal.y - situation.direction * balance.keeperZoneDepth };
+}
+
+/**
+ * WG2: the keeper coming for the ball where it is played (A6 / G4 claim of a
+ * high ball, G5 sweeping when he is there first), with the engine's numbers.
+ */
+function estimateKeeperRisk(
+  situation: AttackingSituation,
+  receiver: AttackingAiPlayer,
+  target: AttackingPoint,
+  style: AttackingPassStyle,
+): number {
+  const keeper = situation.opponents.find((opponent) => normalizeRole(opponent.role) === "GK");
+  if (!keeper) return 0;
+  const depth = Math.abs(target.y - situation.goal.y);
+  const lateral = Math.abs(target.x - 50);
+  const claim = isLoftedPassStyle(style)
+    ? getKeeperAerialClaimChance({
+        reach: WING_PLAY_BALANCE.assumedKeeperReach,
+        travel: distance(keeper.position, target),
+        depth,
+        lateral,
+        crowd: [...situation.opponents, receiver].filter(
+          (player) =>
+            player.id !== keeper.id && distance(player.position, target) <= 6,
+        ).length,
+      })
+    : 0;
+  const receiverSpeed =
+    4.8 + (clamp01(receiver.stats.speed / 100) * 2.6 + clamp01(receiver.stats.acceleration / 100) * 1.4);
+  const sweep = estimateKeeperSweepChance({
+    keeperSeconds: Math.max(0, distance(keeper.position, target) - 2) / 9,
+    receiverSeconds: Math.max(0, distance(receiver.position, target) - 1.5) / receiverSpeed,
+    depth,
+    lateral,
+    // WG5: a high ball reached before it drops is contested, not swept.
+    flightSeconds: isLoftedPassStyle(style)
+      ? getLoftedFlightSeconds(
+          metersBetween(situation.carrier.position, target),
+          style === "cross" ? "cross" : "lofted",
+        )
+      : undefined,
+  });
+  return claim + (1 - claim) * sweep;
+}
+
 /** logic.md 25.31 TB2: the lofted ball over the top into the space behind the line. */
 export const LOB_THROUGH_BALANCE = Object.freeze({
   /** Shortest pass (units) worth chipping. */
@@ -911,7 +1046,11 @@ export function scoreAttackingOptions(
       // after the soft cap (most shots score past it, which hid the taste).
       baseScore:
         softCapOptionScore(scoreOption(situation, option) + teamRules.adjustment) +
-        getPersonalTasteTerm(situation, option),
+        getPersonalTasteTerm(situation, option) -
+        // logic.md 25.33 WG6: after the soft cap, where almost every shot sits.
+        (option.kind === "shoot" && option.shot
+          ? getTightAngleShotPenalty(situation, option.shot.expectedGoalValue)
+          : 0),
     };
   });
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
@@ -1049,6 +1188,12 @@ function scoreTeamRules(
   const pass = option.pass;
   const receiver = situation.teammates.find((player) => player.id === option.receiverId);
   if (!receiver) return none;
+  // logic.md 25.33 WG3: with the flank still open, an early cross gives way to
+  // carrying on toward the byline.
+  if (option.passStyle === "cross") {
+    const penalty = getEarlyCrossPenalty(situation);
+    if (penalty > 0) return { adjustment: -penalty, codes: ["WG3"] };
+  }
   const others = outlets.filter((outlet) => outlet.receiverId !== option.receiverId);
   const passMeters = metersBetween(carrier.position, option.target);
   const completion = pass.deliveryChance ?? pass.completionProbability;
@@ -1160,6 +1305,8 @@ export function selectAttackingAction(
   // Whether it then works stays a matter of chance and stats.
   const personality = situation.carrier.personality;
   const readySkillOption =
+    // logic.md 8.3 EE3: an Eagle Eye ball near goal is hit first time.
+    (situation.isSkillAssist ? randomized.find((option) => option.kind === "shoot") : null) ??
     (personality?.shotSkillReady
       ? randomized.find(
           (option) =>
@@ -1956,12 +2103,16 @@ function createPassOption(
       heading: opponent.stats.heading,
       balance: opponent.stats.balance,
     }));
-  const target = getPassTarget(situation, receiver, style, {
+  const aimedTarget = getPassTarget(situation, receiver, style, {
     travelSeconds,
     passerAccuracy,
     defenders,
     runTiming,
   });
+  // logic.md 25.33 WG1: a high ball is not aimed into the keeper's own area.
+  const target = isLoftedPassStyle(style)
+    ? keepOutOfKeeperZone(situation, aimedTarget)
+    : aimedTarget;
   const passDistance = distance(situation.carrier.position, target);
   const receiverSpace = evaluateReceiverSpace(situation.opponents, target);
   const movementDirection = dot(normalize(receiver.velocity), { x: 0, y: situation.direction });
@@ -2089,7 +2240,11 @@ function createPassOption(
   const deliveryChance =
     (1 - interceptionChance) *
     (1 - misplacedChance) *
-    (style === "lob" ? LOB_THROUGH_BALANCE.recoveryShare : 1);
+    (style === "lob" ? LOB_THROUGH_BALANCE.recoveryShare : 1) *
+    // logic.md 25.33 WG2: the keeper coming for it, as the engine decides it.
+    (isLoftedPassStyle(style) || style === "through"
+      ? 1 - estimateKeeperRisk(situation, receiver, target, style)
+      : 1);
   const perceivedCompletion = clamp01(
     0.13 +
       passerQuality * 0.42 +
@@ -2770,6 +2925,16 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   if (option.kind === "dribble") {
     return personality.dribbleSkillReady ? SKILL_CHARGE_RULES.readyDribbleBonus : 0;
   }
+  // logic.md 8.3 EE10: Eagle Eye charged and nobody placed yet: he keeps the
+  // ball a moment in the attacking half for a forward's run.
+  if (option.kind === "carry_ball" || option.kind === "hold" || option.kind === "wait") {
+    return personality.eagleEyeReady &&
+      !situation.eagleEyeTarget &&
+      metersBetween(situation.carrier.position, situation.goal) <=
+        SKILL_CHARGE_RULES.readyEagleHoldMeters
+      ? SKILL_CHARGE_RULES.readyEagleHoldBonus
+      : 0;
+  }
   if (option.kind !== "pass") return 0;
   const targetGoalMeters = metersBetween(option.target, situation.goal);
   // SK6: Arc Cross wants a lofted ball in from wide (Eagle Eye: EE7 in selectAttackingAction).
@@ -2820,7 +2985,14 @@ function getEagleEyeReadyOption(
     attackAwareness: stats.attackAwareness ?? stats.vision,
     expectedGoal: target.expectedGoal,
   });
-  if (random() >= chance) return null;
+  // Not this time: he keeps the ball and looks again next frame.
+  if (random() >= chance) {
+    return (
+      options.find(
+        (option) => option.kind === "wait" || option.kind === "hold" || option.kind === "carry_ball",
+      ) ?? null
+    );
+  }
   const passes = options.filter((option) => option.kind === "pass");
   return passes.find((option) => option.receiverId === target.receiverId) ?? passes[0] ?? null;
 }
