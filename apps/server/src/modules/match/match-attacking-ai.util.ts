@@ -917,7 +917,8 @@ export function scoreAttackingOptions(
   const carryToShoot = carryOption?.carry
     ? evaluateCarryToShoot(situation, carryOption.carry, carryOption.target)
     : 0;
-  if (carryOption && carryToShoot > 0) {
+  // logic.md 8.2 SK1: a charged shooting skill is used now, not after another carry.
+  if (carryOption && carryToShoot > 0 && !situation.carrier.personality?.shotSkillReady) {
     const shift = ATTACKING_AI_BALANCE.carryToShootGain * Math.min(1, carryToShoot * 1.6);
     const bestShot = Math.max(
       ...scored.filter((option) => option.kind === "shoot").map((option) => option.baseScore),
