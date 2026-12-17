@@ -831,6 +831,16 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - Web (`lib/squadIdentity.ts`): trang Chiến thuật và Câu lạc bộ chặn chọn phiên bản thứ hai, tự xếp bỏ qua, hiện "Hàng chờ".
 - Test: suy danh tính, lưu bị từ chối, tự xếp, chọn đội hình khi vào trận với đội hình cũ lỗi.
 
+## Phase 23 – Chọc khe, chọc khe bổng, bóng bổng dẫn người chạy
+
+> Đặc tả: logic.md 25.31 (TB1–TB4).
+
+- `match-attacking-ai.util.ts`: kiểu chuyền `lob` cho AI; `LOB_THROUGH_BALANCE`, `getLobSeenChance`, `isLobOverTheTopOn` (TB2); điểm đích lob = khoảng trống sau tuyến; `predictLoftedReceiverPosition` (TB1); định giá lob (làn = cuộc đua, phá tuyến, tạo cơ hội, sai số thực hiện, `recoveryShare`).
+- `match-chance-creation.util.ts`: `getThroughTarget({ lofted })` dùng thời gian bay BF10, không tính cắt bóng dưới đất.
+- `match-attacking-runs.util.ts`: TB2b (`loftsInBehind`, `FUNNEL_BALANCE.loftedReleaseGap`).
+- `match-simulation.util.ts`: lob đi với ý đồ "through" (người nhận chạy vào khoảng trống); nhãn TB4 (`isBehindLastDefender`).
+- Test: `test/match-through-balls.test.js`; `match-loki-profile` chỉ tính việt vị lúc đồng đội cầm bóng; `match-rebound` kiểm tra tỉ lệ tranh bóng bật ra.
+
 ---
 
 ## 8. Lộ trình đề xuất

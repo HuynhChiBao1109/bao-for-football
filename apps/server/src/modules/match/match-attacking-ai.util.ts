@@ -9,7 +9,7 @@
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
-import { CRESCENT_SHOT_BALANCE } from "./match-skills.util";
+import { CRESCENT_SHOT_BALANCE, isCrescentShotSpot, SKILL_CHARGE_RULES } from "./match-skills.util";
 import {
   BUILD_UP_BALANCE,
   evaluateBoxCrowd,
@@ -37,6 +37,7 @@ import {
   predictRushingKeeper,
 } from "./match-keeper-angle.util";
 import { CHANCE_CREATION_BALANCE, getCrossTarget, getThroughTarget } from "./match-chance-creation.util";
+import { getLoftedFlightSeconds } from "./match-ball-flight.util";
 import { estimateLoftedDeliveryLoss, getWeakFootShare } from "./match-lofted-pass.util";
 import {
   estimatePassInterceptionChance,
@@ -124,6 +125,13 @@ export type AttackingAiPlayer = {
     cutInsideBias?: number;
     /** logic.md 8.5 AC2b: taste for (early) crosses (1 = neutral). */
     crossBias?: number;
+    /** logic.md 8.5 TV6: Crescent Shot is charged. */
+    crescentReady?: boolean;
+    /** logic.md 8.2 SK6: which skill bars are full. */
+    shotSkillReady?: boolean;
+    dribbleSkillReady?: boolean;
+    arcCrossReady?: boolean;
+    eagleEyeReady?: boolean;
   };
   runMemory?: RunTimingMemory | null;
 };
@@ -156,7 +164,9 @@ export type AttackingPassStyle =
   | "cross"
   | "switch"
   | "cut_back"
-  | "back";
+  | "back"
+  /** logic.md 25.31 TB2: a lofted ball over the line into the space behind it. */
+  | "lob";
 
 export type AttackingShotStyle =
   | "normal"
@@ -720,6 +730,69 @@ export function isRunTriggeredByPass(
   return hashUnit(situation.tick * 2_654_435 + receiver.id * 40_503 + 911) < chance;
 }
 
+/** logic.md 25.31 TB2: the lofted ball over the top into the space behind the line. */
+export const LOB_THROUGH_BALANCE = Object.freeze({
+  /** Shortest pass (units) worth chipping. */
+  minGap: 18,
+  /** From this far (units) a ball in behind goes in the air even with a ground lane. */
+  groundReachGap: 28,
+  /** Chance the passer sees and can chip it: base + vision + loftedPass shares. */
+  seeBase: 0.02,
+  seeVision: 0.1,
+  seeLofted: 0.08,
+  seeMin: 0.04,
+  seeMax: 0.3,
+  /** TB3: share of the drop estimate a ball over the line keeps (defenders racing back). */
+  recoveryShare: 0.62,
+  /** TB1: share of the ideal lead a passer reads at vision 0 (100 % at vision 100). */
+  leadReadBase: 0.6,
+  /** TB1: a receiver slower than this (units / s) is played to feet. */
+  movingSpeed: 1.5,
+});
+
+/** TB2: how likely the passer sees the chip over the line and can play it (0–1). */
+export function getLobSeenChance(input: { vision: number; loftedPass: number }): number {
+  const balance = LOB_THROUGH_BALANCE;
+  return clamp(
+    balance.seeBase +
+      balance.seeVision * clamp01(input.vision / 100) +
+      balance.seeLofted * clamp01(input.loftedPass / 100),
+    balance.seeMin,
+    balance.seeMax,
+  );
+}
+
+/**
+ * TB2: a runner attacking the space behind a line (running in behind, or
+ * waiting on it and reading the ball, FN2), onside, room behind, far enough
+ * to chip, and a passer who sees it. No ground lane is needed: it goes over.
+ */
+function isLobOverTheTopOn(
+  situation: AttackingSituation,
+  receiver: AttackingAiPlayer,
+  runTiming: AttackingRunDecision,
+  gap: number,
+): boolean {
+  if (gap < LOB_THROUGH_BALANCE.minGap) return false;
+  // A ground ball in behind is played on the ground; the chip is for a blocked lane or a long way.
+  if (runTiming.carrierCanRelease && gap < LOB_THROUGH_BALANCE.groundReachGap) return false;
+  if (runTiming.currentStatus === "offside") return false;
+  if (runTiming.predictedOffsideRisk > ATTACKING_RUN_BALANCE.throughBallOffsideThreshold) return false;
+  if (Math.abs(situation.goal.y - runTiming.safeLineY) < ATTACKING_RUN_BALANCE.minimumSpaceBehind) {
+    return false;
+  }
+  const attacksSpace =
+    runTiming.state === "TriggerRun" ||
+    runTiming.state === "CurveRun" ||
+    isRunTriggeredByPass(situation, receiver, runTiming);
+  if (!attacksSpace) return false;
+  const seen = getLobSeenChance({
+    vision: situation.carrier.stats.vision,
+    loftedPass: situation.carrier.stats.loftedPass,
+  });
+  return hashUnit(situation.tick * 3_145_739 + receiver.id * 92_821 + 377) < seen;
+}
+
 /** Deterministic 0–1 value: the same tick and the same pair always draw the same. */
 function hashUnit(seed: number) {
   let value = Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b);
@@ -803,7 +876,7 @@ export function generateAttackingOptions(situation: AttackingSituation): Attacki
       const allowedRisk =
         ATTACKING_AI_BALANCE.hardInterceptionRisk +
         situation.tactics.risk * 0.1 +
-        (style === "cross" || style === "long" ? 0.04 : 0);
+        (style === "cross" || style === "long" || style === "lob" ? 0.04 : 0);
       if (option.pass && option.pass.interceptionRisk <= allowedRisk) options.push(option);
     }
   }
@@ -1765,7 +1838,7 @@ function getPassTarget(
     });
     if (spot) return spot;
   }
-  if (style === "through" && input.runTiming) {
+  if ((style === "through" || style === "lob") && input.runTiming) {
     const keeper = situation.opponents.find((opponent) => normalizeRole(opponent.role) === "GK");
     const space = getThroughTarget({
       ball: situation.ball,
@@ -1776,10 +1849,44 @@ function getPassTarget(
       passerAccuracy: input.passerAccuracy,
       defenders: input.defenders,
       keeper: keeper?.position ?? null,
+      // TB2: over the top it flies for the BF10 time and nobody cuts it out on the ground.
+      lofted: style === "lob",
     });
     return space?.target ?? input.runTiming.target;
   }
+  if ((style === "long" || style === "switch") && magnitude(receiver.velocity) >= LOB_THROUGH_BALANCE.movingSpeed) {
+    return predictLoftedReceiverPosition(situation, receiver, input.runTiming);
+  }
   return predictReceiverPosition(situation, receiver, style, input.travelSeconds);
+}
+
+/**
+ * logic.md 25.31 TB1: a lofted ball to a man on the move comes down where he
+ * will be: the BF10 time in the air, his full speed (along his run if he has
+ * one). The passer reads 60 % + 40 % × vision of that lead; LP1 adds the miss.
+ */
+function predictLoftedReceiverPosition(
+  situation: AttackingSituation,
+  receiver: AttackingAiPlayer,
+  runTiming?: AttackingRunDecision,
+): AttackingPoint {
+  const meters = metersBetween(situation.carrier.position, receiver.position);
+  const seconds = getLoftedFlightSeconds(meters, "lofted");
+  const read =
+    LOB_THROUGH_BALANCE.leadReadBase +
+    (1 - LOB_THROUGH_BALANCE.leadReadBase) * clamp01(situation.carrier.stats.vision / 100);
+  const running =
+    runTiming && (runTiming.state === "TriggerRun" || runTiming.state === "CurveRun")
+      ? normalize(sub(runTiming.target, receiver.position))
+      : null;
+  const speed = magnitude(receiver.velocity);
+  const step = running
+    ? { x: running.x * speed, y: running.y * speed }
+    : receiver.velocity;
+  return {
+    x: clamp(receiver.position.x + step.x * seconds * read, 3, 97),
+    y: clamp(receiver.position.y + step.y * seconds * read, 3, 97),
+  };
 }
 
 function createPassOption(
@@ -1829,7 +1936,7 @@ function createPassOption(
   );
   const progression = clamp(directionProgress(situation, target) / 38, -1, 1);
   const passerQuality =
-    (style === "long" || style === "switch" || style === "cross"
+    (style === "long" || style === "switch" || style === "cross" || style === "lob"
       ? situation.carrier.stats.loftedPass * 0.48 +
         situation.carrier.stats.vision * 0.34 +
         situation.carrier.stats.lowPass * 0.18
@@ -1844,7 +1951,7 @@ function createPassOption(
     Math.max(
       0,
       passDistance -
-        (style === "long" || style === "switch" ? 44 : style === "cross" ? 36 : 25) -
+        (style === "long" || style === "switch" ? 44 : style === "cross" || style === "lob" ? 36 : 25) -
         loftedReach,
     ) / 70;
   const styleFit = getPassStyleFit(situation, receiver, style, target);
@@ -1856,9 +1963,12 @@ function createPassOption(
         (1 - receptionQuality) * 0.055
       : style === "long" || style === "switch"
         ? clamp01((passDistance - 28) / 46) * 0.055 + situation.pressure * 0.025
-        : 0;
+        : // TB3: a chip over a line is hard to weigh, harder when pressed.
+          style === "lob"
+          ? 0.05 + clamp01((passDistance - 14) / 40) * 0.08 + situation.pressure * 0.1
+          : 0;
   const throughTimingAdjustment =
-    style === "through" && runTiming
+    (style === "through" || style === "lob") && runTiming
       ? (runTiming.timingQuality - 0.5) * 0.12 - runTiming.predictedOffsideRisk * 0.1
       : 0;
   // The same models that resolve the pass (logic.md 25.4), so the carrier sees
@@ -1887,7 +1997,7 @@ function createPassOption(
   // K9: nobody under the flight of a cross can cut it out, and a ball into the
   // space behind the line is judged by the race for it.
   const lane =
-    style === "cross" || style === "through"
+    style === "cross" || style === "through" || style === "lob"
       ? { safety: 1 - interceptionChance, risk: interceptionChance }
       : evaluatePassingLane(situation, target, travelSeconds);
   // logic.md 25.21 LP5: a lofted ball may come down off its aim and has to be
@@ -1933,7 +2043,14 @@ function createPassOption(
         passDistance,
         passStyle: style,
       });
-  const deliveryChance = (1 - interceptionChance) * (1 - misplacedChance);
+  // logic.md 25.31 TB3: the drop estimate is taken where the runner and the
+  // defenders are now; over a line the defenders turn and race back to the drop
+  // as it falls, which it does not see. Calibrated on the final mix (10 + 20
+  // matches): estimate 0.52 against a real completion of 0.37 at share 0.85.
+  const deliveryChance =
+    (1 - interceptionChance) *
+    (1 - misplacedChance) *
+    (style === "lob" ? LOB_THROUGH_BALANCE.recoveryShare : 1);
   const perceivedCompletion = clamp01(
     0.13 +
       passerQuality * 0.42 +
@@ -1950,7 +2067,11 @@ function createPassOption(
   );
   const lineBreakValue = clamp01(
     Math.max(0, progression) * 0.72 +
-      (style === "through" ? 0.28 : style === "long" || style === "switch" ? 0.12 : 0),
+      (style === "through" || style === "lob"
+        ? 0.28
+        : style === "long" || style === "switch"
+          ? 0.12
+          : 0),
   );
   const currentGoalDistance = distance(situation.carrier.position, situation.goal);
   const targetGoalDistance = distance(target, situation.goal);
@@ -1985,7 +2106,7 @@ function createPassOption(
     clamp01(
       dangerGain * 0.56 +
         centralThreat * (targetGoalDistance <= 34 ? 0.24 : 0.08) +
-        (style === "through" || style === "cut_back" || style === "cross" ? 0.2 : 0),
+        (style === "through" || style === "lob" || style === "cut_back" || style === "cross" ? 0.2 : 0),
     ),
     clamp01(receiverShotXg / 0.2),
   );
@@ -2576,7 +2697,7 @@ function isCombinationPassOption(
 /** logic.md 8.5 AC2b: an early cross may aim at a runner this much further out. */
 const EARLY_CROSS_RECEIVER_EXTRA = 8;
 /** logic.md 8.5 AC2b: utility points per unit of crossBias above 1. */
-const PERSONAL_CROSS_WEIGHT = 14;
+const PERSONAL_CROSS_WEIGHT = 18;
 /** AC2b: a long ball landing this close to goal counts as a (deep) cross. */
 const PERSONAL_CROSS_TARGET_METERS = 28;
 
@@ -2588,26 +2709,60 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   const personality = situation.carrier.personality;
   if (!personality) return 0;
   if (option.kind === "shoot" && option.shot) {
+    // logic.md 8.2 SK6 / 8.5 TV6: a charged shooting skill from a spot where it can be used.
+    const skillReadyBonus = personality.crescentReady
+      ? isCrescentShotSpot({
+          ballX: situation.carrier.position.x,
+          goalMeters: option.shot.distanceToGoal,
+        })
+        ? SKILL_CHARGE_RULES.readyShotBonus
+        : 0
+      : personality.shotSkillReady && option.shot.distanceToGoal <= SKILL_READY_SHOT_METERS
+        ? SKILL_CHARGE_RULES.readyShotBonus
+        : 0;
     return (
       ((personality.shootBias ?? 1) - 1) *
-      ATTACKING_AI_BALANCE.personalShotWeight *
-      clamp01(option.shot.expectedGoalValue / ATTACKING_AI_BALANCE.personalShotFullXg)
+        ATTACKING_AI_BALANCE.personalShotWeight *
+        clamp01(option.shot.expectedGoalValue / ATTACKING_AI_BALANCE.personalShotFullXg) +
+      skillReadyBonus
     );
   }
-  if (option.kind === "pass" && option.pass && isCombinationPassOption(situation, option)) {
-    return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight;
+  // SK6: a charged dribble skill wants the take-on.
+  if (option.kind === "dribble") {
+    return personality.dribbleSkillReady ? SKILL_CHARGE_RULES.readyDribbleBonus : 0;
+  }
+  if (option.kind !== "pass") return 0;
+  const targetGoalMeters = metersBetween(option.target, situation.goal);
+  const isWideDelivery =
+    Math.abs(situation.carrier.position.x - 50) >= SKILL_CHARGE_RULES.wideUnits &&
+    (option.passStyle === "cross" ||
+      ((option.passStyle === "long" || option.passStyle === "lob" || option.passStyle === "switch") &&
+        targetGoalMeters <= SKILL_READY_SHOT_METERS + 10));
+  // SK6: Arc Cross wants a lofted ball in from wide; Eagle Eye a pass into a chance.
+  const skillPassBonus =
+    (personality.arcCrossReady && isWideDelivery ? SKILL_CHARGE_RULES.readyCrossBonus : 0) +
+    (personality.eagleEyeReady &&
+    targetGoalMeters <= SKILL_READY_EAGLE_TARGET_METERS &&
+    directionProgress(situation, option.target) >= SKILL_READY_EAGLE_PROGRESS
+      ? SKILL_CHARGE_RULES.readyEagleBonus
+      : 0);
+  if (option.pass && isCombinationPassOption(situation, option)) {
+    return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight + skillPassBonus;
   }
   // logic.md 8.5 AC2b: a crosser by taste likes to whip it in, early or late.
   if (
-    option.kind === "pass" &&
-    (option.passStyle === "cross" ||
-      (option.passStyle === "long" &&
-        metersBetween(option.target, situation.goal) <= PERSONAL_CROSS_TARGET_METERS))
+    option.passStyle === "cross" ||
+    (option.passStyle === "long" && targetGoalMeters <= PERSONAL_CROSS_TARGET_METERS)
   ) {
-    return ((personality.crossBias ?? 1) - 1) * PERSONAL_CROSS_WEIGHT;
+    return ((personality.crossBias ?? 1) - 1) * PERSONAL_CROSS_WEIGHT + skillPassBonus;
   }
-  return 0;
+  return skillPassBonus;
 }
+
+/** logic.md 8.2 SK6: where a charged skill makes the option more attractive. */
+const SKILL_READY_SHOT_METERS = 36;
+const SKILL_READY_EAGLE_TARGET_METERS = 25;
+const SKILL_READY_EAGLE_PROGRESS = 8;
 
 /** R6, R7, R9: the midfielder's taste in passes. */
 function getPassTendency(
@@ -2619,6 +2774,7 @@ function getPassTendency(
   if (!tendency) return 0;
   const isDecisive =
     option.passStyle === "through" ||
+    option.passStyle === "lob" ||
     pass.lineBreakValue >= ATTACKING_AI_BALANCE.dangerousPassLineBreak ||
     pass.chanceCreationValue >= DECISIVE_PASS_CHANCE;
   const isSafe = pass.progression < 0.15 && pass.completionProbability >= SAFE_PASS_COMPLETION;
@@ -2846,7 +3002,11 @@ function findBestCarryLane(situation: AttackingSituation): {
             // logic.md 8.5 TV5: a player who loves to come inside (and can curl
             // it with the outside of his foot) values the lane more.
             ((situation.carrier.personality?.cutInsideBias ?? 1) - 1) *
-              CRESCENT_SHOT_BALANCE.cutInsideBiasValue
+              CRESCENT_SHOT_BALANCE.cutInsideBiasValue +
+            // TV6: with the curler charged he comes inside to use it.
+            (situation.carrier.personality?.shotSkillReady
+              ? CRESCENT_SHOT_BALANCE.readyCutInsideBonus
+              : 0)
           : 0);
       return {
         target,
@@ -3082,8 +3242,8 @@ function getAvailablePassStyles(
   const earlyCrosser = (situation.carrier.personality?.crossBias ?? 1) > 1.05;
   const carrierAdvanced = earlyCrosser
     ? situation.direction > 0
-      ? situation.ball.y >= 55
-      : situation.ball.y <= 45
+      ? situation.ball.y >= 50
+      : situation.ball.y <= 50
     : situation.direction > 0
       ? situation.ball.y >= 68
       : situation.ball.y <= 32;
@@ -3107,6 +3267,7 @@ function getAvailablePassStyles(
   ) {
     styles.add("through");
   }
+  if (runTiming && isLobOverTheTopOn(situation, receiver, runTiming, gap)) styles.add("lob");
   if (situation.isOneTouchWindow && gap <= 25) styles.add("one_touch");
   if (gap >= 5 && gap <= 22 && progression >= -3) styles.add("one_two");
   if (lateral >= 34 && gap >= 30) styles.add("switch");
@@ -3135,7 +3296,9 @@ function getAvailableShotStyles(situation: AttackingSituation): AttackingShotSty
     // absolute cap rules a shot out.
     goalDistance > ATTACKING_AI_BALANCE.shotMaximumDistance + 1.5 ||
     lane.sight < 0.24 ||
-    (situation.bodyAlignment < 0.3 && !exceptionalFirstContact)
+    // logic.md 8.5 TV7: the outside-of-the-foot curler needs no square body.
+    (situation.bodyAlignment < (situation.carrier.personality?.crescentReady ? 0.08 : 0.3) &&
+      !exceptionalFirstContact)
   ) {
     return [];
   }
@@ -3251,6 +3414,9 @@ function getPassStyleFit(
     switch: clamp01(Math.abs(target.x - situation.carrier.position.x) / 48),
     cut_back: clamp01(0.45 + Math.max(0, -progression) / 18),
     back: clamp01(0.45 + Math.max(0, -progression) / 16),
+    lob: clamp01(
+      0.3 + Math.max(0, progression) / 30 + situation.carrier.stats.loftedPass / 300,
+    ),
   };
   return fits[style];
 }
@@ -3323,7 +3489,11 @@ function getExecutionError(
           : technique * 0.6 + composure * 0.4;
   const fatigue = 1 - situation.staminaRatio;
   const difficulty =
-    (passStyle === "through" || passStyle === "cross" || passStyle === "switch" ? 0.08 : 0) +
+    (passStyle === "through" || passStyle === "cross" || passStyle === "switch"
+      ? 0.08
+      : passStyle === "lob"
+        ? 0.11
+        : 0) +
     (shotStyle === "first_time" || shotStyle === "header" || shotStyle === "long_range" ? 0.09 : 0);
   return clamp01(
     0.04 + (1 - relevant) * 0.38 + fatigue * 0.2 + situation.pressure * 0.3 + difficulty,

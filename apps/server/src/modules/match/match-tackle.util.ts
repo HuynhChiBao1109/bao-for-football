@@ -138,6 +138,13 @@ export type TackleResolutionInput = {
   deflectionSideRoll: number;
 };
 
+/** logic.md 8.5 TT1: added to the TF2 go-in chance while Tank Tackle is charged. */
+export const TANK_TACKLE_GO_IN_BONUS = 0.25;
+/** TT1: extra reach (pitch units) at which a charged tank presser may challenge. */
+export const TANK_TACKLE_REACH_UNITS = 2.5;
+/** TT1: extra standing / sliding reach (metres) of a charged tank (was 0.45). */
+const TANK_TACKLE_REACH_METERS = 1.6;
+
 export const TACKLE_BALANCE = Object.freeze({
   /** logic.md 25.22 TF5: a clean tackle from the front is a foul this often. */
   standingFoulBase: 0.07,
@@ -376,7 +383,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
       (fromBehind ? -TACKLE_BALANCE.awarenessGoInBehind : TACKLE_BALANCE.awarenessGoInFront) *
         awarenessEdge +
       TACKLE_BALANCE.lateChaseGoIn * lateChase +
-      (input.hasTankTackle ? 0.05 : 0)) *
+      // logic.md 8.5 TT1: with Tank Tackle charged he steps in more readily.
+      (input.hasTankTackle ? TANK_TACKLE_GO_IN_BONUS : 0)) *
       (1 + (input.roleCommitShare ?? 0)) *
       (inOwnBox && fromBehind ? TACKLE_BALANCE.boxGoInBehindFactor : 1),
     0.05,
@@ -438,7 +446,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     return { ...base, action: "hold", reason: "cooldown", style: null };
   }
 
-  const tankReachBonus = input.hasTankTackle ? 0.45 : 0;
+  // logic.md 8.5 TT1: a charged tank closes the last metres in one stride.
+  const tankReachBonus = input.hasTankTackle ? TANK_TACKLE_REACH_METERS : 0;
   // A carrier running at the defender closes the gap during the frame.
   const duelReachBonus = input.forceChallenge ? FORCED_CHALLENGE_EXTRA_REACH_METERS : 0;
   const standingReach = STANDING_REACH_METERS + tankReachBonus + duelReachBonus;

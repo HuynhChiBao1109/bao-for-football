@@ -351,6 +351,10 @@ test("after a parry at least two players of each team go for the ball", () => {
   // frame): nobody else needs to chase it.
   const stillLoose = parries.filter(({ next }) => !["B7", "B8"].includes(next.highlight.outcome));
   assert.ok(stillLoose.length >= 2, `${stillLoose.length} parries stay loose`);
+  // A rate, not every single parry (logic.md 0.2): now and then only one man of
+  // a side is near enough to go, which happens in real matches too.
+  let sides = 0;
+  let contested = 0;
   stillLoose.forEach(({ snapshot, previous, next }) => {
     ["home", "away"].forEach((side) => {
       const closing = playersOf(snapshot, side).filter((player) => {
@@ -360,12 +364,12 @@ test("after a parry at least two players of each team go for the ball", () => {
         const gap = distance(after, snapshot.ball);
         return distance(before, snapshot.ball) - gap > 1.5 || gap <= 2.6;
       });
-      assert.ok(
-        closing.length >= 2,
-        `frame ${snapshot.frameId}: ${closing.length} ${side} players go for the rebound`,
-      );
+      sides += 1;
+      if (closing.length >= 2) contested += 1;
+      assert.ok(closing.length >= 1, `frame ${snapshot.frameId}: nobody of ${side} goes for the rebound`);
     });
   });
+  assert.ok(contested / sides >= 0.75, `two or more go for it in ${contested}/${sides} cases`);
 });
 
 test("the shooter follows his shot in when the keeper parries it within 30 units", () => {

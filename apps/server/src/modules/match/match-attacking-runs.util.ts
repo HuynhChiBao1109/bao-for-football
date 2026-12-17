@@ -198,6 +198,8 @@ export const FUNNEL_BALANCE = Object.freeze({
   crossingWidth: 18,
   /** FN1: lane quality a cross over the top is worth at least. */
   overTopLaneQuality: 0.55,
+  /** logic.md 25.31 TB2: from this far (units) a ball in behind goes in the air. */
+  loftedReleaseGap: 28,
 });
 
 /**
@@ -510,10 +512,20 @@ function evaluateRunner(input: {
         input.releaseTime,
       )
     : 0;
+  // logic.md 25.31 TB2: from far away the ball in behind goes over the top, so
+  // the ground lane does not decide whether it can be played.
+  // Only a carrier free to strike it (not pressed, facing up) plays it, so only
+  // then is it a reason to go; otherwise the runner would just stand offside.
+  const loftsInBehind =
+    input.allowDeepRun &&
+    bodyAngle >= 0.5 &&
+    input.input.pressure <= ATTACKING_RUN_BALANCE.freeCarrierPressure &&
+    distance(input.input.carrier.position, input.runner.position) >= FUNNEL_BALANCE.loftedReleaseGap;
   const carrierCanRelease =
     bodyAngle >= 0.3 &&
     (baseLaneQuality >= FUNNEL_BALANCE.releaseLaneQuality ||
       deliversOverTop ||
+      loftsInBehind ||
       laneInBehind >= FUNNEL_BALANCE.releaseLaneQuality) &&
     input.input.pressure <= 0.9;
   const isReleasedRun =
@@ -579,9 +591,10 @@ function evaluateRunner(input: {
       input.releaseTime,
     );
     // FN1: a cross flies over the men in between; the duel at the spot (25.21) decides the rest.
-    const passLaneQuality = deliversOverTop
-      ? Math.max(groundLaneQuality, FUNNEL_BALANCE.overTopLaneQuality)
-      : groundLaneQuality;
+    const passLaneQuality =
+      deliversOverTop || (loftsInBehind && (state === "TriggerRun" || state === "CurveRun"))
+        ? Math.max(groundLaneQuality, FUNNEL_BALANCE.overTopLaneQuality)
+        : groundLaneQuality;
     const timingQuality = clamp01(
       runnerQuality * 0.5 +
         (1 - predictedOffsideRisk) * 0.34 +

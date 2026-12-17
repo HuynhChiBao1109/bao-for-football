@@ -97,14 +97,66 @@ const SKILLS_BY_PHASE: Record<SkillPhase, EPlayerSkill[]> = {
   cross: [EPlayerSkill.ARC_CROSS],
 };
 
+/** logic.md 8.2 SK1–SK6: how the rage bar fills, and the readiness the AI sees. */
+export const SKILL_CHARGE_RULES = Object.freeze({
+  /** SK4: after a use the bar restarts this far below zero (shown as 0). */
+  cooldownCharge: 15,
+  /** SK2: a single long frame (restart, celebration) counts at most this long. */
+  maxFrameSeconds: 2,
+  /** SK2: fill per second of presentation time. */
+  passivePerSecond: {
+    [EPlayerSkill.SHOOT_THUNDER]: 1.6,
+    [EPlayerSkill.KAISER_SHOT]: 1.6,
+    [EPlayerSkill.CRESCENT_SHOT]: 1.6,
+    [EPlayerSkill.DRIBBLE_MAGIC]: 1.5,
+    [EPlayerSkill.LIGHTNING_DRIBBLE]: 2,
+    [EPlayerSkill.TANK_TACKLE]: 0.8,
+    [EPlayerSkill.EAGLE_EYE]: 1.3,
+    [EPlayerSkill.IRON_GRIP]: 2,
+    [EPlayerSkill.ARC_CROSS]: 2,
+  } as Record<EPlayerSkill, number>,
+  /** SK3: per frame of involvement. */
+  involvement: {
+    shotOnBallFinalThird: 4,
+    dribbleOnBall: 3,
+    eagleOnBallAttackingHalf: 2,
+    arcOnBallWide: 3,
+    tankNearCarrier: 0.5,
+    ironGripDanger: 2,
+  },
+  finalThirdMeters: 35,
+  attackingHalfMeters: 52,
+  ownThirdMeters: 35,
+  wideUnits: 14,
+  nearCarrierUnits: 6,
+  /** SK3: per take-on or forced duel of a dribble-skill holder. */
+  takeOnCharge: 15,
+  /** SK6: utility points the AI adds while a skill is charged. */
+  readyShotBonus: 50,
+  readyDribbleBonus: 40,
+  readyCrossBonus: 45,
+  readyEagleBonus: 20,
+});
+
+export const SHOT_SKILLS: ReadonlySet<EPlayerSkill> = new Set([
+  EPlayerSkill.SHOOT_THUNDER,
+  EPlayerSkill.KAISER_SHOT,
+  EPlayerSkill.CRESCENT_SHOT,
+]);
+export const DRIBBLE_SKILLS: ReadonlySet<EPlayerSkill> = new Set([
+  EPlayerSkill.DRIBBLE_MAGIC,
+  EPlayerSkill.LIGHTNING_DRIBBLE,
+]);
+
 /** logic.md 8.5 IG1–IG5: Iron Grip, the keeper's spectacular save. */
 export const IRON_GRIP_BALANCE = Object.freeze({
   /** Charge per second, and per shot on target he faces. */
-  passiveChargePerSecond: 1.6,
+  passiveChargePerSecond: 2,
   chargePerShotFaced: 20,
   /** IG2: only a real threat is worth the skill. */
-  minGoalChance: 0.08,
-  maxMeters: 20,
+  // logic.md 8.2: every shot on target qualifies.
+  minGoalChance: 0,
+  maxMeters: 200,
   /** IG3: rescue = base + (keeper quality − pivot) / scale, within [min, max]. */
   rescueBase: 0.3,
   rescuePivot: 75,
@@ -153,21 +205,51 @@ export function getIronGripCatchChance(baseCatchChance: number, gkKeeping: numbe
   return base + (1 - base) * boost;
 }
 
+/** logic.md 8.5 TT2: Tank Tackle through the receiver's first touch. */
+export const TANK_RECEIVE_BALANCE = Object.freeze({
+  /** He must get to the ball this quickly when it arrives. */
+  maxSeconds: 0.8,
+  /** Chance he goes for it once in reach (else he keeps the skill). */
+  // logic.md 8.2 SK1: a full bar is used at once.
+  attemptChance: 1,
+  stealBase: 0.45,
+  stealScale: 120,
+  minSteal: 0.25,
+  maxSteal: 0.75,
+});
+
+/** TT2: chance a tank's step-in wins the ball clean (else it is knocked loose). */
+export function getTankReceiveStealChance(input: {
+  tackle: number;
+  /** Receiver's (dribbling + balance) / 2. */
+  receiverControl: number;
+}): number {
+  const balance = TANK_RECEIVE_BALANCE;
+  return clamp(
+    balance.stealBase + (input.tackle - input.receiverControl) / balance.stealScale,
+    balance.minSteal,
+    balance.maxSteal,
+  );
+}
+
 /** logic.md 8.5 AC1–AC4: Arc Cross, the whipped lofted cross. */
 export const ARC_CROSS_BALANCE = Object.freeze({
-  passiveChargePerSecond: 0.9,
+  passiveChargePerSecond: 2,
   chargePerLoftedPass: 12,
   /** AC2: from wide, near enough to the goal, landing in front of it. */
-  minWidthUnits: 18,
-  /** Deep "early" crosses count: a full-back whips it in from around halfway. */
-  maxGoalMeters: 62,
-  maxTargetGoalMeters: 28,
+  minWidthUnits: 14,
+  /** Deep "early" crosses and diagonals from wide in the attacking half count. */
+  maxGoalMeters: 75,
+  /** Landing in the final third. */
+  maxTargetGoalMeters: 52,
   /** AC3: landing spread share = base − loftedPass/100 × slope. */
   spreadBase: 0.55,
   spreadSlope: 0.25,
   minSpreadShare: 0.2,
   /** AC4: logit added to the attacker's aerial-duel odds. */
   duelBonus: 0.6,
+  /** AC6: score points added to the attacker in the corner duel. */
+  cornerDuelBonus: 8,
 });
 
 /** AC3: how much of the normal landing spread an Arc Cross keeps. */
@@ -197,13 +279,21 @@ export function isArcCrossSpot(input: {
 /** logic.md 8.5 TV1–TV5: Crescent Shot, the outside-of-the-foot curler. */
 export const CRESCENT_SHOT_BALANCE = Object.freeze({
   /** TV1: from the inside channel or the flank, not straight in front of goal. */
-  minWidthUnits: 5,
-  maxMeters: 28,
+  minWidthUnits: 3,
+  maxMeters: 36,
+  /** TV1: the curler bends round bodies: KS1 limits for this skill. */
+  minAngleScore: 0.15,
+  maxCoverage: 0.85,
+  /** TV2: its own passive charge per second (× shootSkillChargeMultiplier). */
+  passiveChargePerSecond: 2,
+  /** TV6: what the AI adds once the skill is charged. */
+  readyShotBonus: 16,
+  readyCutInsideBonus: 1,
   /** TV3 */
-  errorShare: 0.6,
-  openGoalExponent: 0.4,
-  catchShare: 0.6,
-  goalBonus: 0.05,
+  errorShare: 0.7,
+  openGoalExponent: 0.5,
+  catchShare: 0.7,
+  goalBonus: 0.03,
   /** TV4: bulge of the curve, units: distance × share within [min, max]. */
   bulgeShare: 0.22,
   minBulge: 4.5,

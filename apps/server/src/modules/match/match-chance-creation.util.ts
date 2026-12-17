@@ -14,6 +14,7 @@ import {
   type InterceptionDefender,
   type InterceptionPoint,
 } from "./match-pass-interception.util";
+import { getLoftedFlightSeconds } from "./match-ball-flight.util";
 
 export const CHANCE_CREATION_BALANCE = Object.freeze({
   /** K8: depth from the goal line and offset from the centre, pitch units. */
@@ -125,6 +126,11 @@ export function getThroughTarget(input: {
   passerAccuracy: number;
   defenders: InterceptionDefender[];
   keeper?: InterceptionPoint | null;
+  /**
+   * logic.md 25.31 TB2: over the top. The ball flies for the BF10 time and is
+   * not cut out on the ground; the drop and the duel (25.21) are priced later.
+   */
+  lofted?: boolean;
 }): { target: InterceptionPoint; interceptionChance: number } | null {
   const balance = CHANCE_CREATION_BALANCE;
   const { ball, goal, runner, direction } = input;
@@ -142,7 +148,12 @@ export function getThroughTarget(input: {
       const target = { x: clamp(runner.position.x + offset, 6, 94), y };
       if ((target.y - runner.position.y) * direction <= 1) continue;
       const runnerSeconds = Math.max(0, distance(runner.position, target) - balance.reach) / speed;
-      const ballSeconds = distance(ball, target) / balance.groundBallSpeed;
+      const ballSeconds = input.lofted
+        ? getLoftedFlightSeconds(
+            Math.hypot((target.x - ball.x) * 0.68, (target.y - ball.y) * 1.05),
+            "lofted",
+          )
+        : distance(ball, target) / balance.groundBallSpeed;
       // Far beyond the runner the ball simply runs away from him.
       if (runnerSeconds > ballSeconds + balance.maxBallLeadSeconds) continue;
       if (input.keeper) {
@@ -150,14 +161,16 @@ export function getThroughTarget(input: {
         const arrival = Math.max(runnerSeconds, ballSeconds);
         if (keeperSeconds + balance.keeperMarginSeconds < arrival) continue;
       }
-      const interceptionChance = estimatePassInterceptionChance({
-        from: ball,
-        to: target,
-        receiverPosition: runner.position,
-        passStyle: "through",
-        passerAccuracy: input.passerAccuracy,
-        defenders: input.defenders,
-      });
+      const interceptionChance = input.lofted
+        ? 0
+        : estimatePassInterceptionChance({
+            from: ball,
+            to: target,
+            receiverPosition: runner.position,
+            passStyle: "through",
+            passerAccuracy: input.passerAccuracy,
+            defenders: input.defenders,
+          });
       const value = (1 - interceptionChance) * (0.06 + finishValue(target, goal));
       if (!best || value > best.value) best = { target, value, interceptionChance };
     }

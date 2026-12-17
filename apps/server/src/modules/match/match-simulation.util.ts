@@ -67,7 +67,12 @@ import {
   getCrescentCurve,
   getIronGripCatchChance,
   getIronGripRescueChance,
+  getTankReceiveStealChance,
+  DRIBBLE_SKILLS,
   IRON_GRIP_BALANCE,
+  SHOT_SKILLS,
+  SKILL_CHARGE_RULES,
+  TANK_RECEIVE_BALANCE,
   isArcCrossSpot,
   isCrescentShotSpot,
   getBeatenDefenderLungeMeters,
@@ -153,6 +158,7 @@ import {
   TackleOutcome,
   TackleResolution,
   TackleStyle,
+  TANK_TACKLE_REACH_UNITS,
 } from "./match-tackle.util";
 import {
   type AttackingActionMemory,
@@ -1238,7 +1244,7 @@ export function generateNextMatchTick(input: {
   // pitch here, so no AI, pressing or contest sees him again.
   const homeLineup = applySendOffs(input.homeLineup.map(toInternalLineupPlayer));
   const awayLineup = applySendOffs(input.awayLineup.map(toInternalLineupPlayer));
-  addTickSkillCharge([...homeLineup, ...awayLineup]);
+  addTickSkillCharge([...homeLineup, ...awayLineup], latestTick ?? null);
 
   if (!homeLineup.length || !awayLineup.length) {
     return null;
@@ -2003,6 +2009,10 @@ export function generateNextMatchTick(input: {
       isKeeper: normalizeRole(restart.taker.role) === "GK",
       flightScale: getPassFlightScale(restart.taker, actionTick),
     });
+    // logic.md 8.2 AC6: the specialist's corner is an Arc Cross when his bar is full.
+    const cornerArcCross =
+      restart.isCornerCross && getChargedSkill(restart.taker, "cross") === EPlayerSkill.ARC_CROSS;
+    if (cornerArcCross) consumeSkillCharge(restart.taker, EPlayerSkill.ARC_CROSS);
     const restartPath = restart.isCornerCross
       ? buildCornerCrossPath({
           from: restartSpot,
@@ -2081,11 +2091,15 @@ export function generateNextMatchTick(input: {
       ballPath: restartPath,
       highlight: createHighlight(
         restart.event,
-        `Tick ${nextTickValue}: ${restart.label}`,
+        `Tick ${nextTickValue}: ${
+          cornerArcCross
+            ? restart.label.replace(" treo bong", ` dung ${getSkillLabel(EPlayerSkill.ARC_CROSS)} treo bong`)
+            : restart.label
+        }`,
         restart.possession,
         restart.taker.userPlayerId,
         restart.receiver.userPlayerId,
-        null,
+        cornerArcCross ? EPlayerSkill.ARC_CROSS : null,
         { passStyle: restart.passStyle, outcome: restart.outcome },
       ),
       activeSkill: null,
@@ -2567,7 +2581,8 @@ export function generateNextMatchTick(input: {
           winner.side,
           winner.userPlayerId,
           rival?.userPlayerId ?? null,
-          null,
+          // logic.md 8.5 TT2.
+          looseBallContest.skill ?? null,
           {
             ...(winner.side === loose.side && loose.source === "pass"
               ? {
@@ -2641,7 +2656,8 @@ export function generateNextMatchTick(input: {
         latestTick.possession ?? nearest.side,
         nearest.userPlayerId,
         null,
-        null,
+        // logic.md 8.5 TT2.
+        looseBallContest.skill ?? null,
         { outcome: looseBallContest.outcome },
       ),
       activeSkill: null,
@@ -3043,7 +3059,18 @@ export function generateNextMatchTick(input: {
         ? resolveDribbleSkill(actor, {
             canUseSkill: dribbleDuel.canUseSkill,
           })
-        : null;
+        : // logic.md 8.2 LD1: Lightning also bursts past a close defender on a carry.
+          attackingDecision.selected.kind === "carry_ball" &&
+            dribbleDuel.canUseSkill &&
+            getChargedSkill(actor, "dribble") === EPlayerSkill.LIGHTNING_DRIBBLE
+          ? EPlayerSkill.LIGHTNING_DRIBBLE
+          : null;
+    // logic.md 8.2 SK3: every take-on or forced duel builds the dribble skills up.
+    if (!dribbleSkill && (attackingDecision.selected.kind === "dribble" || forceChallenge)) {
+      for (const skill of DRIBBLE_SKILLS) {
+        addSkillCharge(actor, skill, SKILL_CHARGE_RULES.takeOnCharge);
+      }
+    }
     const takeOn = resolveTakeOnOutcome({
       actor,
       defender: dribbleDuel.defender,
@@ -3099,10 +3126,16 @@ export function generateNextMatchTick(input: {
     const presserPosition = tempoDecision.pressDefender
       ? getPlayerPosition(previousPositionState, tempoDecision.pressDefender)
       : null;
+    // logic.md 8.5 TT1: a charged tank closes the last metres in one stride.
+    const presserTankReady =
+      tempoDecision.pressDefender != null &&
+      getChargedSkill(tempoDecision.pressDefender, "tackle") === EPlayerSkill.TANK_TACKLE;
     const presserChallenge = Boolean(
       !forceChallenge &&
         presserPosition &&
-        distance(presserPosition, latestTick.ball) <= TAKE_ON_BALANCE.presserDuelDistanceUnits,
+        distance(presserPosition, latestTick.ball) <=
+          TAKE_ON_BALANCE.presserDuelDistanceUnits +
+            (presserTankReady ? TANK_TACKLE_REACH_UNITS : 0),
     );
     const challenger = forceChallenge ? duelDefender : tempoDecision.pressDefender;
     const tackleDecision = releaseChallenge
@@ -3630,7 +3663,8 @@ export function generateNextMatchTick(input: {
         interceptor.side,
         interceptor.userPlayerId,
         actor.userPlayerId,
-        null,
+        // logic.md 8.2 IG7: the keeper's Iron Grip claim shows as his skill.
+        defensiveAction.skill ?? null,
         { outcome: defensiveAction.outcome },
       ),
       activeSkill: null,
@@ -3799,7 +3833,10 @@ export function generateNextMatchTick(input: {
       ? combination.step === 1
         ? "phoi hop tam giac"
         : "chuyen cho nguoi thu ba"
-      : getPassStyleLabel(passStyle);
+      : getPassStyleLabel(
+          passStyle,
+          isBehindLastDefender(ballTarget, defending, possession, previousPositionState),
+        );
   consumeSkillCharge(actor, passSkill);
   const snapshot = buildSnapshot({
     frameId,
@@ -4672,6 +4709,13 @@ function resolveAttackingUtilityDecision(input: {
         // logic.md 8.5 TV5.
         cutInsideBias: getClampedPlayerAiTendency(player, "cutInsideBias", 1, 0.6, 2),
         crossBias: getClampedPlayerAiTendency(player, "crossBias", 1, 0.6, 2),
+        // logic.md 8.5 TV6: he knows his curler is ready.
+        crescentReady: getChargedSkill(player, "shoot") === EPlayerSkill.CRESCENT_SHOT,
+        // logic.md 8.2 SK6: the AI knows which bar is full.
+        shotSkillReady: getChargedSkill(player, "shoot") != null,
+        dribbleSkillReady: getChargedSkill(player, "dribble") != null,
+        arcCrossReady: getChargedSkill(player, "cross") === EPlayerSkill.ARC_CROSS,
+        eagleEyeReady: getChargedSkill(player, "build_up") === EPlayerSkill.EAGLE_EYE,
       },
       runMemory: player.runTiming?.nextMemory ?? null,
     };
@@ -6265,7 +6309,10 @@ function resolveDebugPassingAction(input: {
     ? ranked.find((item) => item.player.userPlayerId === input.forcedSelection?.receiverId)
     : null;
   const forcedTargetIntent: PassTargetIntent =
-    input.forcedSelection?.passStyle === "through" ? "through" : "lead";
+    // logic.md 25.31 TB2: a ball over the top is played into space like a through ball.
+    input.forcedSelection?.passStyle === "through" || input.forcedSelection?.passStyle === "lob"
+      ? "through"
+      : "lead";
   const forcedPrevious = forcedBase
     ? (input.previousPositionState.players.get(forcedBase.player.userPlayerId) ??
       forcedBase.player.anchors)
@@ -6361,7 +6408,19 @@ function resolveDebugPassingAction(input: {
   // plan.md 1.2: with the utility AI choosing every pass, Eagle Eye upgrades
   // the chosen pass when it is worth it (a line-breaking, long or switching
   // ball): it cannot be intercepted and uses the skill trajectory.
-  const eagleEyeUpgradesChosenPass = false;
+  // logic.md 8.2 EE6: besides the first-time finish (EE2) it also lifts the
+  // chosen pass that puts a teammate through or into a shooting chance.
+  const eagleEyeUpgradesChosenPass = Boolean(
+    !eagleEyePass &&
+      buildUpSkill === EPlayerSkill.EAGLE_EYE &&
+      forcedSelected &&
+      isEagleEyeChancePass({
+        from: input.ball,
+        to: forcedSelected.ballTarget,
+        passStyle: forcedSelected.passStyle,
+        possession: input.possession,
+      }),
+  );
   const eagleEyeActive = Boolean(eagleEyePass) || eagleEyeUpgradesChosenPass;
   // logic.md 8.5 AC1–AC2: a charged Arc Cross whips a lofted ball in from the flank.
   const isLoftedSelection = !eagleEyeActive && isLoftedPassStyle(selected.passStyle);
@@ -6382,7 +6441,7 @@ function resolveDebugPassingAction(input: {
       ? EPlayerSkill.ARC_CROSS
       : null;
   const estimatedCompletion = eagleEyeUpgradesChosenPass
-    ? Math.max(0.95, Number(forcedSelected.completionProbability))
+    ? Math.max(0.95, Number(forcedSelected?.completionProbability ?? 0.95))
     : "completionProbability" in selected
       ? Number(selected.completionProbability)
       : eagleEyePass
@@ -6649,20 +6708,38 @@ function resolvePassStyle(input: {
   return "short";
 }
 
-function getPassStyleLabel(style: PassStyle) {
+/** logic.md 25.31 TB4: the ball comes down beyond the deepest outfield defender. */
+function isBehindLastDefender(
+  target: TrajectoryPoint,
+  defending: InternalLineupPlayer[],
+  possession: Side,
+  positionState: PositionState,
+): boolean {
+  const depthOf = (y: number) => (possession === "home" ? y - 4 : 96 - y);
+  const deepest = Math.min(
+    ...defending
+      .filter((player) => player.role !== "GK")
+      .map((player) => depthOf(getPlayerPosition(positionState, player).y)),
+  );
+  return Number.isFinite(deepest) && depthOf(target.y) < deepest - 0.5;
+}
+
+function getPassStyleLabel(style: PassStyle, behindLastDefender = true) {
   switch (style) {
     case "one_two":
       return "bat tuong";
     case "one_touch":
       return "chuyen mot cham";
     case "lob":
-      return "chuyen bong bong";
+      // TB4: over the top into the space behind the line, or just a lofted ball.
+      return behindLastDefender ? "choc khe bong qua dau hau ve" : "chuyen bong bong";
     case "long":
       return "chuyen dai";
     case "switch":
       return "phat bong doi canh";
     case "through":
-      return "choc khe";
+      // TB4: "choc khe" only when it splits the line; in front of it, a ball into space.
+      return behindLastDefender ? "choc khe" : "chuyen vao khoang trong";
     case "cross":
       return "cang ngang";
     case "cut_back":
@@ -7110,6 +7187,8 @@ type PassBreak = {
   isControlled: boolean;
   outcome?: MatchOutcomeCode;
   source: LooseBallState["source"];
+  /** logic.md 8.2: a defender's skill used to stop it (Iron Grip claim). */
+  skill?: EPlayerSkill | null;
 };
 
 /** The part of the snapshot that shows an opponent stopping a pass or a restart. */
@@ -7623,6 +7702,21 @@ function resolveKeeperPassIntervention(input: {
       crowd,
       random: input.random,
     });
+    // logic.md 8.2 IG7: with Iron Grip charged he holds the ball he comes for.
+    const ironGrip = claim != null && getChargedSkill(keeper, "save") === EPlayerSkill.IRON_GRIP;
+    if (ironGrip) {
+      consumeSkillCharge(keeper, EPlayerSkill.IRON_GRIP);
+      return {
+        label: `dung ${getSkillLabel(EPlayerSkill.IRON_GRIP)} bat gon bong bong`,
+        target: landing,
+        contact: landing,
+        defender: keeper,
+        isControlled: true,
+        outcome: "G4",
+        source: "clearance",
+        skill: EPlayerSkill.IRON_GRIP,
+      };
+    }
     if (claim) {
       return {
         label: claim.caught ? "lao ra bat bong bong" : "dam bong ra xa",
@@ -7649,14 +7743,20 @@ function resolveKeeperPassIntervention(input: {
   if (keeperSeconds + balance.marginSeconds > receiverSeconds) return null;
   if (input.random() >= balance.chance) return null;
   if (depth <= balance.handsDepth) {
+    // logic.md 8.2 IG7: a charged Iron Grip also shows when he beats the forward to it.
+    const ironGrip = getChargedSkill(keeper, "save") === EPlayerSkill.IRON_GRIP;
+    if (ironGrip) consumeSkillCharge(keeper, EPlayerSkill.IRON_GRIP);
     return {
-      label: "lao ra om bong truoc tien dao",
+      label: ironGrip
+        ? `dung ${getSkillLabel(EPlayerSkill.IRON_GRIP)} lao ra om bong truoc tien dao`
+        : "lao ra om bong truoc tien dao",
       target: landing,
       contact: landing,
       defender: keeper,
       isControlled: true,
       outcome: "G5",
       source: "touch",
+      skill: ironGrip ? EPlayerSkill.IRON_GRIP : null,
     };
   }
   const clearance = resolveClearanceTarget({
@@ -8538,15 +8638,19 @@ function resolveDebugShotAction(
   });
   const chargedShotSkill = getChargedSkill(input.shooter, "shoot");
   // logic.md 8.5 TV1: the curler is played from the inside channel or the flank.
+  const isCrescentCharged = chargedShotSkill === EPlayerSkill.CRESCENT_SHOT;
   const crescentSpotOk =
-    chargedShotSkill !== EPlayerSkill.CRESCENT_SHOT ||
+    !isCrescentCharged ||
     isCrescentShotSpot({ ballX: input.ball.x, goalMeters: distanceToGoal });
   const skill =
     chargedShotSkill &&
     crescentSpotOk &&
     distanceToGoal <= SHOT_SKILL_BALANCE.maxMeters &&
-    angleScore >= SHOT_SKILL_BALANCE.minAngleScore &&
-    defenderCoverage <= SHOT_SKILL_BALANCE.maxCoverage
+    // TV1: the curler bends round bodies, so it tolerates a tighter angle and more cover.
+    angleScore >=
+      (isCrescentCharged ? CRESCENT_SHOT_BALANCE.minAngleScore : SHOT_SKILL_BALANCE.minAngleScore) &&
+    defenderCoverage <=
+      (isCrescentCharged ? CRESCENT_SHOT_BALANCE.maxCoverage : SHOT_SKILL_BALANCE.maxCoverage)
       ? chargedShotSkill
       : null;
   const hasThunderShot = skill === EPlayerSkill.SHOOT_THUNDER;
@@ -9155,10 +9259,37 @@ export const SKILL_CHARGE_BALANCE = Object.freeze({
   /** Passive build-up of shooting skills (charge points per second, ≈ a third of a match to fill). */
   passiveShootChargePerSecond: 1.2,
   /** Passive build-up of Tank Tackle; committed tackles add 25 more each. */
-  passiveTackleChargePerSecond: 0.8,
+  // logic.md 8.5 TT1: a tank is ready about every 80 s of the 5-minute match.
+  passiveTackleChargePerSecond: 1.2,
   /** Forward progress (pitch units) that makes a short pass worth an Eagle Eye. */
   eagleEyeMinProgress: 12,
 });
+
+/** logic.md 8.2 EE6: Eagle Eye also lifts a pass that puts a teammate into a chance. */
+const EAGLE_EYE_CHANCE_PASS = Object.freeze({
+  /** A forward pass landing this close to goal is a chance. */
+  maxTargetGoalMeters: 35,
+  /** A ball through or over the line may land a little further out. */
+  maxThroughGoalMeters: 40,
+  minProgressUnits: 8,
+});
+
+function isEagleEyeChancePass(input: {
+  passStyle: PassStyle;
+  from: TrajectoryPoint;
+  to: TrajectoryPoint;
+  possession: Side;
+}) {
+  const targetGoalMeters = distanceToAttackingGoal(input.possession, input.to);
+  if (["through", "lob", "cross"].includes(input.passStyle)) {
+    return targetGoalMeters <= EAGLE_EYE_CHANCE_PASS.maxThroughGoalMeters;
+  }
+  const progress = (input.to.y - input.from.y) * attackDirection(input.possession);
+  return (
+    targetGoalMeters <= EAGLE_EYE_CHANCE_PASS.maxTargetGoalMeters &&
+    progress >= EAGLE_EYE_CHANCE_PASS.minProgressUnits
+  );
+}
 
 function isEagleEyeWorthyPass(input: {
   passStyle: PassStyle;
@@ -9173,20 +9304,22 @@ function isEagleEyeWorthyPass(input: {
 
 /** logic.md 8.3 KS1–KS4: when a shooting skill fires and what it does. */
 export const SHOT_SKILL_BALANCE = Object.freeze({
-  maxMeters: 30,
-  minAngleScore: 0.28,
+  maxMeters: 36,
+  /** logic.md 8.2 SK5: windows wide enough for 2+ uses a match (were 0.28 / 0.6). */
+  minAngleScore: 0.15,
   /** Not into a wall of defenders. */
-  maxCoverage: 0.6,
+  maxCoverage: 0.85,
   thunderBlockShare: 0.4,
   kaiserBlockShare: 0.5,
-  thunderOpenGoalExponent: 0.25,
-  kaiserOpenGoalExponent: 0.3,
-  /** KS4: aim error of a skill shot. */
-  errorShare: 0.5,
-  /** KS5: extra goal chance of an on-target Thunder Shot, and its ceiling. */
-  thunderGoalBonus: 0.3,
-  kaiserGoalBonus: 0.12,
-  thunderMaxGoalChance: 0.75,
+  // logic.md 8.2 SK7: used 2–4 times a match, each use is worth less (were 0.25 / 0.3).
+  thunderOpenGoalExponent: 0.45,
+  kaiserOpenGoalExponent: 0.5,
+  /** KS4: aim error of a skill shot (was 0.5). */
+  errorShare: 0.65,
+  /** KS5: extra goal chance of an on-target Thunder Shot, and its ceiling (were 0.3 / 0.12 / 0.75). */
+  thunderGoalBonus: 0.1,
+  kaiserGoalBonus: 0.06,
+  thunderMaxGoalChance: 0.6,
 });
 
 /** logic.md 8.3 EE1–EE3: Eagle Eye looks for a pass the forward can finish first time. */
@@ -9290,7 +9423,8 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   /** logic.md 25.20 C5: sum of the shooter-quality weights (finish, dribbling, vision). */
   shooterQualityWeight: 0.74,
   /** Share of the old power-shot skill bonus kept on top of xG. */
-  skillBonusShare: 0.6,
+  // logic.md 8.2 SK7: skills fire 2–4 times a match, so each use adds less (was 0.6).
+  skillBonusShare: 0.25,
   maxGoalChance: 0.92,
   /** Aim error added per metre of distance (pitch units). */
   errorPerMeter: 0.1,
@@ -12508,6 +12642,8 @@ type LooseBallContest = {
   durationMs?: number;
   /** AD16: the pass was played as completed, the defender won it in the air. */
   passCredit?: PassCredit;
+  /** logic.md 8.5 TT2: the contest was a Tank Tackle on the receiver. */
+  skill?: EPlayerSkill | null;
 };
 
 /** AD16: a header covers about this many metres a second. */
@@ -12895,6 +13031,62 @@ function resolveLooseBallContest(input: {
   const rivalArrival =
     arrivals.find((item) => item.player.side !== winner.side && !item.player.isGoalkeeper) ?? null;
 
+  // logic.md 8.5 TT2: a charged tank steps through the receiver's first touch.
+  const tank =
+    loose.source === "pass" &&
+    favouriteId === winner.userPlayerId &&
+    normalizeRole(winner.role) !== "GK" &&
+    rivalArrival != null &&
+    rivalArrival.seconds <= TANK_RECEIVE_BALANCE.maxSeconds
+      ? findPlayer(rivalArrival.player.id)
+      : null;
+  if (
+    tank &&
+    getChargedSkill(tank, "tackle") === EPlayerSkill.TANK_TACKLE &&
+    random() < TANK_RECEIVE_BALANCE.attemptChance
+  ) {
+    consumeSkillCharge(tank, EPlayerSkill.TANK_TACKLE);
+    const steals =
+      random() <
+      getTankReceiveStealChance({
+        tackle: tank.raw.stats.tackle,
+        receiverControl: (winner.raw.stats.dribbling + winner.raw.stats.balance) / 2,
+      });
+    const tankLabel = `${tank.shortName} dung ${getSkillLabel(EPlayerSkill.TANK_TACKLE)}`;
+    if (steals) {
+      return {
+        sourceEvent: event,
+        // The pass state stays, so the pass is counted as not completed.
+        loose,
+        ball: landing,
+        winner: tank,
+        rival: winner,
+        outcome: "B7",
+        lastTouchSide: tank.side,
+        playsFirstTime: false,
+        label: `${tankLabel} cuop bong cua ${winner.shortName}`,
+        skill: EPlayerSkill.TANK_TACKLE,
+      };
+    }
+    const angle = random() * Math.PI * 2;
+    const knock = 2 + random() * 3;
+    return {
+      sourceEvent: event,
+      loose: { source: "tackle", side: tank.side },
+      ball: {
+        x: clamp(landing.x + Math.cos(angle) * knock, 2, 98),
+        y: clamp(landing.y + Math.sin(angle) * knock, 2, 98),
+      },
+      winner: null,
+      rival: tank,
+      outcome: "B8",
+      lastTouchSide: tank.side,
+      playsFirstTime: false,
+      label: `${tankLabel} huc ${winner.shortName}, bong bat ra`,
+      skill: EPlayerSkill.TANK_TACKLE,
+    };
+  }
+
   const landingStyle = latestTick.highlight?.passStyle;
   // logic.md 25.21 LP3: whoever brings down a dropping lofted ball needs a good touch.
   const isDroppingBall =
@@ -13281,12 +13473,17 @@ function resolveOutOfPlayEvent(input: {
       ? { x: ball.x < 50 ? 4 : 96, y: defendingGoalSide === "away" ? 4 : 96 }
       : { x: 50, y: defendingGoalSide === "away" ? 9 : 91 };
     const taker = isCorner
-      ? (findNearestPlayer(
+      ? // logic.md 8.2 AC6: the team's specialist crosser takes the corners.
+        (allLineups[restartSide].find(
+          (player) => player.role !== "GK" && player.raw.skills.includes(EPlayerSkill.ARC_CROSS),
+        ) ??
+        findNearestPlayer(
           allLineups[restartSide],
           spot,
           (player) => player.role !== "GK",
           input.positionState,
-        ) ?? allLineups[restartSide][0])
+        ) ??
+        allLineups[restartSide][0])
       : (allLineups[restartSide].find((player) => player.role === "GK") ??
         allLineups[restartSide][0]);
 
@@ -13551,7 +13748,11 @@ function resolveCornerDeliveryResult(input: {
   const attackerScore =
     getCornerAerialRating(attacker) -
     distance(attackerPosition, deliveryPoint) * 5.5 +
-    (intendedReceiver?.userPlayerId === attacker.userPlayerId ? 12 : 0);
+    (intendedReceiver?.userPlayerId === attacker.userPlayerId ? 12 : 0) +
+    // logic.md 8.2 AC6: an Arc Cross corner is whipped onto the runner.
+    (input.latestTick.highlight?.skill === EPlayerSkill.ARC_CROSS
+      ? ARC_CROSS_BALANCE.cornerDuelBonus
+      : 0);
   const defenderScore = nearestDefender
     ? getCornerDefensiveAerialRating(nearestDefender.player) -
       nearestDefender.distanceToDelivery * 5.3 +
@@ -14648,7 +14849,8 @@ function normalizeSkillCharges(
 
   return skills.map((skill) => ({
     skill,
-    charge: clamp(chargeMap.get(skill) ?? 0, 0, 100),
+    // logic.md 8.2 SK4: below zero is the cooldown after a use.
+    charge: clamp(chargeMap.get(skill) ?? 0, -SKILL_CHARGE_RULES.cooldownCharge, 100),
   }));
 }
 
@@ -14662,32 +14864,39 @@ function addSkillCharge(player: InternalLineupPlayer, skill: EPlayerSkill, amoun
   if (!current) {
     charges.push({ skill, charge: clamp(amount, 0, 100) });
   } else {
-    current.charge = clamp(Math.round((current.charge + amount) * 100) / 100, 0, 100);
+    current.charge = clamp(
+      Math.round((current.charge + amount) * 100) / 100,
+      -SKILL_CHARGE_RULES.cooldownCharge,
+      100,
+    );
   }
   player.skillCharges = charges;
 }
 
-function addTickSkillCharge(lineups: InternalLineupPlayer[]) {
+/**
+ * logic.md 8.2 SK2 / SK3: every frame the bar fills with the time the last
+ * frame lasted, plus what the holder did in it for his kind of skill.
+ */
+function addTickSkillCharge(lineups: InternalLineupPlayer[], latestTick: MatchSnapshot | null) {
+  const rules = SKILL_CHARGE_RULES;
+  const seconds = clamp(
+    Number(latestTick?.durationMs ?? SIM_TICK_MS) / 1000,
+    0,
+    rules.maxFrameSeconds,
+  );
+  const inPlay = !latestTick || (latestTick.matchStep ?? "play") === "play";
+  const ownerId = latestTick?.ball.ownerPlayerId ?? null;
+  const owner =
+    ownerId != null ? (lineups.find((player) => player.userPlayerId === ownerId) ?? null) : null;
+  const ball = latestTick ? { x: latestTick.ball.x, y: latestTick.ball.y } : null;
+  const positions = new Map(
+    [...(latestTick?.homePlayers ?? []), ...(latestTick?.awayPlayers ?? [])].map((player) => [
+      player.userPlayerId,
+      { x: player.x, y: player.y },
+    ]),
+  );
   lineups.forEach((player) => {
-    const multiplier = getClampedPlayerAiTendency(
-      player,
-      "dribbleSkillChargeMultiplier",
-      1,
-      0.6,
-      2,
-    );
-    addSkillCharge(
-      player,
-      EPlayerSkill.DRIBBLE_MAGIC,
-      Math.round(20 * SIM_TICK_SECONDS * multiplier),
-    );
-    addSkillCharge(
-      player,
-      EPlayerSkill.LIGHTNING_DRIBBLE,
-      Math.round(24 * SIM_TICK_SECONDS * multiplier),
-    );
-    // Shooting skills also build up over time, so a striker who shoots two or
-    // three times a match can still use one (plan.md 1.2).
+    if (!player.raw.skills.length) return;
     const shootMultiplier = getClampedPlayerAiTendency(
       player,
       "shootSkillChargeMultiplier",
@@ -14695,38 +14904,64 @@ function addTickSkillCharge(lineups: InternalLineupPlayer[]) {
       0.6,
       2,
     );
-    addSkillCharge(
+    const dribbleMultiplier = getClampedPlayerAiTendency(
       player,
-      EPlayerSkill.SHOOT_THUNDER,
-      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
+      "dribbleSkillChargeMultiplier",
+      1,
+      0.6,
+      2,
     );
-    addSkillCharge(
-      player,
-      EPlayerSkill.KAISER_SHOT,
-      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
-    );
-    addSkillCharge(
-      player,
-      EPlayerSkill.TANK_TACKLE,
-      SKILL_CHARGE_BALANCE.passiveTackleChargePerSecond * SIM_TICK_SECONDS,
-    );
-    // logic.md 8.5 IG1 / AC1 / TV2.
-    addSkillCharge(
-      player,
-      EPlayerSkill.IRON_GRIP,
-      IRON_GRIP_BALANCE.passiveChargePerSecond * SIM_TICK_SECONDS,
-    );
-    addSkillCharge(
-      player,
-      EPlayerSkill.ARC_CROSS,
-      ARC_CROSS_BALANCE.passiveChargePerSecond * SIM_TICK_SECONDS,
-    );
-    addSkillCharge(
-      player,
-      EPlayerSkill.CRESCENT_SHOT,
-      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
-    );
+    for (const skill of player.raw.skills) {
+      const multiplier = SHOT_SKILLS.has(skill)
+        ? shootMultiplier
+        : DRIBBLE_SKILLS.has(skill)
+          ? dribbleMultiplier
+          : 1;
+      const passive = (rules.passivePerSecond[skill] ?? 1) * seconds * multiplier;
+      const involvement =
+        inPlay && ball ? getSkillInvolvementCharge(player, skill, owner, ball, positions) : 0;
+      addSkillCharge(player, skill, passive + involvement);
+    }
   });
+}
+
+/** logic.md 8.2 SK3: what a frame of doing the skill's job adds to its bar. */
+function getSkillInvolvementCharge(
+  player: InternalLineupPlayer,
+  skill: EPlayerSkill,
+  owner: InternalLineupPlayer | null,
+  ball: TrajectoryPoint,
+  positions: Map<number, TrajectoryPoint>,
+): number {
+  const rules = SKILL_CHARGE_RULES;
+  const involvement = rules.involvement;
+  if (owner?.userPlayerId === player.userPlayerId) {
+    const goalMeters = distanceToAttackingGoal(player.side, ball);
+    if (SHOT_SKILLS.has(skill)) {
+      return goalMeters <= rules.finalThirdMeters ? involvement.shotOnBallFinalThird : 0;
+    }
+    if (DRIBBLE_SKILLS.has(skill)) return involvement.dribbleOnBall;
+    if (skill === EPlayerSkill.EAGLE_EYE) {
+      return goalMeters <= rules.attackingHalfMeters ? involvement.eagleOnBallAttackingHalf : 0;
+    }
+    if (skill === EPlayerSkill.ARC_CROSS) {
+      return goalMeters <= rules.attackingHalfMeters && Math.abs(ball.x - 50) >= rules.wideUnits
+        ? involvement.arcOnBallWide
+        : 0;
+    }
+    return 0;
+  }
+  if (!owner || owner.side === player.side) return 0;
+  if (skill === EPlayerSkill.TANK_TACKLE) {
+    const at = positions.get(player.userPlayerId);
+    return at && distance(at, ball) <= rules.nearCarrierUnits ? involvement.tankNearCarrier : 0;
+  }
+  if (skill === EPlayerSkill.IRON_GRIP) {
+    return distanceToAttackingGoal(owner.side, ball) <= rules.ownThirdMeters
+      ? involvement.ironGripDanger
+      : 0;
+  }
+  return 0;
 }
 
 function consumeSkillCharge(player: InternalLineupPlayer, skill: EPlayerSkill | null) {
@@ -14734,8 +14969,9 @@ function consumeSkillCharge(player: InternalLineupPlayer, skill: EPlayerSkill | 
     return;
   }
 
+  // logic.md 8.2 SK4: a short cooldown before the bar fills again.
   player.skillCharges = normalizeSkillCharges(player.raw.skills, player.skillCharges).map((item) =>
-    item.skill === skill ? { ...item, charge: 0 } : item,
+    item.skill === skill ? { ...item, charge: -SKILL_CHARGE_RULES.cooldownCharge } : item,
   );
 }
 

@@ -817,30 +817,29 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | 8 | **Arc Cross** (`ARC_CROSS`) – tạt bóng bổng | arc-cross | AC | Tạt (8.5) |
 | 9 | **Crescent Shot** (`CRESCENT_SHOT`) – cắt vào trong, sút má ngoài | crescent-shot | CS | Sút (8.5) |
 
-### 8.2 Hệ thống nạp (charge) và cổng kích hoạt (plan 1.2)
+### 8.2 Thanh nộ (charge), tần suất và cổng kích hoạt
 
-- Mỗi skill có charge 0–100 và dùng được khi đạt 100. Dùng xong thì reset về 0.
-- **Cổng duy nhất** (`tryActivateSkill` trong `match-skills.util.ts`) cho skill kích hoạt khi đủ bốn điều kiện:
-  1. Cầu thủ sở hữu skill.
-  2. Charge = 100.
-  3. Đúng tình huống: shoot / dribble / tackle / build_up.
-  4. Vai trò được phép, theo danh sách `attackRole` của từng skill. Ví dụ Thunder chỉ dành cho ST/LW/RW/LST/RST/CF/CAM; Tank cho CB/LB/RB/DM/CDM/CM/LCM/RCM; Eagle Eye cho DM/CDM/CM/LCM/RCM/CAM/CB.
-- Chế độ hiện tại là **tự động**: đủ điều kiện thì skill nổ. HLV điều khiển sẽ có ở Phase 3.2.
-- Thứ tự ưu tiên khi có nhiều skill: sút Kaiser > Thunder · rê Lightning > Magic.
+> Cập nhật 2026-12-17 theo yêu cầu: "tần suất skill phải ít nhất 2 lần 1 trận (trong điều kiện lý tưởng có thể 3-4), có thể sài là sài ngay và điều kiện nạp lại thanh nộ". Áp dụng cho cả 9 skill.
 
-| Skill | Nạp khi | Lượng nạp |
-|---|---|---|
-| Magic Dribble | Mỗi tick | `round(8 × dribbleMult)` |
-| Lightning Dribble | Mỗi tick | `round(9.6 × dribbleMult)` |
-| Thunder Shot / Kaiser Shot | Mỗi tick (thụ động) + mỗi lần sút | `1.2/s × shootMult` + 25 / 22 (sút bị chặn: 12 / 10) |
-| Eagle Eye | Mỗi quyết định chuyền | +18 |
-| Tank Tackle | Mỗi tick (thụ động) + mỗi lần vào bóng | `0.8/s` + 25 |
+**Cổng duy nhất** (`tryActivateSkill`): skill nổ khi cầu thủ sở hữu skill, thanh nộ = 100, đúng tình huống (shoot / dribble / tackle / build_up / save / cross) và vai trò được phép (`attackRole`). Thứ tự khi có nhiều skill: sút Kaiser > Thunder > Crescent · rê Lightning > Magic.
 
-- Multiplier lấy từ AI tendency, clamp 0.6–2. Charge được làm tròn 2 chữ số.
-- **Khi nào nổ:**
-  - Skill rê bóng: khi AI chọn "rê qua người" **hoặc khi bị ép tranh chấp** (mục 16.2).
-  - Eagle Eye: **nâng cấp đường chuyền AI đã chọn** nếu đó là đường chuyền đáng giá (through / long / switch / lob / cross, hoặc chuyền lên ≥ 12 đv). Đường chuyền đó không thể bị cắt và đi theo quỹ đạo skill. Trước đây Eagle Eye bị chặn hoàn toàn vì AI luôn chọn sẵn đường chuyền.
-- **Đo 200 trận** (khoảng 45% cầu thủ giả lập có một skill), số lần mỗi trận: Tank 2.1 · Lightning 1.1 · Thunder 0.8 · Magic 0.8 · Kaiser 0.6 · Eagle Eye 0.5.
+| Mã | Luật |
+|---|---|
+| SK1 | **Có thể dùng là dùng ngay:** thanh đầy và tình huống hợp lệ thì skill nổ luôn, không có thêm phép thử ngẫu nhiên nào cho việc *có dùng hay không*. Kết quả của skill (vào lưới, cứu, cướp, qua người…) vẫn là xác suất theo chỉ số |
+| SK2 | **Nạp theo thời gian:** mỗi giây trình chiếu thật (theo độ dài từng khung, không theo tick 0,4 s như trước, vốn làm thanh nạp chậm hơn ~35 % so với ghi) cộng một lượng cố định theo skill, đủ để tự đầy sau ~85–100 s |
+| SK3 | **Nạp theo tham gia:** mỗi khung cầu thủ tham gia đúng việc của skill thì cộng thêm: cầm bóng ở 1/3 cuối (skill sút) · cầm bóng (skill rê) · cầm bóng ở nửa sân tấn công (Eagle Eye) · cầm bóng ở biên nửa sân tấn công (Arc Cross) · áp sát người cầm bóng đối phương trong 6 đơn vị (Tank) · đối phương cầm bóng ở 1/3 sân nhà (Iron Grip). Cộng thêm theo sự kiện: mỗi cú sút, mỗi pha vào bóng, mỗi cú sút trúng đích phải đối mặt, mỗi đường chuyền / tạt bổng |
+| SK4 | **Hồi chiêu:** dùng xong thanh về −15 (hiển thị 0) nên phải nạp lại từ dưới 0: không thể dùng hai lần liền nhau, cách nhau ít nhất ~10–15 s |
+| SK5 | **Mục tiêu:** người giữ skill đá đủ trận 5 phút đúng vị trí dùng **ít nhất 2 lần/trận**, thuận lợi (đội áp đảo, tham gia nhiều) 3–4 lần |
+| SK6 | **AI biết thanh đã đầy:** cú sút từ chỗ dùng được skill sút +16 điểm; pha rê qua người +14; quả tạt / bóng bổng từ biên vào 1/3 cuối +14 (Arc Cross); đường chuyền quyết định +10 (Eagle Eye). Vẫn so với các lựa chọn khác như thường |
+
+| Skill | Nạp thời gian (/s) | Nạp tham gia (/khung) | Nạp theo sự kiện | Tình huống nổ |
+|---|---|---|---|---|
+| Thunder / Kaiser / Crescent | 1,2 × shootMult | +3 khi cầm bóng ở 1/3 cuối | +25 / 22 / 22 mỗi cú sút | cú sút ≤ 30 m, góc ≥ 0,22, che ≤ 75 % (Crescent: từ hành lang / cánh) |
+| Magic / Lightning | 1,1 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | AI chọn rê qua người hoặc bị ép tranh chấp |
+| Tank Tackle | 1,2 | +3 khi áp sát người cầm bóng đối phương | +25 mỗi pha vào bóng | pha vào bóng, hoặc đối phương nhận bóng ngay trước mặt (TT2) |
+| Eagle Eye | 1,0 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | đường chuyền cho người dứt điểm một chạm (EE2), **hoặc** đường chuyền đưa đồng đội vào cơ hội: bóng tới trong 25 m trước khung thành, đi lên ≥ 8 đơn vị hoặc là chọc khe / lốp / tạt (EE6) |
+| Iron Grip | 2,0 | +2 khi đối phương cầm bóng ở 1/3 sân nhà | +20 mỗi cú sút trúng đích phải đối mặt | **mọi** cú sút trúng đích |
+| Arc Cross | 2,0 | +3 khi cầm bóng ở biên nửa sân tấn công | +12 mỗi bóng bổng | bóng bổng từ biên (≥ 14 đv khỏi trục), người chuyền ≤ 70 m tới khung thành, bóng rơi ≤ 45 m trước khung thành |
 
 ### 8.3 Hiệu ứng
 
@@ -977,8 +976,8 @@ Chỉ số dùng: người rê = rê bóng (dribbling) 45 %, tăng tốc 25 %, t
 
 | Mã | Luật |
 |---|---|
-| IG1 | **Nạp:** thụ động 1.6/s + 20 mỗi cú sút trúng đích anh ta phải đối mặt (đầy sau ~1 phút trận 5 phút) |
-| IG2 | **Khi nổ:** cú sút trúng đích và nguy hiểm (khả năng vào ≥ 0,08 hoặc sút trong 20 m), đủ charge. Cú sút dễ thì giữ skill lại |
+| IG1 | **Nạp:** thụ động 2.0/s + 20 mỗi cú sút trúng đích anh ta phải đối mặt (đầy sau ~50 s) |
+| IG2 | **Khi nổ:** cú sút trúng đích có chút nguy hiểm (khả năng vào ≥ 0,04 hoặc sút trong 24 m), đủ charge. Cú sút quá dễ thì giữ skill lại. (Bản đầu dùng 0,08 / 20 m: với đội mạnh của người dùng thủ môn chỉ đối mặt ~1,75 cú trúng đích/trận nên chỉ nổ 0,56 lần/trận) |
 | IG3 | **Cứu bàn:** cú sút lẽ ra thành bàn được cứu với xác suất 0,30 + (chất lượng thủ môn − 75)/60, giới hạn 0,15–0,70 (thủ môn 95 ≈ 0,63). Không bao giờ chắc chắn |
 | IG4 | **Bắt dính:** khi đã cứu, xác suất bắt dính tăng thêm (1 − p) × (0,35 + (gkKeeping − 75)/80), giới hạn 0,2–0,65 |
 | IG5 | **Gặp skill sút:** Thunder trừ 0,15, Kaiser trừ 0,10 vào xác suất cứu; cứu thành công thì Kaiser không "đóng băng" được thủ môn |
@@ -986,15 +985,20 @@ Chỉ số dùng: người rê = rê bóng (dribbling) 45 %, tăng tốc 25 %, t
 
 Mục tiêu: thủ môn đá chính kích hoạt ~0,5–1 lần/trận; khi skill nổ, số bàn thua từ những cú sút đó giảm ~40–60 %.
 
-**Tank Tackle cho trung vệ (TT-CB)**: danh sách vai trò đã có CB. Kiểm tra lại số lần kích hoạt và tỉ lệ cướp bóng thành công khi người dùng là trung vệ; chỉ chỉnh nếu lệch rõ.
+**Tank Tackle cho trung vệ / hậu vệ biên (TT1)**: dùng được ở CB, LB, RB, DM. Sau 25.22 hậu vệ ít khi lao vào nên skill gần như không nổ (Dario đá LB: 0,69 pha vào bóng/trận, skill 0,25/trận). Khi đủ charge, người có Tank **sẵn sàng bước lên hơn**: cơ hội lao vào của TF2 được cộng 0,25 (trước là 0,05), tầm vào bóng dài thêm 1,6 m (trước 0,45 m) và người áp sát được coi là đủ gần để tranh chấp xa thêm 2,5 đơn vị. Tank nạp thụ động 1.2/s (trước 0.8/s) + 25 mỗi pha vào bóng. Vẫn là xác suất và vẫn tính đủ nguy cơ phạm lỗi, góc vào bóng như mọi pha tắc.
+
+**TT2 – Tank khi đối thủ nhận bóng:** đo đội người dùng, Dario chỉ lao vào ~0,5 pha/trận (đội áp đảo, ít phải phòng ngự) nhưng là người áp sát gần nhất ở ~7 lần đối thủ nhận bóng/trận. Khi Tank đầy và anh ta tới được chỗ bóng trong ≤ 0,8 s lúc đối thủ nhận bóng (không phải thủ môn):
+- có 55 % là anh ta lao vào (không thì giữ skill);
+- lao vào thì cướp gọn với xác suất 0,45 + (tackle − (rê bóng + thăng bằng)/2 của người nhận)/120, giới hạn 0,25–0,75; còn lại bóng bị húc bật ra (tranh chấp, ai cũng có thể lấy);
+- dùng hết charge, nhãn "… dùng Tank Tackle …", hình ảnh Tank trên người cướp.
 
 **Arc Cross – tạt bóng bổng**
 
 | Mã | Luật |
 |---|---|
-| AC1 | **Nạp:** thụ động 0.9/s + 12 mỗi đường chuyền bổng / tạt |
-| AC2 | **Khi nổ:** đường chuyền bổng / tạt từ biên (cách trục giữa ≥ 18 đơn vị), người tạt cách khung thành ≤ 62 m (tạt sớm từ quanh giữa sân cũng tính) và bóng rơi trong ~28 m trước khung thành, đủ charge |
-| AC2b | **Tạt sớm:** đo 10 trận, hậu vệ phải chuyền ~3 lần/trận và gần như luôn từ xa hơn 40 m, nên skill gần như không nổ. Cầu thủ có xu hướng `crossBias` > 1 được tạt từ 45 % cuối sân và quý quả tạt hơn: quả tạt, hoặc bóng dài rơi trong 28 m trước khung thành, được +14 × (bias − 1) điểm. Tiago Marlen có crossBias 1,6 |
+| AC1 | **Nạp:** thụ động 2.0/s + 12 mỗi đường chuyền bổng / tạt |
+| AC2 | **Khi nổ:** bóng bổng từ biên (cách trục giữa ≥ 14 đơn vị) ở nửa sân tấn công (người chuyền cách khung thành ≤ 62 m), bóng rơi trong ≤ 40 m trước khung thành: tạt từ đáy, tạt sớm và chuyền chéo từ cánh đều tính, đủ charge |
+| AC2b | **Tạt sớm:** đo 10 trận, hậu vệ phải chuyền ~3 lần/trận và gần như luôn từ xa hơn 40 m, nên skill gần như không nổ. Cầu thủ có xu hướng `crossBias` > 1 được tạt từ nửa sân tấn công, nhắm cả người đang chạy tới (sâu hơn 8 đơn vị) và quý quả tạt hơn: quả tạt, hoặc bóng dài rơi trong 28 m trước khung thành, được +18 × (bias − 1) điểm. Tiago Marlen có crossBias 1,9 và chạy lên nhiều (offBallRunBias 1,7) |
 | AC3 | **Độ chính xác:** sai số điểm rơi (25.21 LP1) nhân (0,55 − 0,25 × loftedPass/100): loftedPass 95 → ×0,31 |
 | AC4 | **Tranh chấp:** bóng xoáy vào đường chạy, người tấn công được cộng thêm 0,6 vào logit thắng tranh chấp trên không (25.21 AD3). Hậu vệ vẫn có thể thắng |
 | AC5 | **Hình ảnh:** vệt cong sau bóng, nhãn "… dùng Arc Cross" |
@@ -1007,23 +1011,29 @@ Cầu thủ chạy cánh trái thuận chân trái: cắt vào trong nhưng khô
 
 | Mã | Luật |
 |---|---|
-| TV1 | **Khi nổ:** cú sút từ hành lang trong hoặc cánh (cách trục giữa ≥ 5 đơn vị), ≤ 28 m, góc sút ≥ 0,28, ít bị che (như KS1), đủ charge |
-| TV2 | **Nạp:** như skill sút (1.2/s × shootMult + 22 mỗi cú sút) |
+| TV1 | **Khi nổ:** cú sút từ hành lang trong hoặc cánh (cách trục giữa ≥ 3 đơn vị), ≤ 30 m, góc sút ≥ 0,22; bóng cong vòng qua người nên che tới 75 % khung thành vẫn dùng được (KS1 cho skill khác là 60 %), đủ charge |
+| TV2 | **Nạp:** riêng 2.0/s × shootMult (Caio 2,0 → đầy sau ~25 s) + 22 mỗi cú sút |
 | TV3 | **Hiệu ứng:** luôn nhắm góc xa; sai số ×0,6; thủ môn đọc kém hơn (mũ góc trống 0,4); bắt dính ×0,6; cú sút trúng đích được cộng 0,05 khả năng vào. Vẫn là xác suất |
 | TV4 | **Quỹ đạo:** cong hình chữ D, phình ra phía ngoài cột xa rồi bẻ vào, độ phình = khoảng cách × 0,22 (4,5–7,5 đơn vị) |
 | TV5 | **AI:** xu hướng `cutInsideBias` cộng điểm cho làn cắt vào trong (+0,5 × (bias − 1)); Caio có bias 1,7 |
+| TV6 | **Khi skill đã đầy, AI biết:** làn cắt vào trong được +0,4 và cú sút từ vị trí dùng được Crescent được +16 điểm; Caio có shootBias 1,8 (vẫn so với chuyền / dẫn bóng như thường). Đo với đội người dùng: Caio chỉ sút ~0,94 lần/trận vì Loki, Isagi sút nhiều, nên trước đó skill chỉ nổ 0,38 lần/trận |
 
 Mục tiêu: kích hoạt ~0,4–0,8 lần/trận; cú sút Crescent vào lưới ~25–35 %.
 
-**Kết quả đo (20 trận, gắn 4 cầu thủ vào một đội giả lập; hậu vệ phải có mặt ở 14/20 trận vì một số sơ đồ không có RB):**
+**Kết quả đo (2026-12-17).** Mục tiêu: mỗi skill đặc trưng hiện ~0,8–1,2 lần/trận khi cầu thủ đá đủ trận đúng vị trí, thành công vẫn là xác suất.
 
-| Skill | Kích hoạt / trận | Kết quả |
-|---|---|---|
-| Iron Grip | 0,75 | 13/15 lần cứu được (10 lần bắt dính), 2 lần vẫn thủng lưới ✅ |
-| Tank Tackle (Dario Brask, CB) | 0,25 | 5/5 lần cướp được bóng; ít nổ vì sau 25.22 trung vệ ít khi phải lao vào. Không chỉnh (TT-CB) |
-| Crescent Shot | 0,60 | 5/12 vào lưới (42 %, mẫu nhỏ), 5 bị cứu, 2 ra ngoài ✅ |
-| Arc Cross | 0,10–0,15 | ❌ dưới mục tiêu: hậu vệ phải chỉ có bóng ở vùng tạt ~2 lần/trận; khi tạt bằng skill thì hậu vệ vẫn thắng tranh chấp 2/3 lần trong mẫu nhỏ. Cần cho hậu vệ biên dâng cao / nhận bóng trên cao nhiều hơn (việc chiến thuật riêng) |
-| Không dùng skill (cùng chỉ số) | – | Đội bị thủng lưới 0,50 / trận → 0,35–0,40 khi có Iron Grip |
+Đội như của người dùng (Oren GK, Dario **LB**, Tiago RB, Caio LW, Loki ST, Isagi CAM; skill là số như từ DB), 20 trận:
+
+| Skill | Trước | Sau | Kết quả khi nổ |
+|---|---|---|---|
+| Iron Grip | 0,56 | 1,05 | 18 lần cứu (17 bắt dính), 3 lần vẫn thủng lưới ✅ |
+| Tank Tackle (Dario, LB) | 0,25 | 1,25 | 13 lần cướp gọn, 7 lần húc bóng bật ra ✅ |
+| Arc Cross | 0,25 | 0,95 | 4 lần hậu vệ vẫn thắng tranh chấp ✅ |
+| Crescent Shot | 0,38 | 0,65–0,75 | Caio chỉ sút ~1,15 lần/trận (Loki, Isagi sút nhiều hơn); ~70 % cú sút của Caio dùng được skill 🟡 |
+
+Đội giả lập bình thường có 4 cầu thủ này (không có Loki / Isagi), 16 trận: Iron Grip 1,0 (thủ môn phải đối mặt 3,75 cú trúng đích/trận), Tank 0,8, Crescent 1,3 (Caio là người sút chính, vào lưới 3/21), Arc Cross 0,2 (RB chỉ có ở 11/16 trận và ít khi có bóng ở vùng tạt). Không skill nào áp đảo: cứu, cướp, vào lưới vẫn phụ thuộc chỉ số và có tỉ lệ thất bại rõ ràng.
+
+Bộ cầu thủ giả lập của batch (`ROLE_SKILLS`) chưa có 3 skill mới, nên baseline chỉ đổi theo Tank Tackle (TT1, TT2 áp dụng cho mọi người có Tank).
 
 ---
 
@@ -3054,6 +3064,36 @@ Số bàn giảm 0,065 nằm trong dao động (sai số chuẩn ~0,09 với 200
 Đo giữa chừng (bản mã cũ hơn): FN1 + FN2 cho +12 % cú sút và bàn; FN2b thêm cơ hội ngon hơn (+0,12 bàn) nhưng không thêm cú sút. Ở 1/3 cuối, chọc khe từ 0 % lên 5 % số đường chuyền; khi có, AI chọn 75 %.
 
 **Giới hạn còn lại — nhịp trận, không phải phễu:** 477 khung / trận, 54 lượt cầm bóng; thời gian trận: chuyền 35 %, nhận / dẫn bóng 33 %, bị cắt 11 %, tranh chấp 6 %, bóng chết ~10 %. Tính theo lượt, đội đã sút ~20 % (gấp đôi thực tế), nên muốn 7–9 cú sút / đội trong trận 5 phút phải có **thêm lượt cầm bóng** (khung ngắn hơn hoặc trận dài hơn), không thể chỉ mở phễu mà không làm tỉ lệ theo lượt phi thực tế.
+
+### 25.31 Chọc khe, chọc khe bổng và bóng bổng dẫn người chạy
+
+> Đặc tả viết trước khi code (2026-12-17). Người dùng: "chưa thấy chọc khe bổng và chọc khe quá ít; toàn là chuyền bổng thẳng vào vị trí cầu thủ đó đứng". Đo 20 trận: nhãn "chọc khe" có 27 lần / trận nhưng chỉ 30 % đường bóng rơi sau hậu vệ cuối (còn lại là chuyền dọc cho người đang chạy ở giữa sân, có cả "thủ môn chọc khe cho tiền vệ"); chuyền bổng (dài, đổi cánh, tạt) 25 lần / trận, chỉ dẫn trước người nhận ~3 m theo hướng lên dù bóng bay 1,5–2 s (AI tính thời gian bay theo tốc độ bóng sệt và chỉ lấy 80 % vận tốc người nhận); **bóng bổng qua đầu hàng thủ ("lob") 0,2 lần / trận** vì AI không có kiểu chuyền này (chỉ skill Eagle Eye dùng). Engine, mô hình bóng bổng (25.21, 25.23) và web đều đã hiểu "lob".
+
+| Mã | Luật |
+|---|---|
+| TB1 | **Bóng bổng dẫn người chạy:** chuyền dài / đổi cánh cho người đang chạy nhắm vào chỗ anh ta sẽ tới khi bóng rơi: thời gian bay theo BF10 (không phải tốc độ bóng sệt), đủ vận tốc của anh ta (đang chạy chỗ thì theo đường chạy). Người chuyền đọc đúng một phần độ dẫn: 60 % + 40 % × tầm nhìn; sai số điểm rơi vẫn theo LP1. Người đứng yên thì nhận vào chân như cũ |
+| TB2 | **Chọc khe bổng qua đầu hậu vệ ("lob"):** khi người chạy đang lao vào khoảng trống sau một hàng thủ (đang chạy ra sau, hoặc người chờ ở tuyến đọc kịp đường bóng — FN2), không việt vị, phía sau còn ≥ 9 đơn vị khoảng trống, khoảng cách chuyền ≥ 18 đơn vị, và **đường chọc khe sệt không có** (bị chặn) hoặc người chạy ở xa ≥ 28 đơn vị: người chuyền **có thể thấy và vẩy được** với xác suất 0,02 + 0,10 × tầm nhìn + 0,08 × chuyền bổng (giới hạn 0,04–0,30). Điểm rơi là khoảng trống sau tuyến của người chạy (thời gian bay BF10, không bị cắt dưới đất); quyết định bởi điểm rơi lệch (LP1), thủ môn / hậu vệ kịp tới (AD16) và tranh chấp (25.21) |
+| TB2b | **Bóng dài sau lưng hàng thủ là lý do để chạy:** người chạy được phép chạy sâu, người cầm bóng tự do (bị ép ≤ 0,65, quay mặt lên) và ở xa ≥ 28 đơn vị: bóng sẽ đi bổng, nên làn bóng sệt bị chặn không làm người chạy bỏ chạy. Bị ép hay quay lưng thì không (nếu không người chạy chỉ đứng việt vị) |
+| TB3 | AI định giá chọc khe bổng bằng chính các mô hình đó (không ưu tiên riêng), nên chỉ chọn khi đáng: thành công ngoài đời ~35–50 %, kém hẳn đường chuyền thường; bị trừ khi có nguy cơ việt vị như chọc khe sệt. Ước lượng điểm rơi (AD9) lấy vị trí hiện tại của người chạy và hậu vệ, không thấy hậu vệ quay người chạy về khi bóng đang bay, nên AI giữ 85 % ước lượng đó (căn theo đo: ước lượng 0,40–0,61 so với thực tế 0,38–0,55 ở hai tập tình huống); vẩy bóng khó cân lực nên có thêm sai số thực hiện, nhiều hơn khi bị ép. Sau khi giới hạn TB2b, đo lại: ước lượng 0,52 so với thực tế 0,37 ở mức 85 %, nên giữ **62 %** |
+| TB4 | **Nhãn đúng với đường bóng:** "chọc khe" chỉ khi bóng đi vào khoảng trống sau hậu vệ cuối; chuyền dọc cho người đang chạy ở trước hàng thủ ghi "chuyền vào khoảng trống". "Lob" sau hàng thủ ghi "chọc khe bổng qua đầu hậu vệ", còn lại "chuyền bổng" |
+
+**Mục tiêu:** chọc khe bổng xuất hiện vài lần mỗi trận (~2–3 % số đường chuyền), hoàn thành 35–50 %; bóng bổng dẫn vào khoảng trống phía trước nhiều hơn, rơi vào chân ít hơn; việt vị trong 1–5 / trận; tiền đạo không đứng việt vị nhiều hơn khi đồng đội cầm bóng; số lần đổi quyền kiểm soát / 100 đường chuyền không tăng quá 10 %.
+
+**Kết quả (20 trận cùng hạt giống, trước / sau):**
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Chọc khe bổng ("lob") / trận | 0,2 | 3,9 (2,4 % đường chuyền) |
+| Chọc khe bổng: hoàn thành / rơi sau hậu vệ cuối / có cú sút trong 6 khung | — | 36 % / 81 % / 23 % |
+| Bóng bổng khác: dẫn lên phía trước (trung vị) | 3,0 m | 4,0 m |
+| Bóng bổng khác: rơi vào khoảng trống phía trước / vào chân | 56 % / 15 % | 60 % / 10 % |
+| Chọc khe sệt / trận (rơi sau hậu vệ cuối) | 27,4 (30 %) | 27,5 (32 %) |
+| Đổi quyền kiểm soát / 100 đường chuyền | 30,0 | 32,4 (+8 %) |
+| Bóng sệt hoàn thành | 0,79 | 0,78 |
+
+**Batch 200 trận (bản sao, cùng hạt giống), trước / sau:** bàn / trận 1,875 → 1,80; cú sút / đội 5,12 → 4,70; trúng đích 0,529 → 0,574; chuyền thành công 0,827 → 0,810; bị cắt bóng / trận 33,2 → 35,7; việt vị / trận 1,72 → 1,70; tỉ lệ hoà 0,38 → 0,305. Bóng qua đầu mất bóng ~45 % nên lượt cầm bóng kết thúc sớm hơn: −8 % cú sút; số bàn giảm 0,075 nằm trong dao động (sai số chuẩn ~0,09).
+
+Đã thử và bỏ: vẩy bóng không giới hạn (29 lần / trận, AI ước lượng 0,61 mà thực tế 0,38); bóng dài sau lưng hàng thủ cho mọi người cầm bóng ở xa (tiền đạo đứng việt vị 12,8 % lúc đồng đội cầm bóng, trước < 10 %).
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

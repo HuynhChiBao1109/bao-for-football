@@ -16,7 +16,9 @@ const {
   getCrescentCurve,
   getIronGripCatchChance,
   getIronGripRescueChance,
+  getTankReceiveStealChance,
   isArcCrossSpot,
+  TANK_RECEIVE_BALANCE,
   isCrescentShotSpot,
   tryActivateSkill,
 } = require("../src/modules/match/match-skills.util.ts");
@@ -127,7 +129,9 @@ test("IG4: Iron Grip raises the catch chance, more for a better handler, never t
 test("AC2: Arc Cross needs a wide passer and a ball landing in front of goal", () => {
   assert.ok(isArcCrossSpot({ ballX: 85, goalMeters: 40, targetGoalMeters: 12 }));
   assert.ok(!isArcCrossSpot({ ballX: 55, goalMeters: 40, targetGoalMeters: 12 }));
-  assert.ok(!isArcCrossSpot({ ballX: 85, goalMeters: 40, targetGoalMeters: 40 }));
+  assert.ok(!isArcCrossSpot({ ballX: 85, goalMeters: 40, targetGoalMeters: ARC_CROSS_BALANCE.maxTargetGoalMeters + 5 }));
+  // AC2: an early cross or a diagonal from wide in the attacking half counts too.
+  assert.ok(isArcCrossSpot({ ballX: 80, goalMeters: 55, targetGoalMeters: 30 }));
   assert.ok(!isArcCrossSpot({ ballX: 85, goalMeters: ARC_CROSS_BALANCE.maxGoalMeters + 5, targetGoalMeters: 12 }));
 });
 
@@ -218,4 +222,21 @@ test("TV4: the ball bulges out beyond the far post and bends back in (a D)", () 
   assert.ok(mid.x > (from.x + aim.x) / 2 + 4);
   // Mirrored for the other wing / direction.
   assert.equal(getCrescentCurve({ from: { x: 68, y: 76 }, aim: { x: 43, y: 96 } }).curveSide, -1);
+});
+
+// --- Tank Tackle (TT1 / TT2) ----------------------------------------------------
+
+test("TT2: a tank's step-in wins the ball more often against a weaker receiver, never always", () => {
+  const strong = getTankReceiveStealChance({ tackle: 96, receiverControl: 60 });
+  const even = getTankReceiveStealChance({ tackle: 75, receiverControl: 75 });
+  const weak = getTankReceiveStealChance({ tackle: 55, receiverControl: 92 });
+  assert.ok(strong > even && even > weak);
+  assert.ok(weak >= TANK_RECEIVE_BALANCE.minSteal && strong <= TANK_RECEIVE_BALANCE.maxSteal);
+  assert.ok(TANK_RECEIVE_BALANCE.attemptChance < 1, "he does not always go in");
+});
+
+test("TT1: a charged tank goes in more readily and from further", () => {
+  const tackle = require("../src/modules/match/match-tackle.util.ts");
+  assert.ok(tackle.TANK_TACKLE_GO_IN_BONUS > 0.05);
+  assert.ok(tackle.TANK_TACKLE_REACH_UNITS > 0);
 });

@@ -78,7 +78,7 @@ const PLAYER_AI_BY_KEY: Record<string, PlayerAiProfile> = {
       offBallRunBias: 1.7,
       boxInfiltrationBias: 0.05,
       // logic.md 8.5 AC2b: crosses early and often.
-      crossBias: 1.6,
+      crossBias: 1.9,
     },
   },
   "caio-venturim": {
@@ -89,13 +89,14 @@ const PLAYER_AI_BY_KEY: Record<string, PlayerAiProfile> = {
       defensiveWorkRate: 0.55,
       stayForwardBias: 0.6,
       passBias: 0.85,
-      shootBias: 1.35,
+      shootBias: 1.8,
       dribbleBias: 1.3,
       flairBias: 0.6,
       riskTaking: 0.72,
       offBallRunBias: 1.1,
       boxInfiltrationBias: 0.15,
-      shootSkillChargeMultiplier: 1.15,
+      // logic.md 8.5 TV2: his curler is ready about every 40 s.
+      shootSkillChargeMultiplier: 2,
       cutInsideBias: 1.7,
     },
   },
