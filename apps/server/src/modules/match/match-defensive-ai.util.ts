@@ -97,6 +97,8 @@ export type DefensiveSituation = DefensiveSituationInput & {
   ownGoal: DefensivePoint;
   predictedBall: DefensivePoint;
   predictedCarrier: DefensivePoint;
+  /** logic.md 25.32 PA1: how the carrier is running with the ball (units/s). */
+  carrierRun: DefensivePoint;
   phase: DefensivePhase;
   pressTriggers: DefensivePressTrigger[];
   centralDanger: number;
@@ -306,11 +308,21 @@ export function collectDefensiveSituation(input: DefensiveSituationInput): Defen
 
   if (justLostBall && !pressTriggers.includes("turnover")) pressTriggers.unshift("turnover");
 
+  // PA1: the touch he is running onto (the ball's movement this beat) tells the
+  // run better than last beat's velocity, which is ~0 right after he receives.
+  const carrierRun = !input.carrier
+    ? { x: 0, y: 0 }
+    : input.ball.ownerPlayerId === input.carrier.id &&
+        magnitude(input.ball.velocity) >= PRESS_LEAD_BALANCE.minTouchSpeed
+      ? input.ball.velocity
+      : input.carrier.velocity;
+
   return {
     ...input,
     ownGoal,
     predictedBall,
     predictedCarrier,
+    carrierRun,
     phase,
     pressTriggers,
     centralDanger,
@@ -1542,12 +1554,92 @@ function getActionTarget(
   }
 }
 
+/** logic.md 25.32: closing down a carrier on the cut-off point of his run. */
+export const PRESS_LEAD_BALANCE = Object.freeze({
+  /** PA1: below this ball speed (units/s) the touch tells nothing; use his velocity. */
+  minTouchSpeed: 0.5,
+  /** PA2: the longest run he plans to cut off (s), and the search step. */
+  maxLeadSeconds: 1.2,
+  leadStepSeconds: 0.05,
+  /** PA2: a defender's closing speed (units/s) at speed 100, scaled by his speed. */
+  sprintUnitsPerSecond: 8.5,
+  /**
+   * PA3: share of the lead kept by the least and the most aware defender; nobody
+   * commits fully to the prediction (PA6: 0.55–1 overran turning carriers).
+   */
+  minLeadShare: 0.35,
+  maxLeadShare: 0.75,
+  /** PA3: read error at awareness 0: run direction (degrees) and run speed (share). */
+  maxAngleErrorDegrees: 25,
+  maxSpeedError: 0.3,
+  /** PA4: within this distance (units) he engages the carrier directly. */
+  engageUnits: 2.5,
+});
+
+/**
+ * PA2–PA3: where the presser goes to meet the carrier: the earliest point of
+ * the carrier's run he can reach, read more precisely the more aware he is.
+ * Everybody leads the run; a poor reader leads it shorter and less accurately.
+ */
+export function getPressInterceptPoint(input: {
+  carrier: DefensivePoint;
+  run: DefensivePoint;
+  defender: DefensivePoint;
+  /** 0–100 reading of the game (DA1). */
+  awareness: number;
+  /** 0–100. */
+  speed: number;
+  /** Two numbers in [0, 1) for the read error. */
+  angleRoll: number;
+  speedRoll: number;
+}): DefensivePoint {
+  const balance = PRESS_LEAD_BALANCE;
+  if (distance(input.carrier, input.defender) <= balance.engageUnits) return input.carrier;
+  const read = clamp01(input.awareness / 100);
+  const angleError =
+    (((input.angleRoll - 0.5) * 2 * (1 - read) * balance.maxAngleErrorDegrees) * Math.PI) / 180;
+  const speedError = 1 + (input.speedRoll - 0.5) * 2 * (1 - read) * balance.maxSpeedError;
+  const run = {
+    x: (input.run.x * Math.cos(angleError) - input.run.y * Math.sin(angleError)) * speedError,
+    y: (input.run.x * Math.sin(angleError) + input.run.y * Math.cos(angleError)) * speedError,
+  };
+  const closingSpeed =
+    balance.sprintUnitsPerSecond * clamp(normalizeStat(input.speed), 0.78, 1.12);
+  let lead: number = balance.maxLeadSeconds;
+  for (let seconds = 0; seconds <= balance.maxLeadSeconds; seconds += balance.leadStepSeconds) {
+    const meet = {
+      x: input.carrier.x + run.x * seconds,
+      y: input.carrier.y + run.y * seconds,
+    };
+    if (distance(meet, input.defender) <= closingSpeed * seconds) {
+      lead = seconds;
+      break;
+    }
+  }
+  const used = lead * (balance.minLeadShare + (balance.maxLeadShare - balance.minLeadShare) * read);
+  return {
+    x: clamp(input.carrier.x + run.x * used, 0, 100),
+    y: clamp(input.carrier.y + run.y * used, 0, 100),
+  };
+}
+
 function getPressTarget(
   situation: DefensiveSituation,
   defender: DefensiveAiPlayer,
   secondary = false,
 ) {
-  const carrier = situation.predictedCarrier;
+  // logic.md 25.32: cut off where he is going, not where he stands.
+  const carrier = situation.carrier
+    ? getPressInterceptPoint({
+        carrier: situation.carrier.position,
+        run: situation.carrierRun,
+        defender: defender.position,
+        awareness: defender.stats.awareness,
+        speed: defender.stats.speed,
+        angleRoll: seededUnit(situation.tick, defender.id, 31),
+        speedRoll: seededUnit(situation.tick, defender.id, 47),
+      })
+    : situation.predictedCarrier;
   const outsideDirection = carrier.x < 50 ? -1 : 1;
   const toGoal = normalize(subtract(situation.ownGoal, carrier));
   const standoff = secondary ? 3.2 : 1.4;

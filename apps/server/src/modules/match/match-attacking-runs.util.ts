@@ -203,21 +203,24 @@ export const FUNNEL_BALANCE = Object.freeze({
 });
 
 /**
- * Attacking the box (plan.md 1.8). Once the ball is within boxAttackDistance
- * of the goal line, up to `maxBoxRunners` runners (1 + 3 × playersInBox,
- * rounded) take box spots — near post, far post, penalty spot, box edge — as
- * deep as they can while staying onside, instead of all dropping short.
+ * Attacking the box (plan.md 1.8, 2.6). Once the ball is within
+ * boxAttackDistance of the goal line, 2 + 3 × playersInBox runners (rounded
+ * by chance: about 2 / 3 / 5 for low / normal / high) take box spots — near
+ * post, far post, penalty spot, box edge, six-yard centre — as deep as they
+ * can while staying onside, instead of all dropping short.
  */
 export const BOX_ATTACK_BALANCE = Object.freeze({
   /** Ball distance from the goal line (pitch units) that triggers box attacking. */
   boxAttackDistance: 34,
-  minBoxRunners: 1,
-  maxBoxRunners: 4,
+  boxRunnersBase: 2,
+  boxRunnersRange: 3,
+  maxBoxRunners: 5,
   /** Spot depths from the goal line, pitch units. */
   nearPostDepth: 6.5,
   farPostDepth: 7.5,
   penaltySpotDepth: 11,
   boxEdgeDepth: 15,
+  sixYardDepth: 4.5,
   /** Score bonus for taking the box spot; penalty for dropping short instead. */
   boxSpotBonus: 30,
   dropShortPenalty: 16,
@@ -227,15 +230,27 @@ export const BOX_ATTACK_BALANCE = Object.freeze({
    */
   runnerWeights: { ST: 1, AM: 0.8, W: 0.75, CM: 0.35, DM: 0.12 } as Record<string, number>,
   farSideWingerWeight: 0.1,
-  /** Spot order per role: 0 near post, 1 far post, 2 penalty spot, 3 edge of the box. */
+  /**
+   * Spot order per role: 0 near post, 1 far post, 2 penalty spot, 3 edge of
+   * the box, 4 six-yard centre. Full backs only join runs made after a cross.
+   */
   spotPreference: {
-    ST: [0, 1, 2, 3],
-    W: [1, 0, 2, 3],
-    AM: [2, 3, 1, 0],
-    CM: [3, 2, 1, 0],
+    ST: [0, 4, 1, 2, 3],
+    W: [1, 0, 4, 2, 3],
+    AM: [2, 3, 4, 1, 0],
+    CM: [3, 2, 1, 4, 0],
     DM: [3],
+    FB: [1, 3, 2],
   } as Record<string, number[]>,
 });
+
+/** plan.md 2.6: how many attack the box (1 … 5): 2 + 3 × playersInBox, rounded by chance. */
+export function getBoxRunnerCount(playersInBox: number | null | undefined, roll: number) {
+  const balance = BOX_ATTACK_BALANCE;
+  const expected = balance.boxRunnersBase + balance.boxRunnersRange * clamp01(playersInBox ?? 0.5);
+  const whole = Math.floor(expected);
+  return clamp(whole + (roll < expected - whole ? 1 : 0), 1, balance.maxBoxRunners);
+}
 
 /** R13: weights for the runs in behind (the striker = 1). */
 const DEEP_RUN_WEIGHTS: Record<string, number> = {
@@ -780,14 +795,9 @@ function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPo
   const goalLineY = direction < 0 ? 4 : 96;
   if (Math.abs(input.ball.y - goalLineY) > balance.boxAttackDistance) return output;
 
-  const count = Math.round(
-    clamp(
-      balance.minBoxRunners +
-        (balance.maxBoxRunners - balance.minBoxRunners) * clamp01(input.tactics.playersInBox ?? 0.5),
-      balance.minBoxRunners,
-      balance.maxBoxRunners,
-    ),
-  );
+  // Drawn once per possession, like the runners themselves.
+  const seed = getPossessionSeed(input);
+  const count = getBoxRunnerCount(input.tactics.playersInBox, hashUnit(seed + 4_441));
   const ballLeft = input.ball.x < 50;
   const depthToY = (depth: number) => goalLineY - direction * depth;
   const spots: RunTimingPoint[] = [
@@ -795,6 +805,7 @@ function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPo
     { x: ballLeft ? 57 : 43, y: depthToY(balance.farPostDepth) },
     { x: 50, y: depthToY(balance.penaltySpotDepth) },
     { x: ballLeft ? 58 : 42, y: depthToY(balance.boxEdgeDepth) },
+    { x: 50, y: depthToY(balance.sixYardDepth) },
   ];
   const weightOf = (runner: RunTimingPlayer) => {
     const role = toMatchRole(runner.role);
@@ -806,7 +817,6 @@ function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPo
   // Weighted draw without replacement (key = u^(1/w)): the striker goes in
   // almost every time, a central midfielder now and then, a holding midfielder
   // rarely (logic.md 27.2 R12).
-  const seed = getPossessionSeed(input);
   const chosen = input.runners
     .filter((runner) => runner.id !== input.carrier.id && weightOf(runner) > 0)
     .map((runner) => ({

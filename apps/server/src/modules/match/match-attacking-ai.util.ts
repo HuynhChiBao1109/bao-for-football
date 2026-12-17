@@ -9,7 +9,7 @@
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
-import { CRESCENT_SHOT_BALANCE, isCrescentShotSpot, SKILL_CHARGE_RULES } from "./match-skills.util";
+import { CRESCENT_SHOT_BALANCE, getEagleEyePlayChance, isCrescentShotSpot, SKILL_CHARGE_RULES } from "./match-skills.util";
 import {
   BUILD_UP_BALANCE,
   evaluateBoxCrowd,
@@ -269,6 +269,8 @@ export type CollectAttackingSituationInput = {
   isFirstTouch?: boolean;
   /** logic.md 8.3 EE3: the ball came from an Eagle Eye pass: finish it first time. */
   isSkillAssist?: boolean;
+  /** logic.md 8.3 EE7: the forward Eagle Eye would find now and his first-time xG. */
+  eagleEyeTarget?: { receiverId: number; expectedGoal: number } | null;
 };
 
 export type AttackingSituation = CollectAttackingSituationInput & {
@@ -1183,9 +1185,7 @@ export function selectAttackingAction(
     (personality?.arcCrossReady
       ? randomized.find((option) => isArcCrossSituation(situation, option))
       : null) ??
-    (personality?.eagleEyeReady
-      ? randomized.find((option) => isEagleEyeSituation(situation, option))
-      : null);
+    getEagleEyeReadyOption(situation, randomized, random);
   if (readySkillOption) return readySkillOption;
   const memory = situation.actionMemory;
   const currentOption = memory?.currentAction
@@ -2772,14 +2772,11 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   }
   if (option.kind !== "pass") return 0;
   const targetGoalMeters = metersBetween(option.target, situation.goal);
-  // SK6: Arc Cross wants a lofted ball in from wide; Eagle Eye a pass into a chance.
+  // SK6: Arc Cross wants a lofted ball in from wide (Eagle Eye: EE7 in selectAttackingAction).
   const skillPassBonus =
-    (personality.arcCrossReady && isArcCrossSituation(situation, option)
+    personality.arcCrossReady && isArcCrossSituation(situation, option)
       ? SKILL_CHARGE_RULES.readyCrossBonus
-      : 0) +
-    (personality.eagleEyeReady && isEagleEyeSituation(situation, option)
-      ? SKILL_CHARGE_RULES.readyEagleBonus
-      : 0);
+      : 0;
   if (option.pass && isCombinationPassOption(situation, option)) {
     return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight + skillPassBonus;
   }
@@ -2805,17 +2802,27 @@ function isArcCrossSituation(situation: AttackingSituation, option: AttackingOpt
   );
 }
 
-/** logic.md 8.2 EE6: a pass that puts a teammate into a chance (the engine's window). */
-function isEagleEyeSituation(situation: AttackingSituation, option: AttackingOption): boolean {
-  if (option.kind !== "pass") return false;
-  const targetGoalMeters = metersBetween(option.target, situation.goal);
-  if (option.passStyle === "through" || option.passStyle === "lob" || option.passStyle === "cross") {
-    return targetGoalMeters <= SKILL_READY_EAGLE_THROUGH_METERS;
-  }
-  return (
-    targetGoalMeters <= SKILL_READY_EAGLE_TARGET_METERS &&
-    directionProgress(situation, option.target) >= SKILL_READY_EAGLE_PROGRESS
-  );
+/**
+ * logic.md 8.3 EE7: Eagle Eye charged and a forward well placed for a
+ * first-time shot: he plays it now with a stat-based chance, else he waits.
+ * The engine sends the pass to that forward (EE2) whatever pass is chosen.
+ */
+function getEagleEyeReadyOption(
+  situation: AttackingSituation,
+  options: ScoredAttackingOption[],
+  random: () => number,
+): ScoredAttackingOption | null {
+  const target = situation.eagleEyeTarget;
+  if (!situation.carrier.personality?.eagleEyeReady || !target) return null;
+  const stats = situation.carrier.stats;
+  const chance = getEagleEyePlayChance({
+    vision: stats.vision,
+    attackAwareness: stats.attackAwareness ?? stats.vision,
+    expectedGoal: target.expectedGoal,
+  });
+  if (random() >= chance) return null;
+  const passes = options.filter((option) => option.kind === "pass");
+  return passes.find((option) => option.receiverId === target.receiverId) ?? passes[0] ?? null;
 }
 
 /** logic.md 8.2 SK6: where a charged skill makes the option more attractive. */
@@ -2824,9 +2831,6 @@ const SKILL_READY_SHOT_METERS = 36;
 const SKILL_READY_MAX_COVER = 0.85;
 /** SK1: a defender close enough in front to make a take-on the situation. */
 const SKILL_READY_MIN_DUEL = 0.5;
-const SKILL_READY_EAGLE_TARGET_METERS = 35;
-const SKILL_READY_EAGLE_THROUGH_METERS = 40;
-const SKILL_READY_EAGLE_PROGRESS = 8;
 
 /** R6, R7, R9: the midfielder's taste in passes. */
 function getPassTendency(

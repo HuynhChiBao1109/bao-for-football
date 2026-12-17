@@ -418,6 +418,13 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     input.carrierPosition,
     input.ballTarget,
     input.defenderPosition,
+    {
+      carrierVelocity: input.carrierVelocity,
+      defenderSpeed: input.defenderStats.speed,
+      defenseAwareness: input.defenderStats.defenseAwareness ?? 70,
+      // The engine's goal lines: home defends y = 96, away y = 4.
+      ownGoal: { x: 50, y: input.defenderSide === "home" ? 96 : 4 },
+    },
   );
   const base: Omit<TackleEvaluation, "action" | "reason" | "style"> = {
     approachTarget,
@@ -737,20 +744,63 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
   };
 }
 
+/** logic.md 25.32 PA5: how far ahead of the carrier the containment point is led. */
+export const CONTAINMENT_LEAD_BALANCE = Object.freeze({
+  minLeadUnits: 2,
+  maxLeadUnits: 6,
+  /** A carrier pushing the ball on runs at least this fast (units/s), even if last beat he stood. */
+  minRunSpeed: 4,
+  /** A defender's closing speed (units/s) at speed 100, scaled by his speed. */
+  closingUnitsPerSecond: 8.5,
+  /** Share of the predicted run kept by the least and the most aware defender (PA3). */
+  minLeadShare: 0.35,
+  maxLeadShare: 0.75,
+  /** Step toward his own goal from the led point (units). */
+  goalSideUnits: 1,
+});
+
 function getContainmentTarget(
   carrierPosition: TacklePoint,
   ballTarget: TacklePoint,
   defenderPosition: TacklePoint,
+  lead: {
+    carrierVelocity: TacklePoint;
+    defenderSpeed: number;
+    defenseAwareness: number;
+    ownGoal: TacklePoint;
+  },
 ): TacklePoint {
+  const balance = CONTAINMENT_LEAD_BALANCE;
   const runDirection = normalizedDirection(carrierPosition, ballTarget, { x: 0, y: 0 });
   const lateralDirection = { x: -runDirection.y, y: runDirection.x };
   const defenderSide = Math.sign(
     (defenderPosition.x - carrierPosition.x) * lateralDirection.x +
       (defenderPosition.y - carrierPosition.y) * lateralDirection.y,
   );
+  // PA5: lead the run by the time he needs to get there, read by his awareness.
+  const running =
+    Math.hypot(ballTarget.x - carrierPosition.x, ballTarget.y - carrierPosition.y) >= 1;
+  const runSpeed = Math.max(
+    Math.hypot(lead.carrierVelocity.x, lead.carrierVelocity.y),
+    running ? balance.minRunSpeed : 0,
+  );
+  const closing = balance.closingUnitsPerSecond * clamp(lead.defenderSpeed / 100, 0.78, 1.12);
+  const gap = Math.hypot(carrierPosition.x - defenderPosition.x, carrierPosition.y - defenderPosition.y);
+  const read = clamp(lead.defenseAwareness / 100, 0, 1);
+  const leadUnits = clamp(
+    runSpeed * (gap / closing) * (balance.minLeadShare + (balance.maxLeadShare - balance.minLeadShare) * read),
+    balance.minLeadUnits,
+    balance.maxLeadUnits,
+  );
+  const led = {
+    x: carrierPosition.x + runDirection.x * leadUnits + lateralDirection.x * defenderSide * 0.75,
+    y: carrierPosition.y + runDirection.y * leadUnits + lateralDirection.y * defenderSide * 0.75,
+  };
+  // PA5: and a step goal-side, so cutting off a run across him keeps him between ball and goal.
+  const toGoal = normalizedDirection(led, lead.ownGoal, { x: 0, y: 0 });
   return clampPoint({
-    x: carrierPosition.x + runDirection.x * 2.2 + lateralDirection.x * defenderSide * 0.75,
-    y: carrierPosition.y + runDirection.y * 2.2 + lateralDirection.y * defenderSide * 0.75,
+    x: led.x + toGoal.x * balance.goalSideUnits,
+    y: led.y + toGoal.y * balance.goalSideUnits,
   });
 }
 

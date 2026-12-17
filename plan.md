@@ -385,11 +385,34 @@
 - Các lệnh: "Tấn công dồn dập", "Giữ bóng", "Bình tĩnh", "Pressing ngay". Mỗi lệnh tác động 30–60 tick rồi tự hết, có hồi chiêu.
 - Tác động lên tham số match flow (Logic §7.5), không ghi đè chiến thuật gốc.
 
-### 2.6 Nối `playersInBox` và `attackingWidth` vào vị trí đứng (L24.1-7)
+### 2.6 Nối `playersInBox` và `attackingWidth` vào vị trí đứng (L24.1-7) — ✅ Đã xong (2026-12-17)
 - Gửi đủ 9 tham số chiến thuật vào movement thay vì 8 trường core.
 - `attackingWidth` quyết định khoảng cách theo trục x giữa W và FB khi tấn công (hẹp / thường / rộng tương ứng ±8–12 đơn vị).
 - `playersInBox` quyết định số cầu thủ được phép vào vòng cấm khi tạt hoặc cut-back (2 / 3 / 4–5).
 - **Test:** đổi `attackingWidth` thì độ rộng trung bình đội hình khi tấn công thay đổi có ý nghĩa thống kê. Đổi `playersInBox` thì số người trong vòng cấm lúc tạt thay đổi.
+
+**Chẩn đoán trước khi sửa** (6 trận mỗi mức): `width` và `playersInBox` đã có trong chiến thuật engine (flow không làm rơi), nhưng:
+- `attackingWidth` không chỗ nào dùng tới vị trí đứng: độ rộng đội khi có bóng 63.8 / 64.5 / 65.6 đv ở mức 1 / 5 / 10.
+- `playersInBox` có đổi số người được giao giữ vị trí trong vòng cấm (0.56 → 1.85 người/frame), nhưng đích bị kẹp ở vạch việt vị (~20 đv) nên số người thực sự trong vòng cấm không đổi.
+
+**Đã làm** (chi tiết luật ở logic.md 7.6):
+
+| Hạng mục | Cách làm |
+|---|---|
+| Độ rộng | W / FB của đội có bóng, khi đang giữ đội hình hoặc chạy dọc hành lang cánh, bị dời đích theo trục x: rộng ra biên tới +10 (W) / +8 (FB) đv, hẹp vào trung lộ tới −10 / −8 đv. **Mức 5 không dời ai.** Không áp cho pha chạy vào vòng cấm, chạy chéo, cắt vào trong, underlap, người nhận, đuổi bóng, bóng chết |
+| Người vào vòng cấm trước khi tạt | `2 + 3 × playersInBox` người (làm tròn theo xác suất: 2 / 3,3 / 5), trước là `1 + 3 × playersInBox` (1–4). Thêm vị trí giữa vòng 5m50 |
+| Người vào vòng cấm khi tạt / cut-back | Ở frame bóng vừa đi, cùng số người đó lao vào các vị trí cột gần / cột xa / chấm phạt đền / rìa vòng cấm / 5m50, **không bị kéo về vạch việt vị** (việt vị đã xét lúc chuyền). Chọn người theo vai trò và khả năng kịp tới (cách vòng cấm ≥ 18 đv thì không được chọn) |
+
+- **Code:** `match-tactics-shape.util.ts` (mới: `applyAttackingWidth`, `assignDeliveryBoxRuns`, `isInPenaltyArea`), `match-attacking-runs.util.ts` (`getBoxRunnerCount`, `BOX_ATTACK_BALANCE`), `match-simulation.util.ts` (đích di chuyển và frame chuyền; cờ `afterRelease` trên đích).
+- **Test:** `test/match-tactics-shape.test.js` (5 test):
+  - Mức 5 không dời ai, rộng dời ra, hẹp dời vào, đơn điệu theo mức, không vượt biên.
+  - Số người trung bình 2 / 3,33 / 5.
+  - Sau quả tạt: mức cao có nhiều runner hơn, không chọn người ở xa, không chọn người chuyền hay người nhận, mỗi vị trí một người.
+  - Trận thật: độ rộng khi có bóng ở mức 10 hơn mức 1 ≥ 8 đv.
+  - Cùng một quả tạt sinh lại với mức 1 và mức 10 (so cặp): mức 10 thêm ≥ 0,5 runner mỗi quả tạt.
+- **Đo được:** độ rộng đội khi có bóng ở nửa sân đối phương **55 / 63 / 70 đv** (≈ 37 / 43 / 47 m) ở mức 1 / 5 / 10; FB cách trục giữa 20.5 → 31.4 đv, W 23.4 → 29.9 đv. Cùng một quả tạt, mức 10 có thêm ~0,9 người lao vào vòng cấm.
+- **Batch 200 trận** (so với HEAD, chỉ có thay đổi 2.6): bàn 1.600 → 1.615 / trận, cú sút 11.67 → 11.60, sút trúng đích 56.2 → 56.0 %, chuyền thành công 81.3 → 81.1 %, hoà 37.5 → 35.5 %. **Phạt góc 1.34 → 1.14 / trận (−15 %)**, theo dõi ở Phase 7.
+- **Còn mở:** số người **đã ở trong** vòng cấm lúc bóng tới gần như không đổi theo `playersInBox`. Bóng chỉ bay khoảng 1 giây nên chỉ người đứng sát vòng cấm mới kịp vào. Trước quả tạt, người tấn công phải đứng ngang vạch việt vị, mà khi bóng còn cách khung thành ≤ 34 đv hàng thủ thường đứng ~20 đv, ngoài vòng cấm (15.7 đv). Khi bóng dạt biên ở 1/3 cuối chỉ ~0,3 người tấn công đứng trong vòng cấm. Muốn sửa phải để hàng thủ lùi vào vòng cấm khi bóng ở vị trí tạt (logic.md 24.1-11, Phase 7), đụng tới AI phòng ngự.
 
 ### 2.7 Thời lượng trận & bù giờ (đã chốt; L24.1-6)
 - **Định hướng:** giống chế độ tự động đá của FIFA Online 4 mobile. Trận chạy liên tục, đồng hồ rút gọn, người chơi xem và chỉ đạo, **không có nút tạm dừng**.
@@ -859,6 +882,14 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - `match-attacking-runs.util.ts`: TB2b (`loftsInBehind`, `FUNNEL_BALANCE.loftedReleaseGap`).
 - `match-simulation.util.ts`: lob đi với ý đồ "through" (người nhận chạy vào khoảng trống); nhãn TB4 (`isBehindLastDefender`).
 - Test: `test/match-through-balls.test.js`; `match-loki-profile` chỉ tính việt vị lúc đồng đội cầm bóng; `match-rebound` kiểm tra tỉ lệ tranh bóng bật ra.
+
+## Phase 24 – Áp sát người dẫn bóng: chạy chặn đường
+
+> Đặc tả: logic.md 25.32 (PA1–PA6).
+
+- `match-defensive-ai.util.ts`: `carrierRun` (hướng bóng đi trong nhịp, PA1), `PRESS_LEAD_BALANCE`, `getPressInterceptPoint` (PA2–PA4); `getPressTarget` nhắm điểm chặn thay vì vị trí + vận tốc × 0,55 s.
+- `match-tackle.util.ts`: `CONTAINMENT_LEAD_BALANCE`, điểm chắn của pha tiếp cận để tắc dẫn trước theo nhận thức và lùi 1 đơn vị về phía khung thành (PA5).
+- Test: `test/match-press-lead.test.js`. Đo: góc chạy so với điểm đánh chặn, tỉ lệ ở phía sau tiền đạo, áp sát trong 2 m, giành bóng.
 
 ---
 

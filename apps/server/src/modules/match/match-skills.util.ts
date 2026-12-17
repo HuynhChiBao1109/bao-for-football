@@ -135,8 +135,33 @@ export const SKILL_CHARGE_RULES = Object.freeze({
   readyShotBonus: 50,
   readyDribbleBonus: 40,
   readyCrossBonus: 45,
-  readyEagleBonus: 20,
 });
+
+/** logic.md 8.3 EE7: the chance a charged Eagle Eye holder plays the pass now. */
+export const EAGLE_EYE_PLAY = Object.freeze({
+  base: 0.7,
+  /** Per 30 points of vision above 70. */
+  vision: 0.1,
+  /** Per 30 points of attack awareness above 70. */
+  awareness: 0.05,
+  /** Per 0.30 of the forward's first-time xG above 0.10. */
+  quality: 0.15,
+  min: 0.6,
+  max: 0.9,
+});
+
+export function getEagleEyePlayChance(input: {
+  vision: number;
+  attackAwareness: number;
+  expectedGoal: number;
+}): number {
+  const chance =
+    EAGLE_EYE_PLAY.base +
+    (EAGLE_EYE_PLAY.vision * (input.vision - 70)) / 30 +
+    (EAGLE_EYE_PLAY.awareness * (input.attackAwareness - 70)) / 30 +
+    (EAGLE_EYE_PLAY.quality * (input.expectedGoal - 0.1)) / 0.3;
+  return Math.min(EAGLE_EYE_PLAY.max, Math.max(EAGLE_EYE_PLAY.min, chance));
+}
 
 export const SHOT_SKILLS: ReadonlySet<EPlayerSkill> = new Set([
   EPlayerSkill.SHOOT_THUNDER,
@@ -293,10 +318,11 @@ export const CRESCENT_SHOT_BALANCE = Object.freeze({
   readyShotBonus: 16,
   readyCutInsideBonus: 1,
   /** TV3 */
-  errorShare: 0.7,
-  openGoalExponent: 0.5,
-  catchShare: 0.7,
-  goalBonus: 0.03,
+  // logic.md 8.2 SK8 (SK7 had 0.7 / 0.5 / 0.7 / 0.03).
+  errorShare: 0.6,
+  openGoalExponent: 0.35,
+  catchShare: 0.6,
+  goalBonus: 0.2,
   /** TV4: bulge of the curve, units: distance × share within [min, max]. */
   bulgeShare: 0.22,
   minBulge: 4.5,

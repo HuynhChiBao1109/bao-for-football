@@ -12,7 +12,9 @@ const {
 const {
   ARC_CROSS_BALANCE,
   CRESCENT_SHOT_BALANCE,
+  EAGLE_EYE_PLAY,
   getArcCrossSpreadShare,
+  getEagleEyePlayChance,
   getCrescentCurve,
   getIronGripCatchChance,
   getIronGripRescueChance,
@@ -257,7 +259,20 @@ test("SK2 / SK4: every skill fills by time within ~2 minutes and has a cooldown 
 });
 
 test("SK6: the AI sees a full bar for every kind of skill", () => {
-  for (const key of ["readyShotBonus", "readyDribbleBonus", "readyCrossBonus", "readyEagleBonus"]) {
+  for (const key of ["readyShotBonus", "readyDribbleBonus", "readyCrossBonus"]) {
     assert.ok(SKILL_CHARGE_RULES[key] > 0, key);
   }
+});
+
+test("EE7: a charged Eagle Eye is usually played at once, more so for better passers and chances", () => {
+  const base = { vision: 70, attackAwareness: 70, expectedGoal: 0.1 };
+  const chance = getEagleEyePlayChance(base);
+  assert.ok(chance >= 0.65 && chance <= 0.8, `base ${chance}`);
+  assert.ok(getEagleEyePlayChance({ ...base, vision: 95 }) > chance);
+  assert.ok(getEagleEyePlayChance({ ...base, attackAwareness: 95 }) > chance);
+  assert.ok(getEagleEyePlayChance({ ...base, expectedGoal: 0.35 }) > chance);
+  // Never certain, never unlikely.
+  assert.ok(getEagleEyePlayChance({ vision: 99, attackAwareness: 99, expectedGoal: 0.9 }) <= EAGLE_EYE_PLAY.max);
+  assert.ok(getEagleEyePlayChance({ vision: 30, attackAwareness: 30, expectedGoal: 0.1 }) >= EAGLE_EYE_PLAY.min);
+  assert.ok(EAGLE_EYE_PLAY.max < 1 && EAGLE_EYE_PLAY.min >= 0.5);
 });

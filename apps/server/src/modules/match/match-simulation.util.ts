@@ -6,6 +6,11 @@ import {
   resolveKickingPower,
 } from "src/modules/player/player-stats.util";
 import {
+  getKeeperAerialClaimChance,
+  KEEPER_CLAIM_BALANCE,
+  KEEPER_SWEEP_BALANCE,
+} from "./match-keeper-claim.util";
+import {
   getClearanceBounceKeep,
   getDeflectionSpeed,
   getHeaderClearanceSpeed,
@@ -178,6 +183,11 @@ import {
   type OffsidePositionStatus,
   type RunTimingState as AttackingRunTimingState,
 } from "./match-attacking-runs.util";
+import {
+  applyAttackingWidth,
+  assignDeliveryBoxRuns,
+  isInPenaltyArea,
+} from "./match-tactics-shape.util";
 import {
   type DefensiveAiPlayer,
   type DefensiveAssignment,
@@ -485,6 +495,11 @@ type SetPiecePlayerTarget = {
   urgent?: boolean;
   /** logic.md 8.3 DS4: a skill move puts him exactly here at the end of the frame. */
   exact?: boolean;
+  /**
+   * plan.md 2.6: a run made after the ball was played (box runs on a cross):
+   * offside was judged at the pass, so the onside discipline does not hold him.
+   */
+  afterRelease?: boolean;
 };
 
 type MatchRestart = {
@@ -3828,7 +3843,19 @@ export function generateNextMatchTick(input: {
           combination,
           positionState: previousPositionState,
         })
-      : undefined,
+      : !passGoesOut && (passStyle === "cross" || passStyle === "cut_back")
+        ? getDeliveryBoxRunTargets({
+            attacking,
+            possession,
+            actor,
+            receiver: passReceiver,
+            origin: passOrigin,
+            delivery: deliveredTarget,
+            playersInBox: attackingDecision.situation.tactics.playersInBox,
+            positionState: previousPositionState,
+            seed: actionTick * 71 + 29,
+          })
+        : undefined,
     [passReceiver.userPlayerId],
   );
   const passLabel =
@@ -4798,6 +4825,7 @@ function resolveAttackingUtilityDecision(input: {
       isBallInHands: input.isBallInHands ?? false,
       isFirstTouch: input.isFirstTouch ?? false,
       isSkillAssist: input.isSkillAssist ?? false,
+      eagleEyeTarget: getEagleEyeTarget(input),
     },
     createDeterministicSkillRandom(input.nextTick + 79, input.actor.userPlayerId),
   );
@@ -5118,6 +5146,52 @@ function toRunTimingPlayerState(
     case "AbortRun":
       return "DROP_SHORT";
   }
+}
+
+/**
+ * plan.md 2.6: once a cross or cut-back is played, the attackers chosen by the
+ * players-in-box tactic sprint to box spots; offside was judged at the pass.
+ */
+function getDeliveryBoxRunTargets(input: {
+  attacking: InternalLineupPlayer[];
+  possession: Side;
+  actor: InternalLineupPlayer;
+  receiver: InternalLineupPlayer;
+  origin: TrajectoryPoint;
+  delivery: TrajectoryPoint;
+  playersInBox: number | undefined;
+  positionState: PositionState;
+  seed: number;
+}): Map<number, SetPiecePlayerTarget> {
+  const runs = assignDeliveryBoxRuns({
+    side: input.possession,
+    delivery: input.delivery,
+    origin: input.origin,
+    players: input.attacking
+      .filter((player) => normalizeRole(player.role) !== "GK")
+      .map((player) => ({
+        id: player.userPlayerId,
+        role: player.role,
+        position: getPlayerPosition(input.positionState, player),
+      })),
+    passerId: input.actor.userPlayerId,
+    receiverId: input.receiver.userPlayerId,
+    playersInBox: input.playersInBox,
+    random: createDeterministicSkillRandom(input.seed, input.actor.userPlayerId),
+  });
+  return new Map(
+    runs.map((run) => [
+      run.playerId,
+      {
+        target: run.target,
+        intent: "attack_space" as PlayerMoveIntent,
+        aiState: (run.spot === 1 ? "BACK_POST_RUN" : "ATTACK_SPACE") as PlayerAIState,
+        openPlay: true,
+        urgent: true,
+        afterRelease: true,
+      },
+    ]),
+  );
 }
 
 function mergeAttackingTargets(
@@ -6411,19 +6485,9 @@ function resolveDebugPassingAction(input: {
   // plan.md 1.2: with the utility AI choosing every pass, Eagle Eye upgrades
   // the chosen pass when it is worth it (a line-breaking, long or switching
   // ball): it cannot be intercepted and uses the skill trajectory.
-  // logic.md 8.2 EE6: besides the first-time finish (EE2) it also lifts the
-  // chosen pass that puts a teammate through or into a shooting chance.
-  const eagleEyeUpgradesChosenPass = Boolean(
-    !eagleEyePass &&
-      buildUpSkill === EPlayerSkill.EAGLE_EYE &&
-      forcedSelected &&
-      isEagleEyeChancePass({
-        from: input.ball,
-        to: forcedSelected.ballTarget,
-        passStyle: forcedSelected.passStyle,
-        possession: input.possession,
-      }),
-  );
+  // logic.md 8.3 EE7: Eagle Eye always finds the best-placed forward (EE2);
+  // the former EE6 upgrade of any chance pass is retired.
+  const eagleEyeUpgradesChosenPass = false;
   const eagleEyeActive = Boolean(eagleEyePass) || eagleEyeUpgradesChosenPass;
   // logic.md 8.5 AC1–AC2: a charged Arc Cross whips a lofted ball in from the flank.
   const isLoftedSelection = !eagleEyeActive && isLoftedPassStyle(selected.passStyle);
@@ -6673,6 +6737,32 @@ function resolveEagleEyePassAction(input: {
     .sort((left, right) => right.score - left.score);
 
   return candidates[0] ?? null;
+}
+
+/**
+ * logic.md 8.3 EE7: with Eagle Eye charged, the forward the skill would find
+ * (best first-time shot after the pass), for the carrier's decision.
+ */
+function getEagleEyeTarget(input: {
+  actor: InternalLineupPlayer;
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  previousPositionState: PositionState;
+  ball: TrajectoryPoint;
+  possession: Side;
+  nextTick: number;
+}): { receiverId: number; expectedGoal: number } | null {
+  if (getChargedSkill(input.actor, "build_up") !== EPlayerSkill.EAGLE_EYE) return null;
+  const best = resolveEagleEyePassAction({
+    lineup: input.attacking,
+    defending: input.defending,
+    actor: input.actor,
+    previousPositionState: input.previousPositionState,
+    ball: input.ball,
+    nextTick: input.nextTick,
+    possession: input.possession,
+  });
+  return best ? { receiverId: best.player.userPlayerId, expectedGoal: best.score } : null;
 }
 
 function resolvePassStyle(input: {
@@ -7664,14 +7754,8 @@ function resolveLoftedPassLanding(input: {
   return keeperClaim;
 }
 
-export const KEEPER_SWEEP_BALANCE = Object.freeze({
-  /** G5: balls behind the back line this close to goal are the keeper's. */
-  maxDepth: 24,
-  halfWidth: 27,
-  handsDepth: 15.5,
-  marginSeconds: 0.12,
-  chance: 0.86,
-});
+// logic.md 25.33 WG2: the keeper's numbers live in one place for the engine and the AI.
+export { KEEPER_SWEEP_BALANCE };
 
 /** P9 / G4 / G5: the keeper comes for a cross, a long ball or a through pass. */
 function resolveKeeperPassIntervention(input: {
@@ -9031,16 +9115,17 @@ function resolveDebugShotAction(
               0.75,
               1.3,
             ) +
-            skillGoalBonus * SHOT_CONVERSION_BALANCE.skillBonusShare +
-            // KS5: the AI's xG knows nothing of the skill: a Thunder Shot beats
-            // the keeper far more often than the plain shot it was rated as.
-            (hasThunderShot
-              ? SHOT_SKILL_BALANCE.thunderGoalBonus
-              : hasKaiserShot
-                ? SHOT_SKILL_BALANCE.kaiserGoalBonus
-                : hasCrescentShot
-                  ? CRESCENT_SHOT_BALANCE.goalBonus
-                  : 0),
+            // KS5 / SK8: the AI's xG knows nothing of the skill: a skill shot beats
+            // the keeper far more often than the plain shot it was rated as, less so from far.
+            getSkillShotRangeShare(distanceToGoal) *
+              (skillGoalBonus * SHOT_CONVERSION_BALANCE.skillBonusShare +
+                (hasThunderShot
+                  ? SHOT_SKILL_BALANCE.thunderGoalBonus
+                  : hasKaiserShot
+                    ? SHOT_SKILL_BALANCE.kaiserGoalBonus
+                    : hasCrescentShot
+                      ? CRESCENT_SHOT_BALANCE.goalBonus
+                      : 0)),
           0.02,
           hasThunderShot ? SHOT_SKILL_BALANCE.thunderMaxGoalChance : SHOT_CONVERSION_BALANCE.maxGoalChance,
         )
@@ -9268,32 +9353,6 @@ export const SKILL_CHARGE_BALANCE = Object.freeze({
   eagleEyeMinProgress: 12,
 });
 
-/** logic.md 8.2 EE6: Eagle Eye also lifts a pass that puts a teammate into a chance. */
-const EAGLE_EYE_CHANCE_PASS = Object.freeze({
-  /** A forward pass landing this close to goal is a chance. */
-  maxTargetGoalMeters: 35,
-  /** A ball through or over the line may land a little further out. */
-  maxThroughGoalMeters: 40,
-  minProgressUnits: 8,
-});
-
-function isEagleEyeChancePass(input: {
-  passStyle: PassStyle;
-  from: TrajectoryPoint;
-  to: TrajectoryPoint;
-  possession: Side;
-}) {
-  const targetGoalMeters = distanceToAttackingGoal(input.possession, input.to);
-  if (["through", "lob", "cross"].includes(input.passStyle)) {
-    return targetGoalMeters <= EAGLE_EYE_CHANCE_PASS.maxThroughGoalMeters;
-  }
-  const progress = (input.to.y - input.from.y) * attackDirection(input.possession);
-  return (
-    targetGoalMeters <= EAGLE_EYE_CHANCE_PASS.maxTargetGoalMeters &&
-    progress >= EAGLE_EYE_CHANCE_PASS.minProgressUnits
-  );
-}
-
 function isEagleEyeWorthyPass(input: {
   passStyle: PassStyle;
   from: TrajectoryPoint;
@@ -9314,21 +9373,34 @@ export const SHOT_SKILL_BALANCE = Object.freeze({
   maxCoverage: 0.85,
   thunderBlockShare: 0.4,
   kaiserBlockShare: 0.5,
-  // logic.md 8.2 SK7: used 2–4 times a match, each use is worth less (were 0.25 / 0.3).
-  thunderOpenGoalExponent: 0.45,
-  kaiserOpenGoalExponent: 0.5,
-  /** KS4: aim error of a skill shot (was 0.5). */
-  errorShare: 0.65,
-  /** KS5: extra goal chance of an on-target Thunder Shot, and its ceiling (were 0.3 / 0.12 / 0.75). */
-  thunderGoalBonus: 0.1,
-  kaiserGoalBonus: 0.02,
-  thunderMaxGoalChance: 0.6,
+  // logic.md 8.2 SK8: the keeper reads a skill shot badly (SK7 had 0.45 / 0.5).
+  thunderOpenGoalExponent: 0.25,
+  kaiserOpenGoalExponent: 0.35,
+  /** KS4: aim error of a skill shot. */
+  errorShare: 0.5,
+  /** KS5 / SK8: extra goal chance of an on-target skill shot, and the Thunder ceiling. */
+  thunderGoalBonus: 0.3,
+  kaiserGoalBonus: 0.18,
+  thunderMaxGoalChance: 0.85,
+  /** SK8: the bonus is full up to ~20 m and fades to 35 % from ~33 m. */
+  bonusRangeMeters: 20,
+  minBonusRangeShare: 0.35,
 });
+
+/** SK8: share of a skill shot's goal bonus kept at this distance. */
+function getSkillShotRangeShare(distanceToGoal: number): number {
+  return clamp(
+    (SHOT_SKILL_BALANCE.maxMeters + 4 - distanceToGoal) / SHOT_SKILL_BALANCE.bonusRangeMeters,
+    SHOT_SKILL_BALANCE.minBonusRangeShare,
+    1,
+  );
+}
 
 /** logic.md 8.3 EE1–EE3: Eagle Eye looks for a pass the forward can finish first time. */
 export const EAGLE_EYE_BALANCE = Object.freeze({
-  maxGoalMeters: 20,
-  minFirstTimeXg: 0.15,
+  // logic.md 8.3 EE8: wide enough to be used 2+ times a match (were 20 / 0.15).
+  maxGoalMeters: 24,
+  minFirstTimeXg: 0.1,
   /** The forward can get there while the ball is in the air (units). */
   maxRunUnits: 6,
   /** Lead in front of him when he is not played to feet. */
@@ -9426,8 +9498,8 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   /** logic.md 25.20 C5: sum of the shooter-quality weights (finish, dribbling, vision). */
   shooterQualityWeight: 0.74,
   /** Share of the old power-shot skill bonus kept on top of xG. */
-  // logic.md 8.2 SK7: skills fire 2–4 times a match, so each use adds less (was 0.6).
-  skillBonusShare: 0.25,
+  // logic.md 8.2 SK8: skill shots score clearly more again (SK7 had 0.25).
+  skillBonusShare: 0.6,
   maxGoalChance: 0.92,
   /** Aim error added per metre of distance (pitch units). */
   errorPerMeter: 0.1,
@@ -10250,16 +10322,7 @@ function chooseFreeKickOption(input: {
   return roll < shoot + cross ? "cross" : "short";
 }
 
-export const KEEPER_CLAIM_BALANCE = Object.freeze({
-  /** A6 / G4: high balls this close to the goal line and centre can be claimed. */
-  maxDepth: 12,
-  halfWidth: 13,
-  baseChance: 0.34,
-  /** Less likely the further he has to come and the more bodies are in the way. */
-  depthPenalty: 0.28,
-  crowdPenalty: 0.045,
-  punchShare: 0.32,
-});
+export { KEEPER_CLAIM_BALANCE };
 
 /** A6 / G4: does the keeper come for a high ball, and does he catch or punch it? */
 function resolveKeeperAerialClaim(input: {
@@ -10276,15 +10339,13 @@ function resolveKeeperAerialClaim(input: {
   if (normalizeRole(input.keeper.role) !== "GK") return null;
   const stats = input.keeper.raw.stats;
   const reach = (stats.gkReach * 0.6 + stats.gkKeeping * 0.4) / 100;
-  const travel = distance(input.keeperPosition, input.landing);
-  const chance = clamp(
-    balance.baseChance +
-      (reach - 0.7) * 0.5 -
-      clamp(travel / 14, 0, 1) * balance.depthPenalty -
-      Math.max(0, input.crowd - 1) * balance.crowdPenalty,
-    0.02,
-    0.5,
-  );
+  const chance = getKeeperAerialClaimChance({
+    reach,
+    travel: distance(input.keeperPosition, input.landing),
+    depth,
+    lateral: Math.abs(input.landing.x - 50),
+    crowd: input.crowd,
+  });
   if (input.random() >= chance) return null;
   const punches = input.random() < balance.punchShare + Math.max(0, input.crowd - 2) * 0.06;
   if (!punches) return { caught: true, target: input.landing, outcome: "G4" };
@@ -16114,7 +16175,8 @@ function projectPlayers(input: {
       target = setPieceTarget.target;
       intent = setPieceTarget.intent;
       aiState = setPieceTarget.aiState;
-      checksOnside = Boolean(setPieceTarget.openPlay) && !input.restartRun;
+      checksOnside =
+        Boolean(setPieceTarget.openPlay) && !input.restartRun && !setPieceTarget.afterRelease;
     } else if (hasBall) {
       const tactical = getTacticalTarget(movementPlayer, gameState);
       target = tactical.targetPosition;
@@ -16245,6 +16307,26 @@ function projectPlayers(input: {
       target = tactical.targetPosition;
       intent = getIntentForState(tactical.state);
       aiState = tactical.state;
+    }
+    // plan.md 2.6: the attacking width moves a winger or full back holding the
+    // shape out to the touchline or into the half space. Runs are left alone.
+    if (
+      onAttack &&
+      input.matchStep === "play" &&
+      !hasBall &&
+      !hasLooseBall &&
+      !isIntendedReceiver &&
+      !chaseOrder &&
+      !collectsBall &&
+      !keeperAction &&
+      !input.freeKickWallTargets.has(player.userPlayerId) &&
+      (!setPieceTarget ||
+        (setPieceTarget.openPlay && !setPieceTarget.afterRelease && !input.restartRun)) &&
+      !runTiming?.attacksBox &&
+      ATTACKING_WIDTH_STATES.has(aiState) &&
+      !isInPenaltyArea(target, player.side)
+    ) {
+      target = applyAttackingWidth(target, player.role, player.teamTactics?.width);
     }
     if (
       checksOnside &&
@@ -16904,6 +16986,27 @@ const MOVEMENT_URGENCY_BALANCE = Object.freeze({
  * level with the ball or already beaten sprint towards their goal; anybody far
  * from his slot at least jogs.
  */
+/**
+ * plan.md 2.6: states in which a winger or full back keeps his lane (holding
+ * the shape, waiting onside, running down his flank), so the attacking width
+ * applies. Runs inside the channels (diagonal, third man, box) keep their line.
+ */
+const ATTACKING_WIDTH_STATES = new Set<PlayerAIState>([
+  "HOLD_POSITION",
+  "MOVE_TO_SPACE",
+  "SUPPORT_ATTACK",
+  "PASS_SUPPORT",
+  "HOLD_WIDTH",
+  "OVERLAP",
+  "HOLD_DEPTH",
+  "RECOVER_SHAPE",
+  "DELAY_RUN",
+  "STAY_ONSIDE",
+  "CURVED_RUN",
+  "DROP_SHORT",
+  "CHECK_BACK_ONSIDE",
+]);
+
 function getMovementUrgency(input: {
   side: Side;
   role: string;

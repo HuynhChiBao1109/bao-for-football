@@ -348,8 +348,11 @@ test("after a parry at least two players of each team go for the ball", () => {
   const parries = openParries();
   assert.ok(parries.length >= 3, `${parries.length} parries in six matches`);
   // A ball that drops at someone's feet is his at once (B7 / B8 in the next
-  // frame): nobody else needs to chase it.
-  const stillLoose = parries.filter(({ next }) => !["B7", "B8"].includes(next.highlight.outcome));
+  // frame), or a defender in front of his goal clears it first time (C2): the
+  // play moves on with the new ball and nobody else needs to chase the old spot.
+  const stillLoose = parries.filter(
+    ({ next }) => !["B7", "B8", "C2"].includes(next.highlight.outcome),
+  );
   assert.ok(stillLoose.length >= 2, `${stillLoose.length} parries stay loose`);
   // A rate, not every single parry (logic.md 0.2): now and then only one man of
   // a side is near enough to go, which happens in real matches too.

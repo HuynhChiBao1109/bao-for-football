@@ -769,19 +769,18 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | markingStyle | Ngưỡng kèm người: man 0.2 / hybrid 0.34 / zonal 0.58 |
 | counterPress | Phản pressing chỉ "an toàn" khi ≥ 0.48 |
 | corner/freeKickCommitment | Số người dâng lên khi đá phạt: `round(2 + c·5)` |
-| playersInBox, attackingWidth | Chỉ ảnh hưởng gián tiếp qua risk, shootingPriority và compactness. Chưa thấy tác động trực tiếp vào vị trí đứng |
+| attackingWidth | Ngoài compactness, dời vị trí ngang của W và FB khi đội có bóng (mục 7.6, plan 2.6) |
+| playersInBox | Ngoài risk / shootingPriority, quyết định số người giữ vị trí trong vòng cấm và số người lao vào vòng cấm khi tạt hoặc cut-back (mục 7.6, 10.3) |
 
 ### 7.4 Đổi chiến thuật trong trận
 
 1. Mở drawer "Điều chỉnh trong trận" (`TacticsControls`) → bấm **"Áp dụng ngay"**.
-2. Client gọi REST **`PATCH /api/v1/matches/:matchId/tactics`** (không qua socket).
-3. Server (`MatchService.updateTactics`):
-   1. Kiểm tra trận đang IN_PROGRESS và user sở hữu một trong hai đội.
+2. Client gọi REST **`PATCH /api/v1/matches/:matchId/tactics`**. Đây là alias của lệnh `tactics` trong hàng đợi lệnh HLV (plan 2.1). Có thể gửi thẳng `POST /api/v1/matches/:matchId/commands` với `{type: "tactics", payload}` hoặc socket `match:command`.
+3. Server (`MatchService.submitCommand`):
+   1. Kiểm tra trận đang IN_PROGRESS, user sở hữu một trong hai đội, loại lệnh và payload hợp lệ, giới hạn tần suất (mỗi đội 1 lệnh mỗi loại trong 5 frame). Sai thì từ chối kèm lý do (HTTP 400 / 404 / 429 và socket `match:command_rejected`).
    2. Lấy runtime lock (đợi tick đang chạy xong).
-   3. Chuẩn hoá chiến thuật và tính tỉ lệ legacy.
-   4. `applyTeamTacticsToLineup`: chỉ thay `teamTactics` và `defensiveTactics` của từng cầu thủ phe đó. **Vị trí, thể lực và charge giữ nguyên.**
-   5. Ghi song song vào bảng `teams`, lineup trong `matches` và Redis runtime.
-4. Tick kế tiếp đọc lineup mới từ Redis, nên chiến thuật có hiệu lực ngay. Không tua lại. UI hiện "Đã áp dụng từ nhịp mô phỏng kế tiếp."
+   3. Chuẩn hoá chiến thuật, đưa lệnh vào `commandQueue` trong Redis runtime, lưu chiến thuật cho đội (bảng `teams`, kèm tỉ lệ legacy). Báo `match:command_accepted`.
+4. Tick kế tiếp (`getNextTick`) rút lệnh đến hạn, đóng dấu `frameId` là frame đang sinh và chạy `applyTeamTacticsToLineup`: chỉ thay `teamTactics` và `defensiveTactics` của từng cầu thủ phe đó. **Vị trí, thể lực và charge giữ nguyên.** Lệnh đã áp được ghi vào replay log; socket báo `match:command_applied` trước snapshot của frame đó. Không tua lại. UI hiện "Đã áp dụng từ nhịp mô phỏng kế tiếp."
 
 ### 7.5 Match flow: tự điều chỉnh theo tỉ số và thời gian
 
@@ -798,6 +797,23 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 - Phía phòng ngự: line += pressing·0.42, pressing += pressing, counterPress += pressing·0.82, riskTolerance += risk·0.72.
 - `boxPresenceDelta` được cộng vào `playersInBox`, từ đó quyết định số người tấn công vòng cấm (mục 10).
 - Thiếu người (thẻ đỏ) thì chồng thêm điều chỉnh `playerDeficit` (mục 16.2).
+
+### 7.6 Độ rộng tấn công và số người vào vòng cấm (plan 2.6, `match-tactics-shape.util.ts`)
+
+**Độ rộng tấn công (`attackingWidth`):**
+- Áp cho W và FB của đội đang có bóng khi họ đang giữ đội hình hoặc di chuyển dọc hành lang của mình: HOLD_POSITION, MOVE_TO_SPACE, SUPPORT_ATTACK, PASS_SUPPORT, HOLD_WIDTH, OVERLAP, HOLD_DEPTH, RECOVER_SHAPE, DELAY_RUN, STAY_ONSIDE, CURVED_RUN, DROP_SHORT, CHECK_BACK_ONSIDE.
+- Không áp cho: người cầm bóng, người nhận, đuổi bóng, bóng chết, chạy vào vòng cấm, chạy chéo / người thứ ba, cắt vào trong (CUT_INSIDE), underlap, và đích đã nằm trong vòng cấm.
+- Độ lệch `b` từ −1 (mức 1, hẹp) qua 0 (mức 5) tới +1 (mức 10, rộng), tuyến tính hai đoạn quanh mức 5. **Mức 5 không dời ai**, nên đội để mặc định đá như cũ.
+- Đích dời theo trục x ra phía biên (rộng) hoặc vào trung lộ (hẹp): W tối đa 10 đv, FB 8 đv. Đích càng gần trục giữa thì dời càng ít (đủ mức khi cách trục ≥ 12 đv). Không ai bị đẩy sát biên hơn 4 đv. Khi hẹp, vẫn giữ ít nhất một nửa khoảng cách tới trục giữa.
+- Đo 6 trận mỗi mức (độ rộng đội khi có bóng ở nửa sân đối phương): mức 1 **55 đv (≈ 37 m)**, mức 5 **63 đv**, mức 10 **70 đv (≈ 47 m)**. FB 20.5 → 31.4 đv tính từ trục giữa, W 23.4 → 29.9.
+
+**Số người vào vòng cấm (`playersInBox`, chuẩn hoá B 0–1):**
+- Số người kỳ vọng = 2 + 3B, làm tròn theo xác suất (phần lẻ là xác suất được thêm 1 người): mức 1 → 2, mức 5 → 3,3, mức 10 → 5. Dùng chung cho hai lúc:
+  1. **Trước khi tạt** (mục 10.3): số người được giao giữ vị trí trong vòng cấm khi bóng cách vạch vôi ≤ 34 đv. Bốc thăm một lần mỗi pha có bóng.
+  2. **Khi quả tạt hoặc cut-back vừa đi** (frame chuyền): bóng đã rời chân nên việt vị đã được xét. Những người được chọn **chạy nước rút vào vị trí, không bị kéo về vạch việt vị** (`afterRelease`). Người nhận chạy tới điểm rơi và tính là một người trong vòng cấm nếu điểm rơi trong vòng cấm; vị trí gần điểm rơi (≤ 6 đv) là của người nhận.
+- Ai được chọn: bốc thăm có trọng số không hoàn lại. Trọng số theo vai trò ST 1, AM 0.8, W 0.75 (+0.1 nếu ở cánh xa), CM 0.35, DM 0.12, FB 0.08 (chỉ sau quả tạt). Nhân với khả năng kịp tới: đứng cách vòng cấm ≤ 6 đv thì đủ, xa hơn giảm dần, từ 18 đv trở lên thì không được chọn (bóng chỉ bay khoảng 1 giây).
+- Vị trí: cột gần (6.5 đv), cột xa (7.5), chấm phạt đền (11), rìa vòng cấm (15), giữa vòng 5m50 (4.5). Mỗi vai trò có thứ tự ưu tiên riêng; DM chỉ đứng rìa vòng cấm. Mỗi người lệch ngẫu nhiên tối đa 1.5 đv quanh vị trí, nhưng luôn nằm trong vòng cấm.
+- **Đo được:** cùng một tình huống tạt, mức 10 có thêm khoảng 0,9 người lao vào vòng cấm so với mức 1. Nhưng số người **đã ở trong** vòng cấm lúc bóng tới gần như không đổi: trong khoảng 1 giây bóng bay chỉ ai đứng sát vòng cấm mới kịp vào, mà trước quả tạt người tấn công phải đứng ngang vạch việt vị, khi bóng còn ở xa thường cách khung thành ~20 đv (ngoài vòng cấm 15.7 đv). Xem 24.1-11.
 
 ---
 
@@ -831,7 +847,8 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | SK4 | **Hồi chiêu:** dùng xong thanh về −15 (hiển thị 0), phải nạp lại từ dưới 0: không thể dùng hai lần liền nhau |
 | SK5 | **Mục tiêu:** người giữ skill đá đủ trận 5 phút đúng vị trí dùng **ít nhất 2 lần/trận**, thuận lợi 3–4 lần |
 | SK6 | **AI biết thanh đã đầy** (khi chưa có tình huống SK1 thì vẫn ưu tiên tạo ra nó): cú sút trong cửa sổ +50 điểm · pha rê +40 · bóng bổng từ biên +45 · đường chuyền vào cơ hội +20; cầu thủ chạy cánh có skill sút đầy thì cắt vào trong nhiều hơn (+1,0 cho làn cắt vào) |
-| SK7 | **Hiệu quả mỗi lần dùng giảm** vì skill dùng 2–4 lần/trận (giữ số bàn không vọt): Thunder cộng 0,10 khả năng vào (trước 0,30), trần 0,60 (0,75), mũ góc trống 0,45 (0,25) · Kaiser cộng 0,02 (0,12), mũ 0,50 (0,30) · Crescent cộng 0,03, mũ 0,50, sai số ×0,7, bắt dính ×0,7 · phần thưởng skill trong xG 0,25 (0,60) · sai số cú sút skill ×0,65 (×0,5) · rê: giá trị skill khi vượt người Magic 5 (7), Lightning 10 (14) |
+| SK7 | **Hiệu quả skill rê** giảm vì dùng 2–4 lần/trận: giá trị skill khi vượt người Magic 5 (7), Lightning 10 (14) |
+| SK8 | **Skill sút vào nhiều hơn (2026-12-17, yêu cầu "tăng cao tỉ lệ vào của skills shoot"):** mục tiêu ~35–45 % số cú sút skill thành bàn ở cự ly đẹp, Thunder mạnh nhất rồi Crescent / Kaiser. Cú sút skill trúng đích cộng khả năng vào: Thunder 0,30, Crescent 0,20, Kaiser 0,18; phần thưởng skill trong xG 0,6; trần Thunder 0,85, các skill khác 0,80; thủ môn đọc kém (mũ góc trống Thunder 0,25, Kaiser 0,35, Crescent 0,35); sai số ×0,5 (Crescent ×0,6). **Khoảng cách vẫn quan trọng:** phần cộng nhân (36 + 4 − khoảng cách)/20, giới hạn 0,35–1 (đủ trong ~20 m, còn 35 % từ 33 m trở ra). Iron Grip vẫn cản được (Thunder trừ 0,15, Kaiser 0,10 vào xác suất cứu) |
 
 | Skill | Nạp thời gian (/s) | Nạp tham gia (/khung) | Nạp theo sự kiện | Tình huống nổ |
 |---|---|---|---|---|
@@ -839,7 +856,7 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | Magic | 1,5 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | AI chọn rê qua người hoặc bị ép tranh chấp |
 | Lightning | 2,0 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | như Magic, **thêm** (LD1): đang dẫn bóng mà có hậu vệ áp sát thì bứt tốc qua |
 | Tank Tackle | 0,8 | +0,5 khi áp sát người cầm bóng đối phương (≤ 6 đv) | +25 mỗi pha vào bóng | pha vào bóng (TT1) và khi đối phương nhận bóng ngay trước mặt (TT2, tới trong ≤ 0,8 s, luôn lao vào khi đầy) |
-| Eagle Eye | 1,3 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | đường chuyền cho người dứt điểm một chạm (EE2), **hoặc** (EE6) đường chuyền đưa đồng đội vào cơ hội: bóng tới trong 35 m trước khung thành và đi lên ≥ 8 đv, hoặc chọc khe / lốp / tạt tới trong 40 m. Người nhận chỉ bắt buộc dứt điểm một chạm (EE3) khi bóng tới trong 20 m |
+| Eagle Eye | 1,3 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | có người tấn công với cú sút một chạm đẹp (EE7, EE8): chuyền ngay cho người đẹp nhất với xác suất 0,60–0,90, người đó sút một chạm (EE3) |
 | Iron Grip | 2,0 | +2 khi đối phương cầm bóng ở 1/3 sân nhà | +20 mỗi cú sút trúng đích phải đối mặt | **mọi** cú sút trúng đích; thêm (IG7) khi thủ môn lao ra bắt bóng bổng (bắt dính chắc chắn) hoặc lao ra trước tiền đạo |
 | Arc Cross | 2,0 | +3 khi cầm bóng ở biên nửa sân tấn công | +12 mỗi bóng bổng | bóng bổng từ biên (≥ 14 đv khỏi trục), người chuyền ≤ 75 m tới khung thành, bóng rơi ≤ 52 m trước khung thành; thêm (AC6) **phạt góc**: người có Arc Cross là người đá phạt góc của đội, quả treo có skill được +8 điểm trong tranh chấp |
 
@@ -896,6 +913,8 @@ Skill sút khó vào vì chịu đủ các luật mới: hậu vệ che góc (25
 | EE3 | Người nhận **sút một chạm**, không khống chế (cộng 40 điểm cho lựa chọn sút). Chỉ khi không có cách sút nào mới xử lý bình thường. Không chọn điểm nhận mà một hậu vệ tới trước |
 | EE4 | Không có cơ hội như vậy thì skill không nổ và giữ nguyên charge |
 | EE5 | Mục tiêu: ≥ 70 % số lần dùng dẫn tới cú sút ngay sau đó |
+| EE7 | **Chuyền cho người có vị trí sút đẹp nhất (2026-12-17):** khi thanh đầy, mỗi lần cầm bóng engine tìm người tấn công (ST / W / CAM, không việt vị) có cú sút một chạm tốt nhất sau đường chuyền (xG một chạm cao nhất: góc, khoảng cách, khoảng trống trước hậu vệ, khả năng dứt điểm, thủ môn). Có người như vậy thì người cầm bóng chuyền ngay với xác suất 0,70 + 0,10 × (vision − 70)/30 + 0,05 × (attackAwareness − 70)/30 + 0,15 × (xG − 0,10)/0,30, giới hạn 0,60–0,90; không thì chờ nhịp sau (giữ thanh). Đường chuyền đi tới đúng người đó (EE2) và người nhận sút một chạm (EE3). EE6 (nâng cấp mọi đường chuyền vào cơ hội) bỏ, vì Eagle Eye luôn tìm đúng người đẹp nhất |
+| EE8 | Vùng tìm: điểm nhận ≤ 24 m trước khung thành (trước 20 m), xG một chạm ≥ 0,10 (trước 0,15), để có đủ cơ hội dùng ≥ 2 lần/trận |
 
 **Thunder Shot:**
 - Luôn là POWER_SHOT, đường bóng thẳng.
@@ -1310,10 +1329,11 @@ Phân vai trò theo thứ tự ưu tiên (Phase 9: tiền vệ được chia vi�
 
 **Tín hiệu gửi cho người cầm bóng:** RequestRun / TriggerRun (bóng có thể chuyền), HoldRun / DelayPass (chờ).
 
-**Tấn công vòng cấm (plan 1.8, `BOX_ATTACK_BALANCE`):**
-- Khi bóng cách vạch vôi ≤ 34 đv, có `1 + 3 × playersInBox` người (làm tròn, 1–4) nhận một vị trí trong vòng cấm.
+**Tấn công vòng cấm (plan 1.8, 2.6, `BOX_ATTACK_BALANCE`):**
+- Khi bóng cách vạch vôi ≤ 34 đv, có `2 + 3 × playersInBox` người (làm tròn theo xác suất, bốc một lần mỗi pha có bóng, 2–5) nhận một vị trí trong vòng cấm. Trước plan 2.6 là `1 + 3 × playersInBox` (1–4).
 - Thứ tự ưu tiên người nhận: ST/CF/SS → AM → tiền vệ cánh phía xa → tiền vệ cánh → CM.
-- Thứ tự vị trí: cột gần (6.5 đv) → cột xa (7.5) → chấm penalty (11) → rìa vòng cấm (15). Cột gần là cột phía bóng.
+- Thứ tự vị trí: cột gần (6.5 đv) → cột xa (7.5) → chấm penalty (11) → rìa vòng cấm (15) → giữa vòng 5m50 (4.5). Cột gần là cột phía bóng.
+- Khi quả tạt / cut-back đã đi, số người lao vào vòng cấm cũng theo `playersInBox` và không bị giới hạn bởi vạch việt vị nữa (mục 7.6).
 - Họ đứng sâu nhất có thể nhưng **không vượt vạch an toàn việt vị** (trạng thái PrepareRun → `DELAY_RUN`).
 - Điểm chọn trạng thái: +30 cho việc giữ vị trí trong vòng cấm, −16 cho việc lùi về (CheckBack / OfferSupport).
 
@@ -2105,7 +2125,7 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 4. ~~Hai hệ tầm sút~~ → **đã sửa (plan 1.3)**: một bảng tầm sút theo mét, xG hiệu chỉnh, cú sút bị chặn thành BLOCK.
 5. ~~Rê bóng không skill chỉ để hiển thị~~ → **đã sửa (plan 1.6)**: rê qua người và dẫn bóng vào hậu vệ là tranh chấp thật.
 6. **Không có bù giờ.** Không có thay người. Không đổi sơ đồ trong trận.
-7. `playersInBox` **đã tác động** (plan 1.8): 1–4 người chiếm cột gần / cột xa / chấm penalty / rìa vòng cấm khi bóng trong ~36 m; flow không còn làm rơi `width` / `playersInBox`. `attackingWidth` vẫn chưa tác động tới vị trí đứng (Phase 2.6).
+7. ~~`attackingWidth` chưa tác động tới vị trí đứng~~ → **đã sửa (plan 2.6)**: dời W / FB khi có bóng (mục 7.6). `playersInBox` quyết định 2 / 3 / 5 người giữ vị trí trong vòng cấm và lao vào vòng cấm khi tạt (mục 7.6, 10.3).
 8. ~~Chuẩn hoá vai trò không thống nhất~~ → **đã sửa (plan 1.4)**: `match-roles.util.ts`. Khung thành dùng chung `match-pitch.util.ts` (y = 96 / 4) ở AI tấn công, AI phòng ngự, run timing. `keeperBaseLineY` (92 / 8) trong movement là vạch đứng của thủ môn, không phải khung thành.
 9. ~~Cắt bóng tính theo vị trí neo~~ → **đã sửa (plan 1.5)**: mô hình thời gian bóng bay so với thời gian hậu vệ chạy tới, dùng vị trí thực.
 11. **Vẫn ít người tấn công vào vòng cấm.** Khi bóng ở trong 30 m, 43% thời gian không có đồng đội nào trong vòng cấm. Đây là nút thắt còn lại của số bàn thắng (plan 1.8).
@@ -3114,6 +3134,47 @@ Số bàn giảm 0,065 nằm trong dao động (sai số chuẩn ~0,09 với 200
 **Batch 200 trận (bản sao, cùng hạt giống), trước / sau:** bàn / trận 1,875 → 1,80; cú sút / đội 5,12 → 4,70; trúng đích 0,529 → 0,574; chuyền thành công 0,827 → 0,810; bị cắt bóng / trận 33,2 → 35,7; việt vị / trận 1,72 → 1,70; tỉ lệ hoà 0,38 → 0,305. Bóng qua đầu mất bóng ~45 % nên lượt cầm bóng kết thúc sớm hơn: −8 % cú sút; số bàn giảm 0,075 nằm trong dao động (sai số chuẩn ~0,09).
 
 Đã thử và bỏ: vẩy bóng không giới hạn (29 lần / trận, AI ước lượng 0,61 mà thực tế 0,38); bóng dài sau lưng hàng thủ cho mọi người cầm bóng ở xa (tiền đạo đứng việt vị 12,8 % lúc đồng đội cầm bóng, trước < 10 %).
+
+### 25.32 Áp sát người dẫn bóng: chạy chặn đường, không đuổi theo chỗ đang đứng
+
+> Đặc tả viết trước khi code (2026-12-17). Lỗi thấy trên UI: hậu vệ áp sát tiền đạo đang dẫn bóng lại chạy ngang về chỗ tiền đạo **đang đứng**, thay vì chạy chéo để chặn đường anh ta sẽ đi. Đo 4 trận (pha tiền đạo chạy cắt ngang hướng của hậu vệ, cách 2,5–18 m): hướng chạy của người áp sát lệch p50 **29°** (p75 41°) so với điểm đánh chặn lý tưởng; **77 %** lao về gần chỗ hiện tại hơn là điểm đánh chặn; hết khung **80 %** vẫn ở phía sau tiền đạo (so với hướng chạy); chỉ 16 % áp sát được trong 2 m. Nguyên nhân: điểm đích của người áp sát (AI phòng ngự) là vị trí tiền đạo + vận tốc **ở khung trước** × 0,55 s. Tiền đạo vừa nhận bóng hay vừa đổi hướng thì vận tốc đó gần 0 hoặc sai hướng, và 0,55 s cố định quá ngắn so với thời gian chạy tới.
+
+| Mã | Luật |
+|---|---|
+| PA1 | **Đọc hướng chạy:** người áp sát đọc hướng tiền đạo đang đẩy bóng (hướng bóng đi trong nhịp này, tức tư thế và lần chạm bóng), nếu không có thì dùng vận tốc của tiền đạo |
+| PA2 | **Điểm chặn:** tìm thời điểm sớm nhất t (tối đa 1,2 s) mà người áp sát chạy kịp tới điểm tiền đạo sẽ có mặt: \|vị trí tiền đạo + hướng chạy × t − vị trí hậu vệ\| ≤ tốc độ hậu vệ × t (tốc độ theo chỉ số speed). Đích = điểm đó, lệch về phía khung thành nhà một đoạn ngắn (người áp sát chính 1,4, người thứ hai 3,2 đơn vị) để đứng **giữa tiền đạo và khung thành** |
+| PA3 | **Ai cũng đoán, nhận thức phòng ngự quyết định độ chuẩn:** với nhận thức a (0–1, DA1), độ dẫn trước = t × (0,35 + 0,40a): không ai dồn hết vào điểm dự đoán, vì tiền đạo có thể đổi hướng (người giỏi chọn hướng giữa chỗ hiện tại và điểm chặn, nghiêng về điểm chặn). Sai số hướng chạy ±(1 − a) × 25°, sai số tốc độ ±(1 − a) × 30 % (ngẫu nhiên có seed theo nhịp và cầu thủ). Người nhận thức thấp vẫn chạy chặn đường, chỉ ngắn hơn và lệch hơn; không ai chạy vào chỗ hiện tại |
+| PA4 | **Rất gần (≤ 2,5 đơn vị):** vào thẳng người cầm bóng |
+| PA5 | **Pha tiếp cận để tắc (25.22):** điểm đứng chắn trước mặt tiền đạo dẫn trước theo cùng cách: độ dẫn = tốc độ chạy của tiền đạo (ít nhất 4 đơn vị/s khi anh ta đang đẩy bóng đi) × thời gian tới nơi × (0,35 + 0,40a), trong khoảng 2–6 đơn vị (trước đây cố định 2,2 đơn vị), rồi lùi thêm 1 đơn vị về phía khung thành nhà |
+| PA6 | Thử bản đầu dẫn trước tối đa 2 s với tỉ lệ 0,55–1: người áp sát chạy vượt khi tiền đạo đổi hướng và bỏ trống (bàn / trận tăng mạnh trong mẫu 8 trận), nên hạ xuống như trên |
+
+**Mục tiêu:** lệch so với điểm đánh chặn p50 ≤ 15°; hết khung vẫn ở phía sau tiền đạo ≤ 55 %; áp sát được trong 2 m nhiều hơn; số bàn / trận không đổi ngoài dao động.
+
+**Kết quả (8 trận mỗi bên, cùng hạt giống; chỉ khác 25.32; pha tiền đạo dẫn bóng chạy cắt ngang hướng của người áp sát, cách 2,5–18 m):**
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Lệch so với điểm đánh chặn lý tưởng (p50 / p75) | 26° / 40° | **12° / 22°** |
+| Lao về gần chỗ tiền đạo đang đứng hơn là điểm chặn | 74 % | **9 %** |
+| Hết khung vẫn ở phía sau tiền đạo (theo hướng chạy) | 78 % | 64 % |
+| Áp sát được trong 2 m | 21 % | **32 %** |
+| Giành được bóng trong 2 khung | 19 % | 24 % |
+| Đứng trong hình nón 60° phía khung thành nhà ở cuối khung | 68 % | 60 % |
+
+Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo chặn đường nghĩa là đứng trước mặt tiền đạo theo hướng chạy, không phải đứng thẳng giữa anh ta và khung thành; điểm chắn vẫn lệch 1–1,4 đơn vị về phía khung thành nhà (PA2, PA5). "Phía sau" chưa xuống 55 % vì nhiều pha người áp sát đã ở phía sau ngay từ đầu nhịp. Số bàn: mẫu 8 trận dao động quá lớn để kết luận (1,38 → 2,13), xem batch 200 trận.
+
+### 25.33 Tiền đạo cánh: dẫn xuống đường biên ngang rồi tạt, hoặc dẫn vào trong
+
+> Đặc tả viết trước khi code (2026-12-17). Người dùng: "RW / LW khi dẫn banh ở biên có các tình huống không biết chuyền hay sút nhưng banh bổng vào tay thủ môn". Đo 16 trận, các lần cầm bóng ở biên trong 1/3 cuối (~32 / trận): **bóng bổng rơi vào khu 5m50 (sâu ≤ 6 đơn vị) 2,5 lần / trận, thủ môn lấy 82 %**; nhìn từng pha thì điểm đích nằm gần như trên vạch vôi ((50–54, 4–5)), nhãn "thủ môn lao ra ôm bóng trước tiền đạo". Nguyên nhân: khi không có điểm tạt hợp lệ, AI rơi về "đoán vị trí người nhận" và người nhận đang lao về khung thành nên điểm đích bị đẩy sát vạch; AI cũng **không tính thủ môn** khi định giá bóng bổng (chỉ tính hậu vệ), trong khi engine cho thủ môn bắt bóng bổng (A6 / G4, tới 50 %) và lao ra quét khi tới trước (G5, 86 %). Ngoài ra người chạy cánh **hiếm khi xuống tới biên ngang** (0,56 lần / trận): tạt sớm từ > 20 đơn vị 5,7 lần / trận, tạt từ sát biên ngang 0,56, chuyền ngược (cut-back) 0,19.
+
+| Mã | Luật |
+|---|---|
+| WG1 | **Không nhắm vào vùng của thủ môn:** bóng bổng (tạt, chuyền dài, đổi cánh, chọc khe bổng) trong chiều ngang vòng cấm được nhắm ở **cách vạch ≥ 7 đơn vị** — khoảng giữa thủ môn và hàng thủ, nơi người chạy tấn công được. Sai số điểm rơi (LP1) vẫn làm một số quả rơi gần hơn |
+| WG2 | **AI tính thủ môn:** khả năng thủ môn lao ra bắt / đấm bóng bổng và quét bóng khi tới trước người nhận được tính bằng **chính công thức của engine** (A6 / G4 / G5, dùng chung một chỗ), nhân vào khả năng thành công của đường bóng. Thủ môn càng gần điểm rơi, càng ít người chen, càng dễ lấy |
+| WG3 | **Còn khoảng trống thì dẫn tiếp xuống biên ngang:** người dẫn bóng ở biên, còn cách biên ngang > 14 đơn vị và hành lang biên phía trước trống (không ai trong ±7 đơn vị ngang phía trước), quả tạt sớm bị trừ điểm tới 14, nhiều hơn khi khoảng trống rộng và người dẫn bóng nhanh, rê tốt; người thích tạt sớm (crossBias > 1,05, hoặc có skill tạt) bị trừ ít hơn (40 %). Có người chặn phía trước thì không trừ: tạt hoặc dẫn vào trong (Q4 cắt vào chân thuận, skill Crescent) như cũ |
+| WG4 | Từ sát biên ngang (≤ 12 đơn vị) có thêm chuyền ngược cho người ở rìa vòng cấm (cut-back, đã có), và tạt vào điểm người chạy sẽ tới (K8) |
+
+**Mục tiêu:** bóng bổng rơi vào khu 5m50 và bị thủ môn lấy giảm mạnh; người chạy cánh xuống tới biên ngang nhiều hơn; chuyền ngược tăng; tỉ lệ người tấn công thắng bóng tạt tăng; số cú sút / bàn không giảm; đổi quyền kiểm soát không tăng quá 10 %.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
