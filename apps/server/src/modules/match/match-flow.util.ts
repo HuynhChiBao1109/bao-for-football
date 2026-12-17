@@ -1,3 +1,9 @@
+import {
+  getLoftedFlightKind,
+  getLoftedFlightSeconds,
+  isLoftedFlightStyle,
+} from "./match-ball-flight.util";
+
 export type MatchSide = "home" | "away";
 
 export type MatchFlowPhase =
@@ -258,8 +264,23 @@ export function getMatchActionDurationMs(input: {
   style?: MatchPassStyle | string | null;
   hasSkill?: boolean;
   outcome?: "goal" | "save" | "catch" | "miss" | null;
+  /** logic.md 25.23 BF10: metres of a lofted pass (estimated from `distance` when missing). */
+  meters?: number;
+  /** BF10: a keeper's goal kick or long kick hangs longer. */
+  isKeeper?: boolean;
+  /** BF11: the passer's kick shifts the time in the air (1 = average). */
+  flightScale?: number;
 }): number {
   const distance = clamp(input.distance, 0, 100);
+
+  if (input.kind === "pass" && isLoftedFlightStyle(input.style)) {
+    // BF10–BF11: a lofted ball's time in the air, not a ground pass's pace.
+    const meters = input.meters ?? distance * 0.9;
+    const seconds =
+      getLoftedFlightSeconds(meters, getLoftedFlightKind(String(input.style), Boolean(input.isKeeper))) *
+      (input.flightScale ?? 1);
+    return Math.round(clamp(seconds, 0.8, 3.8) * 1000);
+  }
 
   if (input.kind === "pass") {
     const styleMultiplier: Record<MatchPassStyle, number> = {
@@ -335,6 +356,10 @@ export function getMatchPassPresentation(input: {
   frames: number;
   curveSign?: number;
   hasSkill?: boolean;
+  /** logic.md 25.23 BF10: a keeper's kick hangs longer. */
+  isKeeper?: boolean;
+  /** BF11: the passer's kick (getKickFlightScale); 1 = average. */
+  flightScale?: number;
 }): MatchPassPresentation {
   const intendedDistance = Math.hypot(
     input.intendedTarget.x - input.from.x,
@@ -346,6 +371,12 @@ export function getMatchPassPresentation(input: {
       distance: intendedDistance,
       style: input.style,
       hasSkill: input.hasSkill,
+      meters: Math.hypot(
+        (input.intendedTarget.x - input.from.x) * 0.68,
+        (input.intendedTarget.y - input.from.y) * 1.05,
+      ),
+      isKeeper: input.isKeeper,
+      flightScale: input.flightScale,
     }),
     trajectory: buildMatchPassTrajectory({
       from: input.from,
@@ -392,7 +423,8 @@ export function getDifficultPassDistancePenalty(style: string, distance: number)
 
 export function getMatchClockAdvanceSeconds(durationMs: number, clockFrozen: boolean): number {
   if (clockFrozen) return 0;
-  return clamp(Number(durationMs) / 1000, 0.12, 3);
+  // logic.md 25.23 BF10: a long ball hangs up to ~3.8 s; the clock follows it.
+  return clamp(Number(durationMs) / 1000, 0.12, 4);
 }
 
 /** A snapshot contains the destination state for the action it presents, so
@@ -401,9 +433,11 @@ export function getMatchMovementDeltaSeconds(input: {
   durationMs: number;
   isOpenPlay: boolean;
   baseTickSeconds: number;
+  /** logic.md 25.23 BF12: everybody keeps running while a long ball is in the air. */
+  isBallFlight?: boolean;
 }): number {
   if (!input.isOpenPlay) return input.baseTickSeconds;
-  return clamp((Number(input.durationMs) / 1000) * 0.72, 0.24, 0.9);
+  return clamp((Number(input.durationMs) / 1000) * 0.72, 0.24, input.isBallFlight ? 3 : 0.9);
 }
 
 export function getMatchMovementIntensity(

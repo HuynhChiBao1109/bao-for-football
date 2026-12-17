@@ -9,6 +9,7 @@
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
+import { CRESCENT_SHOT_BALANCE } from "./match-skills.util";
 import {
   BUILD_UP_BALANCE,
   evaluateBoxCrowd,
@@ -119,6 +120,10 @@ export type AttackingAiPlayer = {
     shootBias?: number;
     comboBias?: number;
     assistBias?: number;
+    /** logic.md 8.5 TV5: taste for cutting inside from the flank (1 = neutral). */
+    cutInsideBias?: number;
+    /** logic.md 8.5 AC2b: taste for (early) crosses (1 = neutral). */
+    crossBias?: number;
   };
   runMemory?: RunTimingMemory | null;
 };
@@ -422,12 +427,16 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   minimumIntentSpacing: ATTACKING_STRUCTURE_BALANCE.minimumTeammateSpacing,
   /** Metres; hard cap on any shot, whatever the role range (plan.md 1.3). */
   shotMaximumDistance: 34,
-  /** Shots below this xG are never taken. */
-  minimumShotXg: 0.025,
+  /** Shots below this xG are never taken (logic.md 25.29 SC1; was 0.025). */
+  minimumShotXg: 0.008,
+  /** SC1: under this xG a shot is speculative and only wins when nothing better is on... */
+  speculativeShotXg: 0.025,
+  /** ...losing up to this many points (full at minimumShotXg, none at speculativeShotXg). */
+  speculativeShotPenalty: 15,
   /** logic.md 8.3 EE3: pull toward the first-time shot after an Eagle Eye pass. */
   skillAssistShotBonus: 40,
-  /** Q1: points lost per metre beyond the role's comfortable shooting range. */
-  beyondRangePenaltyPerMeter: 3,
+  /** Q1: points lost per metre beyond the role's comfortable shooting range (SC1; was 3). */
+  beyondRangePenaltyPerMeter: 2,
   /** Q2: from this xG on, the position makes no difference to the shot. */
   roleBiasFadeXg: 0.25,
   /**
@@ -2483,6 +2492,13 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     if (situation.isSettlingAfterReceive && shot.expectedGoalValue < 0.2) {
       score -= ATTACKING_AI_BALANCE.shotSettlingPenalty;
     }
+    // logic.md 25.29 SC1: a speculative shot only wins when nothing better is on.
+    score -=
+      ATTACKING_AI_BALANCE.speculativeShotPenalty *
+      clamp01(
+        (ATTACKING_AI_BALANCE.speculativeShotXg - shot.expectedGoalValue) /
+          (ATTACKING_AI_BALANCE.speculativeShotXg - ATTACKING_AI_BALANCE.minimumShotXg),
+      );
     // EE3: an Eagle Eye pass is meant to be finished at once.
     if (situation.isSkillAssist) score += ATTACKING_AI_BALANCE.skillAssistShotBonus;
     return score;
@@ -2506,6 +2522,13 @@ function isCombinationPassOption(
   );
 }
 
+/** logic.md 8.5 AC2b: an early cross may aim at a runner this much further out. */
+const EARLY_CROSS_RECEIVER_EXTRA = 8;
+/** logic.md 8.5 AC2b: utility points per unit of crossBias above 1. */
+const PERSONAL_CROSS_WEIGHT = 14;
+/** AC2b: a long ball landing this close to goal counts as a (deep) cross. */
+const PERSONAL_CROSS_TARGET_METERS = 28;
+
 /**
  * L1–L2: the player's own taste on the final utility: shootBias on real
  * attempts (full from personalShotFullXg), comboBias on combination passes.
@@ -2522,6 +2545,15 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   }
   if (option.kind === "pass" && option.pass && isCombinationPassOption(situation, option)) {
     return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight;
+  }
+  // logic.md 8.5 AC2b: a crosser by taste likes to whip it in, early or late.
+  if (
+    option.kind === "pass" &&
+    (option.passStyle === "cross" ||
+      (option.passStyle === "long" &&
+        metersBetween(option.target, situation.goal) <= PERSONAL_CROSS_TARGET_METERS))
+  ) {
+    return ((personality.crossBias ?? 1) - 1) * PERSONAL_CROSS_WEIGHT;
   }
   return 0;
 }
@@ -2757,9 +2789,13 @@ function findBestCarryLane(situation: AttackingSituation): {
         dangerProgression * 0.75 +
         (role === "W" && lateralOffset === 0 ? 0.18 : 0) +
         (isCutInside
-          ? strongFootInside
-            ? CUT_INSIDE_BALANCE.strongFootBonus
-            : CUT_INSIDE_BALANCE.weakFootBonus
+          ? (strongFootInside
+              ? CUT_INSIDE_BALANCE.strongFootBonus
+              : CUT_INSIDE_BALANCE.weakFootBonus) +
+            // logic.md 8.5 TV5: a player who loves to come inside (and can curl
+            // it with the outside of his foot) values the lane more.
+            ((situation.carrier.personality?.cutInsideBias ?? 1) - 1) *
+              CRESCENT_SHOT_BALANCE.cutInsideBiasValue
           : 0);
       return {
         target,
@@ -2991,9 +3027,19 @@ function getAvailablePassStyles(
   const gap = distance(situation.carrier.position, receiver.position);
   const progression = directionProgress(situation, receiver.position);
   const lateral = Math.abs(receiver.position.x - situation.carrier.position.x);
-  const carrierAdvanced = situation.direction > 0 ? situation.ball.y >= 68 : situation.ball.y <= 32;
+  // logic.md 8.5 AC2b: a crosser by taste delivers early, from the last 45 %.
+  const earlyCrosser = (situation.carrier.personality?.crossBias ?? 1) > 1.05;
+  const carrierAdvanced = earlyCrosser
+    ? situation.direction > 0
+      ? situation.ball.y >= 55
+      : situation.ball.y <= 45
+    : situation.direction > 0
+      ? situation.ball.y >= 68
+      : situation.ball.y <= 32;
   const nearByline = situation.direction > 0 ? situation.ball.y >= 84 : situation.ball.y <= 16;
-  const carrierWide = Math.abs(situation.ball.x - 50) >= 24;
+  // AC2b: the early crosser whips it in from a little further in, to a runner
+  // arriving at the box (not only one already in it).
+  const carrierWide = Math.abs(situation.ball.x - 50) >= (earlyCrosser ? 18 : 24);
   const receiverCentral = Math.abs(receiver.position.x - 50) <= 23;
   const styles = new Set<AttackingPassStyle>();
 
@@ -3012,7 +3058,8 @@ function getAvailablePassStyles(
   if (gap >= 5 && gap <= 22 && progression >= -3) styles.add("one_two");
   if (lateral >= 34 && gap >= 30) styles.add("switch");
   const receiverInBox =
-    Math.abs(receiver.position.y - situation.goal.y) <= CHANCE_CREATION_BALANCE.crossReceiverDepth;
+    Math.abs(receiver.position.y - situation.goal.y) <=
+    CHANCE_CREATION_BALANCE.crossReceiverDepth + (earlyCrosser ? EARLY_CROSS_RECEIVER_EXTRA : 0);
   if (carrierAdvanced && carrierWide && receiverCentral && receiverInBox) styles.add("cross");
   if (nearByline && carrierWide && receiverCentral && progression <= 1) styles.add("cut_back");
   if (progression <= -2) styles.add("back");

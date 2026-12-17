@@ -1880,18 +1880,13 @@ function normalizeLineupCoordinate(value: unknown, fallback: number) {
   return Math.round(clampNumber(coordinate, 5, 95) * 10) / 10;
 }
 
+/**
+ * logic.md 5.8 G1: OVR = the position-weighted score of the primary position,
+ * the same OVR that levelling up raises by +10 at level 30.
+ */
 function playerOverall(card: UserPlayerCard) {
-  const stats = card.totalStats ?? {};
-  const values = [
-    Number(stats.pace ?? 0),
-    Number(stats.finish ?? 0),
-    Number(stats.lowPass ?? 0),
-    Number(stats.dribbling ?? 0),
-    Number(stats.defensiveAwareness ?? 0),
-    Number(stats.gkReflex ?? 0),
-  ].filter((value) => Number.isFinite(value) && value > 0);
-
-  return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 50;
+  const primary = normalizePositionCode(String(card.positions?.[0]?.position || 'CM').toUpperCase());
+  return lineupPositionScore(card, primary);
 }
 
 /** AM is the same position as CAM; older data still says AM. */

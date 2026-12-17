@@ -84,13 +84,21 @@ const SKILL_CHARGE_MS: Record<number, number> = {
   [EPlayerSkill.DRIBBLE_MAGIC]: 600,
   [EPlayerSkill.LIGHTNING_DRIBBLE]: 600,
   [EPlayerSkill.TANK_TACKLE]: 600,
+  // logic.md 8.5 IG6 / AC5 / TV4.
+  [EPlayerSkill.IRON_GRIP]: 700,
+  [EPlayerSkill.ARC_CROSS]: 650,
+  [EPlayerSkill.CRESCENT_SHOT]: 900,
 };
 /** Skills whose ball leaves a visible stream behind it. */
 const TRAIL_SKILLS = new Set<number>([
   EPlayerSkill.SHOOT_THUNDER,
   EPlayerSkill.KAISER_SHOT,
   EPlayerSkill.LIGHTNING_DRIBBLE,
+  EPlayerSkill.ARC_CROSS,
+  EPlayerSkill.CRESCENT_SHOT,
 ]);
+/** IG6: the keeper, not the shooter, casts Iron Grip. */
+const SECONDARY_CASTER_SKILLS = new Set<number>([EPlayerSkill.IRON_GRIP]);
 const TRAIL_MAX_POINTS = 16;
 const TRAIL_MIN_STEP = 0.35;
 const TRAIL_RESEED_MS = 70;
@@ -202,7 +210,11 @@ function shouldUseBallTrajectory(snapshot: MatchSnapshot) {
 
 function isShotSkill(snapshot: MatchSnapshot) {
   const skill = snapshot.ball.skillTrajectory ?? snapshot.highlight?.skill ?? null;
-  return skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT;
+  return (
+    skill === EPlayerSkill.SHOOT_THUNDER ||
+    skill === EPlayerSkill.KAISER_SHOT ||
+    skill === EPlayerSkill.CRESCENT_SHOT
+  );
 }
 
 function isBallFlightSnapshot(snapshot: MatchSnapshot) {
@@ -968,7 +980,13 @@ function withSkillCast(
     ...frame,
     skillCast: {
       skill,
-      actorId: next.highlight?.actorPlayerId ? String(next.highlight.actorPlayerId) : null,
+      actorId: SECONDARY_CASTER_SKILLS.has(skill)
+        ? next.highlight?.secondaryPlayerId
+          ? String(next.highlight.secondaryPlayerId)
+          : null
+        : next.highlight?.actorPlayerId
+          ? String(next.highlight.actorPlayerId)
+          : null,
       phase,
       chargeMs: SKILL_CHARGE_MS[skill] ?? 0,
       progress: clamp(progress, 0, 1),

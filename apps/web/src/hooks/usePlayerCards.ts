@@ -32,11 +32,15 @@ function normalizePlayerCard(input: unknown): UserPlayerCard {
     ...(card as UserPlayerCard),
     userPlayerId: toNumber(card.userPlayerId),
     templateId: toNumber(card.templateId ?? card.playerTemplateId),
-    level: toNumber(card.level),
+    level: Math.max(1, toNumber(card.level)),
+    maxLevel: toNumber(card.maxLevel) || 30,
     currentExp: toNumber(card.currentExp ?? card.exp),
+    expToNextLevel: toNumber(card.expToNextLevel),
+    totalExp: toNumber(card.totalExp),
     currentPoints: toNumber(card.currentPoints),
     baseStats,
     bonusStats,
+    growthStats: normalizeStats(card.growthStats),
     totalStats,
     positions: Array.isArray(card.positions)
       ? card.positions.map((item) => ({

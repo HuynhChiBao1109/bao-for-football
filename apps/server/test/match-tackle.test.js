@@ -308,3 +308,46 @@ test("TF9: an aware defender goes in from behind less, slides less when harmless
   };
   assert.ok(foulChance(90) < foulChance(50), `aware ${foulChance(90)} vs ${foulChance(50)}`);
 });
+
+// logic.md 25.22 TF10 / TF12: late chases foul more; in his own box he stays on his feet.
+test("TF10 / TF12: a late chase on a runner at goal fouls more, the same tackle in his own box far less", () => {
+  const foulChanceAt = (ballY, overrides = {}) => {
+    const carrier = { x: 50, y: ballY + 0.5 };
+    const input = createEvaluationInput({
+      defenderPosition: { x: 50, y: ballY - 1.4 },
+      defenderVelocity: { x: 0, y: 6 },
+      carrierPosition: carrier,
+      carrierVelocity: { x: 0, y: 4 },
+      ballPosition: { x: 50, y: ballY },
+      ballTarget: { x: 50, y: ballY + 6 },
+      forceChallenge: true,
+      angleRoll: 0,
+      styleRoll: 0.99,
+      ...overrides,
+    });
+    const evaluation = evaluateTackleDecision(input);
+    assert.equal(evaluation.action, "commit");
+    return resolveTackleOutcome({
+      evaluation,
+      tick: 20,
+      ballPosition: input.ballPosition,
+      ballTarget: input.ballTarget,
+      defenderPosition: input.defenderPosition,
+      carrierPosition: carrier,
+      defenderTackle: 82,
+      riskTaking: 0.5,
+      hasTankTackle: false,
+      foulRoll: 0.99,
+      successRoll: 0.99,
+      controlRoll: 0.99,
+      cardRoll: 0.99,
+      deflectionSideRoll: 0.5,
+    }).foulChance;
+  };
+  // Home defender, own goal at y 96: the carrier runs at it, the defender chases.
+  const edgeOfBox = foulChanceAt(72);
+  const inBox = foulChanceAt(84);
+  const harmless = foulChanceAt(45);
+  assert.ok(edgeOfBox > harmless + 0.1, `edge ${edgeOfBox} vs harmless ${harmless}`);
+  assert.ok(inBox < edgeOfBox * 0.6, `in box ${inBox} vs edge ${edgeOfBox}`);
+});

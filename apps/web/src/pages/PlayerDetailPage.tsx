@@ -154,6 +154,33 @@ export function PlayerDetailPage() {
   return <PlayerDetailSheet card={card} isLoading={isLoading} error={error as Error | null} />;
 }
 
+/** logic.md 5.8: level and EXP inside the level; MAX at the top level. */
+function PlayerLevelBar({ card }: { card: UserPlayerCard }) {
+  const maxLevel = Number(card.maxLevel ?? 30);
+  const level = Number(card.level ?? 1);
+  const need = Number(card.expToNextLevel ?? 0);
+  const isMax = level >= maxLevel || need <= 0;
+  const share = isMax ? 1 : Math.min(1, Number(card.currentExp ?? 0) / need);
+  return (
+    <div className="redlock-detail-level" aria-label={`Cấp ${level}`}>
+      <div className="redlock-detail-level__head">
+        <span>Cấp</span>
+        <strong>{level}</strong>
+        <small>{isMax ? 'MAX' : `${Number(card.currentExp ?? 0)} / ${need} EXP`}</small>
+      </div>
+      <div
+        className="redlock-detail-level__bar"
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(share * 100)}
+      >
+        <i style={{ width: `${share * 100}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export function PlayerDetailSheet({
   card,
   isLoading,
@@ -233,6 +260,7 @@ export function PlayerDetailSheet({
             <strong>{total}</strong>
             <b>{rank(total)}</b>
           </div>
+          <PlayerLevelBar card={card} />
           <div className="redlock-detail-meta">
             <img
               src={resolveClubImage({
@@ -293,7 +321,14 @@ export function PlayerDetailSheet({
                 {group.items.map((key) => (
                   <div key={key} className="redlock-detail-stat-row">
                     <span>{STAT_LABELS[key]}</span>
-                    <strong>{stat(card, key)}</strong>
+                    <strong>
+                      {stat(card, key)}
+                      {Number(card.growthStats?.[key] ?? 0) > 0 ? (
+                        <em className="redlock-detail-stat-row__growth">
+                          +{Number(card.growthStats?.[key])}
+                        </em>
+                      ) : null}
+                    </strong>
                   </div>
                 ))}
               </div>

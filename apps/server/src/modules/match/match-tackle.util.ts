@@ -154,7 +154,7 @@ export const TACKLE_BALANCE = Object.freeze({
   standingRiskFoul: 0.08,
   slidingRiskFoul: 0.14,
   /** TF5: × desperation (see getDesperation): a desperate challenge, nothing in harmless play. */
-  dangerFoul: 0.4,
+  dangerFoul: 0.55,
   /** TF5: the desperation term ramps in from this danger (smoothly, squared). */
   desperationFromDanger: 0.4,
   /** TF5: per tackle point above 70 (/100). */
@@ -180,7 +180,7 @@ export const TACKLE_BALANCE = Object.freeze({
   emergencySlideRisk: 0.2,
   emergencySlideMax: 0.35,
   /** TF6: tactical foul on a counter: threat × (base + risk share). */
-  tacticalFoulBase: 0.5,
+  tacticalFoulBase: 0.7,
   tacticalFoulRisk: 0.3,
   tacticalFoulMinThreat: 0.3,
   tacticalFoulYellow: 0.85,
@@ -207,7 +207,7 @@ export const TACKLE_BALANCE = Object.freeze({
   awarenessFoul: 0.06,
   awarenessSuccess: 0.06,
   yellowBase: 0.1,
-  yellowPerSeverity: 0.6,
+  yellowPerSeverity: 0.5,
   /** Foul chance multiplier for a defender already on a yellow card. */
   bookedFoulFactor: 0.7,
   /** Severity above which a foul can be a straight red. */

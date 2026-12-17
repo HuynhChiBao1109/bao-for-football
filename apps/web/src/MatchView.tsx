@@ -20,7 +20,12 @@ import {
   WhistleIcon,
 } from './components/icons';
 import { ROUTES } from './routes';
-import type { CampaignCompletion, MatchPitchPlayer, MatchSnapshot } from './types';
+import type {
+  CampaignCompletion,
+  MatchPitchPlayer,
+  MatchSnapshot,
+  PlayerProgressAward,
+} from './types';
 import { useSession } from './hooks/useSession';
 import { useTactics } from './hooks/useTactics';
 import { TacticsControls } from './components/TacticsControls';
@@ -474,6 +479,9 @@ function skillCode(skill: number) {
   if (skill === EPlayerSkill.LIGHTNING_DRIBBLE) return 'LD';
   if (skill === EPlayerSkill.KAISER_SHOT) return 'KS';
   if (skill === EPlayerSkill.EAGLE_EYE) return 'EE';
+  if (skill === EPlayerSkill.IRON_GRIP) return 'IG';
+  if (skill === EPlayerSkill.ARC_CROSS) return 'AC';
+  if (skill === EPlayerSkill.CRESCENT_SHOT) return 'CS';
   return 'SK';
 }
 
@@ -833,6 +841,50 @@ const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({ show }: { sh
   );
 });
 
+/** logic.md 5.8: EXP each player got, level-ups first. */
+function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
+  if (!awards.length) return null;
+  const rows = [...awards]
+    .filter((award) => award.expGained > 0 || award.levelAfter > award.levelBefore)
+    .sort(
+      (left, right) =>
+        right.levelAfter - right.levelBefore - (left.levelAfter - left.levelBefore) ||
+        right.expGained - left.expGained,
+    )
+    .slice(0, 11);
+  const levelUps = awards.filter((award) => award.levelAfter > award.levelBefore).length;
+  if (!rows.length) return null;
+  return (
+    <div className="match-result-progress">
+      <div className="match-result-progress__head">
+        <span>Kinh nghiệm</span>
+        {levelUps > 0 ? <strong>{levelUps} cầu thủ lên cấp</strong> : null}
+      </div>
+      <ul>
+        {rows.map((award) => {
+          const levelled = award.levelAfter > award.levelBefore;
+          const gained = Object.values(award.statGains ?? {}).reduce(
+            (sum, value) => sum + Number(value),
+            0,
+          );
+          return (
+            <li key={award.userPlayerId} data-levelled={levelled || undefined}>
+              <span>{award.name}</span>
+              <b>+{award.expGained} EXP</b>
+              {levelled ? (
+                <em>
+                  Cấp {award.levelBefore} → {award.levelAfter}
+                  {gained > 0 ? ` · +${gained} chỉ số` : ''}
+                </em>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function MatchResultOverlay({
   snapshot,
   reward,
@@ -841,6 +893,7 @@ function MatchResultOverlay({
   onRetry,
   onContinue,
   campaignCompletion,
+  playerProgress = [],
 }: {
   snapshot: MatchSnapshot;
   reward: number;
@@ -849,6 +902,7 @@ function MatchResultOverlay({
   onRetry: () => void;
   onContinue: () => void;
   campaignCompletion?: CampaignCompletion | null;
+  playerProgress?: PlayerProgressAward[];
 }) {
   const won = campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore;
   const draw = snapshot.homeScore === snapshot.awayScore;
@@ -886,6 +940,7 @@ function MatchResultOverlay({
             <strong>+{rewardGranted.toLocaleString()}</strong>
           </div>
         ) : null}
+        <PlayerProgressList awards={playerProgress} />
         {retryError ? <p className="match-result-panel__error">{retryError}</p> : null}
         <div className="match-result-panel__actions">
           {won ? (
@@ -1214,6 +1269,7 @@ export function MatchView() {
     ackActiveTick,
     resetLiveState,
     campaignCompletion,
+    playerProgress,
   } = useMatchSocket(matchId);
   const { data: sessionData } = useSession();
   const sessionTeamId = Number(sessionData?.team?.id ?? 0);
@@ -1509,6 +1565,7 @@ export function MatchView() {
             onRetry={resetCurrentMatch}
             onContinue={returnToCampaign}
             campaignCompletion={campaignCompletion}
+            playerProgress={playerProgress}
           />
         ) : null}
       </section>

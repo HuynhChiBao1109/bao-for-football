@@ -122,6 +122,32 @@ function AuraGraphic({ skill }: { skill: number }) {
     );
   }
 
+  if (skill === EPlayerSkill.IRON_GRIP) {
+    // logic.md 8.5 IG6: the keeper's hands become a wall.
+    return (
+      <>
+        <circle className="skill-aura__glow" r="32" />
+        <polygon className="skill-aura__shield" points={TANK_SHIELD} />
+        <circle className="skill-aura__ring" r="20" />
+      </>
+    );
+  }
+
+  if (skill === EPlayerSkill.ARC_CROSS || skill === EPlayerSkill.CRESCENT_SHOT) {
+    // AC5 / TV4: a bending arc wrapped round the player.
+    return (
+      <>
+        <circle className="skill-aura__glow" r="30" />
+        <path
+          className="skill-aura__swirl"
+          d={skill === EPlayerSkill.CRESCENT_SHOT ? 'M-26,18 C-10,30 30,10 14,-26' : 'M-28,20 C-24,-20 18,-30 28,-8'}
+          fill="none"
+        />
+        <circle className="skill-aura__ring" r="16" />
+      </>
+    );
+  }
+
   // Eagle Eye: a short focus glint on the passer; the scope marks the target.
   return (
     <>

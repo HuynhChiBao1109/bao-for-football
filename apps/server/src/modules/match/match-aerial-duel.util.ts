@@ -7,6 +7,8 @@
  * passing AI prices the same model as an expected loss (AD9).
  */
 
+import { getLoftedFlightSeconds } from "./match-ball-flight.util";
+
 export type AerialDuelPoint = { x: number; y: number };
 
 export type AerialDuelPlayer = {
@@ -21,6 +23,8 @@ export type AerialDuelPlayer = {
   balance?: number;
   /** Ball control for a clean first touch (attacker only). */
   technique?: number;
+  /** AD12: extra seconds before he moves, when he reads the flight late. */
+  readDelaySeconds?: number;
 };
 
 export type AerialDuelInput = {
@@ -32,6 +36,10 @@ export type AerialDuelInput = {
   defenders: AerialDuelPlayer[];
   /** Direction the passing side attacks along y: -1 toward y = 0, 1 toward y = 100. */
   attackDirection: -1 | 1;
+  /** logic.md 8.5 AC4: logit added to the attacker's odds (Arc Cross); 0 when absent. */
+  attackBonus?: number;
+  /** logic.md 25.23 BF13: the pass frame's time in the air, when the engine knows it. */
+  flightSeconds?: number;
 };
 
 export type AerialDuelOutcome =
@@ -133,19 +141,145 @@ export function getAerialDuelRating(player: AerialDuelPlayer) {
   return heading * 0.4 + jumping * 0.35 + balance * 0.25;
 }
 
-export function getFlightSeconds(input: Pick<AerialDuelInput, "from" | "landing">) {
-  return distance(input.from, input.landing) / AERIAL_DUEL_MODEL.loftedPassSpeed;
+/**
+ * logic.md 25.23 BF13: the same time in the air the pass frame shows (BF10);
+ * without the passer's kick (an AI estimate) the average kick.
+ */
+export function getFlightSeconds(
+  input: Pick<AerialDuelInput, "from" | "landing"> &
+    Partial<Pick<AerialDuelInput, "passStyle" | "flightSeconds">>,
+) {
+  if (input.flightSeconds != null) return input.flightSeconds;
+  return getLoftedFlightSeconds(
+    metres(input.from, input.landing),
+    input.passStyle === "cross" ? "cross" : "lofted",
+  );
 }
 
 /** AD1: seconds to spare when the ball comes down (negative: too late). */
 export function getSpareSeconds(player: AerialDuelPlayer, landing: AerialDuelPoint, flight: number) {
   const model = AERIAL_DUEL_MODEL;
+  // AD12: a late read keeps him on his old course a little longer.
+  const reaction = model.reactionSeconds + Math.max(0, player.readDelaySeconds ?? 0);
   const start = {
-    x: player.position.x + player.velocity.x * model.reactionSeconds,
-    y: player.position.y + player.velocity.y * model.reactionSeconds,
+    x: player.position.x + player.velocity.x * reaction,
+    y: player.position.y + player.velocity.y * reaction,
   };
   const gap = Math.max(0, distance(start, landing) - model.reach);
-  return flight - (model.reactionSeconds + gap / runSpeed(player));
+  return flight - (reaction + gap / runSpeed(player));
+}
+
+/** AD12–AD13: who reads the flight, who attacks the ball, who covers. */
+export const LOFTED_READ_MODEL = Object.freeze({
+  /** Metres from the landing point at which a read stops being easy. */
+  easyMeters: 10,
+  baseRead: 0.3,
+  awarenessRead: 0.6,
+  minRead: 0.05,
+  maxRead: 0.99,
+  /** Late read: delay = lateBase + lateAwareness × (1 − awareness). */
+  lateBase: 0.4,
+  lateAwareness: 0.4,
+  /** The cover stands this far goal-side of the landing point (pitch units). */
+  coverDepth: 4,
+  /** A defender this close to the receiver is his marker and stays with him. */
+  markerUnits: 4,
+  /** Nobody attacks a ball he cannot get near (spare seconds below this). */
+  minGoerSpare: -1,
+});
+
+export type LoftedReadDefender = AerialDuelPlayer & {
+  /** 0–100 defenseAwareness. */
+  awareness: number;
+};
+
+export type LoftedDefencePlan = {
+  /** AD12: read delay per defender (0 when he read it at once). */
+  delays: Map<number, number>;
+  goerId: number | null;
+  coverId: number | null;
+  coverPoint: AerialDuelPoint | null;
+  markerId: number | null;
+};
+
+/** AD12: chance he reads where the ball will come down at once. */
+export function getLoftedReadChance(input: {
+  distanceMeters: number;
+  /** 0–100 defenseAwareness. */
+  awareness: number;
+}) {
+  const model = LOFTED_READ_MODEL;
+  const ease = clamp(1 - input.distanceMeters / model.easyMeters, 0, 1);
+  return clamp(
+    ease + (1 - ease) * (model.baseRead + (model.awarenessRead * clamp(input.awareness, 0, 100)) / 100),
+    model.minRead,
+    model.maxRead,
+  );
+}
+
+/** AD12: how late a defender who misreads it starts. */
+export function getLateReadSeconds(awareness: number) {
+  const model = LOFTED_READ_MODEL;
+  return model.lateBase + model.lateAwareness * (1 - clamp(awareness, 0, 100) / 100);
+}
+
+/** AD12–AD13: sampled reading of a lofted ball by the defending side. */
+export function planLoftedBallDefence(
+  input: {
+    from: AerialDuelPoint;
+    landing: AerialDuelPoint;
+    receiver: AerialDuelPlayer;
+    defenders: LoftedReadDefender[];
+    attackDirection: -1 | 1;
+  },
+  random: () => number,
+): LoftedDefencePlan {
+  const model = LOFTED_READ_MODEL;
+  const flight = getFlightSeconds(input);
+  const delays = new Map<number, number>();
+  const ranked = input.defenders
+    .map((defender) => {
+      const read =
+        random() <
+        getLoftedReadChance({
+          distanceMeters: metres(defender.position, input.landing),
+          awareness: defender.awareness,
+        });
+      const delay = read ? 0 : getLateReadSeconds(defender.awareness);
+      delays.set(defender.id, delay);
+      return {
+        defender,
+        spare: getSpareSeconds({ ...defender, readDelaySeconds: delay }, input.landing, flight),
+      };
+    })
+    .sort((left, right) => right.spare - left.spare || left.defender.id - right.defender.id);
+  const marker =
+    input.defenders
+      .map((defender) => ({ defender, gap: distance(defender.position, input.receiver.position) }))
+      .filter((item) => item.gap <= model.markerUnits)
+      .sort((left, right) => left.gap - right.gap)[0]?.defender ?? null;
+  const goer = ranked[0] && ranked[0].spare >= model.minGoerSpare ? ranked[0].defender : null;
+  const cover =
+    ranked.find(
+      (item) =>
+        item.defender.id !== goer?.id &&
+        item.defender.id !== marker?.id &&
+        item.spare >= model.minGoerSpare,
+    )?.defender ?? null;
+  // Goal-side of the landing point, toward the defenders' own goal.
+  const ownGoalDirection = -input.attackDirection;
+  return {
+    delays,
+    goerId: goer?.id ?? null,
+    coverId: cover?.id ?? null,
+    coverPoint: cover
+      ? {
+          x: input.landing.x,
+          y: clamp(input.landing.y - ownGoalDirection * -model.coverDepth, 3, 97),
+        }
+      : null,
+    markerId: marker?.id ?? null,
+  };
 }
 
 /** AD1: chance he is under the ball in time. */
@@ -196,6 +330,8 @@ export function getAttackWinChance(input: {
   defenderSpare: number;
   landing: AerialDuelPoint;
   attackDirection: -1 | 1;
+  /** logic.md 8.5 AC4: logit bonus (Arc Cross). */
+  bonus?: number;
 }) {
   const model = AERIAL_DUEL_MODEL;
   const ratingTerm =
@@ -220,7 +356,8 @@ export function getAttackWinChance(input: {
       spareTerm +
       runUpTerm +
       runOn * model.attackRunOnBonus +
-      model.defenceFacingBias,
+      model.defenceFacingBias +
+      (input.bonus ?? 0),
   );
 }
 
@@ -311,6 +448,7 @@ export function resolveAerialDuel(
     defenderSpare: pick.spare,
     landing: input.landing,
     attackDirection: input.attackDirection,
+    bonus: input.attackBonus,
   });
   const base = { defenderId: defender.id, attackWinChance, defenderSpare: pick.spare };
   // AD1 for the receiver too: only a player who gets there can win it.
@@ -351,6 +489,7 @@ export function estimateAerialDuel(input: AerialDuelInput): AerialDuelEstimate {
     defenderSpare: first.spare,
     landing: input.landing,
     attackDirection: input.attackDirection,
+    bonus: input.attackBonus,
   });
   const foulChance = getAerialFoulChance(input.receiver, first.defender);
   const attackFoulShare = clamp(1 - attackWinChance, 0.25, 0.75);

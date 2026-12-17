@@ -3,7 +3,12 @@ import { ESocketEvent } from '../enums/socket';
 import { normalizeSnapshot } from '../lib/normalizeMatchSnapshot';
 import { useMatch } from './useMatch';
 import { useSocketSession } from './useSocketSession';
-import type { CampaignCompletion, MatchSnapshot, MatchState } from '../types';
+import type {
+  CampaignCompletion,
+  MatchSnapshot,
+  MatchState,
+  PlayerProgressAward,
+} from '../types';
 
 const MAX_TICK_QUEUE = 80;
 const MAX_EVENTS = 16;
@@ -43,6 +48,8 @@ type CompletedPacket = {
   homeScore?: number;
   awayScore?: number;
   campaignCompletion?: CampaignCompletion | null;
+  /** logic.md 5.8: EXP and level-ups of this match. */
+  playerProgress?: PlayerProgressAward[];
 };
 
 type TickBuffer = {
@@ -195,6 +202,7 @@ export function useMatchSocket(matchId: string | undefined) {
   const [campaignCompletionState, setCampaignCompletionState] = useState<{
     matchId: string;
     completion: CampaignCompletion | null;
+    playerProgress: PlayerProgressAward[];
   } | null>(null);
 
   const initialSnapshot = useMemo(() => {
@@ -269,6 +277,13 @@ export function useMatchSocket(matchId: string | undefined) {
     campaignCompletionState && campaignCompletionState.matchId === matchId
       ? campaignCompletionState.completion
       : null;
+  const playerProgress = useMemo(
+    () =>
+      campaignCompletionState && campaignCompletionState.matchId === matchId
+        ? campaignCompletionState.playerProgress
+        : [],
+    [campaignCompletionState, matchId],
+  );
 
   const promoteSnapshotEvent = useCallback(
     (snapshotToPromote: MatchSnapshot) => {
@@ -364,7 +379,7 @@ export function useMatchSocket(matchId: string | undefined) {
       pendingSocketEventsRef.current = null;
       setLiveEvents({ matchId, events: [] });
       setLiveStatus({ matchId, status: match.status ?? 'in_progress' });
-      setCampaignCompletionState({ matchId, completion: null });
+      setCampaignCompletionState({ matchId, completion: null, playerProgress: [] });
       setTickBuffer(
         resetSnapshot
           ? {
@@ -474,6 +489,7 @@ export function useMatchSocket(matchId: string | undefined) {
       setCampaignCompletionState({
         matchId,
         completion: packet.campaignCompletion ?? null,
+        playerProgress: Array.isArray(packet.playerProgress) ? packet.playerProgress : [],
       });
       setTickBuffer((current) => {
         if (!current || current.matchId !== matchId || !current.active) {
@@ -526,6 +542,7 @@ export function useMatchSocket(matchId: string | undefined) {
       ackActiveTick,
       resetLiveState,
       campaignCompletion,
+      playerProgress,
     }),
     [
       ackActiveTick,
@@ -539,6 +556,7 @@ export function useMatchSocket(matchId: string | undefined) {
       snapshot,
       status,
       campaignCompletion,
+      playerProgress,
     ],
   );
 }

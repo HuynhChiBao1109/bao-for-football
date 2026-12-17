@@ -12,6 +12,7 @@ import {
   resolveJumping,
   resolveKickingPower,
 } from "../player/player-stats.util";
+import { computeOvr } from "../player/player-progress.util";
 
 @Injectable()
 export class ReferenceService implements IReferenceService {
@@ -37,16 +38,19 @@ export class ReferenceService implements IReferenceService {
     return this.repository.getClubById(clubId);
   }
 
-  async getPlayersByClub(clubId: number): Promise<PlayerEntity[]> {
+  async getPlayersByClub(clubId: number): Promise<Array<PlayerEntity & { overall: number }>> {
     const players = await this.repository.getPlayersByClub(clubId);
     // Response only (never saved): older rows have NULL in these columns.
-    players.forEach((player) => {
+    return players.map((player) => {
       player.heading = resolveHeading(player);
       player.jumping = resolveJumping(player);
       player.kickingPower = resolveKickingPower(player);
       player.attackAwareness = resolveAttackAwareness(player);
       player.defenseAwareness = resolveDefenseAwareness(player);
+      // logic.md 5.8: the same position OVR the club page shows and levels raise by 10.
+      return Object.assign(player, {
+        overall: Math.round(computeOvr(player, player.positions?.[0]?.position)),
+      });
     });
-    return players;
   }
 }

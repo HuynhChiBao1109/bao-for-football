@@ -9,6 +9,7 @@ import {
   getClearanceBounceKeep,
   getDeflectionSpeed,
   getHeaderClearanceSpeed,
+  getKickFlightScale,
   getKickedClearanceDurationMs,
   getKickedClearanceSpeed,
   getLoftedBounceKeep,
@@ -59,6 +60,15 @@ import {
   buildMagicDribbleTrajectory,
   buildSkillDribbleTrajectory,
   buildThunderShotTrajectory,
+  ARC_CROSS_BALANCE,
+  CRESCENT_SHOT_BALANCE,
+  getArcCrossSpreadShare,
+  getCrescentCurve,
+  getIronGripCatchChance,
+  getIronGripRescueChance,
+  IRON_GRIP_BALANCE,
+  isArcCrossSpot,
+  isCrescentShotSpot,
   getBeatenDefenderLungeMeters,
   getBeatenDefenderTurnSlowChance,
   getSkillDribbleCleanness,
@@ -1979,6 +1989,9 @@ export function generateNextMatchTick(input: {
       style: restart.passStyle,
       frames: FRAMES_PER_ACTION,
       curveSign: ((actionTick + restart.taker.userPlayerId) % 2) * 2 - 1,
+      // logic.md 25.23 BF10–BF11: a goal kick hangs; the taker's kick shifts it.
+      isKeeper: normalizeRole(restart.taker.role) === "GK",
+      flightScale: getPassFlightScale(restart.taker, actionTick),
     });
     const restartPath = restart.isCornerCross
       ? buildCornerCrossPath({
@@ -2867,6 +2880,15 @@ export function generateNextMatchTick(input: {
       });
     }
     consumeSkillCharge(actor, shotAction.skill);
+    // logic.md 8.5 IG6: the keeper's Iron Grip is spent once he goes for it.
+    consumeSkillCharge(keeper, shotAction.keeperSkill ?? null);
+    const ironGripSave = Boolean(shotAction.keeperSkill) && !shotAction.isGoal;
+    const shotLabel = shotAction.skillLabel ? `dung ${shotAction.skillLabel}` : shotAction.label;
+    const keeperSkillLabel = shotAction.keeperSkill
+      ? ironGripSave
+        ? `, ${keeper.shortName} dung ${getSkillLabel(shotAction.keeperSkill)} cuu thua`
+        : `, ${getSkillLabel(shotAction.keeperSkill)} cua ${keeper.shortName} khong can noi`
+      : "";
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -2884,13 +2906,11 @@ export function generateNextMatchTick(input: {
       ballPath: shotAction.ballPath,
       highlight: createHighlight(
         shotAction.event,
-        `Tick ${nextTickValue}: ${actor.shortName} ${
-          shotAction.skillLabel ? `dung ${shotAction.skillLabel}` : shotAction.label
-        }`,
+        `Tick ${nextTickValue}: ${actor.shortName} ${shotLabel}${keeperSkillLabel}`,
         possession,
         actor.userPlayerId,
         (blocker?.player ?? keeper).userPlayerId,
-        shotAction.skill,
+        ironGripSave ? shotAction.keeperSkill! : shotAction.skill,
         { outcome: shotAction.outcome },
       ),
       activeSkill: shotAction.skill,
@@ -3453,6 +3473,9 @@ export function generateNextMatchTick(input: {
     frames: FRAMES_PER_ACTION,
     curveSign: ((actionTick + actor.userPlayerId + receiver.userPlayerId) % 2) * 2 - 1,
     hasSkill: passSkill != null,
+    // logic.md 25.23 BF10–BF11: a lofted ball's time in the air.
+    isKeeper: normalizeRole(actor.role) === "GK",
+    flightScale: getPassFlightScale(actor, actionTick),
   });
   const intendedPassBallPath =
     passSkill === EPlayerSkill.EAGLE_EYE
@@ -3776,7 +3799,11 @@ export function generateNextMatchTick(input: {
     highlight: createHighlight(
       EMatchEvent.PASS,
       `Tick ${nextTickValue}: ${actor.shortName} ${
-        passSkill ? `dung ${passSkillLabel} mo duong vuot tuyen cho` : `${passLabel} cho`
+        passSkill === EPlayerSkill.ARC_CROSS
+          ? `dung ${passSkillLabel} tat bong bong cho`
+          : passSkill
+            ? `dung ${passSkillLabel} mo duong vuot tuyen cho`
+            : `${passLabel} cho`
       } ${receiver.shortName}${deliveryNote}`,
       possession,
       actor.userPlayerId,
@@ -4614,6 +4641,9 @@ function resolveAttackingUtilityDecision(input: {
         shootBias: getClampedPlayerAiTendency(player, "shootBias", 1, 0.65, 1.8),
         comboBias: getClampedPlayerAiTendency(player, "comboBias", 1, 0.6, 1.8),
         assistBias: getClampedPlayerAiTendency(player, "assistBias", 1, 0.4, 1.4),
+        // logic.md 8.5 TV5.
+        cutInsideBias: getClampedPlayerAiTendency(player, "cutInsideBias", 1, 0.6, 2),
+        crossBias: getClampedPlayerAiTendency(player, "crossBias", 1, 0.6, 2),
       },
       runMemory: player.runTiming?.nextMemory ?? null,
     };
@@ -6305,7 +6335,24 @@ function resolveDebugPassingAction(input: {
   // ball): it cannot be intercepted and uses the skill trajectory.
   const eagleEyeUpgradesChosenPass = false;
   const eagleEyeActive = Boolean(eagleEyePass) || eagleEyeUpgradesChosenPass;
-  const activeSkill = eagleEyeActive ? EPlayerSkill.EAGLE_EYE : null;
+  // logic.md 8.5 AC1–AC2: a charged Arc Cross whips a lofted ball in from the flank.
+  const isLoftedSelection = !eagleEyeActive && isLoftedPassStyle(selected.passStyle);
+  const arcCross =
+    isLoftedSelection &&
+    isArcCrossSpot({
+      ballX: input.ball.x,
+      goalMeters: distanceToAttackingGoal(input.possession, input.ball),
+      targetGoalMeters: distanceToAttackingGoal(input.possession, selected.ballTarget),
+    }) &&
+    getChargedSkill(input.actor, "cross") === EPlayerSkill.ARC_CROSS;
+  if (isLoftedSelection && !arcCross) {
+    addSkillCharge(input.actor, EPlayerSkill.ARC_CROSS, ARC_CROSS_BALANCE.chargePerLoftedPass);
+  }
+  const activeSkill = eagleEyeActive
+    ? EPlayerSkill.EAGLE_EYE
+    : arcCross
+      ? EPlayerSkill.ARC_CROSS
+      : null;
   const estimatedCompletion = eagleEyeUpgradesChosenPass
     ? Math.max(0.95, Number(forcedSelected.completionProbability))
     : "completionProbability" in selected
@@ -6325,6 +6372,8 @@ function resolveDebugPassingAction(input: {
           target: selected.ballTarget,
           passStyle: selected.passStyle,
           nextTick: input.nextTick,
+          // AC3: the skill keeps only part of the normal landing error.
+          spreadShare: arcCross ? getArcCrossSpreadShare(input.actor.raw.stats.loftedPass) : 1,
         })
       : null;
   const ballTarget = loftedLanding?.point ?? selected.ballTarget;
@@ -6342,6 +6391,8 @@ function resolveDebugPassingAction(input: {
         passStyle: selected.passStyle,
         nextTick: input.nextTick,
         aerialOut,
+        // AC4: the whipped ball favours the attacker's run.
+        aerialAttackBonus: arcCross ? ARC_CROSS_BALANCE.duelBonus : 0,
       });
 
   return {
@@ -7094,6 +7145,40 @@ function getPassBreakFrame(input: {
 
 type PassBreakTiming = { durationMs: number; contactShare: number; rollSpeed?: number };
 
+/**
+ * logic.md 25.23 BF11: how the passer's kick stretches or shortens a lofted
+ * ball's time in the air. Seeded by the action tick so the pass frame and the
+ * aerial duel (BF13) see the same flight.
+ */
+function getPassFlightScale(passer: InternalLineupPlayer, seed: number) {
+  const stats = passer.raw.stats;
+  return getKickFlightScale({
+    kickingPower: Number(stats.kickingPower ?? stats.loftedPass ?? 60),
+    loftedPass: Number(stats.loftedPass ?? 60),
+    random: createDeterministicSkillRandom(seed * 67 + 31, passer.userPlayerId),
+  });
+}
+
+/** BF10–BF13: seconds a lofted pass is in the air, as the pass frame shows it. */
+function getLoftedPassFlightSeconds(input: {
+  from: TrajectoryPoint;
+  to: TrajectoryPoint;
+  passStyle: PassStyle;
+  passer: InternalLineupPlayer;
+  seed: number;
+}) {
+  return (
+    getMatchActionDurationMs({
+      kind: "pass",
+      distance: Math.hypot(input.to.x - input.from.x, input.to.y - input.from.y),
+      style: input.passStyle,
+      meters: ballFlightMeters(input.from, input.to),
+      isKeeper: normalizeRole(input.passer.role) === "GK",
+      flightScale: getPassFlightScale(input.passer, input.seed),
+    }) / 1000
+  );
+}
+
 /** logic.md 25.23 BF6: m/s a lofted pass still has after it bounces. */
 function getLoftedLandingRollSpeed(input: {
   from: TrajectoryPoint;
@@ -7174,6 +7259,8 @@ function resolveDebugPassInterception(input: {
   nextTick: number;
   /** logic.md 25.21: receives the attacker's side of an aerial duel (AD4, AD6). */
   aerialOut?: { duel: AerialLanding | null };
+  /** logic.md 8.5 AC4: logit added to the attacker's aerial-duel odds. */
+  aerialAttackBonus?: number;
 }): PassBreak | null {
   // Real positions and velocities, ball travel time vs defender reach; see
   // match-pass-interception.util.ts (plan.md 1.5).
@@ -7327,6 +7414,8 @@ function sampleLoftedPassLanding(input: {
   target: TrajectoryPoint;
   passStyle: PassStyle;
   nextTick: number;
+  /** logic.md 8.5 AC3: share of the normal landing error kept. */
+  spreadShare?: number;
 }) {
   const passerState = input.previousPositionState.players.get(input.actor.userPlayerId);
   const presserGap = Math.min(
@@ -7350,6 +7439,7 @@ function sampleLoftedPassLanding(input: {
         attackDirection: attackDirection(input.actor.side),
       }),
       passerSpeed: Math.hypot(Number(passerState?.vx ?? 0), Number(passerState?.vy ?? 0)),
+      spreadShare: input.spreadShare,
     },
     createDeterministicSkillRandom(
       input.nextTick * 67 + 29,
@@ -7384,6 +7474,8 @@ function resolveLoftedPassLanding(input: {
   passStyle: PassStyle;
   nextTick: number;
   aerialOut?: { duel: AerialLanding | null };
+  /** logic.md 8.5 AC4. */
+  aerialAttackBonus?: number;
   defenders: AerialDuelPlayer[];
   receiverPosition: TrajectoryPoint;
   random: () => number;
@@ -7409,6 +7501,15 @@ function resolveLoftedPassLanding(input: {
       },
       defenders: input.defenders,
       attackDirection: attackDirection(input.actor.side),
+      attackBonus: input.aerialAttackBonus ?? 0,
+      // logic.md 25.23 BF13: the time in the air the pass frame shows.
+      flightSeconds: getLoftedPassFlightSeconds({
+        from: input.ball,
+        to: input.ballTarget,
+        passStyle: input.passStyle,
+        passer: input.actor,
+        seed: input.nextTick,
+      }),
     },
     input.random,
   );
@@ -8393,6 +8494,8 @@ function resolveDebugShotAction(
   keeper: InternalLineupPlayer;
   skill: EPlayerSkill | null;
   skillLabel: string | null;
+  /** logic.md 8.5 IG6: the keeper used Iron Grip on this shot. */
+  keeperSkill?: EPlayerSkill | null;
   shotMetadata: ShotMetadata;
   keeperAction: KeeperReactionAction | null;
   forceAttachBall?: boolean;
@@ -8462,8 +8565,13 @@ function resolveDebugShotAction(
       .map((player) => getPlayerPosition(input.previousPositionState, player)),
   });
   const chargedShotSkill = getChargedSkill(input.shooter, "shoot");
+  // logic.md 8.5 TV1: the curler is played from the inside channel or the flank.
+  const crescentSpotOk =
+    chargedShotSkill !== EPlayerSkill.CRESCENT_SHOT ||
+    isCrescentShotSpot({ ballX: input.ball.x, goalMeters: distanceToGoal });
   const skill =
     chargedShotSkill &&
+    crescentSpotOk &&
     distanceToGoal <= SHOT_SKILL_BALANCE.maxMeters &&
     angleScore >= SHOT_SKILL_BALANCE.minAngleScore &&
     defenderCoverage <= SHOT_SKILL_BALANCE.maxCoverage
@@ -8472,6 +8580,7 @@ function resolveDebugShotAction(
   const hasThunderShot = skill === EPlayerSkill.SHOOT_THUNDER;
   const hasKaiserShot = skill === EPlayerSkill.KAISER_SHOT;
   const hasPowerShotSkill = hasThunderShot || hasKaiserShot;
+  const hasCrescentShot = skill === EPlayerSkill.CRESCENT_SHOT;
   const unmarkedSpace = clamp((pressure.distance - 6) / 12, 0, 1);
   const tightMarkPenalty = clamp((3.2 - pressure.distance) / 3.2, 0, 1);
   const crowdPenalty = clamp((pressure.nearbyCount - 1) * 0.05, 0, 0.16);
@@ -8497,22 +8606,25 @@ function resolveDebugShotAction(
   );
   const distanceScore = getShotDistanceDecisionScore(distanceToGoal, maxShotDistance);
   const locationScore = clamp(distanceScore * 0.78 + angleScore * 0.22, 0, 1);
-  const shotType = input.forcedShotStyle
-    ? mapUtilityShotType(input.forcedShotStyle, hasThunderShot, hasKaiserShot)
-    : chooseShotType({
-        shooter: input.shooter,
-        role,
-        ball: input.ball,
-        possession: input.possession,
-        keeperPosition,
-        pressure: effectivePressure,
-        distanceToGoal,
-        angleScore,
-        latestEvent: input.latestEvent,
-        hasThunderShot,
-        hasKaiserShot,
-        random: skillRandom,
-      });
+  // TV3: the curler always goes for the far corner.
+  const shotType: ShotType = hasCrescentShot
+    ? "FAR_POST_SHOT"
+    : input.forcedShotStyle
+      ? mapUtilityShotType(input.forcedShotStyle, hasThunderShot, hasKaiserShot)
+      : chooseShotType({
+          shooter: input.shooter,
+          role,
+          ball: input.ball,
+          possession: input.possession,
+          keeperPosition,
+          pressure: effectivePressure,
+          distanceToGoal,
+          angleScore,
+          latestEvent: input.latestEvent,
+          hasThunderShot,
+          hasKaiserShot,
+          random: skillRandom,
+        });
   const targetSelection = chooseShotTargetPlan({
     shooter: input.shooter,
     defending: input.defending,
@@ -8525,7 +8637,11 @@ function resolveDebugShotAction(
     distanceToGoal,
     angleScore,
     random: skillRandom,
-    errorScale: hasPowerShotSkill ? SHOT_SKILL_BALANCE.errorShare : 1,
+    errorScale: hasPowerShotSkill
+      ? SHOT_SKILL_BALANCE.errorShare
+      : hasCrescentShot
+        ? CRESCENT_SHOT_BALANCE.errorShare
+        : 1,
   });
   const lane = targetSelection.lane;
   const targetScoreBonus = clamp((targetSelection.score - 0.45) * 0.16, -0.04, 0.08);
@@ -8725,6 +8841,11 @@ function resolveDebugShotAction(
     EPlayerSkill.KAISER_SHOT,
     Math.round(22 * shootSkillChargeMultiplier),
   );
+  addSkillCharge(
+    input.shooter,
+    EPlayerSkill.CRESCENT_SHOT,
+    Math.round(22 * shootSkillChargeMultiplier),
+  );
 
   const shooterQuality =
     input.shooter.raw.stats.finish * 0.5 +
@@ -8770,7 +8891,9 @@ function resolveDebugShotAction(
       ? SHOT_SKILL_BALANCE.thunderOpenGoalExponent
       : hasKaiserShot
         ? SHOT_SKILL_BALANCE.kaiserOpenGoalExponent
-        : SHOT_CONVERSION_BALANCE.openGoalExponent,
+        : hasCrescentShot
+          ? CRESCENT_SHOT_BALANCE.openGoalExponent
+          : SHOT_CONVERSION_BALANCE.openGoalExponent,
   );
   const goalChance = clamp(
     openGoalFactor *
@@ -8836,7 +8959,9 @@ function resolveDebugShotAction(
               ? SHOT_SKILL_BALANCE.thunderGoalBonus
               : hasKaiserShot
                 ? SHOT_SKILL_BALANCE.kaiserGoalBonus
-                : 0),
+                : hasCrescentShot
+                  ? CRESCENT_SHOT_BALANCE.goalBonus
+                  : 0),
           0.02,
           hasThunderShot ? SHOT_SKILL_BALANCE.thunderMaxGoalChance : SHOT_CONVERSION_BALANCE.maxGoalChance,
         )
@@ -8857,7 +8982,23 @@ function resolveDebugShotAction(
     100;
   const keeperFrozenByKaiser =
     hasKaiserShot && goalRoll >= effectiveGoalChance && kaiserFreezeRoll < kaiserFreezeChance;
-  const isGoal = goalRoll < effectiveGoalChance || keeperFrozenByKaiser;
+  // logic.md 8.5 IG2–IG5: a charged keeper goes for a dangerous shot on target;
+  // a shot that would have gone in is stopped with a stat-based chance.
+  const ironGrip =
+    targetSelection.metadata.isOnTarget &&
+    (effectiveGoalChance >= IRON_GRIP_BALANCE.minGoalChance ||
+      distanceToGoal <= IRON_GRIP_BALANCE.maxMeters) &&
+    getChargedSkill(keeper, "save") === EPlayerSkill.IRON_GRIP;
+  const ironGripSaves =
+    ironGrip &&
+    createDeterministicSkillRandom(input.nextTick * 71 + 13, keeper.userPlayerId)() <
+      getIronGripRescueChance({ keeperQuality, shotSkill: skill });
+  const isGoal = (goalRoll < effectiveGoalChance || keeperFrozenByKaiser) && !ironGripSaves;
+  // IG1: every shot on target he faces builds the skill up.
+  if (targetSelection.metadata.isOnTarget && !ironGrip) {
+    addSkillCharge(keeper, EPlayerSkill.IRON_GRIP, IRON_GRIP_BALANCE.chargePerShotFaced);
+  }
+  const keeperSkill = ironGrip ? EPlayerSkill.IRON_GRIP : null;
   const goalKeeperAction = buildKeeperReactionAction({
     keeper,
     keeperPosition,
@@ -8887,6 +9028,7 @@ function resolveDebugShotAction(
       keeper,
       skill,
       skillLabel: skill ? getSkillLabel(skill) : null,
+      keeperSkill,
       keeperAction: keeperFrozenByKaiser ? null : goalKeeperAction,
       durationMsOverride: getMatchActionDurationMs({
         kind: "shot",
@@ -8930,8 +9072,20 @@ function resolveDebugShotAction(
       shotSpeed: targetSelection.metadata.shotSpeed,
       finalTarget: targetSelection.metadata.finalTargetAfterError,
       distanceMeters: distanceToGoal,
-    }) * (hasThunderShot ? 0.55 : hasKaiserShot ? 0.45 : 1);
-  const isCaught = isKeeperSave && catchRoll < keeperCatchChance;
+    }) *
+    (hasThunderShot
+      ? 0.55
+      : hasKaiserShot
+        ? 0.45
+        : hasCrescentShot
+          ? CRESCENT_SHOT_BALANCE.catchShare
+          : 1);
+  const isCaught =
+    isKeeperSave &&
+    catchRoll <
+      (ironGrip
+        ? getIronGripCatchChance(keeperCatchChance, keeper.raw.stats.gkKeeping)
+        : keeperCatchChance);
   // S15–S17: where the ball goes depends on the shot and the keeper's hands.
   const parry =
     isKeeperSave && !isCaught
@@ -9004,6 +9158,7 @@ function resolveDebugShotAction(
     keeper,
     skill,
     skillLabel: skill ? getSkillLabel(skill) : null,
+    keeperSkill,
     keeperAction,
     forceAttachBall: isCaught,
     durationMsOverride: getMatchActionDurationMs({
@@ -11333,6 +11488,7 @@ function buildShotBallPath(input: {
     shotType: input.shotType,
     isThunder,
     isKaiser,
+    isCrescent: input.skill === EPlayerSkill.CRESCENT_SHOT,
   });
 
   if (input.outcome === "save") {
@@ -11394,6 +11550,8 @@ function resolveShotTrajectory(input: {
   shotType: ShotType;
   isThunder: boolean;
   isKaiser: boolean;
+  /** logic.md 8.5 TV4: outside-of-the-foot curler. */
+  isCrescent?: boolean;
 }): {
   style: ShotTrajectoryStyle;
   curveSide: number;
@@ -11403,6 +11561,12 @@ function resolveShotTrajectory(input: {
   const shotDistance = distance(input.from, input.aimTarget);
   const lateralTravel = Math.abs(input.aimTarget.x - input.from.x);
   const shooterWidth = Math.abs(input.from.x - 50);
+
+  if (input.isCrescent) {
+    // TV4: it bulges out beyond the far post, then bends back in (a "D").
+    const curve = getCrescentCurve({ from: input.from, aim: input.aimTarget });
+    return { style: "curve", ...curve, longitudinalArc: 0 };
+  }
 
   if (input.shotType === "CHIP_SHOT") {
     return {
@@ -14437,6 +14601,22 @@ function addTickSkillCharge(lineups: InternalLineupPlayer[]) {
       EPlayerSkill.TANK_TACKLE,
       SKILL_CHARGE_BALANCE.passiveTackleChargePerSecond * SIM_TICK_SECONDS,
     );
+    // logic.md 8.5 IG1 / AC1 / TV2.
+    addSkillCharge(
+      player,
+      EPlayerSkill.IRON_GRIP,
+      IRON_GRIP_BALANCE.passiveChargePerSecond * SIM_TICK_SECONDS,
+    );
+    addSkillCharge(
+      player,
+      EPlayerSkill.ARC_CROSS,
+      ARC_CROSS_BALANCE.passiveChargePerSecond * SIM_TICK_SECONDS,
+    );
+    addSkillCharge(
+      player,
+      EPlayerSkill.CRESCENT_SHOT,
+      SKILL_CHARGE_BALANCE.passiveShootChargePerSecond * SIM_TICK_SECONDS * shootMultiplier,
+    );
   });
 }
 
@@ -14468,7 +14648,7 @@ function resetUsedSkillChargeForSnapshot(
 /** Every skill check goes through the single gate in match-skills.util (plan.md 1.2). */
 function getChargedSkill(
   player: InternalLineupPlayer,
-  phase: "shoot" | "dribble" | "tackle" | "build_up",
+  phase: "shoot" | "dribble" | "tackle" | "build_up" | "save" | "cross",
 ) {
   return tryActivateSkill({
     skills: player.raw.skills,
@@ -14533,6 +14713,10 @@ function buildSnapshot(input: {
     durationMs,
     isOpenPlay: input.matchStep === "play",
     baseTickSeconds: SIM_TICK_SECONDS,
+    // logic.md 25.23 BF12: a ball in the air lets everybody run the whole flight.
+    isBallFlight:
+      input.highlight.event === EMatchEvent.PASS ||
+      input.highlight.event === EMatchEvent.INTERCEPTION,
   });
   const ballVelocity = {
     x: (ball.x - prevBall.x) / actionDeltaSeconds,

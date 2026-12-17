@@ -14,6 +14,10 @@ export type PlayerAiTendencies = {
   comboBias?: number;
   /** L3: weight on passes whose value is a teammate's shot (< 1 = finishes himself). */
   assistBias?: number;
+  /** logic.md 8.5 TV5: taste for cutting inside from the flank (1 = neutral). */
+  cutInsideBias?: number;
+  /** logic.md 8.5 AC2b: taste for (early) crosses from the flank (1 = neutral). */
+  crossBias?: number;
 };
 
 export type PlayerAiProfile = {

@@ -22,14 +22,16 @@ import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EMatchEvent } from "./enums";
 import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { getOwnedBaseStats, getOwnedPrimaryPosition, getOwnedStats } from "../player/player-owned-stats.util";
 import {
-  resolveAttackAwareness,
-  resolveDefenseAwareness,
-  resolveHeading,
-  resolveJumping,
-  resolveKickingPower,
-} from "../player/player-stats.util";
+  computeMatchExp,
+  getLevelForExp,
+  getMaxTotalExp,
+  growStats,
+  hashProgressSeed,
+} from "../player/player-progress.util";
 import { TeamEntity } from "../team/entities/team.entity";
+import { ETeamType } from "../team/enums/team-type.enum";
 import { PlayerAiService } from "../player/player-ai.service";
 import {
   applyMatchCommand,
@@ -96,6 +98,19 @@ type CampaignCompletionResult = {
   nextStageUnlocked: boolean;
   campaignCompleted: boolean;
   rewardGranted: number;
+};
+
+/** logic.md 5.8: what one player got from a finished match (result screen). */
+export type PlayerProgressAward = {
+  userPlayerId: number;
+  teamId: number;
+  name: string;
+  expGained: number;
+  totalExp: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Engine stat points gained by levelling up in this match. */
+  statGains: Record<string, number> | null;
 };
 
 @Injectable()
@@ -336,6 +351,7 @@ export class MatchService implements IMatchService {
     nextTick.snapshot.simulationRunId = simulationRunId;
     const isFinished = nextTick.snapshot.highlight?.event === EMatchEvent.MATCH_END;
     let campaignCompletion: CampaignCompletionResult | null = null;
+    let playerProgress: PlayerProgressAward[] = [];
     const nextRuntimeState: MatchRuntimeState = {
       ...runtimeState,
       simulationRunId,
@@ -368,9 +384,16 @@ export class MatchService implements IMatchService {
       });
 
       campaignCompletion = await this.completeCampaignProgress(matchId);
+      // logic.md 5.8: EXP must never stop a match from finishing.
+      try {
+        playerProgress = await this.awardPlayerExp(matchId, simulationRunId, nextTick.snapshot);
+      } catch (error) {
+        console.error(`Player EXP award failed for match ${matchId}`, error);
+      }
       nextTick.event.payload = {
         ...nextTick.event.payload,
         campaignCompletion,
+        playerProgress,
       };
     }
 
@@ -387,13 +410,205 @@ export class MatchService implements IMatchService {
     ]);
 
     if (shouldEmitSocket) {
-      this.emitTickResult(matchId, nextTick.snapshot, isFinished, campaignCompletion);
+      this.emitTickResult(
+        matchId,
+        nextTick.snapshot,
+        isFinished,
+        campaignCompletion,
+        playerProgress,
+      );
     }
 
     return {
       ...nextTick,
       campaignCompletion,
+      playerProgress,
     };
+  }
+
+  /**
+   * logic.md 5.8: EXP for the players of the user teams (never BOT teams), once
+   * per finished run; levels them up and stores the stat growth on the owned
+   * copies. A run already awarded returns the stored awards.
+   */
+  private async awardPlayerExp(
+    matchId: number,
+    runId: string,
+    snapshot: MatchSnapshot,
+  ): Promise<PlayerProgressAward[]> {
+    const match = await this.repository.findMatchById(matchId);
+    if (!match) return [];
+    const existing = await this.repository.findExpAwards(matchId, runId);
+    if (existing.length) return this.describeExpAwards(existing);
+
+    const events = await this.repository.getMatchEvents(matchId);
+    const sides = [
+      {
+        team: match.homeTeam ?? (await this.repository.findTeamById(Number(match.homeTeamId))),
+        onPitch: snapshot.homePlayers ?? [],
+        scored: Number(snapshot.homeScore ?? 0),
+        conceded: Number(snapshot.awayScore ?? 0),
+      },
+      {
+        team: match.awayTeam ?? (await this.repository.findTeamById(Number(match.awayTeamId))),
+        onPitch: snapshot.awayPlayers ?? [],
+        scored: Number(snapshot.awayScore ?? 0),
+        conceded: Number(snapshot.homeScore ?? 0),
+      },
+    ];
+    const awards: Array<Omit<PlayerProgressAward, "name"> & { runId: string }> = [];
+    const updates: Array<Pick<UserPlayerEntity, "id" | "exp" | "level" | "statGrowth">> = [];
+    const maxExp = getMaxTotalExp();
+
+    for (const { team, onPitch, scored, conceded } of sides) {
+      if (!team?.userId || Number(team.type) === ETeamType.BOT) continue;
+      const squad = await this.repository.getUserPlayersByUserId(Number(team.userId));
+      const templates = new Map(
+        (await this.repository.getPlayersByIds(squad.map((item) => item.playerId))).map((item) => [
+          item.id,
+          item,
+        ]),
+      );
+      const squadIds = new Set(squad.map((item) => item.id));
+      // Played: on the pitch at the end, or in any event of this run (a player sent off).
+      const played = new Set(onPitch.map((player) => Number(player.userPlayerId)));
+      events.forEach((event) =>
+        [event.actorPlayerId, event.secondaryPlayerId].forEach((id) => {
+          if (id != null && squadIds.has(Number(id))) played.add(Number(id));
+        }),
+      );
+      const goals = new Map<number, number>();
+      const assists = new Map<number, number>();
+      const saves = new Map<number, number>();
+      const add = (map: Map<number, number>, id: number) => map.set(id, (map.get(id) ?? 0) + 1);
+      events.forEach((event, index) => {
+        if (event.event === EMatchEvent.GOAL && Number(event.teamId) === Number(team.id)) {
+          const scorer = Number(event.actorPlayerId);
+          if (!squadIds.has(scorer)) return;
+          add(goals, scorer);
+          // X3: the last pass of the team to the scorer within the 4 events before.
+          const assist = events
+            .slice(Math.max(0, index - 4), index)
+            .reverse()
+            .find((item) => item.event === EMatchEvent.PASS);
+          const passer = Number(assist?.actorPlayerId);
+          if (assist && Number(assist.secondaryPlayerId) === scorer && squadIds.has(passer) && passer !== scorer) {
+            add(assists, passer);
+          }
+        }
+        if (event.event === EMatchEvent.GOALKEEPER_SAVE) {
+          [event.actorPlayerId, event.secondaryPlayerId].forEach((id) => {
+            if (id != null && squadIds.has(Number(id))) add(saves, Number(id));
+          });
+        }
+      });
+      const result = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
+
+      for (const owned of squad) {
+        const template = templates.get(owned.playerId);
+        if (!template) continue;
+        const position = getOwnedPrimaryPosition(template, owned);
+        const oldExp = Math.min(maxExp, Number(owned.exp ?? 0));
+        const gained = computeMatchExp({
+          played: played.has(owned.id),
+          result,
+          goals: goals.get(owned.id) ?? 0,
+          assists: assists.get(owned.id) ?? 0,
+          saves: saves.get(owned.id) ?? 0,
+          cleanSheet: conceded === 0,
+          position,
+          seed: hashProgressSeed(`${matchId}:${runId}:${owned.id}`),
+        });
+        const totalExp = Math.min(maxExp, oldExp + gained);
+        const levelBefore = Math.max(1, Number(owned.level ?? 1));
+        const levelAfter = Math.max(levelBefore, getLevelForExp(totalExp));
+        const grown =
+          levelAfter > levelBefore
+            ? growStats({
+                base: getOwnedBaseStats(template, owned),
+                position,
+                growth: owned.statGrowth ?? null,
+                fromLevel: levelBefore,
+                toLevel: levelAfter,
+                seed: hashProgressSeed(`growth:${owned.id}`),
+              })
+            : null;
+        awards.push({
+          runId,
+          userPlayerId: owned.id,
+          teamId: Number(team.id),
+          expGained: totalExp - oldExp,
+          totalExp,
+          levelBefore,
+          levelAfter,
+          statGains: grown && Object.keys(grown.gains).length ? (grown.gains as Record<string, number>) : null,
+        });
+        updates.push({
+          id: owned.id,
+          exp: totalExp,
+          level: levelAfter,
+          statGrowth: grown ? grown.growth : (owned.statGrowth ?? null),
+        });
+      }
+    }
+
+    const saved = await this.repository.saveExpAwards(
+      awards.map((award) => ({
+        matchId,
+        runId: award.runId,
+        userPlayerId: award.userPlayerId,
+        teamId: award.teamId,
+        expGained: award.expGained,
+        levelBefore: award.levelBefore,
+        levelAfter: award.levelAfter,
+        statGains: award.statGains,
+      })),
+      updates,
+    );
+    // Another request finished the same run first: show what it awarded.
+    return this.describeExpAwards(saved ? null : await this.repository.findExpAwards(matchId, runId), awards);
+  }
+
+  private async describeExpAwards(
+    stored: Array<{
+      userPlayerId: number;
+      teamId: number;
+      expGained: number;
+      levelBefore: number;
+      levelAfter: number;
+      statGains: Partial<Record<string, number>> | null;
+    }> | null,
+    fresh: Array<Omit<PlayerProgressAward, "name"> & { totalExp?: number }> = [],
+  ): Promise<PlayerProgressAward[]> {
+    const rows = stored ?? fresh;
+    if (!rows.length) return [];
+    const ownedById = new Map<number, UserPlayerEntity>();
+    const userIds = new Set<number>();
+    for (const row of rows) {
+      const team = await this.repository.findTeamById(Number(row.teamId));
+      if (team?.userId) userIds.add(Number(team.userId));
+    }
+    for (const userId of userIds) {
+      (await this.repository.getUserPlayersByUserId(userId)).forEach((item) => ownedById.set(item.id, item));
+    }
+    const templates = new Map(
+      (await this.repository.getPlayersByIds([...ownedById.values()].map((item) => item.playerId))).map(
+        (item) => [item.id, item],
+      ),
+    );
+    return rows.map((row) => {
+      const owned = ownedById.get(Number(row.userPlayerId));
+      return {
+        userPlayerId: Number(row.userPlayerId),
+        teamId: Number(row.teamId),
+        name: (owned && templates.get(owned.playerId)?.name) ?? `#${row.userPlayerId}`,
+        expGained: Number(row.expGained),
+        totalExp: Number((row as { totalExp?: number }).totalExp ?? owned?.exp ?? 0),
+        levelBefore: Number(row.levelBefore),
+        levelAfter: Number(row.levelAfter),
+        statGains: (row.statGains as Record<string, number> | null) ?? null,
+      };
+    });
   }
 
   async updateTactics(matchId: number, user: AuthUser, input: TeamTacticsInput) {
@@ -517,7 +732,13 @@ export class MatchService implements IMatchService {
         // A tick that already started must finish as one atomic unit: persist,
         // emit its snapshot, then settle. Public Stop cancels only future work
         // and waits for this block before returning.
-        this.emitTickResult(matchId, nextTick.snapshot, isFinished, nextTick.campaignCompletion);
+        this.emitTickResult(
+          matchId,
+          nextTick.snapshot,
+          isFinished,
+          nextTick.campaignCompletion,
+          nextTick.playerProgress,
+        );
 
         if (isFinished) {
           shouldContinue = false;
@@ -933,6 +1154,7 @@ export class MatchService implements IMatchService {
     snapshot: MatchSnapshot,
     isFinished: boolean,
     campaignCompletion: CampaignCompletionResult | null = null,
+    playerProgress: PlayerProgressAward[] = [],
   ) {
     this.emitSnapshot(matchId, snapshot);
 
@@ -946,6 +1168,7 @@ export class MatchService implements IMatchService {
           homeScore: snapshot.homeScore,
           awayScore: snapshot.awayScore,
           campaignCompletion,
+          playerProgress,
         },
       });
     }
@@ -1091,27 +1314,8 @@ export class MatchService implements IMatchService {
             const playerSkill = player.skills?.find((item) => item.skill === skill.skill);
             return playerSkill?.slug ?? getPlayerSkillSlug(skill.skill) ?? `skill-${skill.skill}`;
           }),
-          stats: {
-            lowPass: player.lowPass + item.bonusPass,
-            loftedPass: player.loftedPass + item.bonusPass,
-            vision: player.vision + item.bonusPass,
-            finish: player.finish + item.bonusAttack,
-            heading: resolveHeading(player) + item.bonusAttack,
-            kickingPower: resolveKickingPower(player) + item.bonusAttack,
-            attackAwareness: resolveAttackAwareness(player) + item.bonusAttack,
-            defenseAwareness: resolveDefenseAwareness(player) + item.bonusDefense,
-            jumping: resolveJumping(player) + item.bonusAgility,
-            tackle: player.tackle + item.bonusDefense,
-            balance: player.balance + item.bonusAgility,
-            dribbling: player.dribbling + item.bonusAgility,
-            acceleration: player.acceleration + item.bonusAgility,
-            speed: player.speed + item.bonusAgility,
-            stamina: player.stamina + item.bonusDefense,
-            gkKeeping: player.gkKeeping + item.bonusGoalkeeping,
-            gkReflex: player.gkReflex + item.bonusGoalkeeping,
-            gkDiving: player.gkDiving + item.bonusGoalkeeping,
-            gkReach: player.gkReach + item.bonusGoalkeeping,
-          },
+          // Template + group bonuses + level growth (logic.md 5.2, 5.8).
+          stats: getOwnedStats(player, item),
         } satisfies SimulationRosterPlayer;
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item))

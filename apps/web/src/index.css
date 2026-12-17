@@ -1681,6 +1681,65 @@ select.game-input option,
   font-variant-numeric: tabular-nums;
 }
 
+/* logic.md 5.8: points gained by levelling up. */
+.redlock-detail-stat-row__growth {
+  margin-left: 6px;
+  color: var(--rl-ok);
+  font-size: var(--fs-small);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.redlock-detail-level {
+  display: grid;
+  gap: 8px;
+  border: 1px solid var(--rl-line);
+  border-radius: var(--r-control);
+  background: var(--rl-locker);
+  padding: 10px 12px;
+}
+
+.redlock-detail-level__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.redlock-detail-level__head span {
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.redlock-detail-level__head strong {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--rl-floodlight);
+  font-variant-numeric: tabular-nums;
+}
+
+.redlock-detail-level__head small {
+  margin-left: auto;
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.redlock-detail-level__bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--rl-black);
+}
+
+.redlock-detail-level__bar i {
+  display: block;
+  height: 100%;
+  background: var(--rl-red);
+}
+
 /* ------------------------------------------------------------------ */
 /* RedLock UI kit (components/redlock/RedLockUI.tsx)                   */
 /* ------------------------------------------------------------------ */

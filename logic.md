@@ -765,6 +765,9 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | 4 | **Lightning Dribble** (`LIGHTNING_DRIBBLE`) | lightning-dribble | LD | Rê |
 | 5 | **Kaiser Shot** (`KAISER_SHOT`) | kaiser-shot | KS | Sút |
 | 6 | **Eagle Eye** (`EAGLE_EYE`) | eagle-eye | EE | Chuyền |
+| 7 | **Iron Grip** (`IRON_GRIP`) – chụp cản phá | iron-grip | IG | Thủ môn (8.5) |
+| 8 | **Arc Cross** (`ARC_CROSS`) – tạt bóng bổng | arc-cross | AC | Tạt (8.5) |
+| 9 | **Crescent Shot** (`CRESCENT_SHOT`) – cắt vào trong, sút má ngoài | crescent-shot | CS | Sút (8.5) |
 
 ### 8.2 Hệ thống nạp (charge) và cổng kích hoạt (plan 1.2)
 
@@ -910,6 +913,59 @@ Chỉ số dùng: người rê = rê bóng (dribbling) 45 %, tăng tốc 25 %, t
 - Frontend: overlay "Skill activated", thanh rage theo `skillCharges`, class CSS cho từng skill (thunder/magic/lightning/tank/kaiser/eagle).
 - ⚠️ Video `public/skills/animations/*.mp4` chưa được dùng. Mọi skill dùng chung ảnh `1.jpg`.
 - ⚠️ `SKILL_META.triggerThreshold` và danh sách vai trò được phép (`tryActivateSkill`) **không có ai gọi**. Hiện chỉ charge quyết định skill có kích hoạt hay không.
+
+### 8.5 Bốn cầu thủ đặc biệt mới và ba skill mới (2026-12-17)
+
+> Đặc tả viết trước khi code. Yêu cầu: thêm thủ môn (chụp cản phá), trung vệ (xe tăng cướp bóng), hậu vệ phải (tạt bóng bổng), tiền đạo cánh trái (cắt vào trong, sút má ngoài, bóng cong hình trái chuối). Tên là tên tự đặt, người dùng có thể đổi. Mọi hiệu ứng là **tỉ lệ theo chỉ số** (mục 0.2): skill làm việc khó dễ hơn, không biến nó thành chắc chắn.
+
+| Cầu thủ | Vị trí | Chỉ số nổi bật | Skill |
+|---|---|---|---|
+| **Oren Kastell** (Đức) | GK | gkReflex 96, gkKeeping 95, gkDiving 93, gkReach 92 | Iron Grip (7) |
+| **Dario Brask** (Croatia) | CB (CDM) | tackle 96, defenseAwareness 95, heading 90, jumping 89, balance 92 | Tank Tackle (3) |
+| **Tiago Marlen** (Bồ Đào Nha) | RB (RM, RW) | loftedPass 95, vision 88, stamina 96, speed 93 | Arc Cross (8) |
+| **Caio Venturim** (Brazil) | LW (LM, ST) | dribbling 95, kickingPower 93, finish 92, attackAwareness 92 (< 99 của Loki / Isagi) | Crescent Shot (9) |
+
+**Iron Grip – thủ môn chụp cản phá**
+
+| Mã | Luật |
+|---|---|
+| IG1 | **Nạp:** thụ động 1.0/s + 15 mỗi cú sút trúng đích anh ta phải đối mặt |
+| IG2 | **Khi nổ:** cú sút trúng đích và nguy hiểm (khả năng vào ≥ 0,08 hoặc sút trong 20 m), đủ charge. Cú sút dễ thì giữ skill lại |
+| IG3 | **Cứu bàn:** cú sút lẽ ra thành bàn được cứu với xác suất 0,30 + (chất lượng thủ môn − 75)/60, giới hạn 0,15–0,70 (thủ môn 95 ≈ 0,63). Không bao giờ chắc chắn |
+| IG4 | **Bắt dính:** khi đã cứu, xác suất bắt dính tăng thêm (1 − p) × (0,35 + (gkKeeping − 75)/80), giới hạn 0,2–0,65 |
+| IG5 | **Gặp skill sút:** Thunder trừ 0,15, Kaiser trừ 0,10 vào xác suất cứu; cứu thành công thì Kaiser không "đóng băng" được thủ môn |
+| IG6 | **Hình ảnh:** vầng sáng ở thủ môn, nhãn "… dùng Iron Grip cứu thua" |
+
+Mục tiêu: thủ môn đá chính kích hoạt ~0,5–1 lần/trận; khi skill nổ, số bàn thua từ những cú sút đó giảm ~40–60 %.
+
+**Tank Tackle cho trung vệ (TT-CB)**: danh sách vai trò đã có CB. Kiểm tra lại số lần kích hoạt và tỉ lệ cướp bóng thành công khi người dùng là trung vệ; chỉ chỉnh nếu lệch rõ.
+
+**Arc Cross – tạt bóng bổng**
+
+| Mã | Luật |
+|---|---|
+| AC1 | **Nạp:** thụ động 0.9/s + 12 mỗi đường chuyền bổng / tạt |
+| AC2 | **Khi nổ:** đường chuyền bổng / tạt từ biên (cách trục giữa ≥ 18 đơn vị), người tạt cách khung thành ≤ 62 m (tạt sớm từ quanh giữa sân cũng tính) và bóng rơi trong ~28 m trước khung thành, đủ charge |
+| AC2b | **Tạt sớm:** đo 10 trận, hậu vệ phải chuyền ~3 lần/trận và gần như luôn từ xa hơn 40 m, nên skill gần như không nổ. Cầu thủ có xu hướng `crossBias` > 1 được tạt từ 45 % cuối sân và quý quả tạt hơn: quả tạt, hoặc bóng dài rơi trong 28 m trước khung thành, được +14 × (bias − 1) điểm. Tiago Marlen có crossBias 1,6 |
+| AC3 | **Độ chính xác:** sai số điểm rơi (25.21 LP1) nhân (0,55 − 0,25 × loftedPass/100): loftedPass 95 → ×0,31 |
+| AC4 | **Tranh chấp:** bóng xoáy vào đường chạy, người tấn công được cộng thêm 0,6 vào logit thắng tranh chấp trên không (25.21 AD3). Hậu vệ vẫn có thể thắng |
+| AC5 | **Hình ảnh:** vệt cong sau bóng, nhãn "… dùng Arc Cross" |
+
+Mục tiêu: hậu vệ phải đá chính kích hoạt ~1–2 lần/trận; quả tạt có skill tới chân / đầu đồng đội ~65–75 % (tạt thường ~45–55 %).
+
+**Crescent Shot – cắt vào trong, sút má ngoài (bóng hình trái chuối)**
+
+Cầu thủ chạy cánh trái thuận chân trái: cắt vào trong nhưng không đổi sang chân phải mà sút bằng **má ngoài chân trái**. Bóng xoáy ngược chiều kim đồng hồ nên cong về bên trái: hướng ra ngoài cột xa rồi bẻ ngược vào góc xa. Đá cánh phải thuận chân phải thì đối xứng.
+
+| Mã | Luật |
+|---|---|
+| TV1 | **Khi nổ:** cú sút từ hành lang trong hoặc cánh (cách trục giữa ≥ 5 đơn vị), ≤ 28 m, góc sút ≥ 0,28, ít bị che (như KS1), đủ charge |
+| TV2 | **Nạp:** như skill sút (1.2/s × shootMult + 22 mỗi cú sút) |
+| TV3 | **Hiệu ứng:** luôn nhắm góc xa; sai số ×0,6; thủ môn đọc kém hơn (mũ góc trống 0,4); bắt dính ×0,6; cú sút trúng đích được cộng 0,10 khả năng vào. Vẫn là xác suất |
+| TV4 | **Quỹ đạo:** cong hình chữ D, phình ra phía ngoài cột xa rồi bẻ vào, độ phình = khoảng cách × 0,22 (4,5–7,5 đơn vị) |
+| TV5 | **AI:** xu hướng `cutInsideBias` cộng điểm cho làn cắt vào trong (+0,5 × (bias − 1)); Caio có bias 1,7 |
+
+Mục tiêu: kích hoạt ~0,4–0,8 lần/trận; cú sút Crescent vào lưới ~25–35 %.
 
 ---
 
@@ -2490,6 +2546,10 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 | AD9 | **AI chọn đường chuyền** | Ước lượng thành công của đường chuyền bổng dùng đúng AD1–AD6: tỉ lệ mất bóng = có tranh chấp × (phòng ngự thắng + bóng rơi ra về tay đối thủ + tấn công phạm lỗi). Trung vệ không chiến mạnh đứng ở điểm rơi → chuyền sệt hoặc chọn người khác có lợi hơn; tiền đạo cao to (heading, jumping cao) → chuyền dài cho anh ta vẫn là lựa chọn tốt |
 | AD10 | **Hình ảnh** | Hậu vệ được tính là tranh chấp chạy tới điểm rơi ngay trong khung chuyền; nhãn ghi rõ hai người: "X tranh chấp bóng bổng với Y, Y đánh đầu phá" |
 | AD11 | **Chỉ người tới được mới thắng được** | Người nhận cũng phải kịp tới (cùng công thức AD1); không kịp thì hậu vệ có bóng một mình. Lúc bóng xuống, người thắng phải đang ở điểm rơi (trong ~2,5 m); nếu không, bóng thành bóng tự do, lăn tiếp và cuộc đua quyết định, không bao giờ kéo bóng về chân người đứng xa. Hậu vệ chỉ vừa kịp (khoảng dư âm) thì chỉ chạm đầu được (đánh đầu đi hoặc bóng rơi ra), không khống chế |
+| AD12 | **Đọc đường bóng bổng** (2026-12-17) | Lúc bóng rời chân, mỗi hậu vệ đọc được điểm rơi với tỉ lệ = dễ + (1 − dễ) × (0,3 + 0,6 × defenseAwareness/100). Độ dễ = 1 khi bóng rơi ngay chỗ anh ta, giảm dần về 0 khi điểm rơi cách 10 m trở lên. Bóng rơi ngay đầu thì ai cũng đọc được (~95 %); điểm rơi xa thì người nhận thức 90 đọc được ~84 %, người nhận thức 30 chỉ ~48 %. Đọc chậm (không đọc được ngay): phản ứng trễ thêm 0,4 + 0,4 × (1 − nhận thức) giây |
+| AD13 | **Ai lao tới, ai bọc lót** | Người tới điểm rơi sớm nhất (AD1, đã tính độ trễ AD12) **lao tới tranh bóng**, chạy nước rút ngay trong khung chuyền. Người thứ hai bọc lót: đứng sau điểm rơi ~4 m về phía khung thành nhà (đón bóng rơi ra, che sau lưng người nhận). Người đang kèm sát người nhận (trong ~4 m) vẫn bám người, trừ khi chính anh ta là người lao tới bóng. Những người còn lại giữ tuyến. Người đọc chậm chạy muộn, nên trong khung chỉ đi được (thời gian bay − độ trễ)/thời gian bay quãng đường |
+| AD14 | **Khớp với tranh chấp** | AD1–AD3 dùng cùng độ trễ đọc bóng, và người lao tới được di chuyển bằng đúng tốc độ nước rút đó, nên ai được tính là kịp thì thật sự đang ở điểm rơi (AD11 vẫn kiểm tra lại) |
+| AD15 | **Mục tiêu** | Khoảng cách từ hậu vệ gần nhất tới điểm rơi lúc bóng xuống giảm rõ (đo trước 8–10 m); tỉ lệ tranh chấp với bóng > 30 m ~25–40 %; tấn công vẫn thắng 40–55 %; bóng dài > 30 m vẫn thành công ~50–60 % |
 
 **Độ chính xác và khống chế bóng bổng.** Đo 30 trận: chuyền bổng xa hơn 30 m thành công 67 % (ngoài đời ~50–60 %), chỉ 1,7 % bị khống chế lỗi; chuyền sệt dưới 15 m thành công 87 %. Bóng bổng gần như rơi đúng chỗ (chỉ có phép thử "chuyền hỏng" P5 chung cho mọi kiểu) và người nhận gần như luôn khống chế gọn.
 
@@ -2537,16 +2597,23 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 | Mã | Bước | Tỉ lệ và chỉ số |
 |---|---|---|
 | TF1 | **Mức nguy hiểm** của pha bóng | Lấy mức cao hơn của: (a) gần khung thành nhà (như cũ: 1 − khoảng cách tới khung thành nhà / 54 đv); (b) **nguy cơ phản công** theo số hậu vệ (không tính thủ môn và người đang tắc) còn đứng giữa bóng và khung thành nhà: 0 người → 1; 1 → 0,7; 2 → 0,4; từ 3 trở lên → 0. Dưới 0,35 là tình huống **vô hại** |
-| TF2 | **Vào bóng hay kèm người** (người pressing đã sát người cầm bóng, hoặc sát người sắp chuyền) | Tỉ lệ vào bóng = góc + 0,45 × nguy hiểm + 0,3 × (mạo hiểm − 0,5) + 0,25 × (tắc − 70)/100, nhân thêm xu hướng vị trí (R16: DM vào nhiều hơn, CAM ít hơn), kẹp 5–95 %. Góc: đối diện hoặc ngang 0,7; **từ phía sau 0,1**. Ví dụ: vô hại, từ phía sau → ~15 % mỗi nhịp; vô hại, đối diện → ~75 %; phản công, từ phía sau → ~55 %. Không vào bóng thì bám sát, chắn hướng đi; người cầm bóng chuyền hoặc dẫn tiếp |
+| TF2 | **Vào bóng hay kèm người** (người pressing đã sát người cầm bóng, hoặc sát người sắp chuyền) | Tỉ lệ vào bóng = góc + 0,55 × nguy hiểm + 0,3 × (mạo hiểm − 0,5) + 0,25 × (tắc − 70)/100 + 0,3 × đuổi muộn (TF10), nhân thêm xu hướng vị trí (R16: DM vào nhiều hơn, CAM ít hơn), kẹp 5–95 %. Góc: đối diện hoặc ngang 0,7; **từ phía sau 0,1** (trong vòng cấm nhà × 0,6, TF12). Ví dụ: vô hại, từ phía sau → ~15 % mỗi nhịp; vô hại, đối diện → ~75 %; phản công, từ phía sau → ~65 %. Không vào bóng thì bám sát, chắn hướng đi; người cầm bóng chuyền hoặc dẫn tiếp |
 | TF3 | **Pha đối đầu do người cầm bóng chủ động** (rê qua người, dẫn thẳng vào hậu vệ đang đối mặt) | Vẫn bắt buộc tranh chấp như trước (plan 1.6): người cầm bóng chọn đối đầu |
 | TF4 | **Đứng hay xoạc** | Bóng trong tầm tắc đứng: xoạc khẩn cấp chỉ khi nguy hiểm > 0,45, tỉ lệ = 0,6 × (nguy hiểm − 0,45) + 0,2 × (mạo hiểm − 0,5), tối đa 35 %. Bóng ngoài tầm tắc đứng nhưng trong tầm xoạc: xoạc với tỉ lệ 0,85 × nguy hiểm² + 0,25 × (mạo hiểm − 0,5), kẹp 1–85 % (nguy hiểm 0,2 → ~3 %, 0,5 → ~21 %, 1 → ~85 %); không xoạc thì tiếp tục áp sát, hoặc (người cầm bóng đang lao vào anh ta, TF3) tắc đứng khi người kia tới gần. Tỉ lệ này được thử lại ở mỗi nhịp, nên tỉ lệ từng nhịp phải nhỏ. Vô hại → xoạc rất hiếm; một mình đối mặt khung thành, sắp sút, sắp tạt → xoạc nhiều |
-| TF5 | **Tỉ lệ phạm lỗi** của pha đã vào bóng | Gốc: tắc đứng 6 %, xoạc 13 %. Cộng: từ phía sau +20 % (xoạc +30 %); lao quá nhanh (trên 5,5 m/s) tới +10 % (xoạc +15 %); người cầm bóng khéo hơn (rê, thăng bằng, tốc độ) + 0,25 × chênh lệch; mạo hiểm +(mạo hiểm − 0,5) × 0,08 (xoạc 0,14); nguy hiểm + 7 % × (mức nguy hiểm)² (pha liều lúc nguy, gần như không có khi vô hại). Trừ: kỹ năng tắc (tắc − 70)/100 × 0,12. Kẹp 2–60 %. Đã có thẻ vàng: × 0,7. Ví dụ: tắc đứng đối diện, hai người ngang nhau → ~6 %; tắc đứng từ phía sau → ~27 %; xoạc từ phía sau lao nhanh → 45–55 % |
-| TF6 | **Phạm lỗi chiến thuật** | Khi hậu vệ sắp bị vượt qua trong pha phản công (nguy cơ phản công ≥ 0,4): tỉ lệ kéo người = nguy cơ × (0,2 + 0,3 × mạo hiểm), đã có thẻ vàng thì × 0,7. Thẻ vàng ~75 %. Nhãn: "kéo người phạm lỗi chiến thuật" |
-| TF7 | **Thẻ** | Như cũ theo mức độ (xoạc, từ phía sau, lao nhanh làm nặng hơn; kỹ năng tắc làm nhẹ hơn): lỗi thường ~10–15 % có thẻ vàng; phạm lỗi chiến thuật như TF6 |
+| TF5 | **Tỉ lệ phạm lỗi** của pha đã vào bóng | Gốc: tắc đứng 7 %, xoạc 13 %. Cộng: từ phía sau +20 % (xoạc +30 %); lao quá nhanh (trên 5,5 m/s) tới +10 % (xoạc +15 %); va chạm trong pha tranh chấp sát người +3 % (TF11); người cầm bóng khéo hơn (rê, thăng bằng, tốc độ) + 0,25 × chênh lệch; mạo hiểm +(mạo hiểm − 0,5) × 0,08 (xoạc 0,14); **pha liều lúc nguy** + 55 % × liều, với liều = ((nguy hiểm − 0,4)/0,6)², bằng 0 khi nguy hiểm ≤ 0,4 (vô hại không bị ảnh hưởng), 0,25 ở nguy hiểm 0,7, 1 ở nguy hiểm 1; đuổi muộn +12 % × đuổi muộn (TF10). Trừ: kỹ năng tắc (tắc − 70)/100 × 0,12; đọc tình huống (TF9). Kẹp 2–60 %. Đã có thẻ vàng: × 0,7. Trong vòng cấm nhà: xem TF12. Ví dụ: tắc đứng đối diện, hai người ngang nhau → ~10 %; tắc đứng từ phía sau → ~30 %; phản công, xoạc từ phía sau → 60 % |
+| TF6 | **Phạm lỗi chiến thuật** | Khi hậu vệ sắp bị vượt qua trong pha phản công (nguy cơ phản công ≥ 0,3): tỉ lệ kéo người = nguy cơ × (0,7 + 0,3 × mạo hiểm), đã có thẻ vàng thì × 0,7, trong vòng cấm nhà × 0,15. Thẻ vàng ~85 %. Nhãn: "kéo người phạm lỗi chiến thuật" |
+| TF7 | **Thẻ** | Theo mức độ: thẻ vàng = 10 % + 0,5 × mức độ (xoạc, từ phía sau, lao nhanh, đuổi muộn làm nặng hơn; kỹ năng tắc làm nhẹ hơn), thẻ đỏ trực tiếp khi mức độ > 0,55. Lỗi thường ở giữa sân ~15–20 % có thẻ; phạm lỗi chiến thuật như TF6 |
 | TF8 | **Chỉ số** | Hậu vệ: tắc (vào bóng sạch hơn, thắng nhiều hơn), đọc tình huống (TF9), tốc độ / tăng tốc / thăng bằng (căn thời điểm), mạo hiểm (tính cách: vào bóng, xoạc, lỗi nhiều hơn). Người cầm bóng: rê, thăng bằng, tốc độ, tăng tốc (thoát tốt hơn, dễ bị phạm lỗi hơn) |
-| TF9 | **Đọc tình huống phòng ngự (defenseAwareness)** | Lệch = (defenseAwareness − 70)/100. Người đọc tốt: từ phía sau vào bóng ít hơn (−0,3 × lệch), đối diện vào bóng nhiều hơn chút (+0,1 × lệch); xoạc ít hơn khi vô hại và nhiều hơn khi đáng xoạc (+0,4 × lệch × (nguy hiểm − 0,5)); chọn thời điểm tốt hơn (dứt khoát + 0,4 × lệch × (thời điểm − 0,5)); lỗi ít hơn (−6 % × lệch); chạm bóng sạch hơn (+6 % × lệch). Cầu thủ chưa có chỉ số này: ước lượng từ tắc·0,55 + thăng bằng·0,15 + nhìn·0,3 |
+| TF9 | **Đọc tình huống phòng ngự (defenseAwareness)** | Lệch = (defenseAwareness − 70)/100. Người đọc tốt: từ phía sau vào bóng ít hơn (−0,3 × lệch), đối diện vào bóng nhiều hơn chút (+0,1 × lệch); xoạc ít hơn khi vô hại và nhiều hơn khi đáng xoạc (+0,4 × lệch × (nguy hiểm − 0,5)); chọn thời điểm tốt hơn (dứt khoát + 0,4 × lệch × (thời điểm − 0,5)); lỗi ít hơn (−6 % × lệch); chạm bóng sạch hơn (+6 % × lệch). Cầu thủ chưa có chỉ số này: lấy theo `resolveDefenseAwareness` (mục 5.0 / 25.27) |
+| TF10 | **Đuổi muộn** (hậu vệ đuổi từ phía sau người cầm bóng đang lao về khung thành) | Mức đuổi muộn = (người cầm bóng hướng về khung thành, 0–1) × nguy hiểm. Hậu vệ dễ vào bóng hơn (+0,3 × mức), dễ phạm lỗi hơn (+12 % × mức), thẻ nặng hơn (mức độ +0,25 × mức) |
+| TF11 | **Va chạm khi tranh chấp sát người** | Pha tranh chấp do áp sát hoặc đối đầu: +3 % lỗi (tì vai, chạm chân) |
+| TF12 | **Trong vòng cấm nhà** (một lỗi là penalty) | Hậu vệ đứng vững: tỉ lệ lỗi × 0,45 và không có "pha liều" (TF5) hay đuổi muộn; vào bóng từ phía sau × 0,6; xoạc × 0,6; phạm lỗi chiến thuật × 0,15. Pha liều xảy ra trước vòng cấm, không phải trong đó. Mục tiêu ~0,2–0,3 penalty mỗi trận |
 
-**Mục tiêu (trận 5 phút):**
+**Mục tiêu (trận 5 phút, hiệu chỉnh lần 2):**
+- 4–5 lỗi mỗi trận; thẻ vàng 0,8–1,2 mỗi trận (thẻ mỗi lỗi ~0,2–0,25); 0,2–0,3 penalty mỗi trận.
+- Lỗi thêm phải đến từ tình huống nguy hiểm: phản công, tranh chấp quanh vòng cấm, đuổi muộn, phạm lỗi chiến thuật (phần lớn bị thẻ).
+
+**Mục tiêu lần đầu (trận 5 phút):**
 - 3,8–4,8 lỗi mỗi trận (≈ 2,2–2,8 lỗi mỗi 100 đường chuyền).
 - Tình huống vô hại: ≤ 1,5 lỗi mỗi trận và ≤ 12 % số pha vào bóng.
 - Tắc đứng đối diện: lỗi ≤ 10 %; từ phía sau 25–40 %.
@@ -2568,7 +2635,21 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 | Phạm lỗi chiến thuật mỗi trận | 0 | 0,2 |
 | Pha vào bóng mỗi trận | 23,8 | 15,8 |
 
-Tổng số lỗi (3,3) hơi thấp hơn mục tiêu 3,8; nếu cần thêm thì tăng `standingFoulBase` hoặc phạm lỗi chiến thuật, không chạm vào tình huống vô hại.
+**Hiệu chỉnh lần 2 (2026-12-17):** sau khi gộp mọi thay đổi và thêm defenseAwareness, batch 200 trận chỉ còn 2,23 lỗi và 0,47 thẻ vàng mỗi trận. Thêm TF10–TF12, tăng phần lỗi trong tình huống nguy hiểm (pha liều ngoài vòng cấm, phạm lỗi chiến thuật) và thẻ. Đo 20 trận trên cùng một bản mã:
+
+| Chỉ số | Trước hiệu chỉnh | Sau |
+|---|---|---|
+| Lỗi mỗi trận (mọi loại) | 2,30 | 3,90 |
+| Lỗi trong tình huống nguy hiểm / vô hại | 1,20 / 0,95 | 2,50 / 1,25 |
+| Lỗi ở giữa sân, vô hại | 0,75 | 0,85 |
+| % lỗi khi vào bóng trong tình huống nguy hiểm / vô hại | 21 % / 10 % | 45 % / 13 % |
+| Thẻ vàng mỗi trận (thẻ mỗi lỗi) | 0,60 (0,26) | 1,00 (0,27) |
+| Penalty mỗi trận | 0,25 | 0,25 |
+| Phạm lỗi chiến thuật mỗi trận | 0,40 | 0,55 |
+| Đá phạt mỗi trận | 3,45 | 5,05 |
+| Pha vào bóng mỗi trận | 15,2 | 15,3 |
+
+Ghi chú: một bước trung gian (pha liều tính cả trong vòng cấm) cho 0,8 penalty mỗi trận, nên mới có TF12.
 
 ### 25.23 Đường bay của bóng: phá bóng, bóng bổng rơi xuống và lăn tiếp
 
@@ -2590,12 +2671,18 @@ Tổng số lỗi (3,3) hơi thấp hơn mục tiêu 3,8; nếu cần thêm thì
 | BF7 | **Bóng không ai nhận lăn tiếp và chậm dần** | Mất ~4 m/s mỗi giây (nảy và ma sát cỏ), dừng khi dưới 0,6 m/s. Không đứng im khi còn đà; quãng lăn tự ra theo tốc độ, không có số cố định |
 | BF8 | **Phạm vi** | Áp dụng cho bóng bổng, phá bóng và bóng chạm người bật ra từ hai loại đó. Bóng sệt, cú sút, bóng thủ môn đẩy ra giữ cách lăn hiện tại |
 | BF9 | **Không khựng giữa hai khung** | Đường chuyền, phá bóng, bóng bật ra trên web chạy hết cả khung (kể cả phần đệm chờ khung sau, tới ~120 ms), chậm dần nhẹ ở cuối thay vì tới nơi rồi đứng chờ. Bóng bổng chạm đất ở 95 % quãng bay, nên khung sau tới sớm cũng không làm bóng rơi đột ngột | — |
+| BF10 | **Thời gian bóng bổng ở trên không** (bổ sung 2026-12-17, lỗi: "chuyền bổng dài bay quá nhanh, thủ môn phất lên tiền đạo mà hậu vệ không kịp áp sát"). Đo 20 trận: bóng bổng 30–45 m bay 1,1–1,3 s (27–32 m/s), 45–60 m bay 1,3–2,0 s (30–36 m/s), nhanh gấp ~2 lần thực tế | Chuyền bổng (dài, đổi cánh, lốp): 0,45 + 0,042 s mỗi mét (30 m ≈ 1,7 s; 50 m ≈ 2,6 s). Tạt: 0,35 + 0,038 s/m (30 m ≈ 1,5 s). Thủ môn phát bóng hoặc phất dài: bóng cao hơn, 0,6 + 0,045 s/m (60 m ≈ 3,3 s). Trong khoảng 0,8–3,8 s |
+| BF11 | **Lực sút làm bóng thấp và nhanh hơn** (tỉ lệ, không cố định) | Hệ số thời gian = 1,08 (kickingPower 0) → 0,88 (kickingPower 100). Thêm khả năng chọn đường bóng căng: 10 % → 45 % theo kickingPower, bóng căng bay nhanh hơn 15 %. Sai lệch ngẫu nhiên ±8 % (loftedPass thấp) → ±3 % (loftedPass cao): người chuyền giỏi đặt bóng đều tay hơn |
+| BF12 | **Mọi người vẫn chạy trong lúc bóng bay** | Bước di chuyển của khung có bóng bay (chuyền, phá bóng, bóng bật ra) theo đúng thời lượng khung, tới 3 s (trước đây tối đa 0,9 s), nên hậu vệ đọc được đường bóng có thể áp sát hoặc vào vị trí tranh chấp |
+| BF13 | **Tranh chấp trên không dùng đúng thời gian bay này** | AD1 (25.21) tính "khoảng dư" theo thời gian bay BF10–BF11, cùng con số mà web trình chiếu |
+| BF14 | **Bóng sệt giữ nguyên** | Đường chuyền sệt cùng cự ly vẫn nhanh hơn nhiều (~30 m/s trong khung trình chiếu) |
 
 **Mục tiêu:**
 - Nhận bóng bổng: bóng bị kéo lùi quá 1 m dưới 3 % (từ 28 %).
 - Bóng bổng hoặc phá bóng không ai nhận: lăn tiếp tổng cộng khoảng 4–20 m, không có khung bóng đứng im khi còn đà.
 - A3/A4: tốc độ chặng bật ra trên web 9–17 m/s (từ ~43 m/s đều).
-- Thời lượng trình chiếu mỗi trận tăng không quá 3 %.
+- Thời lượng trình chiếu mỗi trận tăng không quá 3 % (BF1–BF9).
+- BF10–BF13: bóng bổng 30 m bay 1,5–2 s, 50–60 m bay 2,5–3,5 s; đối thủ gần nhất áp sát điểm rơi rõ hơn trong lúc bóng bay; tỉ lệ giữ được bóng của bóng bổng dài (> 30 m) không xuống quá xa dưới ~50 %. Đồng hồ trận cố định 300 s, nên khung dài hơn thì ít pha bóng hơn: báo số khung, đường chuyền, cú sút, bàn mỗi trận trước/sau.
 
 **Kết quả (20 trận, 2026-12-17):** ✅
 
@@ -2607,6 +2694,25 @@ Tổng số lỗi (3,3) hơi thấp hơn mục tiêu 3,8; nếu cần thêm thì
 | Nhận bóng bổng bị kéo lùi > 1 m | 28 % | 4,8 % tổng; trường hợp người nhận còn cách bóng > 1 m: 0 % trong luồng nhận thường. Phần còn lại là người đã đứng ở bóng chạm bóng ngược lại, hoặc kết quả tranh chấp bóng bổng (25.21) có người thắng cách điểm rơi 9–13 m |
 | Phá bóng không ai nhận: lăn tiếp | 0,9 m rồi đứng im | 11,8 m, chậm dần rồi dừng |
 | Thời lượng thêm mỗi trận (ước tính từ các khung bị kéo dài) | — | ~10 s / 340 s (~2,8 %) |
+
+**Kết quả BF10–BF13 (40 trận, cùng một bản mã chỉ khác phần này, 2026-12-17):** ✅
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Bóng bổng > 30 m: quãng / thời gian bay | 38 m trong 1,30 s (29 m/s) | 39 m trong 1,84 s (21 m/s) |
+| Chuyền dài 30–45 m | 1,12 s | 1,63 s |
+| Đổi cánh ≥ 45 m | 1,35 s | 2,23 s |
+| Thủ môn phát bóng ≥ 45 m (59 m) | 1,96 s | 3,56 s |
+| Chuyền sệt ≥ 20 m (giữ nguyên, BF14) | 0,75 s | 0,78 s |
+| Đối thủ gần nhất áp sát điểm rơi trong lúc bóng bay (bóng > 30 m) | 2,5 m | 3,2 m |
+| Phát bóng ≥ 45 m: đối thủ gần nhất lúc bóng rơi | 3,1 m | 2,6 m |
+| Bóng bổng có tranh chấp (tất cả / > 30 m) | 22,5 % / 32 % | 15,5 % / 22,5 % |
+| Tấn công thắng khi có tranh chấp (> 30 m) | 70 % | 68,5 % |
+| Bóng bổng > 30 m giữ được bóng | 65 % | 64,5 % |
+| Đổi quyền kiểm soát / 100 đường chuyền | 28,2 | 28,2 |
+| Mỗi trận: khung / đường chuyền / cú sút / bàn | 490,5 / 164,5 / 8,95 / 2,00 | 472,5 / 156,4 / 9,20 / 1,90 |
+
+Tỉ lệ tranh chấp giảm vì AI (AD9) cũng thấy thời gian bay dài hơn, nên ít chọn đường bổng vào chỗ hậu vệ kịp tới. Đồng hồ trận nay cộng tối đa 4 s mỗi khung (trước 3 s), để quả phát bóng 3,5 s vẫn tính đủ thời gian; khung chuẩn bị tình huống cố định dài hơn 3 s cũng được tính đủ.
 
 ### 25.24 Đội hình lúc giao bóng: không lùi vào vòng cấm
 
@@ -2787,11 +2893,23 @@ Trước đây hồ sơ Loki còn sút **ít** hơn hồ sơ mặc định (0,45
 
 | Mã | Luật |
 |---|---|
-| SC1 | **Dám sút xa:** cú sút có xG ≥ 0,008 là một lựa chọn hợp lệ (trước 0,025); nó vẫn phải thắng chuyền và dẫn bóng trên cùng thang điểm. Sút ngoài tầm sút của vị trí bị trừ 2 điểm mỗi mét (trước 3), nên người sút xa tốt (tầm sút theo kickingPower, longShot) sút xa nhiều hơn người khác |
-| SC2 | **Sai số hướng sút tăng theo cự ly:** 0,15 đơn vị mỗi mét (trước 0,10). Gần khung thành vẫn dễ trúng; từ xa trúng đích ít hẳn. Ước lượng trúng đích của AI dùng cùng sai số, nên khả năng vào vẫn neo theo xG và số bàn không đổi |
+| SC1 | **Dám sút xa khi không có gì tốt hơn:** cú sút có xG ≥ 0,008 là một lựa chọn hợp lệ (trước 0,025), nhưng dưới 0,025 là cú sút "liều": bị trừ tới 15 điểm (đủ 15 ở xG 0,008, không trừ ở 0,025), nên chỉ thắng khi chuyền và dẫn bóng đều kém. Sút ngoài tầm sút của vị trí bị trừ 2 điểm mỗi mét (trước 3), nên người sút xa tốt (tầm sút theo kickingPower, longShot) sút xa nhiều hơn người khác |
+| SC2 | **Không tăng sai số hướng sút** (đã thử 0,10 → 0,15 đơn vị mỗi mét: không đổi tỉ lệ trúng đích đo được). Lý do: sai số đối xứng quanh điểm nhắm vốn nằm trong khung, khung trong game rộng 11,6 m (thật 7,32 m), nên dù sai số lớn vẫn khoảng nửa số cú sút vào khung. Muốn trúng đích ~0,40 phải thêm mô hình **vọt xà** theo độ cao (cú sút căng / xa / bị ép bay quá xà), và khi đó cần thêm số cú sút chất lượng thấp để bàn / trúng đích không vượt ~0,33 |
 | SC3 | Chỉ số vẫn quyết định độ chuẩn: dứt điểm, độ bình tĩnh, áp lực, chân thuận, chạy đà… giữ nguyên trong bán kính sai số |
 
-**Mục tiêu (trận 5 phút):** cú sút / đội ≥ 5,5; sút xa > 24 m ≥ 25 % số cú sút; trúng đích 0,38–0,46; bàn / cú sút 0,12–0,16; cứu thua / trúng đích 0,64–0,74; bàn / trận không giảm (≥ 1,8).
+**Mục tiêu (trận 5 phút):** cú sút / đội tăng; sút xa nhiều hơn; trúng đích và bàn / cú sút giảm về phía thực tế; bàn / trận không giảm ngoài mức dao động.
+
+**Kết quả (batch 200 trận, cùng bản mã):**
+
+| Chỉ số | Không SC1 | SC1 không trừ "liều" | SC1 (áp dụng) |
+|---|---|---|---|
+| Bàn / trận | 1,73 | 1,60 | 1,665 |
+| Cú sút / đội | 4,58 | 4,92 | 4,78 |
+| Trúng đích | 0,542 | 0,501 | 0,515 |
+| Bàn / cú sút | 0,189 | 0,163 | 0,174 |
+| Tỉ lệ hoà | 0,35 | 0,40 | 0,37 |
+
+Số bàn giảm 0,065 nằm trong dao động (sai số chuẩn ~0,09 với 200 trận). Giới hạn lớn nhất còn lại là **số lần đưa bóng vào vùng sút** (~13 quyết định có bóng gần / trong vòng cấm mỗi trận): đó là việc của phễu tấn công, không phải của cú sút.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

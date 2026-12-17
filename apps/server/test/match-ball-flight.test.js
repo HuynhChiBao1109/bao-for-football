@@ -162,6 +162,69 @@ test("BF5: the receiver meets the ball beyond where it landed, never pulls it ba
   );
 });
 
+const {
+  LOFTED_FLIGHT_BALANCE,
+  getKickFlightScale,
+  getLoftedFlightSeconds,
+} = require("../src/modules/match/match-ball-flight.util.ts");
+const {
+  getMatchActionDurationMs,
+  getMatchMovementDeltaSeconds,
+} = require("../src/modules/match/match-flow.util.ts");
+const { getFlightSeconds } = require("../src/modules/match/match-aerial-duel.util.ts");
+
+test("BF10: a lofted ball hangs ~1.5–2 s over 30 m and ~2.5–3.5 s over 50–60 m", () => {
+  const thirty = getLoftedFlightSeconds(30, "lofted");
+  const fifty = getLoftedFlightSeconds(50, "lofted");
+  const goalKick = getLoftedFlightSeconds(60, "keeper");
+  assert.ok(thirty >= 1.5 && thirty <= 2, `30 m ${thirty}`);
+  assert.ok(fifty >= 2.4 && fifty <= 3.2, `50 m ${fifty}`);
+  assert.ok(goalKick >= 3 && goalKick <= 3.6, `goal kick 60 m ${goalKick}`);
+  assert.ok(getLoftedFlightSeconds(30, "cross") < thirty, "a cross is whipped in quicker");
+  assert.ok(getLoftedFlightSeconds(40, "keeper") > getLoftedFlightSeconds(40, "lofted"));
+  assert.equal(getLoftedFlightSeconds(500, "keeper"), LOFTED_FLIGHT_BALANCE.maxSeconds);
+});
+
+test("BF11: a stronger kick flies flatter and quicker; a good lofted passer is more even", () => {
+  const random = seeded(23);
+  const weak = mean(600, () => getKickFlightScale({ kickingPower: 30, loftedPass: 60, random }));
+  const strong = mean(600, () => getKickFlightScale({ kickingPower: 90, loftedPass: 60, random }));
+  assert.ok(strong < weak - 0.08, `strong ${strong} vs weak ${weak}`);
+  const spreadOf = (loftedPass) => {
+    const passRandom = seeded(loftedPass + 1);
+    const values = Array.from({ length: 400 }, () =>
+      getKickFlightScale({ kickingPower: 0, loftedPass, random: passRandom }),
+    );
+    // kickingPower 0 still drives some balls: compare only the floated ones.
+    const floated = values.filter((value) => value > 0.98);
+    return Math.max(...floated) - Math.min(...floated);
+  };
+  assert.ok(spreadOf(95) < spreadOf(20), "a precise passer weights it more evenly");
+});
+
+test("BF10/BF14: the pass frame follows the flight; a ground pass stays much quicker", () => {
+  const lofted = getMatchActionDurationMs({ kind: "pass", distance: 40, style: "long", meters: 40 });
+  const ground = getMatchActionDurationMs({ kind: "pass", distance: 40, style: "short" });
+  assert.equal(lofted, Math.round(getLoftedFlightSeconds(40, "lofted") * 1000));
+  assert.ok(ground < lofted * 0.6, `ground ${ground} vs lofted ${lofted}`);
+  const keeper = getMatchActionDurationMs({ kind: "pass", distance: 55, style: "long", meters: 55, isKeeper: true });
+  assert.ok(keeper > 2900, `keeper long kick ${keeper}`);
+});
+
+test("BF12: players keep running for the whole flight of a long ball", () => {
+  const flight = getMatchMovementDeltaSeconds({ durationMs: 3000, isOpenPlay: true, baseTickSeconds: 0.1, isBallFlight: true });
+  const other = getMatchMovementDeltaSeconds({ durationMs: 3000, isOpenPlay: true, baseTickSeconds: 0.1 });
+  assert.ok(flight > 2 && other <= 0.9, `flight ${flight} other ${other}`);
+});
+
+test("BF13: the aerial duel reads the same flight time as the pass frame", () => {
+  const from = { x: 50, y: 90 };
+  const landing = { x: 50, y: 52 };
+  const meters = Math.hypot(0, (landing.y - from.y) * 1.05);
+  assert.equal(getFlightSeconds({ from, landing, flightSeconds: 2.4 }), 2.4);
+  assert.ok(Math.abs(getFlightSeconds({ from, landing, passStyle: "long" }) - getLoftedFlightSeconds(meters, "lofted")) < 1e-9);
+});
+
 // --- whole matches ----------------------------------------------------------
 
 const LOFTED = new Set(["long", "lob", "cross", "switch"]);
@@ -181,6 +244,8 @@ test("BF5 in play: a received lofted pass is not pulled back to the receiver", (
       if (pass.highlight.event !== 35 || !LOFTED.has(String(pass.highlight.passStyle ?? ""))) continue;
       if (/^C/.test(String(pass.highlight.outcome ?? ""))) continue;
       if (next.ball.ownerPlayerId == null || next.highlight.event !== 39) continue;
+      // Only the plain control: a first-time turn or dribble may go back on purpose.
+      if (!/nhan bong|khong che/.test(String(next.highlight.label ?? ""))) continue;
       const from = { x: pass.ball.fromX, y: pass.ball.fromY };
       const landing = { x: pass.ball.x, y: pass.ball.y };
       const length = meters(from, landing);

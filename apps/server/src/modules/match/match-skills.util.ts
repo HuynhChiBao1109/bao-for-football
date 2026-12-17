@@ -68,17 +68,177 @@ const SKILL_META: Record<
     triggerThreshold: 0.34,
     attackRole: ["DM", "CDM", "CM", "LCM", "RCM", "CAM", "CB"],
   },
+  [EPlayerSkill.IRON_GRIP]: {
+    label: "Iron Grip",
+    triggerThreshold: 0.3,
+    attackRole: ["GK"],
+  },
+  [EPlayerSkill.ARC_CROSS]: {
+    label: "Arc Cross",
+    triggerThreshold: 0.32,
+    attackRole: ["RB", "LB", "RWB", "LWB", "RM", "LM", "RW", "LW", "FB"],
+  },
+  [EPlayerSkill.CRESCENT_SHOT]: {
+    label: "Crescent Shot",
+    triggerThreshold: 0.34,
+    attackRole: ["LW", "RW", "LM", "RM", "CAM", "ST", "LST", "RST", "CF", "SS"],
+  },
 };
 
-export type SkillPhase = "shoot" | "dribble" | "tackle" | "build_up";
+export type SkillPhase = "shoot" | "dribble" | "tackle" | "build_up" | "save" | "cross";
 
 /** Which skills can fire in which situation, in priority order. */
 const SKILLS_BY_PHASE: Record<SkillPhase, EPlayerSkill[]> = {
-  shoot: [EPlayerSkill.KAISER_SHOT, EPlayerSkill.SHOOT_THUNDER],
+  shoot: [EPlayerSkill.KAISER_SHOT, EPlayerSkill.SHOOT_THUNDER, EPlayerSkill.CRESCENT_SHOT],
   dribble: [EPlayerSkill.LIGHTNING_DRIBBLE, EPlayerSkill.DRIBBLE_MAGIC],
   tackle: [EPlayerSkill.TANK_TACKLE],
   build_up: [EPlayerSkill.EAGLE_EYE],
+  save: [EPlayerSkill.IRON_GRIP],
+  cross: [EPlayerSkill.ARC_CROSS],
 };
+
+/** logic.md 8.5 IG1–IG5: Iron Grip, the keeper's spectacular save. */
+export const IRON_GRIP_BALANCE = Object.freeze({
+  /** Charge per second, and per shot on target he faces. */
+  passiveChargePerSecond: 1,
+  chargePerShotFaced: 15,
+  /** IG2: only a real threat is worth the skill. */
+  minGoalChance: 0.08,
+  maxMeters: 20,
+  /** IG3: rescue = base + (keeper quality − pivot) / scale, within [min, max]. */
+  rescueBase: 0.3,
+  rescuePivot: 75,
+  rescueScale: 60,
+  minRescue: 0.15,
+  maxRescue: 0.7,
+  /** IG5: skill shots are harder to stop. */
+  thunderPenalty: 0.15,
+  kaiserPenalty: 0.1,
+  /** IG4: extra share of the remaining catch chance. */
+  catchBase: 0.35,
+  catchScale: 80,
+  minCatchBoost: 0.2,
+  maxCatchBoost: 0.65,
+});
+
+/** IG3 / IG5: chance that Iron Grip saves a shot that would have gone in. */
+export function getIronGripRescueChance(input: {
+  /** gkKeeping·0.44 + gkReflex·0.34 + gkDiving·0.22, the engine's keeper quality. */
+  keeperQuality: number;
+  shotSkill?: EPlayerSkill | null;
+}): number {
+  const balance = IRON_GRIP_BALANCE;
+  const skillPenalty =
+    input.shotSkill === EPlayerSkill.SHOOT_THUNDER
+      ? balance.thunderPenalty
+      : input.shotSkill === EPlayerSkill.KAISER_SHOT
+        ? balance.kaiserPenalty
+        : 0;
+  return clamp(
+    balance.rescueBase + (input.keeperQuality - balance.rescuePivot) / balance.rescueScale - skillPenalty,
+    balance.minRescue,
+    balance.maxRescue,
+  );
+}
+
+/** IG4: the catch chance once Iron Grip has stopped the shot. */
+export function getIronGripCatchChance(baseCatchChance: number, gkKeeping: number): number {
+  const balance = IRON_GRIP_BALANCE;
+  const boost = clamp(
+    balance.catchBase + (gkKeeping - balance.rescuePivot) / balance.catchScale,
+    balance.minCatchBoost,
+    balance.maxCatchBoost,
+  );
+  const base = clamp(baseCatchChance, 0, 1);
+  return base + (1 - base) * boost;
+}
+
+/** logic.md 8.5 AC1–AC4: Arc Cross, the whipped lofted cross. */
+export const ARC_CROSS_BALANCE = Object.freeze({
+  passiveChargePerSecond: 0.9,
+  chargePerLoftedPass: 12,
+  /** AC2: from wide, near enough to the goal, landing in front of it. */
+  minWidthUnits: 18,
+  /** Deep "early" crosses count: a full-back whips it in from around halfway. */
+  maxGoalMeters: 62,
+  maxTargetGoalMeters: 28,
+  /** AC3: landing spread share = base − loftedPass/100 × slope. */
+  spreadBase: 0.55,
+  spreadSlope: 0.25,
+  minSpreadShare: 0.2,
+  /** AC4: logit added to the attacker's aerial-duel odds. */
+  duelBonus: 0.6,
+});
+
+/** AC3: how much of the normal landing spread an Arc Cross keeps. */
+export function getArcCrossSpreadShare(loftedPass: number): number {
+  const balance = ARC_CROSS_BALANCE;
+  return clamp(
+    balance.spreadBase - (clamp(loftedPass, 0, 100) / 100) * balance.spreadSlope,
+    balance.minSpreadShare,
+    1,
+  );
+}
+
+/** AC2: is this a crossing spot for Arc Cross? */
+export function isArcCrossSpot(input: {
+  ballX: number;
+  goalMeters: number;
+  /** Metres from the landing spot to the goal. */
+  targetGoalMeters: number;
+}): boolean {
+  return (
+    Math.abs(input.ballX - 50) >= ARC_CROSS_BALANCE.minWidthUnits &&
+    input.goalMeters <= ARC_CROSS_BALANCE.maxGoalMeters &&
+    input.targetGoalMeters <= ARC_CROSS_BALANCE.maxTargetGoalMeters
+  );
+}
+
+/** logic.md 8.5 TV1–TV5: Crescent Shot, the outside-of-the-foot curler. */
+export const CRESCENT_SHOT_BALANCE = Object.freeze({
+  /** TV1: from the inside channel or the flank, not straight in front of goal. */
+  minWidthUnits: 5,
+  maxMeters: 28,
+  /** TV3 */
+  errorShare: 0.6,
+  openGoalExponent: 0.4,
+  catchShare: 0.6,
+  goalBonus: 0.1,
+  /** TV4: bulge of the curve, units: distance × share within [min, max]. */
+  bulgeShare: 0.22,
+  minBulge: 4.5,
+  maxBulge: 7.5,
+  /** TV5: cut-inside lane value per unit of cutInsideBias above 1. */
+  cutInsideBiasValue: 0.5,
+});
+
+/** TV1: is the shooter wide enough for the curler to make sense? */
+export function isCrescentShotSpot(input: { ballX: number; goalMeters: number }): boolean {
+  return (
+    Math.abs(input.ballX - 50) >= CRESCENT_SHOT_BALANCE.minWidthUnits &&
+    input.goalMeters <= CRESCENT_SHOT_BALANCE.maxMeters
+  );
+}
+
+/**
+ * TV4: the banana curve. The ball bulges out beyond the far post, on the side
+ * it travels toward, then bends back in; `bulge` is in pitch units.
+ */
+export function getCrescentCurve(input: {
+  from: TrajectoryPoint;
+  aim: TrajectoryPoint;
+}): { curveSide: number; curveStrength: number } {
+  const lateral = Math.sign(input.aim.x - input.from.x) || (input.from.x <= 50 ? 1 : -1);
+  const length = Math.hypot(input.aim.x - input.from.x, input.aim.y - input.from.y);
+  return {
+    curveSide: lateral,
+    curveStrength: clamp(
+      length * CRESCENT_SHOT_BALANCE.bulgeShare,
+      CRESCENT_SHOT_BALANCE.minBulge,
+      CRESCENT_SHOT_BALANCE.maxBulge,
+    ),
+  };
+}
 
 /** AM is the same position as CAM; the lists only name CAM. */
 const ROLE_ALIASES: Record<string, string> = { AM: "CAM", LAM: "CAM", RAM: "CAM" };
@@ -186,6 +346,22 @@ export function resolveSkillActivation(
       label: SKILL_META[skill].label,
       attackBonus: 32 + context.actorFinish * 0.2,
       defensePenalty: keeperStability * 0.62,
+      event: EMatchEvent.SKILL_USED,
+    };
+  }
+
+  if (
+    skill === EPlayerSkill.IRON_GRIP ||
+    skill === EPlayerSkill.ARC_CROSS ||
+    skill === EPlayerSkill.CRESCENT_SHOT
+  ) {
+    // logic.md 8.5: their effects live where they act (shot resolver, lofted
+    // landing, aerial duel); here they only carry the label.
+    return {
+      skill,
+      label: SKILL_META[skill].label,
+      attackBonus: 0,
+      defensePenalty: 0,
       event: EMatchEvent.SKILL_USED,
     };
   }

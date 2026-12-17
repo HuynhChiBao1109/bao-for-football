@@ -116,7 +116,8 @@ test("pass and shot presentation duration follows distance and action style", ()
   assert.ok(oneTouch < shortPass);
   assert.ok(shortPass < switchPass);
   assert.ok(closeShot < parriedShot);
-  assert.ok(oneTouch >= 420 && switchPass <= 1_350);
+  // logic.md 25.23 BF10: a ~47 m switch hangs ~2.4 s, not a ground pass's pace.
+  assert.ok(oneTouch >= 420 && switchPass >= 1_800 && switchPass <= 3_800);
   assert.ok(shortPass >= 520 && closeShot >= 560);
 });
 

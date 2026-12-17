@@ -67,6 +67,8 @@ export type LoftedSpreadInput = {
   weakFoot: number;
   /** Passer speed, pitch units per second. */
   passerSpeed: number;
+  /** logic.md 8.5 AC3: share of the spread kept (Arc Cross); 1 when absent. */
+  spreadShare?: number;
 };
 
 /** LP1: sigma of the landing error along the ball's line and across it, metres. */
@@ -85,7 +87,8 @@ export function getLoftedLandingSpread(input: LoftedSpreadInput) {
     skillFactor *
     (1 + model.pressureFactor * clamp(input.pressure, 0, 1)) *
     (1 + model.weakFootFactor * clamp(input.weakFoot, 0, 1)) *
-    (1 + model.runningFactor * clamp(input.passerSpeed / model.runningSpeed, 0, 1));
+    (1 + model.runningFactor * clamp(input.passerSpeed / model.runningSpeed, 0, 1)) *
+    clamp(input.spreadShare ?? 1, 0, 1);
   return { along, lateral: along * model.lateralShare, lengthMeters };
 }
 

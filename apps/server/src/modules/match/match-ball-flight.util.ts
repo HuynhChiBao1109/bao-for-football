@@ -47,6 +47,70 @@ export const BALL_FLIGHT_BALANCE = Object.freeze({
   carryOffsetUnits: 0.65,
 });
 
+/** logic.md 25.23 BF10–BF11: how long a lofted ball is in the air. */
+export type LoftedFlightKind = "lofted" | "cross" | "keeper";
+
+export const LOFTED_FLIGHT_BALANCE = Object.freeze({
+  /** BF10: seconds = base + perMeter × metres. */
+  lofted: { base: 0.45, perMeter: 0.042 },
+  cross: { base: 0.35, perMeter: 0.038 },
+  keeper: { base: 0.6, perMeter: 0.045 },
+  minSeconds: 0.8,
+  maxSeconds: 3.8,
+  /** BF11: time factor for kickingPower 0 and 100. */
+  weakKickScale: 1.08,
+  strongKickScale: 0.88,
+  /** BF11: chance of a driven, flatter ball for kickingPower 0 and 100. */
+  drivenChanceMin: 0.1,
+  drivenChanceMax: 0.45,
+  drivenScale: 0.85,
+  /** BF11: random spread (±) for loftedPass 0 and 100. */
+  spreadWorst: 0.08,
+  spreadBest: 0.03,
+});
+
+const LOFTED_STYLES = new Set(["long", "lob", "cross", "switch"]);
+
+export function isLoftedFlightStyle(style: string | null | undefined): boolean {
+  return style != null && LOFTED_STYLES.has(style);
+}
+
+/** BF10: the kind of flight a lofted pass of this style by this passer has. */
+export function getLoftedFlightKind(style: string, isKeeper: boolean): LoftedFlightKind {
+  if (isKeeper) return "keeper";
+  return style === "cross" ? "cross" : "lofted";
+}
+
+/** BF10: base time in the air (s) of a lofted ball over `meters`. */
+export function getLoftedFlightSeconds(meters: number, kind: LoftedFlightKind): number {
+  const balance = LOFTED_FLIGHT_BALANCE;
+  const shape = balance[kind];
+  return Math.min(
+    balance.maxSeconds,
+    Math.max(balance.minSeconds, shape.base + shape.perMeter * Math.max(0, meters)),
+  );
+}
+
+/**
+ * BF11: a stronger kick flies flatter and quicker, sometimes driven; a good
+ * lofted passer weights it more evenly. Multiplies the BF10 time.
+ */
+export function getKickFlightScale(input: {
+  kickingPower: number;
+  loftedPass: number;
+  random: () => number;
+}): number {
+  const balance = LOFTED_FLIGHT_BALANCE;
+  const power = Math.min(1, Math.max(0, input.kickingPower / 100));
+  const touch = Math.min(1, Math.max(0, input.loftedPass / 100));
+  const strength = balance.weakKickScale + (balance.strongKickScale - balance.weakKickScale) * power;
+  const drivenChance =
+    balance.drivenChanceMin + (balance.drivenChanceMax - balance.drivenChanceMin) * power;
+  const driven = input.random() < drivenChance ? balance.drivenScale : 1;
+  const spread = balance.spreadWorst + (balance.spreadBest - balance.spreadWorst) * touch;
+  return strength * driven * (1 + (input.random() * 2 - 1) * spread);
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const lerp = (from: number, to: number, alpha: number) => from + (to - from) * alpha;
 const spread = (random: BallFlightRandom, share: number) => 1 + (random() * 2 - 1) * share;

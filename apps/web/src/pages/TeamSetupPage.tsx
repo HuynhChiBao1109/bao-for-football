@@ -9,6 +9,8 @@ import { DEFAULT_CLUB_IMAGE, resolveClubImage } from '../lib/referenceImage';
 import type { Club, ClubPlayerPreview } from '../types';
 
 function playerOverall(player: ClubPlayerPreview): number {
+  // logic.md 5.8: the server's position OVR, the same number the club page shows.
+  if (Number.isFinite(player.overall)) return Math.round(Number(player.overall));
   const values = [
     player.lowPass,
     player.loftedPass,

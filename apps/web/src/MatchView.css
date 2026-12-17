@@ -2076,6 +2076,72 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* logic.md 5.8: EXP and level-ups after the match. */
+.match-result-progress {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 14px;
+  border-radius: var(--r-control);
+  background: var(--rl-locker);
+  text-align: left;
+}
+
+.match-result-progress__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.match-result-progress__head span {
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.match-result-progress__head strong {
+  color: var(--rl-ok);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.match-result-progress ul {
+  display: grid;
+  gap: 2px;
+  max-height: 180px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.match-result-progress li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--rl-line);
+  font-size: var(--fs-small);
+}
+
+.match-result-progress li span {
+  color: var(--rl-floodlight);
+  font-weight: 600;
+}
+
+.match-result-progress li b {
+  color: var(--rl-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.match-result-progress li em {
+  grid-column: 1 / -1;
+  color: var(--rl-ok);
+  font-style: normal;
+  font-weight: 700;
+}
+
 .match-result-panel__error {
   margin: 12px 0 0;
   color: var(--rl-red-ink);

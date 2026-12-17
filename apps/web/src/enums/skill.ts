@@ -5,6 +5,12 @@ export const EPlayerSkill = {
   LIGHTNING_DRIBBLE: 4,
   KAISER_SHOT: 5,
   EAGLE_EYE: 6,
+  /** logic.md 8.5: keeper's spectacular save. */
+  IRON_GRIP: 7,
+  /** logic.md 8.5: whipped lofted cross. */
+  ARC_CROSS: 8,
+  /** logic.md 8.5: cut inside, outside-of-the-foot curler. */
+  CRESCENT_SHOT: 9,
 } as const;
 
 export type EPlayerSkill = (typeof EPlayerSkill)[keyof typeof EPlayerSkill];
@@ -36,6 +42,18 @@ export const SKILL_META: Record<
   [EPlayerSkill.EAGLE_EYE]: {
     name: 'Eagle Eye',
     image: '/skills/icons/eagle-eye.svg',
+  },
+  [EPlayerSkill.IRON_GRIP]: {
+    name: 'Iron Grip',
+    image: '/skills/icons/iron-grip.svg',
+  },
+  [EPlayerSkill.ARC_CROSS]: {
+    name: 'Arc Cross',
+    image: '/skills/icons/arc-cross.svg',
+  },
+  [EPlayerSkill.CRESCENT_SHOT]: {
+    name: 'Crescent Shot',
+    image: '/skills/icons/crescent-shot.svg',
   },
 };
 

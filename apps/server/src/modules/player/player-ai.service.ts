@@ -43,6 +43,62 @@ const PLAYER_AI_BY_KEY: Record<string, PlayerAiProfile> = {
   },
   isagi: ISAGI_AI_PROFILE,
   "isagi-yoichi": ISAGI_AI_PROFILE,
+  // logic.md 8.5: the four special players added on 2026-12-17.
+  "oren-kastell": {
+    code: "oren-kastell",
+    label: "Oren Kastell shot-stopper",
+    tendencies: {
+      ...DEFAULT_PLAYER_AI_PROFILE.tendencies,
+      defensiveWorkRate: 1.1,
+      riskTaking: 0.35,
+    },
+  },
+  "dario-brask": {
+    code: "dario-brask",
+    label: "Dario Brask ball-winning tank",
+    tendencies: {
+      ...DEFAULT_PLAYER_AI_PROFILE.tendencies,
+      defensiveWorkRate: 1.35,
+      stayForwardBias: 0,
+      passBias: 1.1,
+      dribbleBias: 0.8,
+      riskTaking: 0.55,
+      offBallRunBias: 0.8,
+    },
+  },
+  "tiago-marlen": {
+    code: "tiago-marlen",
+    label: "Tiago Marlen overlapping crosser",
+    tendencies: {
+      ...DEFAULT_PLAYER_AI_PROFILE.tendencies,
+      defensiveWorkRate: 1.05,
+      passBias: 1.15,
+      dribbleBias: 1.05,
+      riskTaking: 0.6,
+      offBallRunBias: 1.7,
+      boxInfiltrationBias: 0.05,
+      // logic.md 8.5 AC2b: crosses early and often.
+      crossBias: 1.6,
+    },
+  },
+  "caio-venturim": {
+    code: "caio-venturim",
+    label: "Caio Venturim inside-cutting curler",
+    tendencies: {
+      ...DEFAULT_PLAYER_AI_PROFILE.tendencies,
+      defensiveWorkRate: 0.55,
+      stayForwardBias: 0.6,
+      passBias: 0.85,
+      shootBias: 1.35,
+      dribbleBias: 1.3,
+      flairBias: 0.6,
+      riskTaking: 0.72,
+      offBallRunBias: 1.1,
+      boxInfiltrationBias: 0.15,
+      shootSkillChargeMultiplier: 1.15,
+      cutInsideBias: 1.7,
+    },
+  },
 };
 
 @Injectable()

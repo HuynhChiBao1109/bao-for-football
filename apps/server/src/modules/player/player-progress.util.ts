@@ -1,0 +1,389 @@
+/**
+ * logic.md 5.8: player EXP, levels and automatic stat growth.
+ *
+ * Pure functions only: the match service awards EXP with them at the end of a
+ * match, the match roster and the player card add the stored growth on top of
+ * the template stats.
+ */
+
+/** Engine stat keys that can grow (the stats of `players`, as the engine names them). */
+export const GROWTH_STAT_KEYS = [
+  "finish",
+  "heading",
+  "kickingPower",
+  "lowPass",
+  "loftedPass",
+  "vision",
+  "jumping",
+  "attackAwareness",
+  "defenseAwareness",
+  "tackle",
+  "balance",
+  "dribbling",
+  "acceleration",
+  "speed",
+  "stamina",
+  "gkKeeping",
+  "gkReflex",
+  "gkDiving",
+  "gkReach",
+] as const;
+
+export type GrowthStatKey = (typeof GROWTH_STAT_KEYS)[number];
+export type GrowthStats = Partial<Record<GrowthStatKey, number>>;
+
+export const PLAYER_PROGRESS_BALANCE = Object.freeze({
+  maxLevel: 30,
+  /** G2: OVR gained from level 1 to the max level. */
+  ovrGainAtMax: 10,
+  statCap: 99,
+  /** L1: EXP from level L to L + 1 = round(base + perLevel·L + square·L²). */
+  curve: { base: 30, perLevel: 8, square: 0.3 },
+  /** X1–X7: EXP sources of one match. */
+  exp: {
+    played: 50,
+    bench: 15,
+    win: 30,
+    draw: 15,
+    goal: 20,
+    assist: 12,
+    save: 3,
+    maxSaveExp: 15,
+    cleanSheetKeeper: 20,
+    cleanSheetDefender: 12,
+    /** X7: the total is multiplied by 1 ± spread. */
+    spread: 0.1,
+  },
+});
+
+// ─── Level curve (L1–L3) ────────────────────────────────────────────────────
+
+/** L1: EXP needed to go from `level` to `level + 1` (0 at the max level). */
+export function getExpForNextLevel(level: number): number {
+  if (level >= PLAYER_PROGRESS_BALANCE.maxLevel) return 0;
+  const { base, perLevel, square } = PLAYER_PROGRESS_BALANCE.curve;
+  return Math.round(base + perLevel * level + square * level * level);
+}
+
+/** Total EXP a player has when he reaches `level` (level 1 = 0). */
+export function getTotalExpForLevel(level: number): number {
+  let total = 0;
+  for (let current = 1; current < Math.min(level, PLAYER_PROGRESS_BALANCE.maxLevel); current += 1) {
+    total += getExpForNextLevel(current);
+  }
+  return total;
+}
+
+/** L3: EXP stops counting once the max level is reached. */
+export function getMaxTotalExp(): number {
+  return getTotalExpForLevel(PLAYER_PROGRESS_BALANCE.maxLevel);
+}
+
+export function getLevelForExp(totalExp: number): number {
+  let level = 1;
+  let remaining = Math.max(0, Math.floor(totalExp));
+  while (level < PLAYER_PROGRESS_BALANCE.maxLevel && remaining >= getExpForNextLevel(level)) {
+    remaining -= getExpForNextLevel(level);
+    level += 1;
+  }
+  return level;
+}
+
+export function getLevelProgress(totalExp: number) {
+  const level = getLevelForExp(totalExp);
+  const isMax = level >= PLAYER_PROGRESS_BALANCE.maxLevel;
+  return {
+    level,
+    isMax,
+    expInLevel: isMax ? 0 : Math.max(0, Math.floor(totalExp) - getTotalExpForLevel(level)),
+    expToNextLevel: getExpForNextLevel(level),
+    totalExp: Math.min(Math.max(0, Math.floor(totalExp)), getMaxTotalExp()),
+  };
+}
+
+// ─── OVR by position (G1) ───────────────────────────────────────────────────
+
+/** The card stats of the player card and how they come from the engine stats (logic.md 5.3). */
+const CARD_TO_ENGINE: Record<string, Partial<Record<GrowthStatKey, number>>> = {
+  finish: { finish: 1 },
+  heading: { heading: 1 },
+  kickingPower: { kickingPower: 1 },
+  lowPass: { lowPass: 1 },
+  loftedPass: { loftedPass: 1 },
+  vision: { vision: 1 },
+  jumping: { jumping: 1 },
+  attackingAwareness: { attackAwareness: 1 },
+  defensiveAwareness: { defenseAwareness: 1 },
+  duels: { tackle: 0.5, balance: 0.5 },
+  pace: { speed: 1 },
+  stamina: { stamina: 1 },
+  balance: { balance: 1 },
+  technique: { dribbling: 0.5, vision: 0.5 },
+  determination: { stamina: 0.5, balance: 0.5 },
+  strength: { balance: 1 },
+  standingTackle: { tackle: 1 },
+  slidingTackle: { tackle: 1 },
+  dribbling: { dribbling: 1 },
+  curve: { finish: 0.5, loftedPass: 0.5 },
+  gkParrying: { gkKeeping: 1 },
+  gkReflex: { gkReflex: 1 },
+  gkReach: { gkReach: 1 },
+};
+
+/**
+ * G1: position weights of the OVR, in card stats. Same table as
+ * apps/web/src/lib/lineupRating.ts POSITION_PROFILES: keep both in step.
+ */
+const CARD_PROFILES: Record<string, Record<string, number>> = {
+  GK: { gkReach: 0.34, gkReflex: 0.33, gkParrying: 0.25, lowPass: 0.08 },
+  FB: { defensiveAwareness: 0.27, standingTackle: 0.24, pace: 0.25, stamina: 0.12, lowPass: 0.12 },
+  CB: {
+    defensiveAwareness: 0.3,
+    standingTackle: 0.24,
+    duels: 0.2,
+    strength: 0.08,
+    heading: 0.08,
+    loftedPass: 0.1,
+  },
+  CDM: {
+    defensiveAwareness: 0.26,
+    standingTackle: 0.22,
+    duels: 0.18,
+    strength: 0.14,
+    lowPass: 0.12,
+    loftedPass: 0.08,
+  },
+  CM: { lowPass: 0.24, vision: 0.22, stamina: 0.17, duels: 0.12, defensiveAwareness: 0.1, finish: 0.15 },
+  LCM: { lowPass: 0.24, vision: 0.2, stamina: 0.16, duels: 0.12, defensiveAwareness: 0.12, finish: 0.16 },
+  CAM: {
+    vision: 0.2,
+    lowPass: 0.18,
+    dribbling: 0.18,
+    technique: 0.16,
+    finish: 0.16,
+    attackingAwareness: 0.12,
+  },
+  LM: { pace: 0.24, dribbling: 0.2, lowPass: 0.18, stamina: 0.16, vision: 0.12, curve: 0.1 },
+  LW: {
+    pace: 0.25,
+    dribbling: 0.24,
+    finish: 0.2,
+    attackingAwareness: 0.15,
+    curve: 0.08,
+    lowPass: 0.08,
+  },
+  SS: {
+    finish: 0.25,
+    attackingAwareness: 0.22,
+    dribbling: 0.18,
+    technique: 0.14,
+    lowPass: 0.11,
+    pace: 0.1,
+  },
+  ST: {
+    finish: 0.26,
+    heading: 0.08,
+    attackingAwareness: 0.2,
+    pace: 0.18,
+    dribbling: 0.12,
+    technique: 0.08,
+    strength: 0.08,
+  },
+};
+
+/** Primary position code → profile key. */
+export function toProgressProfile(position: string | null | undefined): keyof typeof CARD_PROFILES {
+  const code = String(position ?? "")
+    .trim()
+    .toUpperCase();
+  if (code === "GK") return "GK";
+  if (["LB", "RB", "LWB", "RWB", "FB", "WB"].includes(code)) return "FB";
+  if (["CB", "LCB", "RCB"].includes(code)) return "CB";
+  if (["CDM", "DM", "LDM", "RDM", "DMF"].includes(code)) return "CDM";
+  if (["LCM", "RCM"].includes(code)) return "LCM";
+  if (["CAM", "AM", "LAM", "RAM", "AMF"].includes(code)) return "CAM";
+  if (["LM", "RM", "LMF", "RMF"].includes(code)) return "LM";
+  if (["LW", "RW", "LF", "RF"].includes(code)) return "LW";
+  if (code === "SS") return "SS";
+  if (["ST", "CF", "LST", "RST", "ST2", "FW"].includes(code)) return "ST";
+  return "CM";
+}
+
+/** G1: OVR weights of a position over the engine stats; they add up to 1. */
+export function getOvrWeights(position: string | null | undefined): GrowthStats {
+  const weights: GrowthStats = {};
+  Object.entries(CARD_PROFILES[toProgressProfile(position)]).forEach(([cardKey, weight]) => {
+    Object.entries(CARD_TO_ENGINE[cardKey] ?? {}).forEach(([statKey, share]) => {
+      const key = statKey as GrowthStatKey;
+      weights[key] = (weights[key] ?? 0) + weight * Number(share);
+    });
+  });
+  return weights;
+}
+
+export function computeOvr(stats: GrowthStats, position: string | null | undefined): number {
+  return Object.entries(getOvrWeights(position)).reduce(
+    (sum, [key, weight]) => sum + Number(stats[key as GrowthStatKey] ?? 0) * Number(weight),
+    0,
+  );
+}
+
+// ─── Stat growth (G2–G6) ────────────────────────────────────────────────────
+
+/** Stats with the stored growth added, never above the cap. */
+export function applyGrowth<T extends GrowthStats>(stats: T, growth: GrowthStats | null | undefined): T {
+  if (!growth) return stats;
+  const grown = { ...stats };
+  GROWTH_STAT_KEYS.forEach((key) => {
+    const add = Number(growth[key] ?? 0);
+    if (!add || stats[key] == null) return;
+    (grown as GrowthStats)[key] = Math.min(
+      PLAYER_PROGRESS_BALANCE.statCap,
+      Number(stats[key]) + add,
+    );
+  });
+  return grown;
+}
+
+/**
+ * G2–G3: growth every stat gets by the max level: +ovrGainAtMax on every stat
+ * the position's OVR uses; what the cap takes away moves to the heaviest stats
+ * that still have room, so the OVR still gains (almost exactly) ovrGainAtMax.
+ */
+export function planStatGrowth(base: GrowthStats, position: string | null | undefined): GrowthStats {
+  const { ovrGainAtMax, statCap } = PLAYER_PROGRESS_BALANCE;
+  const weights = getOvrWeights(position);
+  const keys = (Object.keys(weights) as GrowthStatKey[]).filter((key) => Number(weights[key]) > 0);
+  const room = (key: GrowthStatKey, plan: GrowthStats) =>
+    statCap - Number(base[key] ?? 0) - Number(plan[key] ?? 0);
+  const plan: GrowthStats = {};
+  let lost = 0;
+  keys.forEach((key) => {
+    const points = Math.max(0, Math.min(ovrGainAtMax, statCap - Number(base[key] ?? 0)));
+    plan[key] = points;
+    lost += Number(weights[key]) * (ovrGainAtMax - points);
+  });
+  const byWeight = [...keys].sort(
+    (left, right) => Number(weights[right]) - Number(weights[left]) || left.localeCompare(right),
+  );
+  while (lost > 1e-9) {
+    const next = byWeight.find((key) => room(key, plan) > 0);
+    if (!next || lost < Number(weights[next]) / 2) break;
+    plan[next] = Number(plan[next] ?? 0) + 1;
+    lost -= Number(weights[next]);
+  }
+  return plan;
+}
+
+function totalPoints(growth: GrowthStats | null | undefined) {
+  return GROWTH_STAT_KEYS.reduce((sum, key) => sum + Number(growth?.[key] ?? 0), 0);
+}
+
+/** Small seeded generator (mulberry32) for the growth spread and the EXP spread. */
+export function createProgressRandom(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let value = state;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A stable 32-bit seed from any text. */
+export function hashProgressSeed(text: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * G4–G5: level the player up from `fromLevel` to `toLevel`, one level at a
+ * time. By level L, round(P·(L−1)/(max−1)) of the plan's P points are given;
+ * each new point goes to a stat still short of its plan, picked at random
+ * weighted by OVR weight × how much is still missing.
+ */
+export function growStats(input: {
+  base: GrowthStats;
+  position: string | null | undefined;
+  growth: GrowthStats | null | undefined;
+  fromLevel: number;
+  toLevel: number;
+  seed: number;
+}): { growth: GrowthStats; gains: GrowthStats } {
+  const { maxLevel } = PLAYER_PROGRESS_BALANCE;
+  const growth: GrowthStats = { ...(input.growth ?? {}) };
+  const gains: GrowthStats = {};
+  const weights = getOvrWeights(input.position);
+  const plan = planStatGrowth(input.base, input.position);
+  const planTotal = totalPoints(plan);
+  const target = Math.min(maxLevel, Math.max(1, input.toLevel));
+  for (let level = Math.max(1, input.fromLevel) + 1; level <= target; level += 1) {
+    const random = createProgressRandom(input.seed + level * 7919);
+    const due = Math.round((planTotal * (level - 1)) / (maxLevel - 1));
+    let toGive = due - totalPoints(growth);
+    while (toGive > 0) {
+      const open = (Object.keys(plan) as GrowthStatKey[]).filter(
+        (key) => Number(growth[key] ?? 0) < Number(plan[key] ?? 0),
+      );
+      if (!open.length) break;
+      const scores = open.map(
+        (key) => Number(weights[key] ?? 0.01) * (Number(plan[key]) - Number(growth[key] ?? 0)),
+      );
+      const sum = scores.reduce((total, value) => total + value, 0);
+      let roll = random() * sum;
+      let index = 0;
+      while (index < open.length - 1 && roll >= scores[index]) {
+        roll -= scores[index];
+        index += 1;
+      }
+      const key = open[index];
+      growth[key] = Number(growth[key] ?? 0) + 1;
+      gains[key] = Number(gains[key] ?? 0) + 1;
+      toGive -= 1;
+    }
+  }
+  return { growth, gains };
+}
+
+// ─── EXP of a match (X1–X7) ─────────────────────────────────────────────────
+
+export type MatchExpInput = {
+  played: boolean;
+  result: "win" | "draw" | "loss";
+  goals: number;
+  assists: number;
+  saves: number;
+  cleanSheet: boolean;
+  /** Primary position (GK, CB, LB…). */
+  position: string | null | undefined;
+  seed: number;
+};
+
+export function computeMatchExp(input: MatchExpInput): number {
+  const exp = PLAYER_PROGRESS_BALANCE.exp;
+  if (!input.played) {
+    return Math.round(exp.bench * spreadFactor(input.seed));
+  }
+  const profile = toProgressProfile(input.position);
+  const isKeeper = profile === "GK";
+  const isDefender = profile === "CB" || profile === "FB";
+  const total =
+    exp.played +
+    (input.result === "win" ? exp.win : input.result === "draw" ? exp.draw : 0) +
+    exp.goal * Math.max(0, input.goals) +
+    exp.assist * Math.max(0, input.assists) +
+    (isKeeper ? Math.min(exp.maxSaveExp, exp.save * Math.max(0, input.saves)) : 0) +
+    (input.cleanSheet && isKeeper ? exp.cleanSheetKeeper : 0) +
+    (input.cleanSheet && isDefender ? exp.cleanSheetDefender : 0);
+  return Math.round(total * spreadFactor(input.seed));
+}
+
+function spreadFactor(seed: number) {
+  const spread = PLAYER_PROGRESS_BALANCE.exp.spread;
+  return 1 - spread + 2 * spread * createProgressRandom(seed)();
+}

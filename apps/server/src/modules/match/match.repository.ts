@@ -5,6 +5,7 @@ import { MatchEntity } from "./entities/match.entity";
 import { CampainMatchEntity } from "../campain/entities/campain-match.entity";
 import { MatchEventEntity } from "./entities/match-event.entity";
 import { MatchPlayerStatsEntity } from "./entities/match-player-stats.entity";
+import { MatchExpAwardEntity } from "./entities/match-exp-award.entity";
 import { TeamEntity } from "../team/entities/team.entity";
 import { TeamFormationEntity } from "../team/entities/team-formatition.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
@@ -41,7 +42,47 @@ export class MatchRepository {
 
     @InjectRepository(PlayerEntity)
     private readonly playerRepository: Repository<PlayerEntity>,
+
+    @InjectRepository(MatchExpAwardEntity)
+    private readonly matchExpAwardRepository: Repository<MatchExpAwardEntity>,
   ) {}
+
+  /** logic.md 5.8: the events of the current run (a replay deletes the old ones). */
+  async getMatchEvents(matchId: number): Promise<MatchEventEntity[]> {
+    return this.matchEventRepository.find({ where: { matchId }, order: { id: "ASC" } });
+  }
+
+  async findExpAwards(matchId: number, runId: string): Promise<MatchExpAwardEntity[]> {
+    return this.matchExpAwardRepository.find({ where: { matchId, runId }, order: { id: "ASC" } });
+  }
+
+  /**
+   * logic.md 5.8: save the awards and the players' new EXP, level and growth in
+   * one transaction. Returns false when this run was already awarded (unique key).
+   */
+  async saveExpAwards(
+    awards: Partial<MatchExpAwardEntity>[],
+    players: Array<Pick<UserPlayerEntity, "id" | "exp" | "level" | "statGrowth">>,
+  ): Promise<boolean> {
+    if (!awards.length) return true;
+    try {
+      await this.matchExpAwardRepository.manager.transaction(async (manager) => {
+        await manager.insert(MatchExpAwardEntity, awards);
+        for (const player of players) {
+          await manager.update(
+            UserPlayerEntity,
+            { id: player.id },
+            { exp: player.exp, level: player.level, statGrowth: player.statGrowth },
+          );
+        }
+      });
+      return true;
+    } catch (error) {
+      const code = (error as { code?: string; errno?: number }).code;
+      if (code === "ER_DUP_ENTRY") return false;
+      throw error;
+    }
+  }
 
   async findMatchById(matchId: number): Promise<MatchEntity | null> {
     const match = await this.matchRepository.findOne({

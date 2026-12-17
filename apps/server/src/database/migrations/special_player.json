@@ -89,6 +89,178 @@
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
+    },
+    {
+      "name": "Oren Kastell",
+      "season": "legend",
+      "sourceType": "gacha_special",
+      "country": "Germany",
+      "height": 194,
+      "bodyType": "NORMAL",
+      "lowPass": 72,
+      "loftedPass": 80,
+      "vision": 74,
+      "finish": 25,
+      "heading": 62,
+      "jumping": 88,
+      "kickingPower": 82,
+      "attackAwareness": 52,
+      "defenseAwareness": 74,
+      "tackle": 30,
+      "balance": 84,
+      "dribbling": 54,
+      "acceleration": 76,
+      "speed": 68,
+      "stamina": 82,
+      "gkKeeping": 95,
+      "gkReflex": 96,
+      "gkDiving": 93,
+      "gkReach": 92,
+      "positions": [
+        {
+          "position": "GK",
+          "rating": 1
+        }
+      ],
+      "skills": [7],
+      "gacha": {
+        "bannerCode": "redlock-oren-kastell",
+        "bannerName": "Oren Kastell RedLock Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=OREN+KASTELL+REDLOCK",
+        "expiredAt": "2099-12-31T23:59:59.000Z",
+        "status": 1
+      }
+    },
+    {
+      "name": "Dario Brask",
+      "season": "legend",
+      "sourceType": "gacha_special",
+      "country": "Croatia",
+      "height": 191,
+      "bodyType": "STOCKY",
+      "lowPass": 76,
+      "loftedPass": 78,
+      "vision": 72,
+      "finish": 44,
+      "heading": 90,
+      "jumping": 89,
+      "kickingPower": 82,
+      "attackAwareness": 60,
+      "defenseAwareness": 95,
+      "tackle": 96,
+      "balance": 92,
+      "dribbling": 68,
+      "acceleration": 82,
+      "speed": 85,
+      "stamina": 91,
+      "positions": [
+        {
+          "position": "CB",
+          "rating": 1
+        },
+        {
+          "position": "CDM",
+          "rating": 0.86
+        }
+      ],
+      "skills": [3],
+      "gacha": {
+        "bannerCode": "redlock-dario-brask",
+        "bannerName": "Dario Brask RedLock Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=DARIO+BRASK+REDLOCK",
+        "expiredAt": "2099-12-31T23:59:59.000Z",
+        "status": 1
+      }
+    },
+    {
+      "name": "Tiago Marlen",
+      "season": "legend",
+      "sourceType": "gacha_special",
+      "country": "Portugal",
+      "height": 180,
+      "bodyType": "LEAN",
+      "lowPass": 86,
+      "loftedPass": 95,
+      "vision": 88,
+      "finish": 62,
+      "heading": 70,
+      "jumping": 74,
+      "kickingPower": 84,
+      "attackAwareness": 84,
+      "defenseAwareness": 82,
+      "tackle": 80,
+      "balance": 86,
+      "dribbling": 84,
+      "acceleration": 92,
+      "speed": 93,
+      "stamina": 96,
+      "positions": [
+        {
+          "position": "RB",
+          "rating": 1
+        },
+        {
+          "position": "RM",
+          "rating": 0.92
+        },
+        {
+          "position": "RW",
+          "rating": 0.88
+        }
+      ],
+      "skills": [8],
+      "gacha": {
+        "bannerCode": "redlock-tiago-marlen",
+        "bannerName": "Tiago Marlen RedLock Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=TIAGO+MARLEN+REDLOCK",
+        "expiredAt": "2099-12-31T23:59:59.000Z",
+        "status": 1
+      }
+    },
+    {
+      "name": "Caio Venturim",
+      "season": "legend",
+      "sourceType": "gacha_special",
+      "country": "Brazil",
+      "height": 176,
+      "bodyType": "LEAN",
+      "lowPass": 86,
+      "loftedPass": 84,
+      "vision": 88,
+      "finish": 92,
+      "heading": 64,
+      "jumping": 70,
+      "kickingPower": 93,
+      "attackAwareness": 92,
+      "defenseAwareness": 48,
+      "tackle": 40,
+      "balance": 91,
+      "dribbling": 95,
+      "acceleration": 94,
+      "speed": 92,
+      "stamina": 86,
+      "positions": [
+        {
+          "position": "LW",
+          "rating": 1
+        },
+        {
+          "position": "LM",
+          "rating": 0.92
+        },
+        {
+          "position": "ST",
+          "rating": 0.85
+        }
+      ],
+      "skills": [9],
+      "gacha": {
+        "bannerCode": "redlock-caio-venturim",
+        "bannerName": "Caio Venturim RedLock Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=CAIO+VENTURIM+REDLOCK",
+        "expiredAt": "2099-12-31T23:59:59.000Z",
+        "status": 1
+      }
     }
   ]
 }

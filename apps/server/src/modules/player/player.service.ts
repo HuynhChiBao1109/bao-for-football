@@ -12,6 +12,37 @@ import {
   resolveJumping,
   resolveKickingPower,
 } from "./player-stats.util";
+import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
+import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
+
+/** Card stats from engine stats (logic.md 5.3), used to show the level growth. */
+function toCardStats(stats: Record<GrowthStatKey, number>): Record<string, number> {
+  return {
+    finish: stats.finish,
+    heading: stats.heading,
+    kickingPower: stats.kickingPower,
+    lowPass: stats.lowPass,
+    loftedPass: stats.loftedPass,
+    vision: stats.vision,
+    jumping: stats.jumping,
+    attackingAwareness: stats.attackAwareness,
+    defensiveAwareness: stats.defenseAwareness,
+    duels: (stats.tackle + stats.balance) / 2,
+    pace: stats.speed,
+    stamina: stats.stamina,
+    balance: stats.balance,
+    technique: (stats.dribbling + stats.vision) / 2,
+    determination: (stats.stamina + stats.balance) / 2,
+    strength: stats.balance,
+    standingTackle: stats.tackle,
+    slidingTackle: stats.tackle,
+    dribbling: stats.dribbling,
+    curve: (stats.finish + stats.loftedPass) / 2,
+    gkParrying: stats.gkKeeping,
+    gkReflex: stats.gkReflex,
+    gkReach: stats.gkReach,
+  };
+}
 
 export type UserPlayerCardResponse = {
   userPlayerId: number;
@@ -19,10 +50,17 @@ export type UserPlayerCardResponse = {
   name: string;
   season?: string;
   level: number;
+  maxLevel: number;
+  /** EXP inside the current level (logic.md 5.8). */
   currentExp: number;
+  /** EXP the current level needs; 0 at the max level. */
+  expToNextLevel: number;
+  totalExp: number;
   currentPoints: number;
   baseStats: Record<string, number>;
   bonusStats: Record<string, number>;
+  /** Points gained by levelling up, per card stat. */
+  growthStats: Record<string, number>;
   totalStats: Record<string, number>;
   positions: Array<{ position: string; effect: number }>;
   skills: Array<{ id: number; name: string; buffType?: string; buffValue?: number }>;
@@ -129,23 +167,40 @@ export class PlayerService implements IPlayerService {
       gkReflex: userPlayer.bonusGoalkeeping,
       gkReach: userPlayer.bonusGoalkeeping,
     };
+    // logic.md 5.8: what levelling added, in card stats (derived stats follow their sources).
+    const grownCard = toCardStats(getOwnedStats(player, userPlayer));
+    const plainCard = toCardStats(getOwnedBaseStats(player, userPlayer));
+    const growthStats = Object.fromEntries(
+      Object.keys(baseStats).map((key) => [
+        key,
+        Math.round(Number(grownCard[key] ?? 0) - Number(plainCard[key] ?? 0)),
+      ]),
+    );
     const totalStats = Object.fromEntries(
       Object.entries(baseStats).map(([key, value]) => [
         key,
-        Number(value) + Number(bonusStats[key as keyof typeof bonusStats] ?? 0),
+        Number(value) +
+          Number(bonusStats[key as keyof typeof bonusStats] ?? 0) +
+          Number(growthStats[key] ?? 0),
       ]),
     );
+    const progress = getLevelProgress(Number(userPlayer.exp ?? 0));
 
     return {
       userPlayerId: userPlayer.id,
       templateId: player.id,
       name: player.name,
       season: player.season,
-      level: 1 + Math.floor(Number(userPlayer.exp ?? 0) / 100),
-      currentExp: Number(userPlayer.exp ?? 0),
+      // The applied level (growth given), never below what the EXP reached.
+      level: Math.max(1, Number(userPlayer.level ?? 1)),
+      maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,
+      currentExp: progress.expInLevel,
+      expToNextLevel: progress.expToNextLevel,
+      totalExp: progress.totalExp,
       currentPoints: 0,
       baseStats,
       bonusStats,
+      growthStats,
       totalStats,
       positions: (userPlayer.positions ?? player.positions ?? []).map((position) => ({
         position: String(position.position),

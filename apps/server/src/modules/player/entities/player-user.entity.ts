@@ -23,8 +23,21 @@ export class UserPlayerEntity extends AbstractEntity {
   @Column({ name: "player_id", type: "int", unsigned: true })
   playerId: number;
 
+  /** logic.md 5.8: total EXP; stops counting at the max level. */
   @Column({ type: "int", default: 0 })
   exp: number;
+
+  /** logic.md 5.8: the level whose stat growth has been applied (1–30). */
+  @Column({ type: "int", default: 1 })
+  level: number;
+
+  /**
+   * logic.md 5.8 G6: points gained by levelling, per engine stat key (finish,
+   * speed, gkReflex…). Stored on the owned copy, never on the shared template.
+   * JSON so a new stat needs no migration; it is always read with this row.
+   */
+  @Column({ name: "stat_growth", type: "json", nullable: true })
+  statGrowth: Partial<Record<string, number>> | null;
 
   @Column({ name: "bonus_attack", type: "int", default: 0 })
   bonusAttack: number;

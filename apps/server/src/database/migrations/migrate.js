@@ -13,6 +13,9 @@ const PLAYER_SKILLS = {
   LIGHTNING_DRIBBLE: 4,
   KAISER_SHOT: 5,
   EAGLE_EYE: 6,
+  IRON_GRIP: 7,
+  ARC_CROSS: 8,
+  CRESCENT_SHOT: 9,
 };
 const VALID_PLAYER_SKILLS = new Set(Object.values(PLAYER_SKILLS));
 const PLAYER_SKILL_SLUGS = new Map([
@@ -22,6 +25,9 @@ const PLAYER_SKILL_SLUGS = new Map([
   [PLAYER_SKILLS.LIGHTNING_DRIBBLE, "lightning-dribble"],
   [PLAYER_SKILLS.KAISER_SHOT, "kaiser-shot"],
   [PLAYER_SKILLS.EAGLE_EYE, "eagle-eye"],
+  [PLAYER_SKILLS.IRON_GRIP, "iron-grip"],
+  [PLAYER_SKILLS.ARC_CROSS, "arc-cross"],
+  [PLAYER_SKILLS.CRESCENT_SHOT, "crescent-shot"],
 ]);
 const CLUB_ROLE_REQUIREMENTS = new Map([
   ["GK", 1],

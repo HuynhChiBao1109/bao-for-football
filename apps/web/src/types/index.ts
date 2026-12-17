@@ -66,6 +66,8 @@ export type ClubPlayerPreview = {
   acceleration?: number;
   speed?: number;
   stamina?: number;
+  /** logic.md 5.8: position OVR from the server, the same one levels raise by 10. */
+  overall?: number;
   positions?: Array<{
     position: string;
     rating?: number;
@@ -87,10 +89,18 @@ export type UserPlayerCard = {
   baseClub?: string;
   season?: string;
   level: number;
+  /** logic.md 5.8: 30. */
+  maxLevel?: number;
+  /** EXP inside the current level. */
   currentExp: number;
+  /** EXP the current level needs; 0 at the max level. */
+  expToNextLevel?: number;
+  totalExp?: number;
   currentPoints: number;
   baseStats: PlayerStats;
   bonusStats: PlayerStats;
+  /** Points gained by levelling up, per card stat. */
+  growthStats?: PlayerStats;
   totalStats: PlayerStats;
   nationality?: string;
   avatarUrl?: string;
@@ -810,10 +820,24 @@ export type CampaignCompletion = {
   rewardGranted: number;
 };
 
+/** logic.md 5.8: EXP one player got from a finished match. */
+export type PlayerProgressAward = {
+  userPlayerId: number;
+  teamId: number;
+  name: string;
+  expGained: number;
+  totalExp: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
+  statGains: Record<string, number> | null;
+};
+
 export type MatchNextTickResponse = {
   snapshot: MatchSnapshot;
   event: MatchEventRecord;
   campaignCompletion?: CampaignCompletion | null;
+  playerProgress?: PlayerProgressAward[];
 };
 
 // ─── Gacha ────────────────────────────────────────────────────────────────────
