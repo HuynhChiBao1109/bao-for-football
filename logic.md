@@ -587,6 +587,37 @@ Kiến tạo = đường chuyền cuối cùng của cùng đội tới đúng n
 
 **Chống cộng hai lần:** bảng `match_exp_awards` có khoá duy nhất (trận, lượt đá, cầu thủ). Lượt đá = `simulationRunId` (mỗi lần đá lại một màn có id mới, và sự kiện của lượt cũ bị xoá khi đá lại).
 
+### 5.9 Shop và thẻ huấn luyện (2026-12-17)
+
+> Đặc tả viết trước khi code. Yêu cầu: mở shop, trước mắt bán thẻ huấn luyện để cộng EXP cho cầu thủ.
+
+**Tiền dùng:** ngân sách đội (`teams.budget`), cùng loại tiền với Gacha (360 000 mỗi lượt quay) và các phần thưởng có sẵn (đăng nhập hằng ngày 1–5 triệu, thắng màn chiến dịch cấp i được i triệu). Không thêm loại tiền mới: người chơi chỉ theo dõi một con số và các nguồn thu sẵn có tự nuôi shop.
+
+**SH1 – Danh mục:** khai báo trong code (`shop.catalogue.ts`). Mỗi món có mã (chuỗi, ví dụ `training_card_s`), loại (`training_card`), tên, mô tả, giá và thông số theo loại (thẻ huấn luyện: số EXP). Thêm món hay loại mới = thêm một mục (và một nhánh xử lý khi dùng). DB lưu mã món dạng chuỗi, không có ENUM, nên thêm món không cần migration.
+
+| Mã | Tên | EXP | Giá | Ghi chú |
+|---|---|---|---|---|
+| `training_card_s` | Thẻ huấn luyện Đồng | +100 | 2 000 000 | ≈ 1,5 trận đá chính |
+| `training_card_m` | Thẻ huấn luyện Bạc | +300 | 5 500 000 | rẻ hơn ~8 % mỗi EXP |
+| `training_card_l` | Thẻ huấn luyện Vàng | +1 000 | 16 000 000 | rẻ hơn 20 % mỗi EXP |
+
+Từ cấp 1 lên cấp 30 cần 6 918 EXP ≈ 7 thẻ Vàng ≈ 112 triệu, khoảng 1/3 ngân sách khởi đầu (360 triệu): đủ để đẩy nhanh vài cầu thủ chủ chốt, không đủ để nâng cả đội.
+
+**SH2 – Kho đồ:** mỗi người chơi có số lượng từng món (`user_items`, khoá duy nhất người chơi + mã món). Số lượng không bao giờ âm.
+
+**SH3 – Mua:** chọn món và số lượng (1–20). Trong một transaction: trừ ngân sách bằng một câu UPDATE có điều kiện `budget >= tổng tiền` (không đủ thì báo "Không đủ ngân sách", không trừ gì), cộng số lượng vào kho, ghi nhật ký mua (`shop_purchases`).
+
+**SH4 – Dùng thẻ huấn luyện** lên một cầu thủ của chính mình, trong một transaction có khoá dòng (kho đồ và cầu thủ):
+- Cầu thủ phải thuộc người chơi; thẻ phải còn ít nhất 1.
+- Cầu thủ đã cấp 30: từ chối, **không** trừ thẻ.
+- EXP được cộng qua **đúng hàm lên cấp dùng sau trận** (5.8: L1–L3, G1–G6, cùng seed rải điểm của cầu thủ), nên lên cấp và tăng chỉ số y hệt như sau một trận; lên nhiều cấp thì cộng lần lượt từng cấp.
+- Vượt cấp 30 thì phần EXP dư bị bỏ. Màn hình báo trước "sẽ dư X EXP" và hỏi xác nhận; kết quả trả về EXP thực nhận và EXP dư.
+- Trừ 1 thẻ, ghi nhật ký dùng (`item_uses`: EXP trước/sau, cấp trước/sau, chỉ số đã tăng).
+
+**SH5 – Chống bấm hai lần:** mỗi lần bấm Mua / Dùng, web gửi một mã yêu cầu (`requestId`, UUID). Nhật ký mua và nhật ký dùng có khoá duy nhất (người chơi, mã yêu cầu): gửi lại cùng mã thì nhận lại kết quả cũ, không trừ tiền hay thẻ lần nữa. Trừ tiền và trừ thẻ đều là UPDATE có điều kiện, nên hai yêu cầu khác mã chạy cùng lúc cũng không làm tiền hay số thẻ âm.
+
+**SH6 – Hiển thị:** trang **Shop** trong thanh menu: số dư, danh mục (tên, EXP, giá, số đang có, chọn số lượng, nút "Mua"), kho thẻ với nút "Dùng" mở bảng chọn cầu thủ (cấp, thanh EXP; cầu thủ cấp 30 bị khoá). Trang hồ sơ cầu thủ có khối "Dùng thẻ huấn luyện". Sau khi dùng hiện +EXP, "Cấp a → b" và "+N" từng chỉ số tăng.
+
 ---
 
 ## 6. Đội hình & xếp cầu thủ vào vị trí
@@ -929,7 +960,7 @@ Chỉ số dùng: người rê = rê bóng (dribbling) 45 %, tăng tốc 25 %, t
 
 | Mã | Luật |
 |---|---|
-| IG1 | **Nạp:** thụ động 1.0/s + 15 mỗi cú sút trúng đích anh ta phải đối mặt |
+| IG1 | **Nạp:** thụ động 1.6/s + 20 mỗi cú sút trúng đích anh ta phải đối mặt (đầy sau ~1 phút trận 5 phút) |
 | IG2 | **Khi nổ:** cú sút trúng đích và nguy hiểm (khả năng vào ≥ 0,08 hoặc sút trong 20 m), đủ charge. Cú sút dễ thì giữ skill lại |
 | IG3 | **Cứu bàn:** cú sút lẽ ra thành bàn được cứu với xác suất 0,30 + (chất lượng thủ môn − 75)/60, giới hạn 0,15–0,70 (thủ môn 95 ≈ 0,63). Không bao giờ chắc chắn |
 | IG4 | **Bắt dính:** khi đã cứu, xác suất bắt dính tăng thêm (1 − p) × (0,35 + (gkKeeping − 75)/80), giới hạn 0,2–0,65 |
@@ -961,11 +992,21 @@ Cầu thủ chạy cánh trái thuận chân trái: cắt vào trong nhưng khô
 |---|---|
 | TV1 | **Khi nổ:** cú sút từ hành lang trong hoặc cánh (cách trục giữa ≥ 5 đơn vị), ≤ 28 m, góc sút ≥ 0,28, ít bị che (như KS1), đủ charge |
 | TV2 | **Nạp:** như skill sút (1.2/s × shootMult + 22 mỗi cú sút) |
-| TV3 | **Hiệu ứng:** luôn nhắm góc xa; sai số ×0,6; thủ môn đọc kém hơn (mũ góc trống 0,4); bắt dính ×0,6; cú sút trúng đích được cộng 0,10 khả năng vào. Vẫn là xác suất |
+| TV3 | **Hiệu ứng:** luôn nhắm góc xa; sai số ×0,6; thủ môn đọc kém hơn (mũ góc trống 0,4); bắt dính ×0,6; cú sút trúng đích được cộng 0,05 khả năng vào. Vẫn là xác suất |
 | TV4 | **Quỹ đạo:** cong hình chữ D, phình ra phía ngoài cột xa rồi bẻ vào, độ phình = khoảng cách × 0,22 (4,5–7,5 đơn vị) |
 | TV5 | **AI:** xu hướng `cutInsideBias` cộng điểm cho làn cắt vào trong (+0,5 × (bias − 1)); Caio có bias 1,7 |
 
 Mục tiêu: kích hoạt ~0,4–0,8 lần/trận; cú sút Crescent vào lưới ~25–35 %.
+
+**Kết quả đo (20 trận, gắn 4 cầu thủ vào một đội giả lập; hậu vệ phải có mặt ở 14/20 trận vì một số sơ đồ không có RB):**
+
+| Skill | Kích hoạt / trận | Kết quả |
+|---|---|---|
+| Iron Grip | 0,75 | 13/15 lần cứu được (10 lần bắt dính), 2 lần vẫn thủng lưới ✅ |
+| Tank Tackle (Dario Brask, CB) | 0,25 | 5/5 lần cướp được bóng; ít nổ vì sau 25.22 trung vệ ít khi phải lao vào. Không chỉnh (TT-CB) |
+| Crescent Shot | 0,60 | 5/12 vào lưới (42 %, mẫu nhỏ), 5 bị cứu, 2 ra ngoài ✅ |
+| Arc Cross | 0,10–0,15 | ❌ dưới mục tiêu: hậu vệ phải chỉ có bóng ở vùng tạt ~2 lần/trận; khi tạt bằng skill thì hậu vệ vẫn thắng tranh chấp 2/3 lần trong mẫu nhỏ. Cần cho hậu vệ biên dâng cao / nhận bóng trên cao nhiều hơn (việc chiến thuật riêng) |
+| Không dùng skill (cùng chỉ số) | – | Đội bị thủng lưới 0,50 / trận → 0,35–0,40 khi có Iron Grip |
 
 ---
 
@@ -2551,6 +2592,20 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 | AD14 | **Khớp với tranh chấp** | AD1–AD3 dùng cùng độ trễ đọc bóng, và người lao tới được di chuyển bằng đúng tốc độ nước rút đó, nên ai được tính là kịp thì thật sự đang ở điểm rơi (AD11 vẫn kiểm tra lại) |
 | AD15 | **Mục tiêu** | Khoảng cách từ hậu vệ gần nhất tới điểm rơi lúc bóng xuống giảm rõ (đo trước 8–10 m); tỉ lệ tranh chấp với bóng > 30 m ~25–40 %; tấn công vẫn thắng 40–55 %; bóng dài > 30 m vẫn thành công ~50–60 % |
 
+**Đo AD12–AD15 (20 trận, trận 5 phút):** 🟡
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Hậu vệ gần nhất tới điểm rơi lúc bóng xuống, bóng > 30 m | 10,0 m | 8,5 m |
+| Như trên, bóng 20–30 m | 7,5 m | 6,2 m |
+| Người lao tới (AD13) rút ngắn được trong khung bay | ~3,4 m | 3–9 m (nước rút ~7 m/s) |
+| Tranh chấp, bóng > 30 m / 20–30 m | 19,7 % / 25,9 % | 24,2 % / 25,8 % |
+| Tấn công thắng (bóng > 30 m) | 63 % | 51 % |
+| Bóng dài > 30 m thành công | 51,8 % | 49,4 % |
+| Đổi quyền kiểm soát / 100 đường chuyền | 22,2 | 24,2 |
+
+Giới hạn còn lại: trong một khung bay, cầu thủ chỉ di chuyển ~72 % thời gian bóng bay (25.23), người đang chạy ngược hướng mất thời gian quay người, và AI chuyền thường chọn người nhận có hậu vệ gần nhất cách điểm rơi ~13 m lúc chuyền. AI ước lượng tranh chấp (AD9) vẫn coi mọi hậu vệ đọc bóng ngay, chưa tính AD12.
+
 **Độ chính xác và khống chế bóng bổng.** Đo 30 trận: chuyền bổng xa hơn 30 m thành công 67 % (ngoài đời ~50–60 %), chỉ 1,7 % bị khống chế lỗi; chuyền sệt dưới 15 m thành công 87 %. Bóng bổng gần như rơi đúng chỗ (chỉ có phép thử "chuyền hỏng" P5 chung cho mọi kiểu) và người nhận gần như luôn khống chế gọn.
 
 | Mã | Luật | Tỉ lệ và chỉ số |
@@ -2676,6 +2731,7 @@ Ghi chú: một bước trung gian (pha liều tính cả trong vòng cấm) cho
 | BF12 | **Mọi người vẫn chạy trong lúc bóng bay** | Bước di chuyển của khung có bóng bay (chuyền, phá bóng, bóng bật ra) theo đúng thời lượng khung, tới 3 s (trước đây tối đa 0,9 s), nên hậu vệ đọc được đường bóng có thể áp sát hoặc vào vị trí tranh chấp |
 | BF13 | **Tranh chấp trên không dùng đúng thời gian bay này** | AD1 (25.21) tính "khoảng dư" theo thời gian bay BF10–BF11, cùng con số mà web trình chiếu |
 | BF14 | **Bóng sệt giữ nguyên** | Đường chuyền sệt cùng cự ly vẫn nhanh hơn nhiều (~30 m/s trong khung trình chiếu) |
+| BF15 | **Chạy suốt thời gian bóng bổng bay** (bổ sung 2026-12-17). Trong khung có bóng bổng bay, cầu thủ trước đây chỉ được di chuyển 72 % thời gian bay (bóng bay 1,6 s → chỉ chạy ~1,15 s), nên hậu vệ đọc được bóng (AD12–AD13) vẫn tới điểm rơi muộn: bóng > 30 m, hậu vệ gần nhất còn cách điểm rơi ~8,5 m, tranh chấp 24 % | Khung bóng bổng (chuyền bổng, tạt, phát bóng, thủ môn phất dài, phá bóng, bóng chạm người khi đang bay bổng A3/A4/A6/AD5/AD7): bước di chuyển = **toàn bộ** thời lượng khung (tối đa 3,8 s). Web đã vẽ cầu thủ chạy đều suốt khung, nên họ không đứng chờ ở cuối. Người đọc chậm (AD12) vẫn chỉ chạy phần thời gian sau khi phản ứng (AD13). Các khung khác (chuyền sệt, dẫn bóng…) giữ 72 % |
 
 **Mục tiêu:**
 - Nhận bóng bổng: bóng bị kéo lùi quá 1 m dưới 3 % (từ 28 %).
@@ -2713,6 +2769,20 @@ Ghi chú: một bước trung gian (pha liều tính cả trong vòng cấm) cho
 | Mỗi trận: khung / đường chuyền / cú sút / bàn | 490,5 / 164,5 / 8,95 / 2,00 | 472,5 / 156,4 / 9,20 / 1,90 |
 
 Tỉ lệ tranh chấp giảm vì AI (AD9) cũng thấy thời gian bay dài hơn, nên ít chọn đường bổng vào chỗ hậu vệ kịp tới. Đồng hồ trận nay cộng tối đa 4 s mỗi khung (trước 3 s), để quả phát bóng 3,5 s vẫn tính đủ thời gian; khung chuẩn bị tình huống cố định dài hơn 3 s cũng được tính đủ.
+
+**Kết quả BF15 (40 trận, cùng bản mã, chỉ bật/tắt BF15, 2026-12-17):** ✅
+
+| Chỉ số | Trước (72 % thời gian bay) | Sau (cả thời gian bay) |
+|---|---|---|
+| Bóng > 30 m: đối thủ gần nhất lúc bóng rơi | 9,0 m | 6,7 m |
+| Bóng 20–30 m: đối thủ gần nhất lúc bóng rơi | 7,1 m | 6,5 m |
+| Có tranh chấp: > 30 m / 20–30 m | 19,5 % / 16,5 % | 20 % / 14,5 % |
+| Tấn công thắng khi có tranh chấp: > 30 m / 20–30 m | 64 % / 46,5 % | 70,5 % / 46,5 % |
+| Giữ được bóng: > 30 m / 20–30 m | 65 % / 73 % | 65 % / 70,5 % |
+| Đổi quyền kiểm soát / 100 đường chuyền | 29,1 | 30,4 |
+| Mỗi trận: khung / đường chuyền / cú sút / bàn | 471,5 / 155,4 / 8,85 / 1,43 | 479 / 160,7 / 9,7 / 1,95 |
+
+Hậu vệ nay thật sự tới gần điểm rơi hơn, nhưng tỉ lệ tranh chấp gần như không đổi: AD1 quyết định ai kịp ngay lúc bóng rời chân (từ vị trí, tốc độ, độ trễ đọc bóng), không dựa vào vị trí cuối khung. Muốn tăng tranh chấp (mục tiêu AD15: 25–40 %) phải chỉnh tham số AD1 (phản xạ 0,5 s, chạy 70 % tốc độ tối đa). Số bàn tăng có lẽ vì người tấn công cũng chạy hết thời gian bóng bay (chạy vào vòng cấm khi bóng tạt bay tới).
 
 ### 25.24 Đội hình lúc giao bóng: không lùi vào vòng cấm
 
@@ -2910,6 +2980,37 @@ Trước đây hồ sơ Loki còn sút **ít** hơn hồ sơ mặc định (0,45
 | Tỉ lệ hoà | 0,35 | 0,40 | 0,37 |
 
 Số bàn giảm 0,065 nằm trong dao động (sai số chuẩn ~0,09 với 200 trận). Giới hạn lớn nhất còn lại là **số lần đưa bóng vào vùng sút** (~13 quyết định có bóng gần / trong vòng cấm mỗi trận): đó là việc của phễu tấn công, không phải của cú sút.
+
+### 25.30 Phễu tấn công: chạy vào vòng cấm và chọc khe
+
+> Đặc tả viết trước khi code (2026-12-17). Đo 20 trận (5 phút), theo **lượt cầm bóng**: 23 lượt mỗi đội; 51 % vào 1/3 cuối (thực tế 40–50 %), chỉ 9 % có người cầm bóng trong vòng cấm (thực tế 15–20 %), 18 % có cú sút (thực tế 10–12 %: tính theo lượt, đội đã sút nhiều hơn ngoài đời). Ở 1/3 cuối: đường chuyền 21 % lên / 31 % ngang / 49 % về, **chọc khe 0 %**; khi bóng ở biên chỉ 0,09 đồng đội trong vòng cấm.
+>
+> Ghi log phương án của AI ở 1/3 cuối: AI **không thiếu ý chí** mà **thiếu phương án**. Tạt bóng chỉ có ở 41 % tình huống ở biên (có thì chọn 75 %), chọc khe chỉ có ở 3–8 % (có thì chọn 75 % ở trung lộ). Nguyên nhân: trạng thái chạy của người tấn công ở 1/3 cuối là **"bỏ chạy" 47 %**, "chờ ở tuyến" 31 %, "chạy ra sau" chỉ 1 %; hệ thống chạy chỗ coi là "không chuyền được" khi đường chuyền **sệt tới chỗ anh ta đang đứng** bị chặn, trong khi quả tạt bay bổng qua đầu và đường chọc khe đi vào khoảng trống phía sau.
+
+| Mã | Luật |
+|---|---|
+| FN1 | **Tạt bóng bay qua đầu:** người cầm bóng ở vị trí tạt (lệch tâm ≥ 18 đơn vị, trong tầm tấn công vòng cấm) và người chạy đã có điểm trong vòng cấm: đường bóng sệt bị chặn không làm người chạy bỏ chạy; chất lượng đường bóng tới điểm trong vòng cấm được tính tối thiểu 0,55 (phần còn lại do tranh chấp trên không 25.21 quyết định) |
+| FN2 | **Đường chọc khe là tín hiệu chạy:** người đứng chờ ngang tuyến (không việt vị, phía sau còn ≥ 9 đơn vị khoảng trống) đi ngay khi bóng được chọc vào sau lưng hàng thủ. Người chuyền chỉ có phương án này khi người chạy **đọc kịp**: xác suất 0,20 + 0,40 × nhận thức tấn công + 0,30 × tầm nhìn người chuyền (giới hạn 0,25–0,92) |
+| FN2b | **Chuyền vào khoảng trống:** với người được phép chạy sâu, "chuyền được hay không" xét cả đường bóng vào khoảng trống sau tuyến (làn chạy của anh ta), không chỉ đường bóng tới chỗ anh ta đứng |
+| FN3 | Mọi thứ khác giữ nguyên: độ chính xác, cắt bóng, việt vị, tranh chấp, quyết định sút đều theo mô hình sẵn có |
+
+**Mục tiêu:** chọc khe và tạt có người nhận nhiều hơn; người cầm bóng vào vòng cấm nhiều hơn; cú sút và bàn mỗi trận tăng; tỉ lệ chuyền thành công vẫn 0,75–0,88; việt vị trong 1–5 mỗi trận.
+
+**Kết quả (batch 200 trận, cùng bản mã, chỉ khác FN1–FN2b):**
+
+| Chỉ số | Trước | FN1 + FN2 | FN1 + FN2 + FN2b |
+|---|---|---|---|
+| Cú sút / đội | 4,49 | 5,03 | 4,95 |
+| Bàn / trận | 1,48 | 1,66 | 1,78 |
+| Quyết định có bóng trong vòng cấm / trận | 2,72 | 2,96 | 3,20 |
+| Quyết định có bóng sát vòng cấm (16,5–25 m) | 9,59 | 10,76 | 11,07 |
+| Trúng đích | 0,519 | 0,530 | 0,572 |
+| Tỉ lệ chuyền thành công | 0,842 | 0,833 | 0,824 |
+| Bị cắt bóng / trận | 33,8 | 35,6 | 37,5 |
+| Việt vị / trận | — | — | 1,53 |
+| Tỉ lệ hoà | 0,335 | 0,38 | 0,385 |
+
+**Giới hạn còn lại — nhịp trận, không phải phễu:** 477 khung / trận, 54 lượt cầm bóng; thời gian trận: chuyền 35 %, nhận / dẫn bóng 33 %, bị cắt 11 %, tranh chấp 6 %, bóng chết ~10 %. Tính theo lượt, đội đã sút ~20 % (gấp đôi thực tế), nên muốn 7–9 cú sút / đội trong trận 5 phút phải có **thêm lượt cầm bóng** (khung ngắn hơn hoặc trận dài hơn), không thể chỉ mở phễu mà không làm tỉ lệ theo lượt phi thực tế.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

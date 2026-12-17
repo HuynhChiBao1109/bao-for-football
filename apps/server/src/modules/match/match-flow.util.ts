@@ -435,8 +435,11 @@ export function getMatchMovementDeltaSeconds(input: {
   baseTickSeconds: number;
   /** logic.md 25.23 BF12: everybody keeps running while a long ball is in the air. */
   isBallFlight?: boolean;
+  /** BF15: a lofted ball's frame is all flight: players run for the whole of it. */
+  isLoftedFlight?: boolean;
 }): number {
   if (!input.isOpenPlay) return input.baseTickSeconds;
+  if (input.isLoftedFlight) return clamp(Number(input.durationMs) / 1000, 0.24, 3.8);
   return clamp((Number(input.durationMs) / 1000) * 0.72, 0.24, input.isBallFlight ? 3 : 0.9);
 }
 

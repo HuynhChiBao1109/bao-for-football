@@ -314,3 +314,83 @@ test("LP5: the AI sees long balls fail more often than short lofted ones", () =>
   assert.ok(estimateLoftedOffTargetChance(spreadInput({ pressure: 1, passerSpeed: 7 })) >
     estimateLoftedOffTargetChance(spreadInput()));
 });
+
+// --- AD12–AD14: defenders read the flight and attack the drop ---------------
+
+const {
+  getLateReadSeconds,
+  getLoftedReadChance,
+  planLoftedBallDefence,
+} = require("../src/modules/match/match-aerial-duel.util.ts");
+
+function reader(id, x, y, overrides = {}) {
+  return { ...player(id, x, y), awareness: 60, ...overrides };
+}
+
+function readPlan(defenders, overrides = {}) {
+  return {
+    from: { x: 50, y: 75 },
+    landing: { x: 50, y: 35 },
+    receiver: player(9, 50, 37),
+    defenders,
+    attackDirection: -1,
+    ...overrides,
+  };
+}
+
+function tally(input, runs = 3000) {
+  const goer = {};
+  const cover = {};
+  for (let run = 0; run < runs; run += 1) {
+    const plan = planLoftedBallDefence(input, seeded(run * 6151 + 3));
+    goer[plan.goerId] = (goer[plan.goerId] ?? 0) + 1;
+    cover[plan.coverId] = (cover[plan.coverId] ?? 0) + 1;
+  }
+  return { goer: (id) => (goer[id] ?? 0) / runs, cover: (id) => (cover[id] ?? 0) / runs };
+}
+
+test("AD12: a ball dropping on him is read by almost anyone; far away it takes awareness", () => {
+  assert.ok(getLoftedReadChance({ distanceMeters: 0.5, awareness: 20 }) > 0.93);
+  assert.ok(getLoftedReadChance({ distanceMeters: 0.5, awareness: 95 }) > 0.95);
+  const far = (awareness) => getLoftedReadChance({ distanceMeters: 18, awareness });
+  assert.ok(far(90) > far(60) && far(60) > far(30));
+  assert.ok(far(30) > 0.2 && far(90) < 0.99, "never certain either way");
+  assert.ok(getLateReadSeconds(90) < getLateReadSeconds(30));
+});
+
+test("AD13: the best-placed defender attacks the drop, the next one covers goal-side", () => {
+  const input = readPlan([reader(4, 52, 38), reader(5, 40, 30), reader(6, 70, 60)]);
+  const result = tally(input);
+  assert.ok(result.goer(4) > 0.8, `goer ${result.goer(4)}`);
+  const plan = planLoftedBallDefence(input, seeded(11));
+  if (plan.coverPoint) {
+    // Home attacks toward y = 0, so the defenders' goal is at y = 0.
+    assert.ok(plan.coverPoint.y < input.landing.y);
+  }
+});
+
+test("AD13: the receiver's tight marker stays with him and is never the cover", () => {
+  const input = readPlan([reader(4, 48, 30), reader(5, 51, 38), reader(6, 60, 40)], {
+    receiver: player(9, 51, 39.5),
+  });
+  const result = tally(input);
+  assert.equal(result.cover(5), 0);
+});
+
+test("AD12–AD13: awareness and pace make a defender the one who goes, as a tendency", () => {
+  // Two defenders the same distance from the drop, 14 m away; swap who has the edge.
+  const goes = (left, right) => tally(readPlan([reader(4, 37, 35, left), reader(5, 63, 35, right)])).goer(4);
+  const sharp = goes({ awareness: 95 }, { awareness: 35 });
+  const dull = goes({ awareness: 35 }, { awareness: 95 });
+  assert.ok(sharp > dull + 0.15, `sharp ${sharp} dull ${dull}`);
+  const quick = goes({ speed: 92, acceleration: 92 }, { speed: 55, acceleration: 55 });
+  const slow = goes({ speed: 55, acceleration: 55 }, { speed: 92, acceleration: 92 });
+  assert.ok(quick > slow + 0.15, `quick ${quick} slow ${slow}`);
+  assert.ok(sharp < 1 && dull > 0, "never a sure thing");
+});
+
+test("AD14: a late read makes the same defender contest less often", () => {
+  const onTime = sample(longBall({ defenders: [player(4, 46, 30)] }));
+  const late = sample(longBall({ defenders: [player(4, 46, 30, { readDelaySeconds: 0.7 })] }));
+  assert.ok(late.contested < onTime.contested, `late ${late.contested} vs ${onTime.contested}`);
+});

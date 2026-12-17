@@ -870,3 +870,57 @@ export type GachaResult = {
   playerImageUrl: string;
   costDeducted: number;
 };
+
+// ─── Shop (logic.md 5.9) ──────────────────────────────────────────────────────
+
+export type ShopItemType = 'training_card';
+
+export type ShopItem = {
+  code: string;
+  type: ShopItemType;
+  name: string;
+  description: string;
+  /** Price in team budget. */
+  price: number;
+  /** training_card: EXP it gives one player. */
+  exp: number;
+  sortOrder: number;
+  /** How many the user owns. */
+  owned: number;
+};
+
+export type ShopState = {
+  budget: number;
+  items: ShopItem[];
+};
+
+export type ShopPurchaseResult = {
+  purchaseId: number;
+  itemCode: string;
+  quantity: number;
+  totalPrice: number;
+  owned: number;
+  budget: number;
+  /** The same request was already handled; nothing was charged again. */
+  repeated: boolean;
+};
+
+export type ItemUseResult = {
+  useId: number;
+  itemCode: string;
+  userPlayerId: number;
+  expGained: number;
+  /** EXP lost past the max level. */
+  expWasted: number;
+  totalExp: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
+  statGains: Record<string, number> | null;
+  remaining: number;
+  level: number;
+  maxLevel: number;
+  currentExp: number;
+  expToNextLevel: number;
+  repeated: boolean;
+};

@@ -20,6 +20,7 @@ import { SocketModule } from "./modules/socket/socket.module";
 import { RedisModule } from "./modules/redis/redis.module";
 import { TrainingRoomModule } from "./modules/training/training-room.module";
 import { DailyLoginModule } from "./modules/daily-login/daily-login.module";
+import { ShopModule } from "./modules/shop/shop.module";
 
 const escapeIdentifier = (value: string) => value.replace(/`/g, "``");
 
@@ -151,6 +152,7 @@ const dropTablesNotInEntities = async (dataSource: DataSource) => {
     RedisModule,
     TrainingRoomModule,
     DailyLoginModule,
+    ShopModule,
   ],
   controllers: [AppController],
 })

@@ -5,6 +5,8 @@ import { InjectRepository } from "@nestjs/typeorm/dist/common/typeorm.decorators
 import { ETeamType } from "./enums/team-type.enum";
 import { TeamFormationEntity } from "./entities/team-formatition.entity";
 import { UserPlayerEntity } from "../player/entities/player-user.entity";
+import { PlayerEntity } from "../player/entities/player-admin.entity";
+import { In } from "typeorm";
 import type { TeamTactics } from "./team-tactics";
 
 @Injectable()
@@ -38,6 +40,19 @@ export class TeamRepository {
       where: { id },
       relations: { teamFormations: true },
       order: { teamFormations: { id: "ASC" } },
+    });
+  }
+
+  /** logic.md 6.6: name and identity of the template players, to keep one version per squad. */
+  async getPlayerIdentities(
+    playerIds: number[],
+  ): Promise<Array<Pick<PlayerEntity, "id" | "name" | "identityKey">>> {
+    if (!playerIds.length) {
+      return [];
+    }
+    return this.userPlayerRepository.manager.getRepository(PlayerEntity).find({
+      where: { id: In(playerIds) },
+      select: { id: true, name: true, identityKey: true },
     });
   }
 

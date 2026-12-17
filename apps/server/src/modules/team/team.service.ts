@@ -8,6 +8,7 @@ import { PlayerService } from "../player/player.service";
 import { ETeamType } from "./enums/team-type.enum";
 import { ETeamFormation } from "./enums/team-formation.enum";
 import { AuthUser } from "../auth/types";
+import { findDuplicateIdentities, resolveIdentityKey } from "../player/player-identity.util";
 import {
   getLegacyTacticRatios,
   normalizeTeamTactics,
@@ -223,6 +224,29 @@ export class TeamService implements ITeamService {
       if (!isSlotGoalkeeper && isPlayerGoalkeeper) {
         throw new BadRequestException("GK players can only be placed in the GK slot");
       }
+    }
+
+    // logic.md 6.6 S1: one version of a footballer per matchday squad.
+    const templates = new Map(
+      (await this.repository.getPlayerIdentities(ownedPlayers.map((player) => player.playerId))).map(
+        (template) => [Number(template.id), template],
+      ),
+    );
+    const duplicates = findDuplicateIdentities(
+      lineup.map((item) => {
+        const template = templates.get(Number(ownedPlayerById.get(item.userPlayerId)?.playerId));
+        return {
+          userPlayerId: item.userPlayerId,
+          name: template?.name ?? `#${item.userPlayerId}`,
+          identityKey: template ? resolveIdentityKey(template) : `user-player-${item.userPlayerId}`,
+        };
+      }),
+    );
+    if (duplicates.length) {
+      const [first, second] = duplicates[0];
+      throw new BadRequestException(
+        `Chỉ được chọn một phiên bản của cùng một cầu thủ: ${first.name} và ${second.name}`,
+      );
     }
 
     const tactics = normalizeTeamTactics(input, team);

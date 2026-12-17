@@ -367,7 +367,45 @@ function normalizePlayer(item, leagueCountryName) {
     positions,
     skills: normalizeSkills(item?.skills),
     archetype: String(item?.archetype || "").trim() || null,
+    // logic.md 6.6: versions of one footballer ("Isagi Yoichi Legend") set it to the
+    // same key; empty = derived from the name.
+    identityKey: String(item?.identityKey || "").trim().toLowerCase() || null,
   };
+}
+
+// logic.md 6.6. Keep in step with deriveIdentityKey in
+// src/modules/player/player-identity.util.ts (the server and migrations use that one).
+const IDENTITY_VARIANT_WORDS = new Set([
+  "legend",
+  "legends",
+  "icon",
+  "icons",
+  "hero",
+  "heroes",
+  "prime",
+  "special",
+  "redlock",
+  "toty",
+  "tots",
+  "totw",
+  "potm",
+  "evolution",
+  "evo",
+]);
+
+function deriveIdentityKey(name) {
+  const words = String(name ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  const isVersionWord = (word) => IDENTITY_VARIANT_WORDS.has(word) || /^(\d{2}|\d{4})$/.test(word);
+  while (words.length > 1 && isVersionWord(words[words.length - 1])) words.pop();
+  return words.join("-");
 }
 
 function normalizeLeague(item) {
@@ -469,6 +507,45 @@ async function ensureSkillEnums(connection) {
   await connection.execute(
     `ALTER TABLE user_player_skills MODIFY skill ENUM(${enumValues}) NOT NULL`,
   );
+}
+
+// logic.md 6.6: the column of the AddPlayerIdentityKey migration, for a database the
+// app has not synchronised yet. DDL commits on its own, so it runs before the seed's
+// writes (next to ensureSkillEnums).
+async function ensureIdentityKeyColumn(connection) {
+  const [rows] = await connection.execute(
+    "SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'players' AND COLUMN_NAME = 'identity_key'",
+  );
+  if (Number(rows[0]?.n ?? 0) === 0) {
+    await connection.execute("ALTER TABLE players ADD COLUMN identity_key VARCHAR(120) NULL");
+  }
+}
+
+// logic.md 6.6: a key set in the JSON wins; otherwise a key already in the database
+// (set by an admin) is kept; otherwise it is derived from the name.
+async function syncPlayerIdentityKeys(connection, leagues, specialPlayers) {
+  const explicit = new Map();
+  const remember = (player) => {
+    if (player?.identityKey) {
+      explicit.set(`${normalizeKey(player.name)}|${String(player.season)}`, player.identityKey);
+    }
+  };
+  leagues.forEach((league) => league.clubs.forEach((club) => club.players.forEach(remember)));
+  specialPlayers.forEach(remember);
+
+  const [rows] = await connection.execute("SELECT id, name, season, identity_key FROM players");
+  let updated = 0;
+  for (const row of rows) {
+    const wanted =
+      explicit.get(`${normalizeKey(row.name)}|${String(row.season)}`) ||
+      String(row.identity_key || "").trim() ||
+      deriveIdentityKey(row.name);
+    if (wanted !== row.identity_key) {
+      await connection.execute("UPDATE players SET identity_key = ? WHERE id = ?", [wanted, row.id]);
+      updated += 1;
+    }
+  }
+  return { updated };
 }
 
 async function migrateCountries(connection) {
@@ -834,12 +911,11 @@ async function migratePlayers(connection, clubsWithRefs, clubByKey, countryIdByN
   };
 }
 
+// The same full list as ensureSkillEnums: a shorter hard-coded list here used to
+// narrow the columns back to skills 1–6 halfway through, so the new skills 7–9
+// failed to insert and the app's synchronize then crashed on start.
 async function ensureSkillEnumColumns(connection) {
-  const enumValues = "'1','2','3','4','5','6'";
-  await connection.execute(`ALTER TABLE player_skills MODIFY skill ENUM(${enumValues}) NOT NULL`);
-  await connection.execute(
-    `ALTER TABLE user_player_skills MODIFY skill ENUM(${enumValues}) NOT NULL`,
-  );
+  await ensureSkillEnums(connection);
 }
 
 async function migratePlayerSkills(connection, clubsWithRefs) {
@@ -1533,6 +1609,7 @@ async function runMigration() {
     const countryResult = await migrateCountries(connection);
     const countryIdByName = await getCountryIdMap(connection);
     await ensureSkillEnums(connection);
+    await ensureIdentityKeyColumn(connection);
 
     const rawLeagueData = fs.readFileSync(path.resolve(__dirname, "league.json"), "utf8");
     const leagues = JSON.parse(rawLeagueData).map(normalizeLeague).filter(Boolean);
@@ -1548,6 +1625,11 @@ async function runMigration() {
     await ensureSkillEnumColumns(connection);
     const playerSkillResult = await migratePlayerSkills(connection, clubResult.data);
     const specialPlayerResult = await migrateSpecialPlayers(connection, countryIdByName);
+    const identityResult = await syncPlayerIdentityKeys(
+      connection,
+      leagues,
+      loadSpecialPlayers(),
+    );
     const userPlayerSkillSyncResult = await syncAllUserPlayerSkills(connection);
 
     const adminId = await migrateAdminUser(connection);
@@ -1587,6 +1669,7 @@ async function runMigration() {
     console.log(
       `User-player skill sync completed. Inserted: ${userPlayerSkillSyncResult.inserted}, deleted: ${userPlayerSkillSyncResult.deleted}.`,
     );
+    console.log(`Player identity keys completed. Updated: ${identityResult.updated}.`);
     console.log(`Team (BOT) migration completed. Inserted: ${teamResult.inserted}.`);
     console.log(
       `User-player migration for admin completed. Inserted: ${userPlayerResult.inserted}, skills inserted: ${userPlayerResult.skillInserted}, skills deleted: ${userPlayerResult.skillDeleted}.`,

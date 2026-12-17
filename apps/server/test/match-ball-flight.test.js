@@ -217,6 +217,16 @@ test("BF12: players keep running for the whole flight of a long ball", () => {
   assert.ok(flight > 2 && other <= 0.9, `flight ${flight} other ${other}`);
 });
 
+test("BF15: players run for the whole flight of a lofted ball, 72 % of other frames", () => {
+  const base = { durationMs: 1600, isOpenPlay: true, baseTickSeconds: 0.1, isBallFlight: true };
+  assert.equal(getMatchMovementDeltaSeconds({ ...base, isLoftedFlight: true }), 1.6);
+  assert.ok(Math.abs(getMatchMovementDeltaSeconds(base) - 1.152) < 1e-9);
+  assert.equal(
+    getMatchMovementDeltaSeconds({ ...base, durationMs: 3600, isLoftedFlight: true }),
+    3.6,
+  );
+});
+
 test("BF13: the aerial duel reads the same flight time as the pass frame", () => {
   const from = { x: 50, y: 90 };
   const landing = { x: 50, y: 52 };

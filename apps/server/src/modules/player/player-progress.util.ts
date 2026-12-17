@@ -350,6 +350,71 @@ export function growStats(input: {
   return { growth, gains };
 }
 
+// ─── Adding EXP (after a match, or from a training card, logic.md 5.9 SH4) ──
+
+/** The seed that spreads a player's level-up points: the same for every EXP source. */
+export function getGrowthSeed(userPlayerId: number): number {
+  return hashProgressSeed(`growth:${userPlayerId}`);
+}
+
+export type ExpGainResult = {
+  expBefore: number;
+  totalExp: number;
+  /** EXP actually added (the part past the max level is dropped, L3). */
+  expGained: number;
+  /** EXP that did not count because the max level was reached. */
+  expWasted: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Growth after this gain (unchanged when he did not level up). */
+  growth: GrowthStats | null;
+  /** Points gained by this gain only, null when he did not level up. */
+  gains: GrowthStats | null;
+};
+
+/**
+ * L1–L3 and G4–G6: add `amount` EXP to an owned player, level him up one level
+ * at a time and spread the new stat points. Shared by the match award and the
+ * training cards so both level a player up exactly the same way.
+ */
+export function applyExpGain(input: {
+  exp: number | null | undefined;
+  level: number | null | undefined;
+  growth: GrowthStats | null | undefined;
+  base: GrowthStats;
+  position: string | null | undefined;
+  amount: number;
+  growthSeed: number;
+}): ExpGainResult {
+  const maxExp = getMaxTotalExp();
+  const expBefore = Math.min(maxExp, Math.max(0, Math.floor(Number(input.exp ?? 0))));
+  const amount = Math.max(0, Math.floor(Number(input.amount ?? 0)));
+  const totalExp = Math.min(maxExp, expBefore + amount);
+  const levelBefore = Math.max(1, Math.floor(Number(input.level ?? 1)));
+  const levelAfter = Math.max(levelBefore, getLevelForExp(totalExp));
+  const grown =
+    levelAfter > levelBefore
+      ? growStats({
+          base: input.base,
+          position: input.position,
+          growth: input.growth ?? null,
+          fromLevel: levelBefore,
+          toLevel: levelAfter,
+          seed: input.growthSeed,
+        })
+      : null;
+  return {
+    expBefore,
+    totalExp,
+    expGained: totalExp - expBefore,
+    expWasted: amount - (totalExp - expBefore),
+    levelBefore,
+    levelAfter,
+    growth: grown ? grown.growth : (input.growth ?? null),
+    gains: grown && Object.keys(grown.gains).length ? grown.gains : null,
+  };
+}
+
 // ─── EXP of a match (X1–X7) ─────────────────────────────────────────────────
 
 export type MatchExpInput = {

@@ -231,6 +231,8 @@ export function planLoftedBallDefence(
     receiver: AerialDuelPlayer;
     defenders: LoftedReadDefender[];
     attackDirection: -1 | 1;
+    passStyle?: string;
+    flightSeconds?: number;
   },
   random: () => number,
 ): LoftedDefencePlan {
@@ -266,16 +268,15 @@ export function planLoftedBallDefence(
         item.defender.id !== marker?.id &&
         item.spare >= model.minGoerSpare,
     )?.defender ?? null;
-  // Goal-side of the landing point, toward the defenders' own goal.
-  const ownGoalDirection = -input.attackDirection;
   return {
     delays,
     goerId: goer?.id ?? null,
     coverId: cover?.id ?? null,
+    // Goal-side of the landing point: the attack runs toward the defenders' goal.
     coverPoint: cover
       ? {
           x: input.landing.x,
-          y: clamp(input.landing.y - ownGoalDirection * -model.coverDepth, 3, 97),
+          y: clamp(input.landing.y + input.attackDirection * model.coverDepth, 3, 97),
         }
       : null,
     markerId: marker?.id ?? null,
@@ -440,19 +441,89 @@ export function resolveAerialDuel(
   const [first, second] = contesters.ranked;
   const pick =
     second && random() < second.inTime / (first.inTime + second.inTime) ? second : first;
-  const defender = pick.defender;
+  return settleAerialDuel(
+    input,
+    pick.defender,
+    contesters.receiverSpare,
+    pick.spare,
+    getInTimeChance(contesters.receiverSpare),
+    random,
+  );
+}
+
+/** AD16: the duel where the ball drops, from where everybody really is. */
+export const AERIAL_DROP_MODEL = Object.freeze({
+  /** A player this close (pitch units) is under the ball half the time… */
+  reach: 2.2,
+  /** …and the chance falls off this fast with every unit further. */
+  presenceScale: 0.6,
+  /** Pitch units per second used to turn a distance into seconds for AD3. */
+  closingSpeed: 8,
+});
+
+/** AD16: chance a player this far from the drop gets to it, head or foot. */
+export function getDropPresenceChance(gapUnits: number) {
+  const model = AERIAL_DROP_MODEL;
+  return logistic((model.reach - Math.max(0, gapUnits)) / model.presenceScale);
+}
+
+/**
+ * AD16: the same duel (AD3–AD7) decided where the ball comes down, with every
+ * player where the flight frame really left him (`gaps`, pitch units).
+ */
+export function resolveAerialDuelAtDrop(
+  input: AerialDuelInput & {
+    receiverGap: number;
+    defenderGaps: Map<number, number>;
+  },
+  random: () => number,
+): AerialDuelResolution | null {
+  const model = AERIAL_DROP_MODEL;
+  const ranked = input.defenders
+    .map((defender) => {
+      const gap = input.defenderGaps.get(defender.id) ?? 99;
+      return { defender, gap, presence: getDropPresenceChance(gap) };
+    })
+    .sort((left, right) => right.presence - left.presence || left.defender.id - right.defender.id);
+  const [first, second] = ranked;
+  if (!first) return null;
+  const contestChance = 1 - (1 - first.presence) * (1 - (second?.presence ?? 0));
+  if (random() >= contestChance) return null;
+  const pick =
+    second && random() < second.presence / (first.presence + second.presence) ? second : first;
+  // Distance to the drop stands in for seconds to spare: closer is earlier.
+  const spare = (gap: number) => (model.reach - gap) / model.closingSpeed;
+  return settleAerialDuel(
+    input,
+    pick.defender,
+    spare(input.receiverGap),
+    spare(pick.gap),
+    getDropPresenceChance(input.receiverGap),
+    random,
+  );
+}
+
+/** AD3–AD7 once it is known who goes up against whom. */
+function settleAerialDuel(
+  input: AerialDuelInput,
+  defender: AerialDuelPlayer,
+  receiverSpare: number,
+  defenderSpare: number,
+  receiverPresence: number,
+  random: () => number,
+): AerialDuelResolution {
   const attackWinChance = getAttackWinChance({
     receiver: input.receiver,
     defender,
-    receiverSpare: contesters.receiverSpare,
-    defenderSpare: pick.spare,
+    receiverSpare,
+    defenderSpare,
     landing: input.landing,
     attackDirection: input.attackDirection,
     bonus: input.attackBonus,
   });
-  const base = { defenderId: defender.id, attackWinChance, defenderSpare: pick.spare };
+  const base = { defenderId: defender.id, attackWinChance, defenderSpare };
   // AD1 for the receiver too: only a player who gets there can win it.
-  if (random() >= getInTimeChance(contesters.receiverSpare)) {
+  if (random() >= receiverPresence) {
     return {
       ...base,
       outcome: pickWeighted(getDefenceOutcomeWeights(input, defender, 1), random),

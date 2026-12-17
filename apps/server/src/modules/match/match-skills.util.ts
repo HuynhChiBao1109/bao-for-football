@@ -100,8 +100,8 @@ const SKILLS_BY_PHASE: Record<SkillPhase, EPlayerSkill[]> = {
 /** logic.md 8.5 IG1–IG5: Iron Grip, the keeper's spectacular save. */
 export const IRON_GRIP_BALANCE = Object.freeze({
   /** Charge per second, and per shot on target he faces. */
-  passiveChargePerSecond: 1,
-  chargePerShotFaced: 15,
+  passiveChargePerSecond: 1.6,
+  chargePerShotFaced: 20,
   /** IG2: only a real threat is worth the skill. */
   minGoalChance: 0.08,
   maxMeters: 20,
@@ -203,7 +203,7 @@ export const CRESCENT_SHOT_BALANCE = Object.freeze({
   errorShare: 0.6,
   openGoalExponent: 0.4,
   catchShare: 0.6,
-  goalBonus: 0.1,
+  goalBonus: 0.05,
   /** TV4: bulge of the curve, units: distance × share within [min, max]. */
   bulgeShare: 0.22,
   minBulge: 4.5,

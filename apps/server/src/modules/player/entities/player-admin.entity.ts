@@ -29,6 +29,14 @@ export class PlayerEntity extends AbstractEntity {
   @Column({ name: "slug", type: "varchar", length: 191, nullable: true })
   slug: string | null;
 
+  /**
+   * logic.md 6.6: the footballer behind the card. Versions of the same player
+   * (another season, "… Legend") share it and cannot be in one matchday squad.
+   * NULL = derived from the name (player-identity.util.ts).
+   */
+  @Column({ name: "identity_key", type: "varchar", length: 120, nullable: true })
+  identityKey: string | null;
+
   @Column({
     name: "season",
     type: "enum",

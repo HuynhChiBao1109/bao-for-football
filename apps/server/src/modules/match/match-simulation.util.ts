@@ -45,9 +45,10 @@ import {
 import { getShotRangeMeters } from "./match-shot-range.util";
 import { getDefenderCoverage, getOpenGoalFactor } from "./match-keeper-angle.util";
 import {
-  resolveAerialDuel,
-  type AerialDuelOutcome,
+  planLoftedBallDefence,
+  resolveAerialDuelAtDrop,
   type AerialDuelPlayer,
+  type LoftedDefencePlan,
 } from "./match-aerial-duel.util";
 import {
   getDroppingBallTouchFailChance,
@@ -443,19 +444,26 @@ type LooseBallState = {
   side: Side;
   /** A misplaced pass not yet credited as completed or lost. */
   passPending?: boolean;
-  /** logic.md 25.21: the attacker's side of an aerial duel, settled where the ball lands. */
-  aerial?: AerialLanding;
+  /** logic.md 25.21 AD16: a lofted ball whose aerial duel is played where it drops. */
+  aerialDrop?: AerialDrop;
   /** logic.md 25.23 BF6–BF7: m/s the ball still runs on with at the end of this frame. */
   rollSpeed?: number;
 };
 
-/** AD4 / AD6 results the receive frame plays out (AD5 ones are pass breaks). */
-type AerialLanding = {
-  defenderId: number;
-  outcome: Extract<
-    AerialDuelOutcome,
-    "attack_control" | "attack_header" | "attack_knock_down" | "foul_by_attacker" | "foul_by_defender"
-  >;
+/** AD16: what the receive frame needs to play the duel at the drop. */
+type AerialDrop = {
+  /** AD13: the defender who went for it. */
+  goerId: number | null;
+  /** logic.md 8.5 AC4: logit added to the attacker's odds (Arc Cross). */
+  attackBonus: number;
+};
+
+/** What a lofted pass's landing hands back to the frame that plays it (25.21). */
+type AerialOut = {
+  drop?: AerialDrop | null;
+  /** AD12–AD13: who reads the flight, who attacks the ball, who covers. */
+  defence?: LoftedDefencePlan | null;
+  flightSeconds?: number;
 };
 
 /** Pass statistics of a frame whose event does not tell the whole story. */
@@ -508,6 +516,8 @@ export type SimulationRosterPlayer = {
   teamId: number;
   name: string;
   slug: string | null;
+  /** logic.md 6.6: the footballer behind the card; one version per XI. Optional (sim rosters). */
+  identityKey?: string | null;
   aiProfile: PlayerAiProfile;
   savedSlotId: string | null;
   savedPosition: string | null;
@@ -2003,7 +2013,7 @@ export function generateNextMatchTick(input: {
       : presentation.trajectory;
     // A throw or a goal kick can be cut out or won in the air like any other
     // pass; a corner cross is resolved by its own aerial duel.
-    const restartAerialOut: { duel: AerialLanding | null } = { duel: null };
+    const restartAerialOut: AerialOut = {};
     const interception = restart.isCornerCross
       ? null
       : resolveDebugPassInterception({
@@ -2019,7 +2029,7 @@ export function generateNextMatchTick(input: {
         });
     const passBreak = interception?.outcome === "P2" ? null : interception;
     // logic.md 25.21: a long goal kick or throw comes down in an aerial duel too.
-    const restartAerial = passBreak ? null : restartAerialOut.duel;
+    const restartAerial = passBreak ? null : (restartAerialOut.drop ?? null);
     // logic.md 25.23 BF1: the ball flies in at the delivery's pace and off him at its own.
     const restartBreakTiming = passBreak
       ? getPassBreakTiming({
@@ -2084,9 +2094,18 @@ export function generateNextMatchTick(input: {
       loose: {
         source: "pass",
         side: restart.possession,
-        ...(restartAerial ? { aerial: restartAerial } : {}),
+        ...(restartAerial ? { aerialDrop: restartAerial } : {}),
       },
       setPieceTargetsOverride,
+      // AD13: a long goal kick or throw is read and attacked like any lofted ball.
+      aerialChase: passBreak
+        ? undefined
+        : getLoftedDefenceChase({
+            plan: restartAerialOut.defence,
+            landing: restart.target,
+            flightSeconds: restartAerialOut.flightSeconds ?? presentation.durationMs / 1000,
+            receiverId: restartAerial ? restart.receiver.userPlayerId : null,
+          }),
       ...(passBreak
         ? {
             ...getPassBreakFrame({
@@ -2631,7 +2650,9 @@ export function generateNextMatchTick(input: {
       forceLooseBall: true,
       loose: looseBallContest.loose,
       lastTouchSide: looseBallContest.lastTouchSide,
-      durationMsOverride: LOOSE_BALL_BALANCE.raceFrameDurationMs,
+      // AD16: a header away travels at a header's pace, and the pass was lost.
+      passCredit: looseBallContest.passCredit,
+      durationMsOverride: looseBallContest.durationMs ?? LOOSE_BALL_BALANCE.raceFrameDurationMs,
       positionState: previousPositionState,
     });
 
@@ -3492,6 +3513,8 @@ export function generateNextMatchTick(input: {
   const offsideReceive = checkOffsideOnReceive(receiver, offsideSnapshot);
 
   if (offsideReceive.offsideCalledOnReceive) {
+    // logic.md 8.5 AC5: the cross was played; its charge is spent.
+    consumeSkillCharge(actor, passSkill === EPlayerSkill.ARC_CROSS ? passSkill : null);
     const newPossession: Side = possession === "home" ? "away" : "home";
     const freeKickTaker =
       pressDefender ??
@@ -3582,6 +3605,13 @@ export function generateNextMatchTick(input: {
       ballPath: intendedPassBallPath,
       timing: breakTiming,
     });
+    // logic.md 8.5 AC5: an Arc Cross the defence still wins was played all the
+    // same: the charge is spent and the label says so.
+    consumeSkillCharge(actor, passSkill === EPlayerSkill.ARC_CROSS ? passSkill : null);
+    const crossSkillNote =
+      passSkill === EPlayerSkill.ARC_CROSS
+        ? `${actor.shortName} dung ${passSkillLabel}, `
+        : "";
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -3596,7 +3626,7 @@ export function generateNextMatchTick(input: {
       ...breakFrame,
       highlight: createHighlight(
         EMatchEvent.INTERCEPTION,
-        `Tick ${nextTickValue}: ${interceptor.shortName} ${defensiveAction.label}`,
+        `Tick ${nextTickValue}: ${crossSkillNote}${interceptor.shortName} ${defensiveAction.label}`,
         interceptor.side,
         interceptor.userPlayerId,
         actor.userPlayerId,
@@ -3732,11 +3762,12 @@ export function generateNextMatchTick(input: {
       : earlierTeammate
         ? "P7"
         : undefined;
-  // logic.md 25.21: the duel happens only where the pass really comes down.
-  const aerialDuel = deliveryOutcome ? null : passDecision.aerialDuel;
-  const aerialRival = aerialDuel
-    ? (defending.find((player) => player.userPlayerId === aerialDuel.defenderId) ?? null)
-    : null;
+  // logic.md 25.21 AD16: the duel is played where the pass really comes down.
+  const aerialDrop = deliveryOutcome ? null : (passDecision.aerialDrop ?? null);
+  const aerialRival =
+    aerialDrop?.goerId != null
+      ? (defending.find((player) => player.userPlayerId === aerialDrop.goerId) ?? null)
+      : null;
   const deliveryNote = passGoesOut
     ? ", bong di ra ngoai"
     : isMisplaced
@@ -3763,15 +3794,6 @@ export function generateNextMatchTick(input: {
       : undefined,
     [passReceiver.userPlayerId],
   );
-  // AD10: the defender who goes up for it is seen running to the landing point.
-  if (aerialRival) {
-    passTargets.set(aerialRival.userPlayerId, {
-      target: deliveredTarget,
-      intent: "press",
-      aiState: "PRESS_BALL",
-      urgent: true,
-    });
-  }
   const passLabel =
     combination?.kind === "triangle"
       ? combination.step === 1
@@ -3821,7 +3843,7 @@ export function generateNextMatchTick(input: {
       source: "pass",
       side: possession,
       passPending: isMisplaced || loftedOffAim,
-      ...(aerialDuel ? { aerial: aerialDuel } : {}),
+      ...(aerialDrop ? { aerialDrop } : {}),
       // logic.md 25.23 BF6: where it comes down it runs on, less off a good passer.
       ...(isLoftedPassStyle(passStyle)
         ? {
@@ -3843,6 +3865,12 @@ export function generateNextMatchTick(input: {
     focusId: passReceiver.userPlayerId,
     pressId: aerialRival?.userPlayerId ?? pressDefender?.userPlayerId ?? null,
     setPieceTargetsOverride: passTargets,
+    aerialChase: getLoftedDefenceChase({
+      plan: passDecision.loftedDefence,
+      landing: deliveredTarget,
+      flightSeconds: passDecision.loftedFlightSeconds ?? passPresentation.durationMs / 1000,
+      receiverId: aerialDrop ? passReceiver.userPlayerId : null,
+    }),
     attackingDecision,
     durationMsOverride: passPresentation.durationMs,
     positionState: previousPositionState,
@@ -6378,7 +6406,7 @@ function resolveDebugPassingAction(input: {
       : null;
   const ballTarget = loftedLanding?.point ?? selected.ballTarget;
   // logic.md 25.21: the attacker's side of an aerial duel comes back here.
-  const aerialOut: { duel: AerialLanding | null } = { duel: null };
+  const aerialOut: AerialOut = {};
   const interception = eagleEyeActive
     ? null
     : resolveDebugPassInterception({
@@ -6415,7 +6443,9 @@ function resolveDebugPassingAction(input: {
         ? (selected.triangleRunner as InternalLineupPlayer | null)
         : null,
     interception,
-    aerialDuel: aerialOut.duel,
+    aerialDrop: aerialOut.drop ?? null,
+    loftedDefence: aerialOut.defence ?? null,
+    loftedFlightSeconds: aerialOut.flightSeconds ?? null,
   };
 }
 
@@ -7146,6 +7176,20 @@ function getPassBreakFrame(input: {
 type PassBreakTiming = { durationMs: number; contactShare: number; rollSpeed?: number };
 
 /**
+ * logic.md 25.23 BF15: a frame whose ball is in the air as a lofted ball: a
+ * lofted pass, cross or goal kick, a clearance (C1–C13), or a lofted ball met
+ * in the air and coming off a player (A3, A4, A6, AD5, AD7).
+ */
+function isLoftedFlightHighlight(highlight: MatchSnapshot["highlight"]): boolean {
+  const outcome = String(highlight.outcome ?? "");
+  if (highlight.event === EMatchEvent.PASS) {
+    const style = highlight.passStyle;
+    return (style != null && isLoftedPassStyle(style)) || /^C\d/.test(outcome);
+  }
+  return highlight.event === EMatchEvent.INTERCEPTION && /^(A[346]|AD[57])$/.test(outcome);
+}
+
+/**
  * logic.md 25.23 BF11: how the passer's kick stretches or shortens a lofted
  * ball's time in the air. Seeded by the action tick so the pass frame and the
  * aerial duel (BF13) see the same flight.
@@ -7258,7 +7302,7 @@ function resolveDebugPassInterception(input: {
   passStyle: PassStyle;
   nextTick: number;
   /** logic.md 25.21: receives the attacker's side of an aerial duel (AD4, AD6). */
-  aerialOut?: { duel: AerialLanding | null };
+  aerialOut?: AerialOut;
   /** logic.md 8.5 AC4: logit added to the attacker's aerial-duel odds. */
   aerialAttackBonus?: number;
 }): PassBreak | null {
@@ -7473,7 +7517,7 @@ function resolveLoftedPassLanding(input: {
   ballTarget: TrajectoryPoint;
   passStyle: PassStyle;
   nextTick: number;
-  aerialOut?: { duel: AerialLanding | null };
+  aerialOut?: AerialOut;
   /** logic.md 8.5 AC4. */
   aerialAttackBonus?: number;
   defenders: AerialDuelPlayer[];
@@ -7483,131 +7527,58 @@ function resolveLoftedPassLanding(input: {
 }): PassBreak | null {
   const receiverState = input.previousPositionState.players.get(input.receiver.userPlayerId);
   const stats = input.receiver.raw.stats;
-  const duel = resolveAerialDuel(
+  const receiverDuel: AerialDuelPlayer = {
+    id: input.receiver.userPlayerId,
+    position: input.receiverPosition,
+    velocity: { x: Number(receiverState?.vx ?? 0), y: Number(receiverState?.vy ?? 0) },
+    speed: stats.speed,
+    acceleration: stats.acceleration,
+    heading: stats.heading,
+    jumping: stats.jumping,
+    balance: stats.balance,
+    technique: stats.dribbling * 0.6 + stats.lowPass * 0.4,
+  };
+  // logic.md 25.23 BF13: the time in the air the pass frame shows.
+  const flightSeconds = getLoftedPassFlightSeconds({
+    from: input.ball,
+    to: input.ballTarget,
+    passStyle: input.passStyle,
+    passer: input.actor,
+    seed: input.nextTick,
+  });
+  // AD12–AD13: the defenders read the flight; the one best placed attacks it.
+  const defencePlan = planLoftedBallDefence(
     {
       from: input.ball,
       landing: input.ballTarget,
-      passStyle: input.passStyle,
-      receiver: {
-        id: input.receiver.userPlayerId,
-        position: input.receiverPosition,
-        velocity: { x: Number(receiverState?.vx ?? 0), y: Number(receiverState?.vy ?? 0) },
-        speed: stats.speed,
-        acceleration: stats.acceleration,
-        heading: stats.heading,
-        jumping: stats.jumping,
-        balance: stats.balance,
-        technique: stats.dribbling * 0.6 + stats.lowPass * 0.4,
-      },
-      defenders: input.defenders,
-      attackDirection: attackDirection(input.actor.side),
-      attackBonus: input.aerialAttackBonus ?? 0,
-      // logic.md 25.23 BF13: the time in the air the pass frame shows.
-      flightSeconds: getLoftedPassFlightSeconds({
-        from: input.ball,
-        to: input.ballTarget,
-        passStyle: input.passStyle,
-        passer: input.actor,
-        seed: input.nextTick,
+      receiver: receiverDuel,
+      defenders: input.defenders.map((item) => {
+        const player = input.defending.find((other) => other.userPlayerId === item.id);
+        return { ...item, awareness: player ? resolveDefenseAwareness(player.raw.stats) : 60 };
       }),
+      attackDirection: attackDirection(input.actor.side),
+      passStyle: input.passStyle,
+      flightSeconds,
     },
-    input.random,
+    createDeterministicSkillRandom(
+      input.nextTick * 71 + 5,
+      input.actor.userPlayerId * 13 + input.receiver.userPlayerId,
+    ),
   );
-  // AD2 / AD8: nobody goes up with him; the keeper may still come for it.
-  if (!duel) {
-    return resolveKeeperPassIntervention({ ...input, random: input.reboundRandom });
+  if (input.aerialOut) {
+    input.aerialOut.defence = defencePlan;
+    input.aerialOut.flightSeconds = flightSeconds;
   }
-  const defender = input.defending.find((player) => player.userPlayerId === duel.defenderId);
-  if (!defender) return null;
-  if (
-    duel.outcome === "attack_control" ||
-    duel.outcome === "attack_header" ||
-    duel.outcome === "attack_knock_down" ||
-    duel.outcome === "foul_by_attacker" ||
-    duel.outcome === "foul_by_defender"
-  ) {
-    if (input.aerialOut) input.aerialOut.duel = { defenderId: duel.defenderId, outcome: duel.outcome };
-    return null;
+  // AD16: the duel itself is decided where the ball comes down, from where the
+  // flight frame really leaves everybody (resolveAerialDropContest); here only
+  // the keeper may come for it (AD8).
+  const keeperClaim = resolveKeeperPassIntervention({ ...input, random: input.reboundRandom });
+  if (input.aerialOut) {
+    input.aerialOut.drop = keeperClaim
+      ? null
+      : { goerId: defencePlan.goerId, attackBonus: input.aerialAttackBonus ?? 0 };
   }
-
-  const contact = { x: clamp(input.ballTarget.x, 3, 97), y: clamp(input.ballTarget.y, 3, 97) };
-  const duelLabel = `tranh chap bong bong voi ${input.receiver.shortName}`;
-  if (duel.outcome === "defence_clear") {
-    // A3 / A4: under a challenge the header goes away, not down.
-    const clearance = resolveClearanceTarget({
-      from: contact,
-      ownGoalY: input.actor.side === "home" ? 4 : 96,
-      kind: "header",
-      quality: clamp(getCornerDefensiveAerialRating(defender) / 115, 0, 1),
-      pressure: 0.7,
-      random: input.reboundRandom,
-    });
-    return {
-      label: `${duelLabel}, danh dau pha bong ${clearance.result === "C13" ? "qua vach" : "ra xa"}`,
-      target: clearance.target,
-      contact,
-      defender,
-      isControlled: false,
-      outcome: clearance.result === "C13" ? "A4" : "A3",
-      source: "clearance",
-    };
-  }
-  if (duel.outcome === "defence_knock_down") {
-    return {
-      label: `${duelLabel}, bong roi ra`,
-      target: getKnockDownSpot(contact, input.reboundRandom),
-      contact,
-      defender,
-      isControlled: false,
-      outcome: "AD7",
-      source: "touch",
-    };
-  }
-  // defence_keep: headed to a team-mate when one is near, else brought down.
-  // Only a defender who is under it in time can bring it down; one who only
-  // just gets there can head it, nothing more.
-  const balance = AERIAL_LANDING_BALANCE;
-  const isLate = duel.defenderSpare < 0;
-  const mate = input.defending
-    .filter((player) => player.userPlayerId !== defender.userPlayerId)
-    .map((player) => ({ player, at: getPlayerPosition(input.previousPositionState, player) }))
-    .filter((item) => distance(item.at, contact) <= balance.headerToMateRange)
-    .sort((left, right) => distance(left.at, contact) - distance(right.at, contact))[0];
-  if (isLate && !mate) {
-    return {
-      label: `${duelLabel}, bong roi ra`,
-      target: getKnockDownSpot(contact, input.reboundRandom),
-      contact,
-      defender,
-      isControlled: false,
-      outcome: "AD7",
-      source: "touch",
-    };
-  }
-  if (mate && (isLate || input.reboundRandom() < balance.headerToMateShare)) {
-    const error = balance.headerToMateError;
-    return {
-      label: `${duelLabel}, danh dau cho ${mate.player.shortName}`,
-      target: {
-        x: clamp(mate.at.x + (input.reboundRandom() - 0.5) * 2 * error, 3, 97),
-        y: clamp(mate.at.y + (input.reboundRandom() - 0.5) * 2 * error, 3, 97),
-      },
-      contact,
-      defender,
-      isControlled: false,
-      outcome: "AD5",
-      source: "touch",
-    };
-  }
-  return {
-    label: `thang ${duelLabel}, khong che bong`,
-    target: contact,
-    contact,
-    defender,
-    isControlled: true,
-    outcome: "AD5",
-    source: "touch",
-  };
+  return keeperClaim;
 }
 
 export const KEEPER_SWEEP_BALANCE = Object.freeze({
@@ -12521,7 +12492,10 @@ type LooseBallContest = {
   winner: InternalLineupPlayer | null;
   /** Nearest opponent of the winner, or the earliest player when nobody is there yet. */
   rival: InternalLineupPlayer | null;
-  outcome: Extract<MatchOutcomeCode, "B7" | "B8" | "B9" | "P10" | "AD4" | "AD7">;
+  outcome: Extract<
+    MatchOutcomeCode,
+    "B7" | "B8" | "B9" | "P10" | "AD4" | "AD5" | "AD7" | "A3" | "A4"
+  >;
   lastTouchSide: Side;
   /** In front of goal there is no time to control it: shoot or clear at once. */
   playsFirstTime: boolean;
@@ -12529,42 +12503,100 @@ type LooseBallContest = {
   label?: string;
   /** AD6: the duel ended in a foul. */
   foul?: { offender: InternalLineupPlayer; fouled: InternalLineupPlayer };
+  /** AD16: a header away or on travels for longer than a scramble. */
+  durationMs?: number;
+  /** AD16: the pass was played as completed, the defender won it in the air. */
+  passCredit?: PassCredit;
 };
 
-/** logic.md 25.21 AD4 / AD6 / AD7: the receive frame of a pass won or lost in the air. */
-function resolveAerialLandingContest(input: {
+/** AD16: a header covers about this many metres a second. */
+const HEADER_FLIGHT_METERS_PER_SECOND = 14;
+
+function getHeaderFlightMs(from: TrajectoryPoint, to: TrajectoryPoint) {
+  return clamp(
+    (pitchDistanceMeters(from, to) / HEADER_FLIGHT_METERS_PER_SECOND) * 1000,
+    LOOSE_BALL_BALANCE.raceFrameDurationMs,
+    1600,
+  );
+}
+
+/**
+ * logic.md 25.21 AD16: the aerial duel where a lofted ball drops, decided from
+ * where the flight frame really left everybody (after AD13's runs), so the
+ * player who wins it is at the ball on screen.
+ */
+function resolveAerialDropContest(input: {
   latestTick: MatchSnapshot;
   event: EMatchEvent;
-  aerial: AerialLanding;
+  drop: AerialDrop;
+  /** The passing side. */
   side: Side;
   findPlayer: (id: number) => InternalLineupPlayer | null;
+  players: InternalLineupPlayer[];
   random: () => number;
   /** Where everybody is now that the ball comes down. */
   positions: PositionState;
 }): LooseBallContest | null {
   const receiver = input.findPlayer(Number(input.latestTick.highlight?.secondaryPlayerId));
-  const defender = input.findPlayer(input.aerial.defenderId);
-  if (!receiver || !defender) return null;
+  if (!receiver || receiver.side !== input.side) return null;
   const landing = { x: input.latestTick.ball.x, y: input.latestTick.ball.y };
-  // AD1 in fact: only a player at the ball can win it. Otherwise it stays a
-  // loose ball and the race for it (25.2) decides, without pulling it back.
-  const reach = AERIAL_LANDING_BALANCE.winReach;
-  const receiverGap = distance(getPlayerPosition(input.positions, receiver), landing);
+  const toDuelPlayer = (player: InternalLineupPlayer): AerialDuelPlayer => {
+    const state = input.positions.players.get(player.userPlayerId);
+    const stats = player.raw.stats;
+    return {
+      id: player.userPlayerId,
+      position: getPlayerPosition(input.positions, player),
+      velocity: { x: Number(state?.vx ?? 0), y: Number(state?.vy ?? 0) },
+      speed: stats.speed,
+      acceleration: stats.acceleration,
+      heading: stats.heading,
+      jumping: stats.jumping,
+      balance: stats.balance,
+      technique: stats.dribbling * 0.6 + stats.lowPass * 0.4,
+    };
+  };
+  const opponents = input.players.filter(
+    (player) => player.side !== receiver.side && normalizeRole(player.role) !== "GK",
+  );
+  const receiverDuel = toDuelPlayer(receiver);
+  const receiverGap = distance(receiverDuel.position, landing);
+  const duel = resolveAerialDuelAtDrop(
+    {
+      from: {
+        x: Number(input.latestTick.ball.fromX ?? landing.x),
+        y: Number(input.latestTick.ball.fromY ?? landing.y),
+      },
+      landing,
+      passStyle: input.latestTick.highlight?.passStyle ?? "long",
+      receiver: receiverDuel,
+      defenders: opponents.map(toDuelPlayer),
+      attackDirection: attackDirection(receiver.side),
+      attackBonus: input.drop.attackBonus,
+      receiverGap,
+      defenderGaps: new Map(
+        opponents.map((player) => [
+          player.userPlayerId,
+          distance(getPlayerPosition(input.positions, player), landing),
+        ]),
+      ),
+    },
+    input.random,
+  );
+  // AD2: nobody gets to it with him: he brings it down as usual (P10, P11).
+  if (!duel) return null;
+  const defender = input.findPlayer(duel.defenderId);
+  if (!defender) return null;
   const defenderGap = distance(getPlayerPosition(input.positions, defender), landing);
-  const outcome = input.aerial.outcome;
-  if (
-    (outcome === "attack_control" || outcome === "attack_header") &&
-    receiverGap > reach
-  ) {
+  const reach = AERIAL_LANDING_BALANCE.winReach;
+  const outcome = duel.outcome;
+  // AD11: only a player at the ball can win it; otherwise the race decides.
+  if ((outcome === "attack_control" || outcome === "attack_header") && receiverGap > reach) {
     return null;
   }
   if (
     (outcome === "foul_by_attacker" || outcome === "foul_by_defender") &&
     (receiverGap > reach || defenderGap > AERIAL_LANDING_BALANCE.foulReach)
   ) {
-    return null;
-  }
-  if (outcome === "attack_knock_down" && Math.min(receiverGap, defenderGap) > reach) {
     return null;
   }
   const base = {
@@ -12574,12 +12606,87 @@ function resolveAerialLandingContest(input: {
     lastTouchSide: receiver.side,
     playsFirstTime: false,
   };
-  // AD10: name the duel only when the defender really is there.
-  const won =
-    defenderGap <= AERIAL_LANDING_BALANCE.foulReach * 1.5
-      ? `${receiver.shortName} thang tranh chap tren khong voi ${defender.shortName}`
-      : `${receiver.shortName} don bong bong truoc ${defender.shortName}`;
-  switch (input.aerial.outcome) {
+  const lost: PassCredit = { side: input.side, attempted: 0, completed: -1 };
+  const duelLabel = `${defender.shortName} tranh chap bong bong voi ${receiver.shortName}`;
+  if (outcome === "defence_clear") {
+    // A3 / A4: under a challenge the header goes away, not down.
+    const clearance = resolveClearanceTarget({
+      from: landing,
+      ownGoalY: receiver.side === "home" ? 4 : 96,
+      kind: "header",
+      quality: clamp(getCornerDefensiveAerialRating(defender) / 115, 0, 1),
+      pressure: 0.7,
+      random: input.random,
+    });
+    return {
+      ...base,
+      loose: { source: "clearance", side: defender.side },
+      ball: clearance.target,
+      winner: null,
+      rival: defender,
+      outcome: clearance.result === "C13" ? "A4" : "A3",
+      lastTouchSide: defender.side,
+      label: `${duelLabel}, danh dau pha bong ${clearance.result === "C13" ? "qua vach" : "ra xa"}`,
+      durationMs: getHeaderFlightMs(landing, clearance.target),
+      passCredit: lost,
+    };
+  }
+  const knockDown = (by: InternalLineupPlayer): LooseBallContest => ({
+    ...base,
+    loose: { source: "touch", side: by.side },
+    ball: getKnockDownSpot(landing, input.random),
+    winner: null,
+    rival: by,
+    outcome: "AD7",
+    lastTouchSide: by.side,
+    label: `${receiver.shortName} va ${defender.shortName} tranh chap tren khong, bong roi ra`,
+    ...(by.side !== input.side ? { passCredit: lost } : {}),
+  });
+  if (outcome === "defence_knock_down") return knockDown(defender);
+  if (outcome === "defence_keep") {
+    // Headed to a team-mate when one is near, else brought down; one who only
+    // just gets there can head it, nothing more.
+    const balance = AERIAL_LANDING_BALANCE;
+    const isLate = duel.defenderSpare < 0 || defenderGap > reach;
+    const mate = input.players
+      .filter(
+        (player) =>
+          player.side === defender.side && player.userPlayerId !== defender.userPlayerId,
+      )
+      .map((player) => ({ player, at: getPlayerPosition(input.positions, player) }))
+      .filter((item) => distance(item.at, landing) <= balance.headerToMateRange)
+      .sort((left, right) => distance(left.at, landing) - distance(right.at, landing))[0];
+    if (isLate && !mate) return knockDown(defender);
+    if (mate && (isLate || input.random() < balance.headerToMateShare)) {
+      const error = balance.headerToMateError;
+      const target = {
+        x: clamp(mate.at.x + (input.random() - 0.5) * 2 * error, 3, 97),
+        y: clamp(mate.at.y + (input.random() - 0.5) * 2 * error, 3, 97),
+      };
+      return {
+        ...base,
+        loose: { source: "touch", side: defender.side },
+        ball: target,
+        winner: null,
+        rival: defender,
+        outcome: "AD5",
+        lastTouchSide: defender.side,
+        label: `${duelLabel}, danh dau cho ${mate.player.shortName}`,
+        durationMs: getHeaderFlightMs(landing, target),
+        passCredit: lost,
+      };
+    }
+    return {
+      ...base,
+      winner: defender,
+      rival: receiver,
+      outcome: "AD5",
+      lastTouchSide: defender.side,
+      label: `${defender.shortName} thang tranh chap bong bong voi ${receiver.shortName}, khong che bong`,
+    };
+  }
+  const won = `${receiver.shortName} thang tranh chap tren khong voi ${defender.shortName}`;
+  switch (outcome) {
     case "attack_control":
       return { ...base, winner: receiver, rival: defender, outcome: "AD4", label: `${won}, khong che bong` };
     case "attack_header":
@@ -12703,14 +12810,15 @@ function resolveLooseBallContest(input: {
     input.nextTick * 37 + 11,
     Math.round(latestTick.ball.x * 10) + 3,
   );
-  // logic.md 25.21: an aerial duel settled with the pass plays out here.
-  if (loose.aerial) {
-    const aerialContest = resolveAerialLandingContest({
+  // logic.md 25.21 AD16: the aerial duel of a lofted ball is played where it drops.
+  if (loose.aerialDrop) {
+    const aerialContest = resolveAerialDropContest({
       latestTick,
       event,
-      aerial: loose.aerial,
+      drop: loose.aerialDrop,
       side: loose.side,
       findPlayer,
+      players: allPlayers,
       random,
       positions: input.previousPositionState,
     });
@@ -14693,6 +14801,8 @@ function buildSnapshot(input: {
   passCredit?: PassCredit;
   /** Off for deliveries whose runs are set by a set-piece routine. */
   ballRace?: boolean;
+  /** logic.md 25.21 AD13: defenders who read a lofted ball attack or cover the drop. */
+  aerialChase?: Map<number, BallChaseOrder>;
   /** Players busy with the action itself (tackling, blocking): they do not chase. */
   committedIds?: number[];
   positionState: PositionState;
@@ -14717,6 +14827,7 @@ function buildSnapshot(input: {
     isBallFlight:
       input.highlight.event === EMatchEvent.PASS ||
       input.highlight.event === EMatchEvent.INTERCEPTION,
+    isLoftedFlight: isLoftedFlightHighlight(input.highlight),
   });
   const ballVelocity = {
     x: (ball.x - prevBall.x) / actionDeltaSeconds,
@@ -14781,6 +14892,8 @@ function buildSnapshot(input: {
             : null,
         })
       : new Map<number, BallChaseOrder>();
+  // AD13: the reader goes for the drop point the race plan does not know about.
+  input.aerialChase?.forEach((order, playerId) => raceChase.set(playerId, order));
   const attackingLineup = input.possession === "home" ? input.homeLineup : input.awayLineup;
   const defendingLineup = input.possession === "home" ? input.awayLineup : input.homeLineup;
   const defensiveCarrier =
@@ -15169,7 +15282,50 @@ type BallChaseOrder = {
   target: TrajectoryPoint;
   /** Share of a full sprint: below 1 while the ball is still on its way. */
   speedScale: number;
+  /** logic.md 25.21 AD13: the cover runs to his spot, not at the ball. */
+  aiState?: PlayerAIState;
 };
+
+/** logic.md 25.21 AD13: the reader attacks the drop, the second man covers it. */
+function getLoftedDefenceChase(input: {
+  plan: LoftedDefencePlan | null | undefined;
+  landing: TrajectoryPoint;
+  flightSeconds: number | null | undefined;
+  /** AD17: the receiver reads his own pass and meets it where it really drops. */
+  receiverId?: number | null;
+}): Map<number, BallChaseOrder> | undefined {
+  const { plan } = input;
+  if (!plan) return undefined;
+  const flight = Math.max(0.2, input.flightSeconds ?? 1);
+  // A late read: he only runs for the part of the flight after he reacts.
+  const share = (id: number) => clamp((flight - (plan.delays.get(id) ?? 0)) / flight, 0.3, 1);
+  const orders = new Map<number, BallChaseOrder>();
+  if (input.receiverId != null) {
+    orders.set(input.receiverId, {
+      target: { x: input.landing.x, y: input.landing.y },
+      speedScale: 1,
+      aiState: "RECEIVE_PASS",
+    });
+  }
+  if (plan.goerId != null) {
+    orders.set(plan.goerId, {
+      target: { x: input.landing.x, y: input.landing.y },
+      speedScale: share(plan.goerId),
+      aiState: "PRESS_BALL",
+    });
+  }
+  if (plan.coverId != null && plan.coverPoint) {
+    orders.set(plan.coverId, {
+      target: plan.coverPoint,
+      speedScale: LOFTED_COVER_SPEED_SHARE * share(plan.coverId),
+      aiState: "COVER_SPACE",
+    });
+  }
+  return orders;
+}
+
+/** AD13: the cover gets there briskly, not flat out. */
+const LOFTED_COVER_SPEED_SHARE = 0.85;
 
 /** Beyond this distance (pitch units) the receiver runs onto the pass. */
 const RUN_ONTO_PASS_DISTANCE = 4;
@@ -15706,7 +15862,7 @@ function projectPlayers(input: {
     } else if (chaseOrder) {
       target = chaseOrder.target;
       intent = "chase";
-      aiState = "PRESS_BALL";
+      aiState = chaseOrder.aiState ?? "PRESS_BALL";
     } else if (keeperAction) {
       target = keeperAction.target;
       intent = keeperAction.outcome === "catch" ? "chase" : "press";
@@ -16877,19 +17033,33 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
     FORMATION_LAYOUTS[team.formation ?? ETeamFormation.F433] ??
     FORMATION_LAYOUTS[ETeamFormation.F433];
   const pool = [...team.players];
+  // logic.md 6.6 S4: never two versions of one footballer on the pitch, even if an
+  // old saved lineup has both: the first saved keeps his place, the slot of the
+  // other is filled from the rest of the squad.
+  const pickedIdentities = new Set<string>();
+  const identityOf = (player: SimulationRosterPlayer) => player.identityKey || null;
+  const isAvailable = (player: SimulationRosterPlayer) => {
+    const identity = identityOf(player);
+    return !identity || !pickedIdentities.has(identity);
+  };
   return formation.map((slot, index) => {
-    const savedSlotIndex = pool.findIndex((player) => player.savedSlotId === slot.slotId);
+    const savedSlotIndex = pool.findIndex(
+      (player) => player.savedSlotId === slot.slotId && isAvailable(player),
+    );
     const bestIndex =
       savedSlotIndex >= 0
         ? savedSlotIndex
         : pool.reduce(
             (best, player, playerIndex) => {
+              if (!isAvailable(player)) return best;
               const score = playerFitScore(player, slot);
               return score > best.score ? { index: playerIndex, score } : best;
             },
             { index: 0, score: Number.NEGATIVE_INFINITY },
           ).index;
     const picked = pool.splice(bestIndex, 1)[0] ?? team.players[index];
+    const pickedIdentity = identityOf(picked);
+    if (pickedIdentity) pickedIdentities.add(pickedIdentity);
     const savedX =
       picked.savedX !== null && Number.isFinite(Number(picked.savedX))
         ? clamp(Number(picked.savedX), 4, 96)

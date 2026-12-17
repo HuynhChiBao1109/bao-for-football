@@ -24,10 +24,9 @@ import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
 import { getOwnedBaseStats, getOwnedPrimaryPosition, getOwnedStats } from "../player/player-owned-stats.util";
 import {
+  applyExpGain,
   computeMatchExp,
-  getLevelForExp,
-  getMaxTotalExp,
-  growStats,
+  getGrowthSeed,
   hashProgressSeed,
 } from "../player/player-progress.util";
 import { TeamEntity } from "../team/entities/team.entity";
@@ -458,7 +457,6 @@ export class MatchService implements IMatchService {
     ];
     const awards: Array<Omit<PlayerProgressAward, "name"> & { runId: string }> = [];
     const updates: Array<Pick<UserPlayerEntity, "id" | "exp" | "level" | "statGrowth">> = [];
-    const maxExp = getMaxTotalExp();
 
     for (const { team, onPitch, scored, conceded } of sides) {
       if (!team?.userId || Number(team.type) === ETeamType.BOT) continue;
@@ -508,7 +506,6 @@ export class MatchService implements IMatchService {
         const template = templates.get(owned.playerId);
         if (!template) continue;
         const position = getOwnedPrimaryPosition(template, owned);
-        const oldExp = Math.min(maxExp, Number(owned.exp ?? 0));
         const gained = computeMatchExp({
           played: played.has(owned.id),
           result,
@@ -519,35 +516,31 @@ export class MatchService implements IMatchService {
           position,
           seed: hashProgressSeed(`${matchId}:${runId}:${owned.id}`),
         });
-        const totalExp = Math.min(maxExp, oldExp + gained);
-        const levelBefore = Math.max(1, Number(owned.level ?? 1));
-        const levelAfter = Math.max(levelBefore, getLevelForExp(totalExp));
-        const grown =
-          levelAfter > levelBefore
-            ? growStats({
-                base: getOwnedBaseStats(template, owned),
-                position,
-                growth: owned.statGrowth ?? null,
-                fromLevel: levelBefore,
-                toLevel: levelAfter,
-                seed: hashProgressSeed(`growth:${owned.id}`),
-              })
-            : null;
+        // logic.md 5.9 SH4: the same level-up path as the training cards.
+        const gain = applyExpGain({
+          exp: owned.exp,
+          level: owned.level,
+          growth: owned.statGrowth ?? null,
+          base: getOwnedBaseStats(template, owned),
+          position,
+          amount: gained,
+          growthSeed: getGrowthSeed(owned.id),
+        });
         awards.push({
           runId,
           userPlayerId: owned.id,
           teamId: Number(team.id),
-          expGained: totalExp - oldExp,
-          totalExp,
-          levelBefore,
-          levelAfter,
-          statGains: grown && Object.keys(grown.gains).length ? (grown.gains as Record<string, number>) : null,
+          expGained: gain.expGained,
+          totalExp: gain.totalExp,
+          levelBefore: gain.levelBefore,
+          levelAfter: gain.levelAfter,
+          statGains: gain.gains as Record<string, number> | null,
         });
         updates.push({
           id: owned.id,
-          exp: totalExp,
-          level: levelAfter,
-          statGrowth: grown ? grown.growth : (owned.statGrowth ?? null),
+          exp: gain.totalExp,
+          level: gain.levelAfter,
+          statGrowth: gain.growth,
         });
       }
     }

@@ -672,6 +672,54 @@ const VISION_BALANCE = Object.freeze({
   pressurePenalty: 0.25,
 });
 
+/** logic.md 25.30 FN2: chance that a pass in behind starts a runner waiting on the line. */
+export const FUNNEL_PASS_BALANCE = Object.freeze({
+  triggerReadBase: 0.2,
+  triggerReadAwareness: 0.4,
+  triggerReadVision: 0.3,
+  triggerReadMin: 0.25,
+  triggerReadMax: 0.92,
+});
+
+/** FN2: how likely the waiting runner reads the ball in behind in time (0–1). */
+export function getRunTriggerReadChance(input: {
+  runnerAwareness: number;
+  passerVision: number;
+}): number {
+  const balance = FUNNEL_PASS_BALANCE;
+  return clamp(
+    balance.triggerReadBase +
+      balance.triggerReadAwareness * clamp01(input.runnerAwareness / 100) +
+      balance.triggerReadVision * clamp01(input.passerVision / 100),
+    balance.triggerReadMin,
+    balance.triggerReadMax,
+  );
+}
+
+/**
+ * FN2: a runner waiting level with the line goes the moment the ball is played
+ * in behind him, if there is room behind and he reads it in time.
+ */
+export function isRunTriggeredByPass(
+  situation: Pick<AttackingSituation, "goal" | "tick"> & {
+    carrier: { stats: Pick<AttackingAiPlayer["stats"], "vision"> };
+  },
+  receiver: Pick<AttackingAiPlayer, "id"> & {
+    stats: Pick<AttackingAiPlayer["stats"], "vision" | "attackAwareness">;
+  },
+  runTiming: Pick<AttackingRunDecision, "state" | "currentStatus" | "safeLineY">,
+): boolean {
+  if (runTiming.state !== "PrepareRun" || runTiming.currentStatus === "offside") return false;
+  if (Math.abs(situation.goal.y - runTiming.safeLineY) < ATTACKING_RUN_BALANCE.minimumSpaceBehind) {
+    return false;
+  }
+  const chance = getRunTriggerReadChance({
+    runnerAwareness: receiver.stats.attackAwareness ?? receiver.stats.vision,
+    passerVision: situation.carrier.stats.vision,
+  });
+  return hashUnit(situation.tick * 2_654_435 + receiver.id * 40_503 + 911) < chance;
+}
+
 /** Deterministic 0–1 value: the same tick and the same pair always draw the same. */
 function hashUnit(seed: number) {
   let value = Math.imul((seed >>> 0) ^ 0x9e3779b9, 0x85ebca6b);
@@ -743,7 +791,10 @@ export function generateAttackingOptions(situation: AttackingSituation): Attacki
         style === "through" &&
         (!runTiming ||
           !runTiming.carrierCanRelease ||
-          !["TriggerRun", "CurveRun"].includes(runTiming.state) ||
+          !(
+            ["TriggerRun", "CurveRun"].includes(runTiming.state) ||
+            isRunTriggeredByPass(situation, receiver, runTiming)
+          ) ||
           runTiming.predictedOffsideRisk > ATTACKING_RUN_BALANCE.throughBallOffsideThreshold)
       ) {
         continue;
@@ -3049,7 +3100,9 @@ function getAvailablePassStyles(
     progression >= 4 &&
     (magnitude(receiver.velocity) >= 1.2 || receiver.stats.acceleration >= 66) &&
     runTiming?.carrierCanRelease &&
-    (runTiming.state === "TriggerRun" || runTiming.state === "CurveRun") &&
+    (runTiming.state === "TriggerRun" ||
+      runTiming.state === "CurveRun" ||
+      isRunTriggeredByPass(situation, receiver, runTiming)) &&
     runTiming.predictedOffsideRisk <= ATTACKING_RUN_BALANCE.throughBallOffsideThreshold
   ) {
     styles.add("through");
@@ -3289,23 +3342,22 @@ function getShootingFootFit(situation: AttackingSituation): number {
 
 function deconflictIntentTargets(intents: AttackingIntent[], direction: -1 | 1): AttackingIntent[] {
   const placed: AttackingIntent[] = [];
+  const spacing = ATTACKING_AI_BALANCE.minimumIntentSpacing;
+  const isFree = (point: AttackingPoint) =>
+    !placed.some((other) => distance(other.target, point) < spacing);
   for (const intent of [...intents].sort((left, right) => right.priority - left.priority)) {
-    let target = { ...intent.target };
     // HoldPosition is still a spatial assignment. Letting it skip this pass
     // caused a waiting runner to occupy the same lane/target as a third man.
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const conflict = placed.find(
-        (other) => distance(other.target, target) < ATTACKING_AI_BALANCE.minimumIntentSpacing,
-      );
-      if (!conflict) break;
-      const side = (intent.playerId + attempt) % 2 === 0 ? 1 : -1;
+    // Try steps out to both sides of the wanted spot (each from the wanted
+    // spot, not from the last try, which used to swing back into the conflict).
+    const preferredSide = intent.playerId % 2 === 0 ? 1 : -1;
+    let target = { ...intent.target };
+    for (let step = 0; step <= 6 && !isFree(target); step += 1) {
+      const reach = Math.ceil((step + 1) / 2);
+      const side = step % 2 === 0 ? preferredSide : -preferredSide;
       target = {
-        x: clamp(
-          target.x + side * (ATTACKING_AI_BALANCE.minimumIntentSpacing + attempt * 1.4),
-          4,
-          96,
-        ),
-        y: clamp(target.y - direction * attempt * 1.2, 4, 96),
+        x: clamp(intent.target.x + side * reach * spacing, 4, 96),
+        y: clamp(intent.target.y - direction * (reach - 1) * 1.2, 4, 96),
       };
     }
     placed.push({ ...intent, target });

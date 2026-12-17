@@ -190,6 +190,16 @@ const RUN_STATES: RunTimingState[] = [
   "AbortRun",
 ];
 
+/** logic.md 25.30: the attacking funnel. */
+export const FUNNEL_BALANCE = Object.freeze({
+  /** Lane quality from which the carrier can play the ball to a runner (unchanged value). */
+  releaseLaneQuality: 0.32,
+  /** FN1: carrier this far from the centre line (units) is in a crossing position. */
+  crossingWidth: 18,
+  /** FN1: lane quality a cross over the top is worth at least. */
+  overTopLaneQuality: 0.55,
+});
+
 /**
  * Attacking the box (plan.md 1.8). Once the ball is within boxAttackDistance
  * of the goal line, up to `maxBoxRunners` runners (1 + 3 × playersInBox,
@@ -480,9 +490,32 @@ function evaluateRunner(input: {
     input.input.defenders,
     input.releaseTime,
   );
-  const carrierCanRelease =
-    bodyAngle >= 0.3 && baseLaneQuality >= 0.32 && input.input.pressure <= 0.9;
   const goalLineY = direction < 0 ? 4 : 96;
+  // logic.md 25.30 FN1: from a crossing position the ball goes over the top to
+  // the box spot, so a blocked ground lane to where he stands does not stop it.
+  const deliversOverTop =
+    Boolean(input.boxSpot) &&
+    Math.abs(input.input.carrier.position.x - 50) >= FUNNEL_BALANCE.crossingWidth &&
+    Math.abs(input.input.carrier.position.y - goalLineY) <= BOX_ATTACK_BALANCE.boxAttackDistance;
+  // FN2b: a ball in behind goes into the space ahead of the runner, so for a
+  // runner allowed to go deep the lane that counts is the one into that space.
+  const laneInBehind = input.allowDeepRun
+    ? evaluatePassLane(
+        input.input.carrier.position,
+        {
+          x: clamp(laneX, 5, 95),
+          y: clamp(safeY + direction * deepDistance, 3, 97),
+        },
+        input.input.defenders,
+        input.releaseTime,
+      )
+    : 0;
+  const carrierCanRelease =
+    bodyAngle >= 0.3 &&
+    (baseLaneQuality >= FUNNEL_BALANCE.releaseLaneQuality ||
+      deliversOverTop ||
+      laneInBehind >= FUNNEL_BALANCE.releaseLaneQuality) &&
+    input.input.pressure <= 0.9;
   const isReleasedRun =
     input.allowDeepRun &&
     // The line is stepping up: going now is walking into the trap.
@@ -539,12 +572,16 @@ function evaluateRunner(input: {
         distance(geometry.target, attackingGoalCenter(input.input.side))) /
         24,
     );
-    const passLaneQuality = evaluatePassLane(
+    const groundLaneQuality = evaluatePassLane(
       input.input.carrier.position,
       geometry.target,
       input.input.defenders,
       input.releaseTime,
     );
+    // FN1: a cross flies over the men in between; the duel at the spot (25.21) decides the rest.
+    const passLaneQuality = deliversOverTop
+      ? Math.max(groundLaneQuality, FUNNEL_BALANCE.overTopLaneQuality)
+      : groundLaneQuality;
     const timingQuality = clamp01(
       runnerQuality * 0.5 +
         (1 - predictedOffsideRisk) * 0.34 +

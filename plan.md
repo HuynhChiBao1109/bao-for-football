@@ -789,6 +789,37 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - Web: thanh EXP và "+N" trên hồ sơ cầu thủ, OVR ở trang CLB theo vị trí, danh sách EXP / lên cấp ở màn kết quả trận.
 - Test: đường cong, +10 OVR ở cấp 30 cho mọi vị trí, trần 99, cộng một lần, phân bố tăng trưởng.
 
+## Phase 19 – Bốn cầu thủ đặc biệt mới và ba skill mới
+
+> Đặc tả: logic.md 8.5 (IG1–IG6, TT-CB, AC1–AC5, TV1–TV5).
+
+- Enum skill thêm 7 Iron Grip, 8 Arc Cross, 9 Crescent Shot (chỉ nối thêm, không đổi số cũ). Migration `1787750400000-AddSpecialPlayerSkills` mở rộng ENUM của `player_skills` / `user_player_skills` (đã chạy).
+- `match-skills.util.ts`: metadata, pha "save" / "cross", các hằng và hàm IG / AC / TV.
+- Engine: Iron Grip ở lúc quyết định bàn thắng của cú sút; Arc Cross ở điểm rơi bóng bổng (`spreadShare`) và tranh chấp trên không (`attackBonus`); Crescent Shot ở bộ giải cú sút (góc xa, sai số, thủ môn, quỹ đạo chữ D); xu hướng `cutInsideBias`, `crossBias`.
+- Dữ liệu: 4 cầu thủ trong `special_player.json` + hồ sơ AI; `migrate.js` biết 3 skill mới. Cần chạy seed (`npm run migrate`) để đưa vào DB.
+- Web: tên, icon, mã IG / AC / CS, thời gian charge, vệt bóng, aura (Iron Grip hiện ở thủ môn).
+- Test `match-special-skills.test.js`; đo bằng script gắn 4 cầu thủ vào đội giả lập.
+- Còn mở: Arc Cross ít nổ vì hậu vệ biên hiếm khi có bóng ở vùng tạt (việc chiến thuật riêng); chưa thêm 3 skill mới vào đội hình giả lập của batch (`ROLE_SKILLS`) để không đổi baseline khi đang cân chỉnh.
+
+## Phase 20 – Shop và thẻ huấn luyện
+
+> Đặc tả: logic.md 5.9 (SH1–SH6).
+
+- `shop.catalogue.ts`: 3 thẻ huấn luyện (Đồng +100 / Bạc +300 / Vàng +1 000 EXP), giá theo ngân sách đội.
+- DB: `user_items` (khoá duy nhất người chơi + mã món), `shop_purchases`, `item_uses` (khoá duy nhất người chơi + mã yêu cầu). Mã món là chuỗi, không ENUM. Migration `1787836800000-AddShop` (chưa chạy).
+- `player-progress.util.ts`: `applyExpGain` dùng chung cho EXP sau trận và thẻ huấn luyện.
+- API `api/v1/shop`: danh mục, kho đồ, mua, dùng thẻ (transaction, UPDATE có điều kiện, mã yêu cầu chống lặp).
+- Web: trang Shop trong menu, bảng chọn cầu thủ khi dùng thẻ, khối "Dùng thẻ huấn luyện" ở hồ sơ cầu thủ.
+- Test: mua (trừ tiền, không đủ tiền, bấm lặp), dùng (lên cấp và tăng chỉ số như sau trận, cấp 30, trừ thẻ, cầu thủ của người khác).
+
+## Phase 21 – Phễu tấn công: chạy vào vòng cấm và chọc khe
+
+> Đặc tả: logic.md 25.30 (FN1–FN3).
+
+- `match-attacking-runs.util.ts`: `FUNNEL_BALANCE`; FN1 (tạt bóng bay qua đầu: người chạy có điểm trong vòng cấm không bỏ chạy, chất lượng đường bóng tối thiểu); FN2b (chuyền được nếu đường bóng vào khoảng trống sau tuyến thông).
+- `match-attacking-ai.util.ts`: FN2 `isRunTriggeredByPass` (đường chọc khe là tín hiệu chạy cho người chờ ở tuyến, theo xác suất đọc kịp).
+- Đo: phễu theo lượt cầm bóng, phương án AI ở 1/3 cuối, batch 200 trận A/B; test tỉ lệ và chiều tác động của chỉ số.
+
 ---
 
 ## 8. Lộ trình đề xuất
