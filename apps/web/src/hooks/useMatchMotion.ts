@@ -980,7 +980,8 @@ function withSkillCast(
     ...frame,
     skillCast: {
       skill,
-      actorId: SECONDARY_CASTER_SKILLS.has(skill)
+      // An Iron Grip claim (interception frame) names the keeper as actor.
+      actorId: SECONDARY_CASTER_SKILLS.has(skill) && next.highlight?.event !== INTERCEPTION_EVENT
         ? next.highlight?.secondaryPlayerId
           ? String(next.highlight.secondaryPlayerId)
           : null

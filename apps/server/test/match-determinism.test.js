@@ -166,6 +166,9 @@ function createServiceHarness() {
     {},
   );
   service.buildKickoffLineups = async () => kickoff;
+  // Determinism only: player EXP (logic.md 5.8) has its own tests and needs
+  // repository calls this fake does not provide.
+  service.awardPlayerExp = async () => [];
   return { service, redis, match, updates, packets };
 }
 
