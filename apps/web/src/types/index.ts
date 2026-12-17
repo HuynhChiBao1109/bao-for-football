@@ -57,6 +57,9 @@ export type ClubPlayerPreview = {
   heading?: number;
   jumping?: number;
   kickingPower?: number;
+  /** logic.md 25.27: reading the game with / without the ball. */
+  attackAwareness?: number;
+  defenseAwareness?: number;
   tackle?: number;
   balance?: number;
   dribbling?: number;
@@ -644,6 +647,10 @@ export type MatchSnapshot = {
     /** Pass style of a PASS event (short, through, long, lob, cross, switch…). */
     passStyle?: string | null;
     kickoffWhistle?: boolean;
+    /** Last part of a set-up frame (ms) in which everybody stands still before the whistle. */
+    restartHoldMs?: number | null;
+    /** logic.md 25.9 T12: the taker's run-up at the start of a set kick (ms). */
+    runUpMs?: number | null;
   };
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];

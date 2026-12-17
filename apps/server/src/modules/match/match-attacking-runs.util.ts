@@ -51,6 +51,8 @@ export type RunTimingPlayer = {
     composure?: number;
     anticipation?: number;
     offTheBall?: number;
+    /** logic.md 25.27 AA2: reading where the space is. */
+    attackAwareness?: number;
   };
   runMemory?: RunTimingMemory | null;
 };
@@ -172,6 +174,10 @@ export const ATTACKING_RUN_BALANCE = Object.freeze({
   /** Space between the line and the goal line needed for a run in behind. */
   minimumSpaceBehind: 9,
   laneRadius: 4.6,
+  /** logic.md 25.27 AA2: largest misjudgement of space / lane (share) at awareness 0. */
+  spaceReadError: 0.3,
+  /** AA5: score swing toward checking back when offside, per unit of awareness above 0.5. */
+  awareRecovery: 80,
 });
 
 const RUN_STATES: RunTimingState[] = [
@@ -454,6 +460,7 @@ function evaluateRunner(input: {
     currentStatus === "offside" ? previousOffsideSince ?? input.input.tick : null;
   const offsideDuration = offsideSinceTick == null ? 0 : input.input.tick - offsideSinceTick;
   const runnerQuality = getRunnerQuality(input.runner);
+  const awareness = getRunnerAwarenessShare(input.runner);
   const laneX = LANE_X[input.lane];
   const safeY = input.predictedLine.safeLineY;
   const lineStep = input.offsideTrapActive ? 1.2 : 0;
@@ -551,17 +558,21 @@ function evaluateRunner(input: {
       0,
     );
     const interceptionRisk = 1 - passLaneQuality;
+    // logic.md 25.27 AA2: he judges the space and the lane through his own eyes.
+    const readError = getSpaceReadError(input.runner, input.input.tick, state);
+    const perceivedSpace = clamp01(spaceAtTarget + readError.space);
+    const perceivedLane = clamp01(passLaneQuality + readError.lane);
     const roleRunBias = getRoleRunBias(input.runner.role, runType);
     let score =
-      (spaceAtTarget * 1.4 +
+      (perceivedSpace * 1.4 +
         progressionValue * 1.3 +
-        passLaneQuality * 1.4 +
+        perceivedLane * 1.4 +
         timingQuality * 1.5 +
         roleRunBias +
         goalThreat * 1.2 -
         predictedOffsideRisk * 2 -
         teammateOverlapPenalty -
-        interceptionRisk) *
+        (1 - perceivedLane)) *
       14;
 
     if (state === "TriggerRun") {
@@ -577,6 +588,8 @@ function evaluateRunner(input: {
       score += carrierCanRelease ? 7 : 1;
     } else if (state === "CheckBack") {
       score += currentStatus === "offside" ? 20 + offsideDuration * 5 : 0;
+      // logic.md 25.27 AA5: caught beyond the line, an aware forward comes back at once.
+      if (currentStatus === "offside") score += (awareness - 0.5) * ATTACKING_RUN_BALANCE.awareRecovery;
       // Against a deep block some forwards drop, but most keep pinning the
       // line; the old +14 / +20 made almost everyone come short (Phase 7).
       score += input.defenseDepth === "deep" ? 4 : 0;
@@ -585,6 +598,10 @@ function evaluateRunner(input: {
       score += input.allowDeepRun ? -7 : 10;
     } else if (state === "HoldPosition") {
       score += currentStatus === "offside" && offsideDuration < ATTACKING_RUN_BALANCE.prolongedOffsideTicks ? 15 : 4;
+      // AA5: ...an unaware one is happier to wait where he is.
+      if (currentStatus === "offside") {
+        score -= (awareness - 0.5) * ATTACKING_RUN_BALANCE.awareRecovery * 0.5;
+      }
     } else if (state === "AbortRun") {
       score += !carrierCanRelease || passLaneQuality < 0.28 ? 25 : -12;
     }
@@ -939,6 +956,26 @@ function getRunnerQuality(player: RunTimingPlayer) {
       composure * 0.16) /
       100,
   );
+}
+
+/** logic.md 25.27: attack awareness 0–1 (the engine always sets attackAwareness). */
+export function getRunnerAwarenessShare(player: RunTimingPlayer) {
+  return clamp01(
+    (player.stats.attackAwareness ?? player.stats.anticipation ?? player.stats.vision) / 100,
+  );
+}
+
+/**
+ * AA2: how far off his read of a run's space and pass lane is, this tick.
+ * Zero-mean; at most ±spaceReadError × (1 − awareness), so a clear gap is seen by all.
+ */
+export function getSpaceReadError(player: RunTimingPlayer, tick: number, state: RunTimingState) {
+  const spread = ATTACKING_RUN_BALANCE.spaceReadError * (1 - getRunnerAwarenessShare(player));
+  const salt = 41 + RUN_STATES.indexOf(state) * 3;
+  return {
+    space: (seededUnit(tick, player.id, salt) * 2 - 1) * spread,
+    lane: (seededUnit(tick, player.id, salt + 1) * 2 - 1) * spread,
+  };
 }
 
 function getPreferredRunType(

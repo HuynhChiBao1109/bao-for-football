@@ -22,7 +22,13 @@ import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EMatchEvent } from "./enums";
 import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
-import { resolveHeading, resolveJumping, resolveKickingPower } from "../player/player-stats.util";
+import {
+  resolveAttackAwareness,
+  resolveDefenseAwareness,
+  resolveHeading,
+  resolveJumping,
+  resolveKickingPower,
+} from "../player/player-stats.util";
 import { TeamEntity } from "../team/entities/team.entity";
 import { PlayerAiService } from "../player/player-ai.service";
 import {
@@ -1092,6 +1098,8 @@ export class MatchService implements IMatchService {
             finish: player.finish + item.bonusAttack,
             heading: resolveHeading(player) + item.bonusAttack,
             kickingPower: resolveKickingPower(player) + item.bonusAttack,
+            attackAwareness: resolveAttackAwareness(player) + item.bonusAttack,
+            defenseAwareness: resolveDefenseAwareness(player) + item.bonusDefense,
             jumping: resolveJumping(player) + item.bonusAgility,
             tackle: player.tackle + item.bonusDefense,
             balance: player.balance + item.bonusAgility,
@@ -1106,7 +1114,7 @@ export class MatchService implements IMatchService {
           },
         } satisfies SimulationRosterPlayer;
       })
-      .filter((item): item is SimulationRosterPlayer => Boolean(item))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
       .sort(
         (left, right) =>
           (formationByUserPlayerId[String(left.userPlayerId)]?.order ?? Number.MAX_SAFE_INTEGER) -

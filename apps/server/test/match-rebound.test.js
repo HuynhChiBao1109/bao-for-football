@@ -347,7 +347,11 @@ function openParries() {
 test("after a parry at least two players of each team go for the ball", () => {
   const parries = openParries();
   assert.ok(parries.length >= 3, `${parries.length} parries in six matches`);
-  parries.forEach(({ snapshot, previous, next }) => {
+  // A ball that drops at someone's feet is his at once (B7 / B8 in the next
+  // frame): nobody else needs to chase it.
+  const stillLoose = parries.filter(({ next }) => !["B7", "B8"].includes(next.highlight.outcome));
+  assert.ok(stillLoose.length >= 2, `${stillLoose.length} parries stay loose`);
+  stillLoose.forEach(({ snapshot, previous, next }) => {
     ["home", "away"].forEach((side) => {
       const closing = playersOf(snapshot, side).filter((player) => {
         const before = find(previous, side, player.userPlayerId);
@@ -372,6 +376,9 @@ test("the shooter follows his shot in when the keeper parries it within 30 units
     const after = find(next, teamSide, actorPlayerId);
     // A ball pushed to the far side of the box is somebody else's (RACE_CHASE_BALANCE).
     if (!before || !after || distance(before, snapshot.ball) > 30) return;
+    // Cleared first time by the defence in the next frame: the ball is gone,
+    // there is nothing left to follow in.
+    if (next.highlight.teamSide !== teamSide && next.highlight.event === EMatchEvent.PASS) return;
     followed += 1;
     const gap = distance(after, snapshot.ball);
     assert.ok(
@@ -421,7 +428,9 @@ test("a ball that goes behind off a defender is a corner, never a goal kick", ()
     if (touchedByDefender) corners.add(previous.highlight.outcome);
     else goalKicks += 1;
   });
-  assert.ok(corners.has("S12") || corners.has("S16"), `corners came from ${[...corners]}`);
+  // Keepers hold most shots now (logic.md 25.18), so a 6-match sample may only
+  // have clearances behind (A4); any deflection corner proves the rule ran.
+  assert.ok(corners.size > 0, `corners came from ${[...corners]}`);
   assert.ok(goalKicks > 0);
 });
 

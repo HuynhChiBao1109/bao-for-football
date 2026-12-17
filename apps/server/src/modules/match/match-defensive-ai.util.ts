@@ -469,6 +469,14 @@ export function assignDefensiveResponsibilities(
   // M15 / X5: opponents are marked only where they hurt, by the owner of the zone.
   const unavailableDefenders = new Set(responsibilities.keys());
   const counterMarkers: DefensiveResponsibility[] = [];
+  // logic.md 25.27 DA2: the line marks first whom it *sees* as most dangerous.
+  const lineAwareness = getLineAwareness(outfield);
+  const perceivedDanger = new Map(
+    threats.map((threat) => [
+      threat.attackerId,
+      getPerceivedThreatScore(situation.tick, threat, lineAwareness),
+    ]),
+  );
   const markable = threats
     .map((threat) => ({ threat, job: getMarkingJob(situation, threat) }))
     .filter((item) => item.job != null)
@@ -476,13 +484,27 @@ export function assignDefensiveResponsibilities(
     .sort(
       (left, right) =>
         Number(right.job.cause === "counter") - Number(left.job.cause === "counter") ||
-        right.threat.score - left.threat.score,
+        (perceivedDanger.get(right.threat.attackerId) ?? right.threat.score) -
+          (perceivedDanger.get(left.threat.attackerId) ?? left.threat.score),
     );
   for (const { threat, job } of markable) {
     const { cause } = job;
     const defender = chooseMarker(situation, threat, outfield, unavailableDefenders, cause);
     if (!defender) continue;
     const shouldTrack = cause === "counter" || cause === "runner";
+    // DA3: a run is seen with a chance; one behind his back is easier to miss.
+    if (cause === "runner" && !noticesRun(situation, defender, threat)) {
+      responsibilities.set(defender.id, {
+        defenderId: defender.id,
+        preferredState: "HoldShape",
+        target: getShapeTarget(situation, defender),
+        opponentId: threat.attackerId,
+        priority: 0.5,
+        reason: "did not read the run in time",
+      });
+      unavailableDefenders.add(defender.id);
+      continue;
+    }
     const responsibility: DefensiveResponsibility = {
       defenderId: defender.id,
       preferredState: shouldTrack ? "TrackRunner" : "MarkOpponent",
@@ -1037,6 +1059,63 @@ function getMarkingJob(situation: DefensiveSituation, threat: DefensiveThreat): 
     return { cause: "man", tightness: 1 };
   }
   return null;
+}
+
+/** logic.md 25.27 DA2–DA3: how defenders read threats and runs. */
+export const DEFENSE_AWARENESS_BALANCE = Object.freeze({
+  /** Largest misjudgement of a threat's danger at awareness 0 (score units). */
+  threatReadError: 0.3,
+  /** Chance to see a run: base + awareness share, more when it happens in front of him. */
+  noticeBase: 0.55,
+  noticeAwareness: 0.4,
+  noticeInFront: 0.2,
+  noticeMin: 0.4,
+  noticeMax: 0.98,
+});
+
+/** DA2: the outfield defenders' average awareness, 0–1. */
+export function getLineAwareness(defenders: DefensiveAiPlayer[]) {
+  if (!defenders.length) return 0.5;
+  return (
+    defenders.reduce((sum, player) => sum + normalizeStat(player.stats.awareness), 0) /
+    defenders.length
+  );
+}
+
+/** DA2: the danger the line sees in this threat this tick; zero-mean error, smaller when aware. */
+export function getPerceivedThreatScore(
+  tick: number,
+  threat: DefensiveThreat,
+  lineAwareness: number,
+) {
+  const spread = DEFENSE_AWARENESS_BALANCE.threatReadError * (1 - clamp01(lineAwareness));
+  return threat.score + (seededUnit(tick, threat.attackerId, 53) * 2 - 1) * spread;
+}
+
+/** DA3: chance that the assigned defender sees this run in time. */
+export function getRunNoticeChance(input: { awareness: number; inFront: boolean }) {
+  const balance = DEFENSE_AWARENESS_BALANCE;
+  return clamp(
+    balance.noticeBase +
+      balance.noticeAwareness * clamp01(input.awareness) +
+      (input.inFront ? balance.noticeInFront : 0),
+    balance.noticeMin,
+    balance.noticeMax,
+  );
+}
+
+function noticesRun(
+  situation: DefensiveSituation,
+  defender: DefensiveAiPlayer,
+  threat: DefensiveThreat,
+) {
+  // In front = further from his own goal than he is: in his field of view.
+  const inFront = getDepth(situation, threat.position) > getDepth(situation, defender.position) + 1;
+  const chance = getRunNoticeChance({
+    awareness: normalizeStat(defender.stats.awareness),
+    inFront,
+  });
+  return seededUnit(situation.tick, defender.id * 31 + threat.attackerId, 59) < chance;
 }
 
 function chooseMarker(

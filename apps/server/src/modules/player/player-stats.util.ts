@@ -1,7 +1,8 @@
 /**
  * Stats that older players may not have yet (logic.md 5.0).
  *
- * `heading`, `jumping` and `kickingPower` live in nullable columns: rows created before
+ * `heading`, `jumping`, `kickingPower`, `attackAwareness` and `defenseAwareness` live in
+ * nullable columns: rows created before
  * these stats existed keep NULL, and every reader derives the value from stats that all
  * players have. Read them through the `resolve*` helpers, never the raw columns.
  */
@@ -49,4 +50,41 @@ export function resolveKickingPower(
   player: KickingPowerSource & { kickingPower?: number | null },
 ): number {
   return player.kickingPower ?? deriveKickingPower(player);
+}
+
+/** logic.md 5.0 / 25.27: reading the game when his own team has the ball. */
+export type AttackAwarenessSource = {
+  vision: number;
+  finish: number;
+  dribbling: number;
+  acceleration: number;
+};
+/** logic.md 5.0 / 25.27: reading the game when the opponents have the ball. */
+export type DefenseAwarenessSource = { tackle: number; vision: number; balance: number };
+
+export function deriveAttackAwareness({
+  vision,
+  finish,
+  dribbling,
+  acceleration,
+}: AttackAwarenessSource): number {
+  return toStat(
+    Number(vision) * 0.45 + Number(finish) * 0.25 + Number(dribbling) * 0.15 + Number(acceleration) * 0.15,
+  );
+}
+
+export function deriveDefenseAwareness({ tackle, vision, balance }: DefenseAwarenessSource): number {
+  return toStat(Number(tackle) * 0.55 + Number(vision) * 0.25 + Number(balance) * 0.2);
+}
+
+export function resolveAttackAwareness(
+  player: AttackAwarenessSource & { attackAwareness?: number | null },
+): number {
+  return player.attackAwareness ?? deriveAttackAwareness(player);
+}
+
+export function resolveDefenseAwareness(
+  player: DefenseAwarenessSource & { defenseAwareness?: number | null },
+): number {
+  return player.defenseAwareness ?? deriveDefenseAwareness(player);
 }

@@ -16,6 +16,8 @@ function playerOverall(player: ClubPlayerPreview): number {
     player.finish,
     player.heading,
     player.kickingPower,
+    player.attackAwareness,
+    player.defenseAwareness,
     player.jumping,
     player.tackle,
     player.balance,

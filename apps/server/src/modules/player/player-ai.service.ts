@@ -36,6 +36,9 @@ const PLAYER_AI_BY_KEY: Record<string, PlayerAiProfile> = {
       boxInfiltrationBias: 0.34,
       shootSkillChargeMultiplier: 1.24,
       dribbleSkillChargeMultiplier: 1.28,
+      // logic.md 25.26 L4: shoots and combines, rarely sets others up to shoot.
+      comboBias: 1.5,
+      assistBias: 0.6,
     },
   },
   isagi: ISAGI_AI_PROFILE,

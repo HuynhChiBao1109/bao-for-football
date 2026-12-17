@@ -17,6 +17,8 @@
  *   won around the landing point.
  */
 
+import { estimateAerialDuel, type AerialDuelPlayer } from "./match-aerial-duel.util";
+
 export type InterceptionPoint = { x: number; y: number };
 
 export type InterceptionDefender = {
@@ -30,6 +32,7 @@ export type InterceptionDefender = {
   /** logic.md 5.0: the aerial contest uses jump and heading when known. */
   jumping?: number;
   heading?: number;
+  balance?: number;
 };
 
 export type PassInterceptionStyle =
@@ -53,6 +56,9 @@ export type PassInterceptionInput = {
   passerAccuracy: number;
   defenders: InterceptionDefender[];
   random: () => number;
+  /** logic.md 25.21: with these a lofted pass is priced as an aerial duel. */
+  receiver?: AerialDuelPlayer;
+  attackDirection?: -1 | 1;
 };
 
 export type PassInterceptionResult = {
@@ -393,6 +399,17 @@ export function estimatePassInterceptionChance(
   input: Omit<PassInterceptionInput, "random">,
 ): number {
   const lofted = isLoftedPassStyle(input.passStyle);
+  if (lofted && input.receiver && input.attackDirection) {
+    // AD9: the chance of losing the ball where the lofted pass comes down.
+    return estimateAerialDuel({
+      from: input.from,
+      landing: input.to,
+      passStyle: input.passStyle,
+      receiver: input.receiver,
+      defenders: input.defenders,
+      attackDirection: input.attackDirection,
+    }).lossChance;
+  }
   const withRandom = { ...input, random: () => 0 };
   const survival = input.defenders
     .map((defender) =>

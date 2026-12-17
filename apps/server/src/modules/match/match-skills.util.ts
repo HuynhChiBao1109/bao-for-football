@@ -12,6 +12,12 @@ export type SkillContext = {
   defenderTackle: number;
   attackScore: number;
   defenseScore: number;
+  /** logic.md 8.3 DS1: the rest of the duel stats (70 when unknown). */
+  actorAcceleration?: number;
+  actorBalance?: number;
+  defenderAcceleration?: number;
+  defenderBalance?: number;
+  defenderSpeed?: number;
   random: () => number;
 };
 
@@ -22,6 +28,8 @@ export type SkillActivation = {
   defensePenalty: number;
   event: EMatchEvent | null;
   dribbleSuccess?: boolean;
+  /** DS1: the chance the take-on had (dribble skills). */
+  dribbleChance?: number;
 };
 
 export type TrajectoryPoint = { x: number; y: number };
@@ -120,31 +128,37 @@ export function resolveSkillActivation(
     };
   }
 
-  if (skill === EPlayerSkill.DRIBBLE_MAGIC) {
-    const dribblePower = context.actorDribbling * 0.4 + context.actorSpeed * 0.25;
-    const success = dribblePower + context.random() * 34 > context.defenderTackle - 2;
+  if (skill === EPlayerSkill.DRIBBLE_MAGIC || skill === EPlayerSkill.LIGHTNING_DRIBBLE) {
+    // logic.md 8.3 DS1: a chance from both players' stats, never certain.
+    const chance = getSkillTakeOnChance({
+      skill,
+      carrier: {
+        dribbling: context.actorDribbling,
+        tackle: 0,
+        balance: context.actorBalance ?? 70,
+        acceleration: context.actorAcceleration ?? 70,
+        speed: context.actorSpeed,
+      },
+      defender: {
+        dribbling: 0,
+        tackle: context.defenderTackle,
+        balance: context.defenderBalance ?? 70,
+        acceleration: context.defenderAcceleration ?? 70,
+        speed: context.defenderSpeed ?? 70,
+      },
+    });
+    const isLightning = skill === EPlayerSkill.LIGHTNING_DRIBBLE;
 
     return {
       skill,
       label: SKILL_META[skill].label,
-      attackBonus: 12 + context.actorDribbling * 0.1,
-      defensePenalty: context.defenderTackle * 0.28,
+      attackBonus: isLightning
+        ? 24 + context.actorDribbling * 0.16 + context.actorSpeed * 0.12
+        : 12 + context.actorDribbling * 0.1,
+      defensePenalty: isLightning ? 18 + context.defenderTackle * 0.36 : context.defenderTackle * 0.28,
       event: EMatchEvent.SKILL_USED,
-      dribbleSuccess: success,
-    };
-  }
-
-  if (skill === EPlayerSkill.LIGHTNING_DRIBBLE) {
-    const burstPower = context.actorDribbling * 0.46 + context.actorSpeed * 0.42;
-    const success = burstPower + context.random() * 42 > context.defenderTackle * 0.82 - 8;
-
-    return {
-      skill,
-      label: SKILL_META[skill].label,
-      attackBonus: 24 + context.actorDribbling * 0.16 + context.actorSpeed * 0.12,
-      defensePenalty: 18 + context.defenderTackle * 0.36,
-      event: EMatchEvent.SKILL_USED,
-      dribbleSuccess: success,
+      dribbleSuccess: context.random() < chance,
+      dribbleChance: chance,
     };
   }
 
@@ -222,6 +236,338 @@ export function buildThunderShotTrajectory(
   return points;
 }
 
+/**
+ * logic.md 8.3 DS1–DS8. Every number here is the end of a range: where in the
+ * range a move lands depends on the two players' stats and a seeded roll.
+ */
+export const SKILL_DRIBBLE_BALANCE = Object.freeze({
+  /** DS2: metres he ends beyond the defender, toward goal: [scrappy, clean]. */
+  pastMeters: { magic: [1.6, 4], lightning: [2.6, 5.8] },
+  /** DS2: metres to the side of the defender he ends: [scrappy, clean]. */
+  sideMeters: [1.3, 2.3],
+  /** DS3: the path passes the defender this much wider than the end point (metres). */
+  passMarginMeters: 0.4,
+  /** DS2: longest move in one frame (metres); a defender further away is only reached and gone beside. */
+  maxMoveMeters: { magic: 7.5, lightning: 10 },
+  /** DS7: forward burst when nobody is left in front (metres): [slow, quick]. */
+  burstMeters: { magic: [2, 3.5], lightning: [3.5, 6] },
+  /** DS7: the defender counts as passed once the carrier is this far goal-side (metres). */
+  alreadyPastMeters: 0.5,
+  /** DS2: rating gap (stat points) that moves cleanness from 0.5 to 0 or 1. */
+  cleannessScale: 60,
+  /** DS2: share of cleanness left to the roll of the day. */
+  cleannessRandomShare: 0.5,
+  /** DS1: rating points the skill itself is worth in the take-on. */
+  takeOnBonus: { magic: 7, lightning: 14 },
+  /** DS1: rating gap that moves the take-on chance along the logistic curve. */
+  takeOnScale: 18,
+  /** DS1: a skill take-on is never certain and never hopeless. */
+  takeOnRange: [0.15, 0.95],
+  /** DS8: ease from distance: none at the first value (metres), full at the second. */
+  easeDistanceMeters: [3.5, 8],
+  /** DS8: largest ease (a skill move is never certain). */
+  maxEase: 0.9,
+  /** DS5: lunge of the beaten defender (metres): [slow, quick]. */
+  lungeMeters: [0.5, 1.4],
+  /** DS5: chance the beaten defender also loses the next frame, for an even duel. */
+  turnSlowBase: 0.6,
+  /** DS5: limits of that chance. */
+  turnSlowRange: [0.15, 0.92],
+  /** DS6: chance to get away from a second, different presser, for an even duel. */
+  evadeBase: { magic: 0.72, lightning: 0.84 },
+  /** DS6: limits of that chance. */
+  evadeRange: [0.45, 0.95],
+  /** DS2: keep the end point this far inside the touchlines and goal lines (units). */
+  edgeUnits: 4,
+});
+
+const PITCH_WIDTH_METERS = 68;
+const PITCH_LENGTH_METERS = 105;
+
+type DribbleSkill = EPlayerSkill.DRIBBLE_MAGIC | EPlayerSkill.LIGHTNING_DRIBBLE;
+
+/** The stats a dribble duel is fought with (0–100). */
+export type DribbleDuelStats = {
+  dribbling: number;
+  tackle: number;
+  balance: number;
+  acceleration: number;
+  speed: number;
+};
+
+/** DS2: the carrier's side of the duel: close control first, then quick feet. */
+function getDribblerRating(stats: DribbleDuelStats) {
+  return stats.dribbling * 0.45 + stats.acceleration * 0.25 + stats.balance * 0.15 + stats.speed * 0.15;
+}
+
+/** DS2 / DS5: the defender's side: winning the ball, then turning and keeping up. */
+function getStopperRating(stats: DribbleDuelStats) {
+  return stats.tackle * 0.45 + stats.acceleration * 0.25 + stats.balance * 0.15 + stats.speed * 0.15;
+}
+
+/**
+ * DS1: the take-on chance of a dribble skill against a set defender (no ease
+ * yet): a logistic curve of the rating gap plus what the skill is worth.
+ */
+export function getSkillTakeOnChance(input: {
+  skill: DribbleSkill;
+  carrier: DribbleDuelStats;
+  defender: DribbleDuelStats;
+}) {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const isLightning = input.skill === EPlayerSkill.LIGHTNING_DRIBBLE;
+  const carrier =
+    getDribblerRating(input.carrier) + (isLightning ? (input.carrier.speed - 70) * 0.15 : 0);
+  const edge =
+    carrier +
+    (isLightning ? balance.takeOnBonus.lightning : balance.takeOnBonus.magic) -
+    getStopperRating(input.defender);
+  return clamp(
+    1 / (1 + Math.exp(-edge / balance.takeOnScale)),
+    balance.takeOnRange[0],
+    balance.takeOnRange[1],
+  );
+}
+
+/**
+ * DS8: how easy the duel is before stats count: a defender far from the ball,
+ * moving the wrong way, or still getting up beats nobody. 0 = a set defender
+ * right on the ball.
+ */
+export function getSkillDribbleEase(input: {
+  defenderDistanceMeters: number;
+  /** −1..1: his velocity toward the carrier (1) or away from him (−1), scaled by how fast. */
+  defenderMomentumToward: number;
+  defenderRecovering: boolean;
+}): number {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const [near, far] = balance.easeDistanceMeters;
+  const distanceEase = clamp01((input.defenderDistanceMeters - near) / (far - near));
+  const wrongFooted = clamp01(-input.defenderMomentumToward);
+  return clamp(
+    Math.max(distanceEase * 0.85, wrongFooted * 0.7, input.defenderRecovering ? 0.8 : 0),
+    0,
+    balance.maxEase,
+  );
+}
+
+/** DS8: the skill's own success chance, raised in an easy duel. */
+export function applySkillDribbleEase(baseChance: number, ease: number) {
+  return clamp01(baseChance + (1 - clamp01(baseChance)) * clamp01(ease));
+}
+
+/**
+ * DS2: 0 = barely got past, 1 = left him for dead. Stats set the mean, the
+ * roll spreads it, an easy duel makes it cleaner.
+ */
+export function getSkillDribbleCleanness(input: {
+  skill: DribbleSkill;
+  carrier: DribbleDuelStats;
+  defender: DribbleDuelStats | null;
+  ease: number;
+  roll: number;
+}) {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const carrier =
+    getDribblerRating(input.carrier) +
+    (input.skill === EPlayerSkill.LIGHTNING_DRIBBLE ? (input.carrier.speed - 70) * 0.15 : 0);
+  const defender = input.defender ? getStopperRating(input.defender) : carrier - balance.cleannessScale / 2;
+  const statEdge = (carrier - defender) / balance.cleannessScale;
+  return clamp01(
+    0.5 +
+      statEdge * (1 - balance.cleannessRandomShare) +
+      (input.roll - 0.5) * balance.cleannessRandomShare +
+      clamp01(input.ease) * 0.3,
+  );
+}
+
+/** DS5: chance the beaten defender also loses the next frame turning round. */
+export function getBeatenDefenderTurnSlowChance(input: {
+  carrier: DribbleDuelStats;
+  defender: DribbleDuelStats;
+  ease: number;
+}) {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const carrierFeet = input.carrier.dribbling * 0.5 + input.carrier.acceleration * 0.3 + input.carrier.balance * 0.2;
+  const defenderTurn = input.defender.balance * 0.4 + input.defender.acceleration * 0.4 + input.defender.speed * 0.2;
+  return clamp(
+    balance.turnSlowBase + (carrierFeet - defenderTurn) / 100 + clamp01(input.ease) * 0.2,
+    balance.turnSlowRange[0],
+    balance.turnSlowRange[1],
+  );
+}
+
+/** DS5: how far the beaten defender lunges at the ball (metres). */
+export function getBeatenDefenderLungeMeters(defender: DribbleDuelStats) {
+  const [slow, quick] = SKILL_DRIBBLE_BALANCE.lungeMeters;
+  return slow + (quick - slow) * clamp01((defender.acceleration * 0.6 + defender.speed * 0.4 - 40) / 55);
+}
+
+/** DS6: chance to get away from a second presser who did not take part in the duel. */
+export function getSkillDribbleEvadeChance(input: {
+  skill: DribbleSkill;
+  carrier: DribbleDuelStats;
+  presser: DribbleDuelStats;
+}) {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const base =
+    input.skill === EPlayerSkill.LIGHTNING_DRIBBLE ? balance.evadeBase.lightning : balance.evadeBase.magic;
+  return clamp(
+    base + (getDribblerRating(input.carrier) - getStopperRating(input.presser)) / 200,
+    balance.evadeRange[0],
+    balance.evadeRange[1],
+  );
+}
+
+function clamp01(value: number) {
+  return Math.min(1, Math.max(0, value));
+}
+
+export type SkillDribbleMove = {
+  /** Where the carrier and the ball are at the end of the frame. */
+  end: TrajectoryPoint;
+  /** The point beside the defender the path goes through; null for a straight burst (DS7). */
+  around: TrajectoryPoint | null;
+  /** -1 = passes him on the lower-x side, 1 = on the higher-x side. */
+  passSide: -1 | 1;
+};
+
+/**
+ * logic.md 8.3 DS2 / DS7: a successful dribble skill ends on the goal side of
+ * the defender, to one side of him, not at the short carry target the AI had
+ * picked before the skill fired.
+ */
+export function resolveSkillDribbleMove(input: {
+  skill: DribbleSkill;
+  /** Attacking side: home attacks toward y = 0, away toward y = 100. */
+  side: "home" | "away";
+  carrier: TrajectoryPoint;
+  defender: TrajectoryPoint | null;
+  /** Where the AI wanted to go. */
+  aim: TrajectoryPoint;
+  /** DS2: 0–1 from getSkillDribbleCleanness. */
+  cleanness: number;
+}): SkillDribbleMove {
+  const balance = SKILL_DRIBBLE_BALANCE;
+  const kind = input.skill === EPlayerSkill.LIGHTNING_DRIBBLE ? "lightning" : "magic";
+  const cleanness = clamp01(input.cleanness);
+  const within = (range: readonly number[]) => range[0] + (range[1] - range[0]) * cleanness;
+  const direction = input.side === "home" ? -1 : 1;
+  const toMeters = (point: TrajectoryPoint) => ({
+    x: (point.x * PITCH_WIDTH_METERS) / 100,
+    y: (point.y * PITCH_LENGTH_METERS) / 100,
+  });
+  const toUnits = (point: TrajectoryPoint) => ({
+    x: (point.x * 100) / PITCH_WIDTH_METERS,
+    y: (point.y * 100) / PITCH_LENGTH_METERS,
+  });
+  const keepOnPitch = (point: TrajectoryPoint) => ({
+    x: clamp(point.x, balance.edgeUnits, 100 - balance.edgeUnits),
+    y: clamp(point.y, balance.edgeUnits, 100 - balance.edgeUnits),
+  });
+  const carrier = toMeters(input.carrier);
+  const aim = toMeters(input.aim);
+  const defender = input.defender ? toMeters(input.defender) : null;
+  const goalSideOfDefender = defender ? (carrier.y - defender.y) * direction : 0;
+
+  // DS7: nobody left in front: a straight burst the way the AI wanted to go.
+  if (!defender || goalSideOfDefender >= balance.alreadyPastMeters) {
+    const toAim = { x: aim.x - carrier.x, y: aim.y - carrier.y };
+    const forward = { x: toAim.x, y: Math.max(0, toAim.y * direction) * direction };
+    const length = Math.hypot(forward.x, forward.y);
+    const heading = length > 0.3 ? { x: forward.x / length, y: forward.y / length } : { x: 0, y: direction };
+    const burst = within(balance.burstMeters[kind]);
+    return {
+      end: keepOnPitch(toUnits({ x: carrier.x + heading.x * burst, y: carrier.y + heading.y * burst })),
+      around: null,
+      passSide: heading.x >= 0 ? 1 : -1,
+    };
+  }
+
+  // DS2: the side he goes past: where the AI wanted to go, else the side he is
+  // already on, else the side with more room.
+  const pitchCentre = PITCH_WIDTH_METERS / 2;
+  const roomSide: -1 | 1 = defender.x <= pitchCentre ? 1 : -1;
+  const preferred: -1 | 1 =
+    Math.abs(aim.x - defender.x) >= 0.4
+      ? aim.x > defender.x
+        ? 1
+        : -1
+      : Math.abs(carrier.x - defender.x) >= 0.25
+        ? carrier.x > defender.x
+          ? 1
+          : -1
+        : roomSide;
+  const sideMeters = within(balance.sideMeters);
+  const passMeters = sideMeters + balance.passMarginMeters;
+  const minX = (balance.edgeUnits * PITCH_WIDTH_METERS) / 100;
+  const maxX = PITCH_WIDTH_METERS - minX;
+  const fits = (side: -1 | 1) => {
+    const x = defender.x + side * passMeters;
+    return x >= minX && x <= maxX;
+  };
+  const passSide: -1 | 1 = fits(preferred) ? preferred : (-preferred as -1 | 1);
+  let end = {
+    x: defender.x + passSide * sideMeters,
+    y: defender.y + direction * within(balance.pastMeters[kind]),
+  };
+  const move = { x: end.x - carrier.x, y: end.y - carrier.y };
+  const moveLength = Math.hypot(move.x, move.y);
+  const maxMove = balance.maxMoveMeters[kind];
+  if (moveLength > maxMove) {
+    end = { x: carrier.x + (move.x / moveLength) * maxMove, y: carrier.y + (move.y / moveLength) * maxMove };
+  }
+  const around = { x: defender.x + passSide * passMeters, y: defender.y };
+
+  return {
+    end: keepOnPitch(toUnits(end)),
+    around: keepOnPitch(toUnits(around)),
+    passSide,
+  };
+}
+
+/**
+ * logic.md 8.3 DS3: the ball (and the carrier with it) goes round the
+ * defender through `around`, smoothly. Magic first shows the ball to the other
+ * side; Lightning covers most of the ground early.
+ */
+export function buildSkillDribbleTrajectory(input: {
+  skill: DribbleSkill;
+  from: TrajectoryPoint;
+  move: SkillDribbleMove;
+  segments: number;
+}): TrajectoryPoint[] {
+  const { from, move } = input;
+  const totalSteps = Math.max(6, input.segments);
+  const isLightning = input.skill === EPlayerSkill.LIGHTNING_DRIBBLE;
+  // A quadratic curve through `around` halfway: control = 2·around − (from + end) / 2.
+  const control = move.around
+    ? {
+        x: 2 * move.around.x - (from.x + move.end.x) / 2,
+        y: 2 * move.around.y - (from.y + move.end.y) / 2,
+      }
+    : { x: (from.x + move.end.x) / 2, y: (from.y + move.end.y) / 2 };
+  const points: TrajectoryPoint[] = [{ x: from.x, y: from.y }];
+
+  for (let index = 1; index <= totalSteps; index += 1) {
+    const progress = index / totalSteps;
+    const t = isLightning ? 1 - Math.pow(1 - progress, 1.45) : progress;
+    const x =
+      (1 - t) * (1 - t) * from.x + 2 * t * (1 - t) * control.x + t * t * move.end.x;
+    const y =
+      (1 - t) * (1 - t) * from.y + 2 * t * (1 - t) * control.y + t * t * move.end.y;
+    // Magic: a feint the other way over the first third.
+    const feint =
+      !isLightning && move.around && progress < 0.34
+        ? -move.passSide * Math.sin((progress / 0.34) * Math.PI) * 1.2
+        : 0;
+    points.push({ x: clamp(x + feint, 2, 98), y: clamp(y, 2, 98) });
+  }
+
+  points[points.length - 1] = { x: move.end.x, y: move.end.y };
+  return points;
+}
+
 export function buildMagicDribbleTrajectory(
   fromX: number,
   fromY: number,
@@ -232,10 +578,12 @@ export function buildMagicDribbleTrajectory(
 ): TrajectoryPoint[] {
   const points: TrajectoryPoint[] = [{ x: fromX, y: fromY }];
   const totalSteps = Math.max(4, segments);
+  // One side for the whole move: a fresh side per point made the ball jitter (DS3).
+  const curveSide = random() > 0.5 ? 1 : -1;
 
   for (let index = 1; index <= totalSteps; index += 1) {
     const progress = index / totalSteps;
-    const curve = Math.sin(progress * Math.PI) * 6 * (random() > 0.5 ? 1 : -1);
+    const curve = Math.sin(progress * Math.PI) * 6 * curveSide;
     const x = clamp(fromX + (toX - fromX) * progress + curve, 8, 92);
     const y = clamp(fromY + (toY - fromY) * progress, 6, 94);
     points.push({ x, y });

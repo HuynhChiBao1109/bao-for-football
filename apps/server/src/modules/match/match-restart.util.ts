@@ -55,6 +55,34 @@ export const RESTART_BALANCE = Object.freeze({
     midfield_free_kick: [900, 1_700],
     quick_free_kick: [620, 1_000],
   } as Record<RestartKind, readonly [number, number]>,
+  /**
+   * logic.md 25.9 T10: once in place, everybody stands still this long before
+   * the referee whistles and the kick is taken (ms of presentation time).
+   */
+  holdMs: {
+    throw_in: 300,
+    goal_kick: 500,
+    // Whistled restarts: still a moment, whistle 0.7 s before the kick, kick (T11).
+    corner: 1_400,
+    penalty: 1_700,
+    free_kick: 1_600,
+    midfield_free_kick: 1_100,
+    quick_free_kick: 0,
+  } as Record<RestartKind, number>,
+  /** logic.md 25.9 T12: the taker's run-up before a set kick. */
+  runUp: {
+    /** Metres behind the ball for a kicker with no power... */
+    minMeters: 1.8,
+    /** ...plus this much at kickingPower 100. */
+    powerMeters: 2.2,
+    penaltyExtraMeters: 0.8,
+    /** Each run-up is this much longer or shorter at most (share). */
+    variation: 0.15,
+    /** Approach angle off the kick line, toward the kicking foot. */
+    sideDegrees: 28,
+    speedMps: 6.2,
+    maxMs: 900,
+  },
   /** Speed a player keeps when play resumes before he has arrived. */
   carryOverSpeed: 9,
   throwIn: {
@@ -96,6 +124,56 @@ export const RESTART_BALANCE = Object.freeze({
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const lerp = (from: number, to: number, share: number) => from + (to - from) * share;
 const distance = (a: RestartPoint, b: RestartPoint) => Math.hypot(a.x - b.x, a.y - b.y);
+
+/** Pitch units per metre across (x) and along (y) the pitch. */
+const UNITS_PER_METRE = { x: 100 / 68, y: 100 / 105 };
+
+/**
+ * logic.md 25.9 T12: where the taker waits for the whistle: behind the ball,
+ * opposite the kick, a little toward his kicking foot. Stronger kickers take a
+ * longer run-up; `random` (0–1) varies each one.
+ */
+export function getRunUpSpot(input: {
+  spot: RestartPoint;
+  aim: RestartPoint;
+  kickingPower: number;
+  isPenalty: boolean;
+  foot: "left" | "right";
+  random: number;
+}): RestartPoint {
+  const balance = RESTART_BALANCE.runUp;
+  const toAim = {
+    x: (input.aim.x - input.spot.x) / UNITS_PER_METRE.x,
+    y: (input.aim.y - input.spot.y) / UNITS_PER_METRE.y,
+  };
+  const length = Math.hypot(toAim.x, toAim.y) || 1;
+  const back = { x: -toAim.x / length, y: -toAim.y / length };
+  const angle = ((input.foot === "right" ? 1 : -1) * balance.sideDegrees * Math.PI) / 180;
+  const approach = {
+    x: back.x * Math.cos(angle) - back.y * Math.sin(angle),
+    y: back.x * Math.sin(angle) + back.y * Math.cos(angle),
+  };
+  const metres =
+    (balance.minMeters +
+      (balance.powerMeters * clamp(input.kickingPower, 0, 100)) / 100 +
+      (input.isPenalty ? balance.penaltyExtraMeters : 0)) *
+    (1 - balance.variation + 2 * balance.variation * clamp(input.random, 0, 1));
+  return {
+    x: clamp(input.spot.x + approach.x * metres * UNITS_PER_METRE.x, -1.5, 101.5),
+    y: clamp(input.spot.y + approach.y * metres * UNITS_PER_METRE.y, -1.5, 101.5),
+  };
+}
+
+/** T12: how long the run-up from where the taker stands to the ball takes. */
+export function getRunUpMs(from: RestartPoint, spot: RestartPoint) {
+  const metres = Math.hypot(
+    (spot.x - from.x) / UNITS_PER_METRE.x,
+    (spot.y - from.y) / UNITS_PER_METRE.y,
+  );
+  return Math.round(
+    Math.min(RESTART_BALANCE.runUp.maxMs, (metres / RESTART_BALANCE.runUp.speedMps) * 1000),
+  );
+}
 const inPitch = (point: RestartPoint): RestartPoint => ({
   x: clamp(point.x, 4, 96),
   y: clamp(point.y, 6, 94),

@@ -1614,6 +1614,58 @@
   animation-delay: 0.42s;
 }
 
+/* logic.md 25.9 T9: what the referee has given (foul, offside, corner…). */
+.stoppage-banner {
+  position: absolute;
+  top: 9%;
+  left: 50%;
+  z-index: 12;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 2px;
+  max-width: min(86%, 420px);
+  padding: 8px 16px;
+  color: var(--rl-floodlight);
+  background: rgb(0 0 0 / 72%);
+  border: 1px solid color-mix(in srgb, var(--rl-floodlight) 35%, transparent);
+  border-radius: 10px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: stoppageBannerIn 0.25s ease-out both;
+}
+
+.stoppage-banner__icon {
+  grid-row: span 2;
+  color: var(--rl-floodlight);
+}
+
+.stoppage-banner strong {
+  font-family: var(--font-display);
+  font-size: clamp(1rem, 4cqw, 1.5rem);
+  font-weight: 900;
+  line-height: 1.1;
+}
+
+.stoppage-banner span {
+  grid-column: 2;
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+@keyframes stoppageBannerIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
 .kickoff-whistle__icon {
   color: var(--rl-floodlight);
 }

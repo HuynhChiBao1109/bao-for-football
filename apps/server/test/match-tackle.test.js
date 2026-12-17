@@ -52,7 +52,8 @@ test("defender contains the carrier before entering tackle range", () => {
 });
 
 test("balanced AI avoids a tackle from behind", () => {
-  const result = evaluateTackleDecision(createEvaluationInput());
+  // logic.md 25.22 TF2: from behind in harmless play he goes in ~25 % of the time.
+  const result = evaluateTackleDecision(createEvaluationInput({ angleRoll: 0.6 }));
 
   assert.equal(result.fromBehind, true);
   assert.equal(result.action, "approach");
@@ -71,16 +72,88 @@ test("close front challenge uses a standing tackle", () => {
   assert.equal(result.style, "standing");
 });
 
-test("extended challenge range uses a sliding tackle", () => {
+test("extended challenge range uses a sliding tackle when he chooses to go in", () => {
   const result = evaluateTackleDecision(
     createEvaluationInput({
       defenderPosition: { x: 50, y: 46.6 },
       defenderVelocity: { x: 0, y: 4 },
+      styleRoll: 0,
     }),
   );
 
   assert.equal(result.action, "commit");
   assert.equal(result.style, "sliding");
+});
+
+// logic.md 25.22 TF4: a slide is a last resort, common only when it is dangerous.
+function slideShare(overrides) {
+  let slides = 0;
+  const samples = 400;
+  for (let index = 0; index < samples; index += 1) {
+    const result = evaluateTackleDecision(
+      createEvaluationInput({ styleRoll: (index + 0.5) / samples, ...overrides }),
+    );
+    if (result.action === "commit" && result.style === "sliding") slides += 1;
+  }
+  return slides / samples;
+}
+
+test("TF4 / TF12: out of standing reach he rarely slides in harmless midfield, often on a counter, less in his own box", () => {
+  const harmless = slideShare({
+    defenderPosition: { x: 50, y: 46.6 },
+    defenderVelocity: { x: 0, y: 4 },
+  });
+  const dangerous = slideShare({
+    defenderPosition: { x: 50, y: 83.6 },
+    defenderVelocity: { x: 0, y: 4 },
+    carrierPosition: { x: 50, y: 87 },
+    ballPosition: { x: 50, y: 86.5 },
+    ballTarget: { x: 50, y: 92 },
+    carrierVelocity: { x: 0, y: 3 },
+    // He has decided to go in despite the angle (TF2); this measures the slide.
+    angleRoll: 0,
+  });
+  const counter = slideShare({
+    defenderPosition: { x: 50, y: 46.6 },
+    defenderVelocity: { x: 0, y: 4 },
+    counterThreat: 1,
+  });
+  // "dangerous" is inside his own box: a foul there is a penalty (TF12).
+  assert.ok(harmless < 0.25, `harmless ${harmless}`);
+  assert.ok(counter > 0.6, `counter ${counter}`);
+  assert.ok(dangerous > harmless * 5, `in box ${dangerous} vs harmless ${harmless}`);
+  assert.ok(dangerous < counter, `in box ${dangerous} vs counter ${counter}`);
+});
+
+test("TF2: a presser behind the carrier mostly contains in harmless play, goes in on a counter", () => {
+  const goIn = (overrides) => {
+    let commits = 0;
+    const samples = 400;
+    for (let index = 0; index < samples; index += 1) {
+      const result = evaluateTackleDecision(
+        createEvaluationInput({
+          forceChallenge: true,
+          optionalChallenge: true,
+          angleRoll: (index + 0.5) / samples,
+          styleRoll: 0.99,
+          ...overrides,
+        }),
+      );
+      if (result.action === "commit") commits += 1;
+    }
+    return commits / samples;
+  };
+  const harmlessBehind = goIn({});
+  const counterBehind = goIn({ counterThreat: 1 });
+  const harmlessFront = goIn({
+    defenderPosition: { x: 50, y: 48.7 },
+    defenderVelocity: { x: 0, y: 3 },
+  });
+  const aggressive = goIn({ riskTaking: 0.95 });
+  assert.ok(harmlessBehind > 0.1 && harmlessBehind < 0.35, `behind ${harmlessBehind}`);
+  assert.ok(counterBehind > 0.5, `counter ${counterBehind}`);
+  assert.ok(harmlessFront > 0.65, `front ${harmlessFront}`);
+  assert.ok(aggressive > harmlessBehind, `aggressive ${aggressive}`);
 });
 
 test("clean tackle wins possession then enters recovery and cooldown", () => {
@@ -126,6 +199,8 @@ test("high-risk sliding tackle from behind can produce a card", () => {
       defenderVelocity: { x: 0, y: 8 },
       carrierVelocity: { x: 0, y: 4 },
       riskTaking: 0.95,
+      angleRoll: 0,
+      styleRoll: 0,
     }),
   );
   assert.equal(evaluation.action, "commit");
@@ -167,4 +242,69 @@ test("recovery and cooldown prevent tackle spam", () => {
     evaluateTackleDecision(createEvaluationInput({ state: recoveryState, tick: 27 })).reason,
     "cooldown",
   );
+});
+
+// logic.md 25.22 TF9: defenseAwareness shifts the chances, it never decides alone.
+test("TF9: an aware defender goes in from behind less, slides less when harmless and fouls less", () => {
+  const stats = (defenseAwareness) => ({
+    tackle: 82,
+    balance: 78,
+    speed: 76,
+    acceleration: 75,
+    stamina: 80,
+    defenseAwareness,
+  });
+  const rate = (overrides, accept) => {
+    let hits = 0;
+    const samples = 400;
+    for (let index = 0; index < samples; index += 1) {
+      const roll = (index + 0.5) / samples;
+      if (accept(evaluateTackleDecision(createEvaluationInput({ ...overrides, angleRoll: roll, styleRoll: roll })))) {
+        hits += 1;
+      }
+    }
+    return hits / samples;
+  };
+  const goInBehind = (awareness) =>
+    rate(
+      { forceChallenge: true, optionalChallenge: true, defenderStats: stats(awareness) },
+      (result) => result.action === "commit",
+    );
+  assert.ok(goInBehind(90) < goInBehind(70), `aware ${goInBehind(90)} vs ${goInBehind(70)}`);
+  assert.ok(goInBehind(40) > goInBehind(70));
+  assert.ok(goInBehind(90) > 0, "even an aware defender sometimes goes in");
+
+  const harmlessSlide = (awareness) =>
+    rate(
+      { defenderPosition: { x: 50, y: 46.6 }, defenderVelocity: { x: 0, y: 4 }, defenderStats: stats(awareness) },
+      (result) => result.style === "sliding",
+    );
+  assert.ok(harmlessSlide(95) <= harmlessSlide(40));
+
+  const foulChance = (awareness) => {
+    const evaluation = evaluateTackleDecision(
+      createEvaluationInput({
+        defenderPosition: { x: 50, y: 48.7 },
+        defenderVelocity: { x: 0, y: 3 },
+        defenderStats: stats(awareness),
+      }),
+    );
+    return resolveTackleOutcome({
+      evaluation,
+      tick: 20,
+      ballPosition: { x: 50, y: 49.5 },
+      ballTarget: { x: 50, y: 43 },
+      defenderPosition: { x: 50, y: 48.7 },
+      carrierPosition: { x: 50, y: 50 },
+      defenderTackle: 82,
+      riskTaking: 0.5,
+      hasTankTackle: false,
+      foulRoll: 0.99,
+      successRoll: 0.99,
+      controlRoll: 0.99,
+      cardRoll: 0.99,
+      deflectionSideRoll: 0.5,
+    }).foulChance;
+  };
+  assert.ok(foulChance(90) < foulChance(50), `aware ${foulChance(90)} vs ${foulChance(50)}`);
 });

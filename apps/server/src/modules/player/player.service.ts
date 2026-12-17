@@ -5,7 +5,13 @@ import { AuthUser } from "../auth/types";
 import { getPlayerSkillSlug } from "./enum/player-skill.enum";
 import { PlayerEntity } from "./entities/player-admin.entity";
 import { UserPlayerEntity } from "./entities/player-user.entity";
-import { resolveHeading, resolveJumping, resolveKickingPower } from "./player-stats.util";
+import {
+  resolveAttackAwareness,
+  resolveDefenseAwareness,
+  resolveHeading,
+  resolveJumping,
+  resolveKickingPower,
+} from "./player-stats.util";
 
 export type UserPlayerCardResponse = {
   userPlayerId: number;
@@ -80,8 +86,9 @@ export class PlayerService implements IPlayerService {
       loftedPass: player.loftedPass,
       vision: player.vision,
       jumping: resolveJumping(player),
-      attackingAwareness: Math.round((player.finish + player.vision) / 2),
-      defensiveAwareness: player.tackle,
+      // logic.md 25.27: real stats now (were averages of finish/vision and tackle).
+      attackingAwareness: resolveAttackAwareness(player),
+      defensiveAwareness: resolveDefenseAwareness(player),
       duels: Math.round((player.tackle + player.balance) / 2),
       pace: player.speed,
       stamina: player.stamina,

@@ -40,6 +40,16 @@ export type TackleEvaluation = {
   highRiskFromBehind: boolean;
   /** The duel was forced by the carrier (take-on, carry into, tight release). */
   forced?: boolean;
+  /** logic.md 25.22 TF1: few defenders left between the ball and goal (0–1). */
+  counterThreat?: number;
+  /** TF2: chance this defender goes in rather than keeps containing. */
+  goInChance?: number;
+  /** TF9: (defenseAwareness − 70) / 100. */
+  awarenessEdge?: number;
+  /** TF10: from behind, carrier heading at goal × danger (0–1). */
+  lateChase?: number;
+  /** TF12: the challenge is in the defender's own penalty area. */
+  inOwnBox?: boolean;
 };
 
 export type TackleEvaluationInput = {
@@ -59,6 +69,8 @@ export type TackleEvaluationInput = {
     speed: number;
     acceleration: number;
     stamina: number;
+    /** logic.md 25.22 TF9: reading the play, 0–100 (70 when unknown). */
+    defenseAwareness?: number;
   };
   carrierStats: {
     dribbling: number;
@@ -77,6 +89,18 @@ export type TackleEvaluationInput = {
    */
   forceChallenge?: boolean;
   /**
+   * logic.md 25.22 TF2: the challenge comes only from being close (a presser
+   * on the carrier or on the passer), not from the carrier running at him: the
+   * defender may still choose to contain instead of going in.
+   */
+  optionalChallenge?: boolean;
+  /** TF1: 0–1, 1 when no defender is left between the ball and goal. */
+  counterThreat?: number;
+  /** TF4: roll for standing vs sliding (defaults to one derived from decisionRoll). */
+  styleRoll?: number;
+  /** TF2: roll for going in from a bad angle (defaults to one derived from decisionRoll). */
+  angleRoll?: number;
+  /**
    * logic.md 27.2 R16: how much more (or less) readily this position goes in,
    * as a share of the commitment (DM +0.25, AM −0.2).
    */
@@ -92,6 +116,8 @@ export type TackleResolution = {
   foulChance: number;
   recoveryTicks: number;
   cooldownTicks: number;
+  /** logic.md 25.22 TF6: a deliberate foul to stop a counter. */
+  tactical?: boolean;
 };
 
 export type TackleResolutionInput = {
@@ -113,9 +139,74 @@ export type TackleResolutionInput = {
 };
 
 export const TACKLE_BALANCE = Object.freeze({
-  standingFoulBase: 0.27,
-  slidingFoulBase: 0.22,
-  yellowBase: 0.07,
+  /** logic.md 25.22 TF5: a clean tackle from the front is a foul this often. */
+  standingFoulBase: 0.07,
+  slidingFoulBase: 0.13,
+  /** TF5: extra foul chance from behind. */
+  standingRearFoul: 0.2,
+  slidingRearFoul: 0.3,
+  /** TF5: extra foul chance at full excessive closing speed. */
+  standingRushFoul: 0.1,
+  slidingRushFoul: 0.15,
+  /** TF5: per point of carrier-over-defender quality (dribbling, balance, pace). */
+  trickyCarrierFoul: 0.25,
+  /** TF5: per unit of risk taking above 0.5. */
+  standingRiskFoul: 0.08,
+  slidingRiskFoul: 0.14,
+  /** TF5: × desperation (see getDesperation): a desperate challenge, nothing in harmless play. */
+  dangerFoul: 0.4,
+  /** TF5: the desperation term ramps in from this danger (smoothly, squared). */
+  desperationFromDanger: 0.4,
+  /** TF5: per tackle point above 70 (/100). */
+  tackleSkillFoul: 0.12,
+  minFoulChance: 0.02,
+  maxFoulChance: 0.6,
+  /** TF2: willingness to go in from the front or side / from behind. */
+  goInFront: 0.7,
+  goInBehind: 0.1,
+  goInDanger: 0.55,
+  goInRisk: 0.3,
+  goInTackle: 0.25,
+  /** TF1: counter threat by goal-side defenders left (0, 1, 2, 3+). */
+  counterThreatByGoalSide: [1, 0.7, 0.4, 0] as readonly number[],
+  /** TF4: slide when the ball is beyond standing reach. */
+  /** …chance = base + slideDanger × danger² + slideRisk × (risk − 0.5). */
+  slideBase: 0,
+  slideDanger: 0.85,
+  slideRisk: 0.25,
+  /** TF4: emergency slide within standing reach, above this danger. */
+  emergencySlideDanger: 0.45,
+  emergencySlidePerDanger: 0.6,
+  emergencySlideRisk: 0.2,
+  emergencySlideMax: 0.35,
+  /** TF6: tactical foul on a counter: threat × (base + risk share). */
+  tacticalFoulBase: 0.5,
+  tacticalFoulRisk: 0.3,
+  tacticalFoulMinThreat: 0.3,
+  tacticalFoulYellow: 0.85,
+  /** TF10: late chase from behind on a runner at goal: more go-in, more fouls, harsher cards. */
+  lateChaseGoIn: 0.3,
+  lateChaseFoul: 0.12,
+  lateChaseSeverity: 0.25,
+  /** TF11: body contact in a tight duel (carrier and defender already touching). */
+  forcedContactFoul: 0.03,
+  /** TF12: in his own box (a foul is a penalty): fouls, from-behind go-ins, slides, tactical fouls. */
+  boxFoulFactor: 0.45,
+  boxGoInBehindFactor: 0.6,
+  boxSlideFactor: 0.6,
+  boxTacticalFactor: 0.15,
+  /**
+   * TF9: defenseAwareness, per (awareness − 70)/100: going in from behind less,
+   * from the front a little more; sliding less when harmless, more when it
+   * pays; committing at better moments; fewer fouls; cleaner contact.
+   */
+  awarenessGoInBehind: 0.3,
+  awarenessGoInFront: 0.1,
+  awarenessSlide: 0.4,
+  awarenessCommit: 0.4,
+  awarenessFoul: 0.06,
+  awarenessSuccess: 0.06,
+  yellowBase: 0.1,
   yellowPerSeverity: 0.6,
   /** Foul chance multiplier for a defender already on a yellow card. */
   bookedFoulFactor: 0.7,
@@ -255,8 +346,42 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   const approachDot = dot(carrierDirection, carrierToDefender);
   const fromBehind = approachDot <= FROM_BEHIND_DOT;
   const riskTaking = clamp(input.riskTaking, 0, 1);
-  const danger = getDefensiveDanger(input.defenderSide, input.ballPosition, input.ballTarget);
+  // logic.md 25.22 TF1: near goal, or few defenders left behind the ball.
+  const counterThreat = clamp(input.counterThreat ?? 0, 0, 1);
+  const danger = Math.max(
+    getDefensiveDanger(input.defenderSide, input.ballPosition, input.ballTarget),
+    counterThreat,
+  );
   const highRiskFromBehind = fromBehind && riskTaking >= 0.8 && danger >= 0.68;
+  // TF10: chasing a carrier who runs at goal from behind: the late challenge.
+  const towardOwnGoal = normalizedDirection(
+    input.carrierPosition,
+    { x: 50, y: input.defenderSide === "home" ? 96 : 4 },
+    { x: 0, y: 0 },
+  );
+  const lateChase = fromBehind
+    ? clamp(dot(carrierDirection, towardOwnGoal), 0, 1) * danger
+    : 0;
+  // TF12: in his own box a foul is a penalty: he stays on his feet.
+  const inOwnBox = isInOwnPenaltyArea(input.defenderSide, input.ballPosition);
+  // TF9: an aware defender holds or covers when the tackle is risky and picks
+  // his moment when it is on.
+  const awarenessEdge = clamp(((input.defenderStats.defenseAwareness ?? 70) - 70) / 100, -0.7, 0.3);
+  // TF2: how readily he goes in rather than keeps containing.
+  const goInChance = clamp(
+    ((fromBehind ? TACKLE_BALANCE.goInBehind : TACKLE_BALANCE.goInFront) +
+      TACKLE_BALANCE.goInDanger * danger +
+      TACKLE_BALANCE.goInRisk * (riskTaking - 0.5) +
+      (TACKLE_BALANCE.goInTackle * (input.defenderStats.tackle - 70)) / 100 +
+      (fromBehind ? -TACKLE_BALANCE.awarenessGoInBehind : TACKLE_BALANCE.awarenessGoInFront) *
+        awarenessEdge +
+      TACKLE_BALANCE.lateChaseGoIn * lateChase +
+      (input.hasTankTackle ? 0.05 : 0)) *
+      (1 + (input.roleCommitShare ?? 0)) *
+      (inOwnBox && fromBehind ? TACKLE_BALANCE.boxGoInBehindFactor : 1),
+    0.05,
+    0.95,
+  );
   const defenderQuality = clamp(
     (input.defenderStats.tackle * 0.54 +
       input.defenderStats.balance * 0.14 +
@@ -299,6 +424,11 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     fromBehind,
     highRiskFromBehind,
     forced: Boolean(input.forceChallenge),
+    counterThreat,
+    goInChance,
+    awarenessEdge,
+    lateChase,
+    inOwnBox,
   };
 
   if (state.phase === "commit" || state.phase === "recovery") {
@@ -320,17 +450,51 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   if (closestContact > slidingReach) {
     return { ...base, action: "approach", reason: "contain", style: null };
   }
-  if (fromBehind && !highRiskFromBehind && !input.forceChallenge) {
+  // TF2 / TF3: a carrier running at him must be contested; a challenge that
+  // only comes from being close, or one from behind, is a choice.
+  const isOptional = Boolean(input.forceChallenge && input.optionalChallenge);
+  const isForcedDuel = Boolean(input.forceChallenge && !input.optionalChallenge);
+  const angleRoll = input.angleRoll ?? derivedRoll(input.decisionRoll, 0.37);
+  const styleRoll = input.styleRoll ?? derivedRoll(input.decisionRoll, 0.71);
+  if (isOptional && angleRoll >= goInChance) {
+    return { ...base, action: "approach", reason: fromBehind ? "bad_angle" : "contain", style: null };
+  }
+  if (!input.forceChallenge && fromBehind && angleRoll >= goInChance) {
     return { ...base, action: "approach", reason: "bad_angle", style: null };
   }
 
-  const needsSlide = closestContact > standingReach;
-  const emergencySlide =
-    !needsSlide &&
-    danger >= 0.72 &&
-    riskTaking >= 0.62 &&
-    distanceToCarrierMeters > STANDING_REACH_METERS * 0.72;
-  const style: TackleStyle = needsSlide || emergencySlide ? "sliding" : "standing";
+  // TF4: standing or sliding. Out of standing reach he slides only as often
+  // as the danger justifies, otherwise he keeps closing in.
+  const beyondStandingReach = closestContact > standingReach;
+  let style: TackleStyle = "standing";
+  if (beyondStandingReach) {
+    const slideChance = clamp(
+      TACKLE_BALANCE.slideBase +
+        TACKLE_BALANCE.slideDanger * danger * danger +
+        TACKLE_BALANCE.slideRisk * (riskTaking - 0.5) +
+        TACKLE_BALANCE.awarenessSlide * awarenessEdge * (danger - 0.5),
+      0.01,
+      0.85,
+    ) * (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1);
+    if (styleRoll < slideChance) {
+      style = "sliding";
+    } else if (!isForcedDuel) {
+      return { ...base, action: "approach", reason: "wait_for_touch", style: null };
+    }
+    // TF3: a carrier running at him closes the gap: he meets him standing.
+  } else {
+    const reachShare = clamp((distanceToCarrierMeters / standingReach - 0.4) / 0.4, 0, 1);
+    const emergencySlideChance =
+      clamp(
+        TACKLE_BALANCE.emergencySlidePerDanger * (danger - TACKLE_BALANCE.emergencySlideDanger) +
+          TACKLE_BALANCE.emergencySlideRisk * (riskTaking - 0.5),
+        0,
+        TACKLE_BALANCE.emergencySlideMax,
+      ) * reachShare;
+    if (styleRoll < emergencySlideChance * (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1)) {
+      style = "sliding";
+    }
+  }
   const commitmentScore = clamp(
     TACKLE_BALANCE.commitmentBase +
       defenderQuality * 0.2 -
@@ -340,7 +504,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
       riskTaking * 0.16 +
       (input.hasTankTackle ? 0.08 : 0) -
       (fromBehind ? 0.22 : 0) -
-      (style === "sliding" && danger < 0.48 ? 0.12 : 0),
+      (style === "sliding" ? 0.12 * (1 - danger) : 0) +
+      TACKLE_BALANCE.awarenessCommit * awarenessEdge * (timingQuality - 0.5),
     0.12,
     0.92,
   ) * (1 + (input.roleCommitShare ?? 0));
@@ -362,36 +527,51 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     0,
     1,
   );
+  const sliding = style === "sliding";
+  // logic.md 25.22 TF5: from behind is the big risk, more so in a slide.
   const rearPenalty = evaluation.fromBehind
-    ? evaluation.forced
-      ? TACKLE_BALANCE.forcedRearFoulPenalty
-      : evaluation.highRiskFromBehind
-        ? 0.2
-        : 0.5
+    ? sliding
+      ? TACKLE_BALANCE.slidingRearFoul
+      : TACKLE_BALANCE.standingRearFoul
     : 0;
   const skillBonus = input.hasTankTackle ? 0.12 : 0;
-  // plan.md 1.6: calibrated so ~1 challenge in 4–5 is a foul.
+  const riskTaking = clamp(input.riskTaking, 0, 1);
+  // TF5: a clean tackle from the front is rarely a foul; late, from behind,
+  // sliding, against a trickier carrier, or reckless raise it; skill lowers it.
   const rawFoulChance = clamp(
-    (style === "sliding" ? TACKLE_BALANCE.slidingFoulBase : TACKLE_BALANCE.standingFoulBase) +
+    (sliding ? TACKLE_BALANCE.slidingFoulBase : TACKLE_BALANCE.standingFoulBase) +
       rearPenalty +
-      excessiveClosingSpeed * (style === "sliding" ? 0.17 : 0.08) +
-      Math.max(0, -qualityDelta) * 0.16 +
-      input.riskTaking * (style === "sliding" ? 0.08 : 0.025) -
-      tackleStat * 0.075 -
+      excessiveClosingSpeed *
+        (sliding ? TACKLE_BALANCE.slidingRushFoul : TACKLE_BALANCE.standingRushFoul) +
+      (evaluation.forced ? TACKLE_BALANCE.forcedContactFoul : 0) +
+      Math.max(0, -qualityDelta) * TACKLE_BALANCE.trickyCarrierFoul +
+      (riskTaking - 0.5) * (sliding ? TACKLE_BALANCE.slidingRiskFoul : TACKLE_BALANCE.standingRiskFoul) +
+      (evaluation.inOwnBox
+        ? 0
+        : getDesperation(evaluation.danger) * TACKLE_BALANCE.dangerFoul +
+          TACKLE_BALANCE.lateChaseFoul * (evaluation.lateChase ?? 0)) -
+      ((input.defenderTackle - 70) / 100) * TACKLE_BALANCE.tackleSkillFoul -
+      TACKLE_BALANCE.awarenessFoul * (evaluation.awarenessEdge ?? 0) -
       (input.hasTankTackle ? 0.045 : 0),
-    0.015,
-    0.72,
+    TACKLE_BALANCE.minFoulChance,
+    TACKLE_BALANCE.maxFoulChance,
   );
-  // A booked player tackles with more care (fewer second yellows).
+  // A booked player tackles with more care (fewer second yellows); TF12: so
+  // does anyone in his own box.
   const foulChance =
-    input.currentCard === "yellow" ? rawFoulChance * TACKLE_BALANCE.bookedFoulFactor : rawFoulChance;
+    rawFoulChance *
+    (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
+    (evaluation.inOwnBox ? TACKLE_BALANCE.boxFoulFactor : 1);
   // Forced duels are even contests decided mostly by the rating gap
   // (plan.md 1.6); a defender choosing his moment keeps the timing edge.
+  // TF9: an aware defender meets the ball more cleanly.
+  const awarenessSuccess = TACKLE_BALANCE.awarenessSuccess * (evaluation.awarenessEdge ?? 0);
   const successChance = evaluation.forced
     ? clamp(
         TACKLE_BALANCE.forcedDuelBase +
           qualityDelta * TACKLE_BALANCE.forcedDuelQualityWeight +
-          skillBonus -
+          skillBonus +
+          awarenessSuccess -
           rearPenalty * 0.32,
         0.15,
         input.hasTankTackle ? 0.88 : 0.8,
@@ -400,7 +580,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
         (style === "sliding" ? 0.46 : 0.55) +
           qualityDelta * 0.38 +
           evaluation.timingQuality * 0.25 +
-          skillBonus -
+          skillBonus +
+          awarenessSuccess -
           rearPenalty * 0.32 -
           excessiveClosingSpeed * 0.1,
         0.12,
@@ -417,7 +598,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       (style === "sliding" ? 0.24 : 0.06) +
         rearPenalty * 0.78 +
         excessiveClosingSpeed * 0.28 +
-        evaluation.danger * 0.08 -
+        evaluation.danger * 0.08 +
+        TACKLE_BALANCE.lateChaseSeverity * (evaluation.lateChase ?? 0) -
         tackleStat * 0.08,
       0,
       0.9,
@@ -503,6 +685,37 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     };
   }
 
+  // TF6: beaten on a counter, he may pull the carrier down on purpose.
+  const counterThreat = clamp(evaluation.counterThreat ?? 0, 0, 1);
+  const tacticalFoulChance =
+    counterThreat >= TACKLE_BALANCE.tacticalFoulMinThreat
+      ? counterThreat *
+        (TACKLE_BALANCE.tacticalFoulBase + TACKLE_BALANCE.tacticalFoulRisk * riskTaking) *
+        (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
+        (evaluation.inOwnBox ? TACKLE_BALANCE.boxTacticalFactor : 1)
+      : 0;
+  if (input.controlRoll < tacticalFoulChance) {
+    const card: TackleCard =
+      input.cardRoll < TACKLE_BALANCE.tacticalFoulYellow
+        ? input.currentCard === "yellow" || input.currentCard === "red"
+          ? "red"
+          : "yellow"
+        : input.currentCard === "red"
+          ? "red"
+          : null;
+    return {
+      outcome: "foul",
+      style,
+      card,
+      target: moveToward(input.ballPosition, input.ballTarget, 0.9),
+      successChance,
+      foulChance: foulChance + tacticalFoulChance,
+      recoveryTicks: recoveryTicks + 1,
+      cooldownTicks: cooldownTicks + 1,
+      tactical: true,
+    };
+  }
+
   return {
     outcome: "beaten",
     style,
@@ -576,6 +789,25 @@ function normalizedDirection(
 function normalizedVector(vector: TacklePoint, fallback: TacklePoint): TacklePoint {
   const length = Math.hypot(vector.x, vector.y);
   return length > 0.0001 ? { x: vector.x / length, y: vector.y / length } : fallback;
+}
+
+/** TF5: 0 up to desperationFromDanger, rising smoothly (squared) to 1 at danger 1. */
+function getDesperation(danger: number): number {
+  const from = TACKLE_BALANCE.desperationFromDanger;
+  const share = clamp((danger - from) / (1 - from), 0, 1);
+  return share * share;
+}
+
+/** TF12: the engine's penalty area (x 20–80, 22 units deep) on the defender's side. */
+function isInOwnPenaltyArea(defenderSide: "home" | "away", ball: TacklePoint): boolean {
+  if (ball.x < 20 || ball.x > 80) return false;
+  return defenderSide === "home" ? ball.y >= 78 : ball.y <= 22;
+}
+
+/** A second roll from one decision roll, for callers that pass only one. */
+function derivedRoll(roll: number, salt: number): number {
+  const value = Math.sin((roll + salt) * 12.9898) * 43758.5453;
+  return value - Math.floor(value);
 }
 
 function moveToward(from: TacklePoint, to: TacklePoint, maxDistance: number): TacklePoint {

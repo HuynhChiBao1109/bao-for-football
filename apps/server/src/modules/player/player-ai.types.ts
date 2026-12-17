@@ -10,6 +10,10 @@ export type PlayerAiTendencies = {
   boxInfiltrationBias: number;
   shootSkillChargeMultiplier: number;
   dribbleSkillChargeMultiplier: number;
+  /** logic.md 25.26 L2: taste for one-twos and give-and-go (1 = neutral). */
+  comboBias?: number;
+  /** L3: weight on passes whose value is a teammate's shot (< 1 = finishes himself). */
+  assistBias?: number;
 };
 
 export type PlayerAiProfile = {

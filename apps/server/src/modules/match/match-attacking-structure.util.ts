@@ -108,15 +108,29 @@ export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
     right_wing: 2,
   } satisfies Record<AttackingLateralZone, number>,
   /**
-   * Rest defence holds a line this many units behind the ball (low line → high
-   * line), capped at `restLineMaxProgress` units from its own goal. Formation
-   * slots left 50+ units between the back line and the ball, so opposing
-   * forwards loitered onside next to the goal (plan.md Phase 7).
+   * logic.md 25.24 K7: in possession the back line's depth (m from its own
+   * goal) ≈ restBallShare × the ball's depth + an offset set by the team's
+   * defensive line, capped at `restLineMaxProgress` units from its own goal.
+   * A fixed gap of 25–33 units left the line near its own box with the ball at
+   * halfway.
    */
-  restGapLowLine: 33,
-  restGapHighLine: 25,
-  /** A fresh break runs ahead of the back line, which follows more carefully. */
-  restGapTransition: 34,
+  restBallShare: 0.65,
+  restLineOffsetLowMeters: -1,
+  restLineOffsetPerLineMeters: 12,
+  /** K8: at least this many units behind the ball; right after winning it, more. */
+  restMinGap: 10,
+  restMinGapTransition: 14,
+  /** K8: deep in its own third the line may come level with the ball (share of its depth). */
+  restMinGapOwnThirdShare: 0.35,
+  /** K11: a fresh break runs ahead of the back line, which follows this much deeper. */
+  restTransitionDropMeters: 6,
+  /** K9: outside its own third (units) nobody of the rest defence stands in his own box. */
+  restOwnThirdUnits: 30.5,
+  restBoxFloorUnits: 18,
+  /** K10: a pace gap of this many points moves the line fully: down 4 m, up 2 m. */
+  restPaceScale: 25,
+  restPaceDropMeters: 4,
+  restPaceRiseMeters: 2,
   restLineMaxProgressLow: 50,
   restLineMaxProgressHigh: 60,
   /** X5: an opposing forward within this many units of the line is marked. */
@@ -489,7 +503,12 @@ function buildRoleTarget(
     const lineY = getRestDefenseLineY(input, shiftedAnchor.y, direction);
     target = {
       x: getRestDefenderX(assignment, shiftedAnchor.x),
-      y: lineY - direction * getRestLineOffset(input, assignment, direction),
+      // K9: marking or covering never takes him into his own box.
+      y: keepRestDefenderOutOfBox(
+        lineY - direction * getRestLineOffset(input, assignment, direction),
+        input.ball.y,
+        direction,
+      ),
     };
   }
 
@@ -591,12 +610,17 @@ function getRestLineOffset(
 }
 
 /**
- * Rest-defence depth: follows the ball a tactic-dependent gap behind it, never
- * deeper than the formation slot, never closer than the minimum cover gap and
- * never past the cap beyond halfway.
+ * Rest-defence depth (logic.md 25.24 K7–K11): follows the ball at a share of
+ * its depth plus a defensive-line offset, lower against quicker forwards,
+ * never deeper than the formation slot, never closer to the ball than the
+ * cover gap and never past the cap beyond halfway.
+ * `paceGap` (−1…1): the opponents' fastest forward minus our slowest centre
+ * back, scaled (getRestPaceGap); positive drops the line.
  */
 export function getRestDefenseLineY(
-  input: Pick<AttackingStructureInput, "ball" | "isTransition" | "defensiveLine">,
+  input: Pick<AttackingStructureInput, "ball" | "isTransition" | "defensiveLine"> & {
+    paceGap?: number;
+  },
   anchorY: number,
   direction: -1 | 1,
 ) {
@@ -605,15 +629,56 @@ export function getRestDefenseLineY(
   const ownGoalY = direction < 0 ? 96 : 4;
   const progress = (y: number) => (y - ownGoalY) * direction;
   const ballProgress = progress(input.ball.y);
-  const gap = input.isTransition
-    ? balance.restGapTransition
-    : lerp(balance.restGapLowLine, balance.restGapHighLine, line);
+  const paceGap = clamp(input.paceGap ?? 0, -1, 1);
+  const offsetMeters =
+    balance.restLineOffsetLowMeters +
+    balance.restLineOffsetPerLineMeters * line -
+    (paceGap > 0 ? balance.restPaceDropMeters : balance.restPaceRiseMeters) * paceGap -
+    (input.isTransition ? balance.restTransitionDropMeters : 0);
+  const followed = balance.restBallShare * ballProgress + offsetMeters / METRES_PER_UNIT_Y;
   const cap = lerp(balance.restLineMaxProgressLow, balance.restLineMaxProgressHigh, line);
-  const minimumGap = input.isTransition ? 13 : 18;
-  const pushed = Math.min(ballProgress - gap, cap);
-  const lineProgress = Math.min(Math.max(progress(anchorY), pushed), ballProgress - minimumGap);
+  const minimumGap = Math.min(
+    input.isTransition ? balance.restMinGapTransition : balance.restMinGap,
+    ballProgress * balance.restMinGapOwnThirdShare,
+  );
+  const lineProgress = Math.min(
+    Math.max(progress(anchorY), Math.min(followed, cap)),
+    ballProgress - minimumGap,
+  );
   return ownGoalY + direction * lineProgress;
 }
+
+/** K9: outside its own third the rest defence (markers included) stays out of its own box. */
+export function keepRestDefenderOutOfBox(y: number, ballY: number, direction: -1 | 1) {
+  const balance = ATTACKING_STRUCTURE_BALANCE;
+  const ownGoalY = direction < 0 ? 96 : 4;
+  const progress = (value: number) => (value - ownGoalY) * direction;
+  if (progress(ballY) <= balance.restOwnThirdUnits) return y;
+  return progress(y) >= balance.restBoxFloorUnits ? y : ownGoalY + direction * balance.restBoxFloorUnits;
+}
+
+/**
+ * K10: the opponents' fastest forward against our slowest centre back, scaled
+ * to −1…1 (pace = 0.6 speed + 0.4 acceleration).
+ */
+export function getRestPaceGap(input: {
+  centreBacks: Array<{ speed?: number; acceleration?: number }>;
+  forwards: Array<{ speed?: number; acceleration?: number }>;
+}) {
+  if (!input.centreBacks.length || !input.forwards.length) return 0;
+  const pace = (player: { speed?: number; acceleration?: number }) =>
+    Number(player.speed ?? 60) * 0.6 + Number(player.acceleration ?? 60) * 0.4;
+  const fastestForward = Math.max(...input.forwards.map(pace));
+  const slowestBack = Math.min(...input.centreBacks.map(pace));
+  return clamp(
+    (fastestForward - slowestBack) / ATTACKING_STRUCTURE_BALANCE.restPaceScale,
+    -1,
+    1,
+  );
+}
+
+/** Pitch units per metre along the pitch (y): 100 units = 105 m. */
+const METRES_PER_UNIT_Y = 1.05;
 
 function moveOutOfCongestedZone(
   target: StructurePoint,

@@ -13,6 +13,9 @@ export const MOVEMENT = {
   sprintSpeed: 11.2,
 
   playerWithBallSpeedMultiplier: 0.88,
+  /** logic.md 25.28 CS1: carrying = sprint × (base + share × dribbling/100). */
+  carrySpeedShareBase: 0.8,
+  carrySpeedShareDribbling: 0.12,
 
   acceleration: 10.8,
   braking: 14,
@@ -1760,6 +1763,14 @@ function getPlayerMaxSpeed(player: Player) {
       : player.movementUrgency === "jog"
         ? MOVEMENT.jogSpeed
         : 0;
+  // logic.md 25.28 CS1: running with the ball is a sprint with a dribbling-based
+  // share, the same share the attacking AI assumes when it chooses to carry.
+  if (player.hasBall && player.state === "DRIBBLE") {
+    const withBallShare =
+      MOVEMENT.carrySpeedShareBase +
+      (MOVEMENT.carrySpeedShareDribbling * clamp(Number(player.stats?.dribbling ?? 70), 0, 100)) / 100;
+    return MOVEMENT.sprintSpeed * withBallShare * statScale * staminaScale;
+  }
   const ballScale = player.hasBall ? MOVEMENT.playerWithBallSpeedMultiplier : 1;
 
   return Math.max(stateSpeed, urgentSpeed) * statScale * staminaScale * ballScale;

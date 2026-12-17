@@ -141,6 +141,8 @@ export function normalizeSnapshot(
       outcome: snapshot?.highlight?.outcome ?? null,
       passStyle: snapshot?.highlight?.passStyle ?? null,
       kickoffWhistle: Boolean(snapshot?.highlight?.kickoffWhistle),
+      restartHoldMs: Number(snapshot?.highlight?.restartHoldMs ?? 0) || null,
+      runUpMs: Number(snapshot?.highlight?.runUpMs ?? 0) || null,
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>
       toPitchPlayer(player, ballOwnerId, 'home', index),

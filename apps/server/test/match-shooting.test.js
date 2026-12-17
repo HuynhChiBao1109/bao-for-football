@@ -61,16 +61,27 @@ function xg(distanceToGoal, overrides = {}) {
 }
 
 test("xG of an open central shot follows real-football values by distance", () => {
+  // Fully open = a clear chance (logic.md 25.20 C1, C6): only the keeper to beat.
   const close = xg(6);
   const spot = xg(11);
   const edge = xg(16.5);
   const twenty = xg(20);
   const long = xg(25);
-  assert.ok(close > 0.3 && close < 0.5, `6 m ${close}`);
-  assert.ok(spot > 0.15 && spot < 0.28, `11 m ${spot}`);
-  assert.ok(edge > 0.07 && edge < 0.13, `16.5 m ${edge}`);
-  assert.ok(twenty > 0.04 && twenty < 0.08, `20 m ${twenty}`);
-  assert.ok(long > 0.02 && long < 0.045, `25 m ${long}`);
+  assert.ok(close > 0.6 && close < 0.8, `6 m ${close}`);
+  assert.ok(spot > 0.4 && spot < 0.6, `11 m ${spot}`);
+  assert.ok(edge > 0.15 && edge < 0.26, `16.5 m ${edge}`);
+  assert.ok(twenty > 0.06 && twenty < 0.12, `20 m ${twenty}`);
+  assert.ok(long > 0.02 && long < 0.05, `25 m ${long}`);
+});
+
+test("C1: a clear chance is worth more than the same shot under pressure or covered", () => {
+  const clear = xg(11);
+  const pressed = xg(11, { pressure: 1 });
+  const covered = xg(11, { sight: 0.5 });
+  assert.ok(pressed < clear * 0.75, `pressed ${pressed} vs clear ${clear}`);
+  assert.ok(covered < clear * 0.5, `covered ${covered} vs clear ${clear}`);
+  // From 22 m on, an open shot is no clear chance: carrying closer is better (O2).
+  assert.ok(xg(23) < xg(23, { pressure: 1 }) * 1.3);
 });
 
 test("angle, blockers, pressure and headers reduce xG", () => {

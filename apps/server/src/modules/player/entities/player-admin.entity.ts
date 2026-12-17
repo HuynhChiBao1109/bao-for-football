@@ -83,6 +83,14 @@ export class PlayerEntity extends AbstractEntity {
   @Column({ name: "kicking_power", type: "int", nullable: true })
   kickingPower: number | null;
 
+  // logic.md 5.0 / 25.27: reading the game with and without the ball. Nullable like the
+  // stats above; read through resolveAttackAwareness / resolveDefenseAwareness.
+  @Column({ name: "attack_awareness", type: "int", nullable: true })
+  attackAwareness: number | null;
+
+  @Column({ name: "defense_awareness", type: "int", nullable: true })
+  defenseAwareness: number | null;
+
   @Column({ name: "tackle", type: "int", default: 75 })
   tackle: number;
 

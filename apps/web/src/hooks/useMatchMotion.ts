@@ -305,8 +305,21 @@ function atKickoffSpot(snapshot: MatchSnapshot): MatchSnapshot {
   };
 }
 
+/**
+ * logic.md 25.23: a ball that runs on into the next frame slows a little at
+ * the end of its flight but never stands still before the frame is over.
+ */
+function runOnFlightAlpha(alpha: number) {
+  return 1 - Math.pow(1 - clamp(alpha, 0, 1), RUN_ON_EASE_POWER);
+}
+
+const RUN_ON_EASE_POWER = 1.35;
+/** A lofted run-on ball is down on the grass over the last part of its path. */
+const RUN_ON_LANDING_SHARE = 0.95;
+
 function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   const event = snapshot.highlight?.event;
+  if (isRunOnFlightSnapshot(snapshot)) return runOnFlightAlpha(alpha);
   if (isBallFlightSnapshot(snapshot)) return linear(alpha);
   if (snapshot.ball.ownerPlayerId) return linear(alpha);
   if (event === PASS_EVENT || isScrambleSnapshot(snapshot)) return linear(alpha);
@@ -420,9 +433,183 @@ function interpolatePathByDistance(
   return path[path.length - 1];
 }
 
+/**
+ * logic.md 25.23 BF4: the server spaces a rebound path's points evenly in
+ * time, so walking it by index replays the time of each leg.
+ */
+function interpolatePathByTime(points: Array<{ x: number; y: number }>, alpha: number) {
+  if (points.length <= 1) return points[0] ?? { x: 50, y: 50 };
+  const position = clamp(alpha, 0, 1) * (points.length - 1);
+  const index = Math.min(points.length - 2, Math.floor(position));
+  const local = position - index;
+  return {
+    x: lerp(points[index].x, points[index + 1].x, local),
+    y: lerp(points[index].y, points[index + 1].y, local),
+  };
+}
+
+/**
+ * A ball in flight that somebody takes, or that runs loose, in the next frame
+ * (a pass, a clearance, a rebound off a player): it never waits at its end.
+ */
+function isRunOnFlightSnapshot(snapshot: MatchSnapshot) {
+  const event = snapshot.highlight?.event;
+  return (
+    Boolean(snapshot.ball.trajectory?.length) &&
+    !snapshot.ball.ownerPlayerId &&
+    (event === PASS_EVENT || isTimedReboundSnapshot(snapshot))
+  );
+}
+
+/** A pass that met an opponent and came off him (A3, A4, A6, P2, P4). */
+function isTimedReboundSnapshot(snapshot: MatchSnapshot) {
+  return (
+    snapshot.highlight?.event === INTERCEPTION_EVENT &&
+    !snapshot.ball.ownerPlayerId &&
+    Boolean(snapshot.highlight?.outcome)
+  );
+}
+
+/** A3 / A4: a defender heads the ball away. */
+function isHeadedClearanceSnapshot(snapshot: MatchSnapshot) {
+  const outcome = String(snapshot.highlight?.outcome ?? '');
+  return outcome === 'A3' || outcome === 'A4';
+}
+
+/** Index of the point where the path turns most (the contact), or -1. */
+function findContactIndex(points: Array<{ x: number; y: number }>) {
+  let best = 0.15;
+  let bestIndex = -1;
+  for (let index = 1; index < points.length - 1; index += 1) {
+    const inX = points[index].x - points[index - 1].x;
+    const inY = points[index].y - points[index - 1].y;
+    const outX = points[index + 1].x - points[index].x;
+    const outY = points[index + 1].y - points[index].y;
+    const inLength = Math.hypot(inX, inY);
+    const outLength = Math.hypot(outX, outY);
+    if (inLength < 1e-6 || outLength < 1e-6) continue;
+    const turn = 1 - (inX * outX + inY * outY) / (inLength * outLength);
+    if (turn > best) {
+      best = turn;
+      bestIndex = index;
+    }
+  }
+  return bestIndex;
+}
+
+const HEADER_CONTACT_HEIGHT_M = 2.2;
+
+/**
+ * BF4: a ball that drops onto a defender's head and loops away: it climbs
+ * from the passer, comes down to head height at the contact, then rises a
+ * little again off the header.
+ */
+function getHeadedClearanceHeight(points: Array<{ x: number; y: number }>, alpha: number) {
+  const contactIndex = findContactIndex(points);
+  if (contactIndex <= 0) return null;
+  const contactAlpha = contactIndex / (points.length - 1);
+  const contact = points[contactIndex];
+  const incomingPeak = clamp(metresBetween(points[0], contact) * 0.15, 2.5, 8);
+  const outgoingPeak = clamp(metresBetween(contact, points[points.length - 1]) * 0.2, 1.5, 6);
+  const value = clamp(alpha, 0, 1);
+  if (value <= contactAlpha) {
+    const progress = value / Math.max(0.01, contactAlpha);
+    return incomingPeak * arc(progress) + HEADER_CONTACT_HEIGHT_M * progress;
+  }
+  const progress = (value - contactAlpha) / Math.max(0.01, 1 - contactAlpha);
+  return HEADER_CONTACT_HEIGHT_M * (1 - progress) + outgoingPeak * arc(progress);
+}
+
 function findPlayerById(players: MatchPitchPlayer[], playerId: string | null | undefined) {
   if (!playerId) return null;
   return players.find((player) => String(player.id) === String(playerId)) ?? null;
+}
+
+/** logic.md 25.9 T12: where the taker plants his foot, half a metre short of the ball. */
+const RUN_UP_CONTACT_GAP_M = 0.5;
+
+/**
+ * T12: the taker runs from where he waited to the ball during `runUpMs`, then
+ * follows through to where the engine puts him at the end of the frame.
+ * Presentation only.
+ */
+function withRestartRunUp(
+  frame: RenderedMatchSnapshot,
+  previous: MatchSnapshot | null,
+  next: MatchSnapshot,
+  elapsed: number,
+  runUpMs: number,
+  frameMs: number,
+): RenderedMatchSnapshot {
+  if (runUpMs <= 0 || !previous) return frame;
+  const takerId = previous.ball.ownerPlayerId ?? previous.highlight?.actorPlayerId;
+  const from = findPlayerById(
+    [...previous.homePlayers, ...previous.awayPlayers],
+    takerId == null ? null : String(takerId),
+  );
+  const to = findPlayerById([...next.homePlayers, ...next.awayPlayers], from ? String(from.id) : null);
+  if (!from || !to) return frame;
+  const spot = { x: previous.ball.x, y: previous.ball.y };
+  const gap = metresBetween(from, spot);
+  const share = gap > RUN_UP_CONTACT_GAP_M ? RUN_UP_CONTACT_GAP_M / gap : 0;
+  const contact = { x: lerp(spot.x, from.x, share), y: lerp(spot.y, from.y, share) };
+  const position =
+    elapsed < runUpMs
+      ? {
+          x: lerp(from.x, contact.x, elapsed / runUpMs),
+          y: lerp(from.y, contact.y, elapsed / runUpMs),
+        }
+      : {
+          x: lerp(contact.x, to.x, clamp((elapsed - runUpMs) / Math.max(1, frameMs - runUpMs), 0, 1)),
+          y: lerp(contact.y, to.y, clamp((elapsed - runUpMs) / Math.max(1, frameMs - runUpMs), 0, 1)),
+        };
+  const place = (players: MatchPitchPlayer[]) =>
+    players.map((player) => (String(player.id) === String(from.id) ? { ...player, ...position } : player));
+  return { ...frame, homePlayers: place(frame.homePlayers), awayPlayers: place(frame.awayPlayers) };
+}
+
+/** logic.md 8.3 DS4: a dribble skill whose ball goes round the defender. */
+function isSkillDribbleSnapshot(snapshot: MatchSnapshot) {
+  const skill = snapshot.ball.skillTrajectory ?? snapshot.highlight?.skill ?? null;
+  return (
+    Boolean(snapshot.ball.ownerPlayerId) &&
+    Boolean(snapshot.ball.trajectory?.length) &&
+    (skill === EPlayerSkill.DRIBBLE_MAGIC || skill === EPlayerSkill.LIGHTNING_DRIBBLE)
+  );
+}
+
+/** How far (share of the path) the carrier runs behind the ball early in a skill move. */
+const SKILL_DRIBBLE_CARRIER_LAG = 0.06;
+/** Share of the frame over which he moves from his own spot onto the ball's curve. */
+const SKILL_DRIBBLE_BLEND_IN = 0.15;
+
+/**
+ * DS4: in a dribble skill the carrier runs the ball's curve round the defender,
+ * a step behind the ball, instead of a straight line through him. He ends on
+ * the ball, where the engine put him.
+ */
+function followSkillDribbleBall(
+  players: MatchPitchPlayer[],
+  next: MatchSnapshot,
+  ballPath: Array<{ x: number; y: number }>,
+  ballAlpha: number,
+) {
+  const ownerId = String(next.ball.ownerPlayerId);
+  const alpha = clamp(ballAlpha, 0, 1);
+  const onCurve = interpolatePathByDistance(
+    ballPath,
+    Math.max(0, alpha - SKILL_DRIBBLE_CARRIER_LAG * (1 - alpha)),
+  );
+  const blend = Math.min(1, alpha / SKILL_DRIBBLE_BLEND_IN);
+  return players.map((player) =>
+    String(player.id) === ownerId
+      ? {
+          ...player,
+          x: lerp(player.x, onCurve.x, blend),
+          y: lerp(player.y, onCurve.y, blend),
+        }
+      : player,
+  );
 }
 
 function interpolatePlayers(
@@ -553,25 +740,41 @@ function interpolateSnapshot(
           ballAlpha: easedBallAlpha,
         })
       : null;
+  // logic.md 25.23 BF4: a ball that meets a player and comes off him follows
+  // the server's timing of each leg, not one even speed over both.
+  const timedReboundPath =
+    isTimedReboundSnapshot(next) && next.ball.trajectory?.length
+      ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
+      : null;
   const ballPosition =
     passBallPosition ??
     tackleBallPosition ??
-    (ballPath
-      ? interpolatePathByDistance(
-          ballPath,
-          easedBallAlpha,
-          next.highlight?.event !== GOALKEEPER_SAVE_EVENT && !isReboundSnapshot(next),
-        )
-      : {
-          x: lerp(ballFromX, next.ball.x, easedBallAlpha),
-          y: lerp(ballFromY, next.ball.y, easedBallAlpha),
-        });
+    (timedReboundPath
+      ? interpolatePathByTime(timedReboundPath, easedBallAlpha)
+      : ballPath
+        ? interpolatePathByDistance(
+            ballPath,
+            easedBallAlpha,
+            next.highlight?.event !== GOALKEEPER_SAVE_EVENT && !isReboundSnapshot(next),
+          )
+        : {
+            x: lerp(ballFromX, next.ball.x, easedBallAlpha),
+            y: lerp(ballFromY, next.ball.y, easedBallAlpha),
+          });
   const flightPeak = getBallFlightPeak(next, { x: ballFromX, y: ballFromY });
   const flightProgress =
     passBallPosition !== null
       ? (easedBallAlpha - PASS_RELEASE_SHARE) / (1 - PASS_RELEASE_SHARE)
       : easedBallAlpha;
-  const ballHeight = flightPeak > 0 ? flightPeak * arc(flightProgress) : 0;
+  const headedClearanceHeight =
+    timedReboundPath && isHeadedClearanceSnapshot(next)
+      ? getHeadedClearanceHeight(timedReboundPath, easedBallAlpha)
+      : null;
+  const landingProgress = isRunOnFlightSnapshot(next)
+    ? Math.min(1, flightProgress / RUN_ON_LANDING_SHARE)
+    : flightProgress;
+  const ballHeight =
+    headedClearanceHeight ?? (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
   const previousDisplaySecond = getDisplaySecond(previous);
   const nextDisplaySecond = getDisplaySecond(next);
   const shouldInterpolateClock =
@@ -585,18 +788,25 @@ function interpolateSnapshot(
     Number.isFinite(previousSimulationSecond) && Number.isFinite(nextSimulationSecond)
       ? lerp(previousSimulationSecond, nextSimulationSecond, easedPlayerAlpha)
       : next.second;
-  const homePlayers = interpolatePlayers(
+  const linearHomePlayers = interpolatePlayers(
     previous?.homePlayers ?? next.homePlayers,
     next.homePlayers,
     easedPlayerAlpha,
     maximumPlayerDistance,
   );
-  const awayPlayers = interpolatePlayers(
+  const linearAwayPlayers = interpolatePlayers(
     previous?.awayPlayers ?? next.awayPlayers,
     next.awayPlayers,
     easedPlayerAlpha,
     maximumPlayerDistance,
   );
+  const skillDribblePath = ballPath && isSkillDribbleSnapshot(next) ? ballPath : null;
+  const homePlayers = skillDribblePath
+    ? followSkillDribbleBall(linearHomePlayers, next, skillDribblePath, easedBallAlpha)
+    : linearHomePlayers;
+  const awayPlayers = skillDribblePath
+    ? followSkillDribbleBall(linearAwayPlayers, next, skillDribblePath, easedBallAlpha)
+    : linearAwayPlayers;
 
   return {
     ...next,
@@ -910,7 +1120,11 @@ export function useMatchMotion(
     const promotionDuration = Math.max(120, durationRef.current - promotionLeadRef.current);
     ballDurationRef.current = instantFrame
       ? 16
-      : isBallFlightSnapshot(snapshot) || isLightningDribbleSnapshot(snapshot)
+      : isRunOnFlightSnapshot(snapshot)
+        ? // logic.md 25.23: a pass or a rebound flies on into the next frame, so it
+          // keeps moving through the jitter buffer instead of waiting at its end.
+          durationRef.current
+        : isBallFlightSnapshot(snapshot) || isLightningDribbleSnapshot(snapshot)
         ? promotionDuration
         : Math.max(
             120,
@@ -953,16 +1167,37 @@ export function useMatchMotion(
       }
 
       const elapsed = sinceStart - chargeMs;
-      const playerProgress = Math.min(1, elapsed / durationRef.current);
-      const ballProgress = Math.min(1, elapsed / ballDurationRef.current);
+      // Set-up frames end with a pause (restartHoldMs): players get to their
+      // places first, then stand still until the whistle (logic.md 25.9 T10).
+      const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
+      const frameMs = Number(next.durationMs ?? 0);
+      const runShare = holdMs > 0 && frameMs > holdMs ? (frameMs - holdMs) / frameMs : 1;
+      const playerProgress = Math.min(1, elapsed / (durationRef.current * runShare));
+      // T12: a set kick opens with the taker's run-up; the ball waits on the spot.
+      const runUpMs = Math.min(Number(next.highlight?.runUpMs ?? 0), durationRef.current * 0.6);
+      const ballProgress =
+        runUpMs > 0
+          ? Math.min(
+              1,
+              Math.max(0, elapsed - runUpMs) /
+                Math.max(120, Math.min(ballDurationRef.current, durationRef.current - runUpMs)),
+            )
+          : Math.min(1, elapsed / (ballDurationRef.current * runShare));
       const moved = withBallTrail(
         keepBallAtCarrierFeet(
-          interpolateSnapshot(
+          withRestartRunUp(
+            interpolateSnapshot(
+              previousRef.current,
+              next,
+              playerProgress,
+              ballProgress,
+              playerMotionDurationRef.current,
+            ),
             previousRef.current,
             next,
-            playerProgress,
-            ballProgress,
-            playerMotionDurationRef.current,
+            elapsed,
+            runUpMs,
+            durationRef.current,
           ),
           previousRef.current,
           next,

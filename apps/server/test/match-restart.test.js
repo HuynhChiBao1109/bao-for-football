@@ -13,6 +13,8 @@ const {
   chooseThrowIn,
   getRestartRunStep,
   getRestartSetupDurationMs,
+  getRunUpMs,
+  getRunUpSpot,
   planGoalKick,
   planMidfieldFreeKick,
   planPenalty,
@@ -482,4 +484,36 @@ test("T2 in a match: goal kicks are played on the frame after the set-up", () =>
 
 test("restarts are deterministic", () => {
   assert.deepEqual(replay(0).frameHashes, replays[0].frameHashes);
+});
+
+// --- T12: run-up ------------------------------------------------------------
+
+const metres = (a, b) => Math.hypot((a.x - b.x) * 0.68, (a.y - b.y) * 1.05);
+
+test("T12: the taker waits behind the ball, away from where he kicks", () => {
+  const spot = { x: 50, y: 25 };
+  const goal = { x: 50, y: 4 };
+  const runUp = getRunUpSpot({ spot, aim: goal, kickingPower: 70, isPenalty: false, foot: "right", random: 0.5 });
+  assert.ok(runUp.y > spot.y, `behind the ball: ${JSON.stringify(runUp)}`);
+  assert.ok(Math.abs(runUp.x - spot.x) > 0.3, "a little to the side of his kicking foot");
+  const left = getRunUpSpot({ spot, aim: goal, kickingPower: 70, isPenalty: false, foot: "left", random: 0.5 });
+  assert.ok(Math.sign(left.x - spot.x) !== Math.sign(runUp.x - spot.x), "the other foot, the other side");
+});
+
+test("T12: stronger kickers take a longer run-up, penalties longer still, each one varies", () => {
+  const spot = { x: 50, y: 25 };
+  const aim = { x: 50, y: 4 };
+  const length = (kickingPower, isPenalty = false, random = 0.5) =>
+    metres(spot, getRunUpSpot({ spot, aim, kickingPower, isPenalty, foot: "right", random }));
+  assert.ok(length(90) > length(40));
+  assert.ok(length(70, true) > length(70));
+  assert.ok(length(70, false, 0) < length(70, false, 1));
+  assert.ok(length(0, false, 0) >= 1.5 && length(100, true, 1) <= 6);
+});
+
+test("T12: the run-up takes about half a second and is capped", () => {
+  const spot = { x: 50, y: 25 };
+  const ms = getRunUpMs({ x: 50, y: 28.5 }, spot);
+  assert.ok(ms > 400 && ms < 800, `${ms}`);
+  assert.equal(getRunUpMs({ x: 50, y: 60 }, spot), RESTART_BALANCE.runUp.maxMs);
 });

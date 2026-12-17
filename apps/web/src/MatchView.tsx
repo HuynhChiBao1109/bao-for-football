@@ -132,6 +132,11 @@ function unlockMatchWhistleAudio() {
 }
 
 function playKickoffWhistle() {
+  playWhistle(2);
+}
+
+/** One blast of the referee's whistle, `seconds` long. */
+function playWhistle(seconds: number) {
   const context = getMatchWhistleAudioContext();
   if (!context) return;
 
@@ -155,10 +160,11 @@ function playKickoffWhistle() {
       vibrato.frequency.setValueAtTime(18, startedAt);
       vibratoDepth.gain.setValueAtTime(55, startedAt);
 
+      const end = startedAt + seconds;
       master.gain.setValueAtTime(0.0001, startedAt);
       master.gain.exponentialRampToValueAtTime(0.1, startedAt + 0.035);
-      master.gain.setValueAtTime(0.085, startedAt + 1.72);
-      master.gain.exponentialRampToValueAtTime(0.0001, startedAt + 2);
+      master.gain.setValueAtTime(0.085, Math.max(startedAt + 0.05, end - 0.28));
+      master.gain.exponentialRampToValueAtTime(0.0001, end);
 
       vibrato.connect(vibratoDepth);
       vibratoDepth.connect(primary.frequency);
@@ -170,9 +176,9 @@ function playKickoffWhistle() {
       primary.start(startedAt);
       upper.start(startedAt);
       vibrato.start(startedAt);
-      primary.stop(startedAt + 2.02);
-      upper.stop(startedAt + 2.02);
-      vibrato.stop(startedAt + 2.02);
+      primary.stop(end + 0.02);
+      upper.stop(end + 0.02);
+      vibrato.stop(end + 0.02);
     })
     .catch(() => undefined);
 }
@@ -187,6 +193,99 @@ function useKickoffWhistle(snapshot: MatchSnapshot | null) {
     playedFrameRef.current = frameKey;
     playKickoffWhistle();
   }, [snapshot?.frameId, snapshot?.highlight?.kickoffWhistle, snapshot?.tick]);
+}
+
+/** logic.md 25.9 T9 / T11: frames the referee stops play for, and restarts he whistles. */
+const STOPPAGE_EVENTS: ReadonlySet<number> = new Set([
+  MATCH_EVENT.FOUL,
+  MATCH_EVENT.OFFSIDE,
+  MATCH_EVENT.CORNER_KICK,
+  MATCH_EVENT.PENALTY,
+  MATCH_EVENT.FREE_KICK,
+]);
+const WHISTLED_RESTARTS: ReadonlySet<number> = new Set([
+  MATCH_EVENT.FREE_KICK,
+  MATCH_EVENT.PENALTY,
+  MATCH_EVENT.CORNER_KICK,
+]);
+const STOPPAGE_WHISTLE_SECONDS = 0.55;
+const RESTART_WHISTLE_SECONDS = 0.3;
+/**
+ * T11: the restart whistle sounds this long before the set-up frame ends:
+ * players stand still, the whistle, a short gap, then the kick.
+ */
+const RESTART_WHISTLE_LEAD_MS = 700;
+
+function useRefereeWhistles(snapshot: MatchSnapshot | null) {
+  const previousRef = useRef<MatchSnapshot | null>(null);
+  const restartTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!snapshot) return;
+    const previous = previousRef.current;
+    if (previous && (previous.frameId ?? previous.tick) === (snapshot.frameId ?? snapshot.tick)) return;
+    previousRef.current = snapshot;
+    // The set-up frame ended before its timer: the whistle still comes before the kick.
+    if (restartTimerRef.current !== null) {
+      window.clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+      playWhistle(RESTART_WHISTLE_SECONDS);
+    }
+    if (!previous) return;
+    const event = Number(snapshot.highlight?.event ?? -1);
+    const previousEvent = Number(previous.highlight?.event ?? -1);
+    // T9: play stops. A free kick or penalty given for a foul has had its whistle already.
+    const followsStoppage =
+      previousEvent === MATCH_EVENT.FOUL || previousEvent === MATCH_EVENT.OFFSIDE;
+    if (STOPPAGE_EVENTS.has(event) && !(followsStoppage && event !== MATCH_EVENT.FOUL)) {
+      playWhistle(STOPPAGE_WHISTLE_SECONDS);
+    }
+    // T11: players are in place and still; the referee whistles, then the kick.
+    const holdMs = Number(snapshot.highlight?.restartHoldMs ?? 0);
+    if (WHISTLED_RESTARTS.has(event) && holdMs > 0) {
+      const frameMs = Number(snapshot.durationMs ?? 0);
+      restartTimerRef.current = window.setTimeout(
+        () => {
+          restartTimerRef.current = null;
+          playWhistle(RESTART_WHISTLE_SECONDS);
+        },
+        Math.max(0, frameMs - Math.min(holdMs, RESTART_WHISTLE_LEAD_MS)),
+      );
+    }
+  }, [snapshot]);
+
+  useEffect(
+    () => () => {
+      if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+    },
+    [],
+  );
+}
+
+/** T9: what the referee has given, shown for the length of the frame. */
+function getStoppageInfo(snapshot: MatchSnapshot): { title: string; detail: string } | null {
+  const event = Number(snapshot.highlight?.event ?? -1);
+  const side =
+    snapshot.highlight?.teamSide === 'home'
+      ? 'đội nhà'
+      : snapshot.highlight?.teamSide === 'away'
+        ? 'đội khách'
+        : '';
+  const detail = String(snapshot.highlight?.label ?? '').replace(/^Tick \d+:\s*/, '');
+  switch (event) {
+    case MATCH_EVENT.FOUL:
+      return { title: 'Phạm lỗi', detail };
+    case MATCH_EVENT.OFFSIDE:
+      return { title: 'Việt vị', detail };
+    case MATCH_EVENT.FREE_KICK:
+      return { title: 'Đá phạt', detail: side ? `Đá phạt cho ${side}` : detail };
+    case MATCH_EVENT.CORNER_KICK:
+      return { title: 'Phạt góc', detail: side ? `Phạt góc cho ${side}` : detail };
+    case MATCH_EVENT.PENALTY:
+      return { title: 'Penalty!', detail: side ? `Phạt đền cho ${side}` : detail };
+    default:
+      return null;
+  }
 }
 
 function isShotEvent(snapshot: MatchSnapshot | null) {
@@ -706,6 +805,22 @@ const GoalOverlay = memo(function GoalOverlay({
   );
 });
 
+const StoppageOverlay = memo(function StoppageOverlay({
+  info,
+}: {
+  info: { title: string; detail: string } | null;
+}) {
+  if (!info) return null;
+
+  return (
+    <div className="stoppage-banner" role="status" aria-live="polite">
+      <WhistleIcon className="stoppage-banner__icon" size={22} />
+      <strong>{info.title}</strong>
+      {info.detail ? <span>{info.detail}</span> : null}
+    </div>
+  );
+});
+
 const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({ show }: { show: boolean }) {
   if (!show) return null;
 
@@ -1054,6 +1169,10 @@ function MatchPitch({ snapshot }: { snapshot: RenderedMatchSnapshot }) {
             label={snapshot.highlight?.label ?? ''}
           />
           <KickoffWhistleOverlay show={Boolean(snapshot.highlight?.kickoffWhistle)} />
+          <StoppageOverlay
+            key={`stoppage-${snapshot.frameId ?? snapshot.tick ?? ''}`}
+            info={getStoppageInfo(snapshot)}
+          />
         </div>
         <div className="technical-area technical-area--away" aria-label="Khu kỹ thuật đội khách">
           <small className="technical-area__label">Đội khách</small>
@@ -1107,6 +1226,7 @@ export function MatchView() {
   const { data: savedTactics, isLoading: isTacticsLoading } = useTactics(tacticsTeamId);
   const updateMatchTactics = useUpdateMatchTactics(matchId);
   useKickoffWhistle(snapshot);
+  useRefereeWhistles(snapshot);
   const { mutate: startAutoTick, isPending: isStartingAutoTick } =
     useStartAutoMatchTick(matchId);
   const stopAutoTick = useStopAutoMatchTick(matchId);

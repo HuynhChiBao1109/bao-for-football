@@ -1,5 +1,6 @@
 import { EPlayerSkill, getPlayerSkillSlug } from "../../player/enum/player-skill.enum";
 import { DEFAULT_PLAYER_AI_PROFILE } from "../../player/player-ai.types";
+import { deriveAttackAwareness, deriveDefenseAwareness } from "../../player/player-stats.util";
 import { ETeamFormation } from "../../team/enums/team-formation.enum";
 import {
   DEFAULT_TEAM_TACTICS,
@@ -163,6 +164,21 @@ const ROLE_STAT_BIAS: Record<SimRoleBucket, Partial<Record<StatKey, number>>> = 
   ST: { finish: 12, heading: 6, jumping: 4, kickingPower: 6, dribbling: 4, balance: 4, tackle: -14, loftedPass: -4 },
 };
 
+/**
+ * logic.md 25.27: awareness per role on top of the stats it is derived from. Computed,
+ * not drawn, so adding it does not shift the random stream of existing rosters.
+ */
+const ROLE_AWARENESS_BIAS: Record<SimRoleBucket, { attack: number; defense: number }> = {
+  GK: { attack: -25, defense: 4 },
+  CB: { attack: -10, defense: 8 },
+  FB: { attack: -2, defense: 4 },
+  DM: { attack: -4, defense: 6 },
+  CM: { attack: 2, defense: 0 },
+  AM: { attack: 6, defense: -6 },
+  W: { attack: 5, defense: -6 },
+  ST: { attack: 8, defense: -10 },
+};
+
 /** Skills a role may receive, so skill effects show up where they make sense. */
 const ROLE_SKILLS: Record<SimRoleBucket, EPlayerSkill[]> = {
   GK: [],
@@ -176,6 +192,17 @@ const ROLE_SKILLS: Record<SimRoleBucket, EPlayerSkill[]> = {
 };
 
 function buildStats(random: SimRandom, level: number, bucket: SimRoleBucket) {
+  const stats = buildBaseStats(random, level, bucket);
+  const awareness = ROLE_AWARENESS_BIAS[bucket];
+  const toStat = (value: number) => Math.round(Math.max(30, Math.min(97, value)));
+  return {
+    ...stats,
+    attackAwareness: toStat(deriveAttackAwareness(stats) + awareness.attack),
+    defenseAwareness: toStat(deriveDefenseAwareness(stats) + awareness.defense),
+  };
+}
+
+function buildBaseStats(random: SimRandom, level: number, bucket: SimRoleBucket) {
   const bias = ROLE_STAT_BIAS[bucket];
   const outfieldGk = bucket === "GK" ? 0 : -50;
   const stat = (key: StatKey, extra = 0) => jitter(random, level + (bias[key] ?? 0) + extra, 5);

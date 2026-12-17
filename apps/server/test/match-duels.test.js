@@ -103,12 +103,73 @@ test("the carrier wins more duels the better he dribbles relative to the tackler
   assert.ok(carrierKeeps(even) > 0.4 && carrierKeeps(even) < 0.65, `even ${carrierKeeps(even)}`);
 });
 
-test("about one duel in five is a foul and most fouls are not booked", () => {
+test("logic.md 25.22 TF5: a clean duel from the front is rarely a foul and most fouls are not booked", () => {
   const even = rates();
-  assert.ok(even.foul > 0.12 && even.foul < 0.32, `foul ${even.foul}`);
+  assert.ok(even.foul > 0.03 && even.foul < 0.12, `foul ${even.foul}`);
   assert.ok(even.yellow / even.foul < 0.3, `yellow share ${even.yellow / even.foul}`);
 });
 
+test("TF5: a better tackler fouls less, a trickier carrier draws more fouls", () => {
+  assert.ok(rates({ tackle: 90 }).foul < rates({ tackle: 55 }).foul);
+  assert.ok(rates({ dribbling: 92, tackle: 65 }).foul > rates().foul);
+});
+
 test("a booked defender commits fewer fouls", () => {
-  assert.ok(rates({ currentCard: "yellow" }).foul < rates().foul * 0.7);
+  const foulChance = (currentCard) =>
+    resolveTackleOutcome({
+      evaluation: evaluate({ forceChallenge: true }),
+      tick: 10,
+      ballPosition: { x: 50, y: 50 },
+      ballTarget: { x: 50, y: 44 },
+      defenderPosition: { x: 50, y: 47 },
+      carrierPosition: { x: 50, y: 50 },
+      defenderTackle: 75,
+      riskTaking: 0.5,
+      hasTankTackle: false,
+      currentCard,
+      foulRoll: 0.99,
+      successRoll: 0.99,
+      controlRoll: 0.99,
+      cardRoll: 0.99,
+      deflectionSideRoll: 0.5,
+    }).foulChance;
+  assert.ok(foulChance("yellow") <= foulChance(null) * 0.7 + 1e-9);
+});
+
+test("TF5 / TF6: from behind is a foul far more often, and a beaten defender on a counter may foul on purpose", () => {
+  const rearFoul = (counterThreat) => {
+    let fouls = 0;
+    const samples = 2000;
+    for (let index = 0; index < samples; index += 1) {
+      const roll = (salt) => ((index * 9301 + salt * 49297) % 233280) / 233280;
+      const evaluation = evaluate({
+        defenderPosition: { x: 50, y: 52 },
+        forceChallenge: true,
+        counterThreat,
+      });
+      const resolution = resolveTackleOutcome({
+        evaluation,
+        tick: 10,
+        ballPosition: { x: 50, y: 50 },
+        ballTarget: { x: 50, y: 44 },
+        defenderPosition: { x: 50, y: 52 },
+        carrierPosition: { x: 50, y: 50 },
+        defenderTackle: 75,
+        riskTaking: 0.5,
+        hasTankTackle: false,
+        foulRoll: roll(2),
+        successRoll: roll(3),
+        controlRoll: roll(4),
+        cardRoll: roll(5),
+        deflectionSideRoll: roll(6),
+      });
+      if (resolution.outcome === "foul") fouls += 1;
+    }
+    return fouls / samples;
+  };
+  const front = rates().foul;
+  const behind = rearFoul(0);
+  assert.ok(behind > front * 2.5, `behind ${behind} vs front ${front}`);
+  assert.ok(behind > 0.2 && behind < 0.42, `behind ${behind}`);
+  assert.ok(rearFoul(1) > behind, `counter ${rearFoul(1)} vs ${behind}`);
 });

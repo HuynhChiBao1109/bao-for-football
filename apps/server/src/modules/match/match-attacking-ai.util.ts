@@ -25,11 +25,18 @@ import {
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
 import {
+  createPassAndMoveRandom,
+  findPassAndMoveSpot,
+  getStillOnPassLineShare,
+  PASS_AND_MOVE_BALANCE,
+} from "./match-pass-and-move.util";
+import {
   getDefenderCoverage,
   getOpenGoalFactor,
   predictRushingKeeper,
 } from "./match-keeper-angle.util";
 import { CHANCE_CREATION_BALANCE, getCrossTarget, getThroughTarget } from "./match-chance-creation.util";
+import { estimateLoftedDeliveryLoss, getWeakFootShare } from "./match-lofted-pass.util";
 import {
   estimatePassInterceptionChance,
   getMisplacedPassChance,
@@ -85,6 +92,8 @@ export type AttackingPlayerStats = {
   heading?: number;
   anticipation?: number;
   offTheBall?: number;
+  /** logic.md 25.27: reading the game off the ball when his team has it. */
+  attackAwareness?: number;
   longShots?: number;
   shotPower?: number;
 };
@@ -106,6 +115,10 @@ export type AttackingAiPlayer = {
     dribbleBias: number;
     flair: number;
     riskTaking: number;
+    /** logic.md 25.26 L1–L3 (1 = neutral). */
+    shootBias?: number;
+    comboBias?: number;
+    assistBias?: number;
   };
   runMemory?: RunTimingMemory | null;
 };
@@ -195,6 +208,12 @@ export type AttackingIntent = {
   lineOffset?: number;
   /** N20: he is needed now, not at a jog. */
   isUrgent?: boolean;
+  /** logic.md 26.10: the passer's run to a new angle after his pass. */
+  passAndMove?: {
+    /** Where he played the pass from. */
+    origin: AttackingPoint;
+    receiverId: number;
+  };
 };
 
 export type ActiveAttackingCombination = {
@@ -222,10 +241,19 @@ export type CollectAttackingSituationInput = {
   previousPasserId?: number | null;
   /** N45: the connector (N8) of the previous frame keeps the duty. */
   previousConnectorId?: number | null;
+  /** logic.md 26.10 PM6: the run to a new angle the previous passer is still making. */
+  previousPasserMove?: AttackingIntent | null;
+  /**
+   * logic.md 26.10 PM3–PM4: the pass that reached the carrier: where it was
+   * played from, and whether it was itself a return to its passer.
+   */
+  previousPass?: { from: AttackingPoint; isReturn: boolean } | null;
   /** A keeper with the ball in his hands cannot be closed down or charged down. */
   isBallInHands?: boolean;
   /** One-touch play: the ball is hit as it arrives (N40–N43). */
   isFirstTouch?: boolean;
+  /** logic.md 8.3 EE3: the ball came from an Eagle Eye pass: finish it first time. */
+  isSkillAssist?: boolean;
 };
 
 export type AttackingSituation = CollectAttackingSituationInput & {
@@ -396,6 +424,8 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   shotMaximumDistance: 34,
   /** Shots below this xG are never taken. */
   minimumShotXg: 0.025,
+  /** logic.md 8.3 EE3: pull toward the first-time shot after an Eagle Eye pass. */
+  skillAssistShotBonus: 40,
   /** Q1: points lost per metre beyond the role's comfortable shooting range. */
   beyondRangePenaltyPerMeter: 3,
   /** Q2: from this xG on, the position makes no difference to the shot. */
@@ -418,8 +448,23 @@ export const ATTACKING_AI_BALANCE = Object.freeze({
   /** Passes shorter than this (metres) lose up to tooShortPassPenalty points. */
   comfortablePassMeters: 8,
   tooShortPassPenalty: 14,
+  /** logic.md 25.26 L1: utility per unit of shootBias above 1, full from this xG. */
+  personalShotWeight: 18,
+  personalShotFullXg: 0.06,
+  /** L2: utility per unit of comboBias above 1 on a combination pass. */
+  personalComboWeight: 20,
   /** N26: giving the ball straight back without gaining ground. */
   returnPassPenalty: 9,
+  /** logic.md 26.10 PM3: straight back to a passer still standing where he passed from. */
+  unmovedReturnPenalty: 18,
+  /** PM4: a second return in a row (A→B→A→B). */
+  secondReturnPenalty: 24,
+  /** PM5: share of the PM3 / PM4 penalties kept when he is closed down hard. */
+  pressuredReturnPenaltyShare: 0.4,
+  /** PM5: the penalties start to ease from this close pressure up to strongPressureThreshold. */
+  returnPenaltyPressureFrom: 0.4,
+  /** PM5: share of the penalties at vision 0; vision 50 gives 100 %, vision 100 gives 130 %. */
+  returnPenaltyVisionFloor: 0.7,
   passChanceXgScale: 0.06,
   /**
    * Utility lost per unit of real interception risk: losing the ball in front
@@ -727,7 +772,11 @@ export function scoreAttackingOptions(
               buildUpCodes: teamRules.codes,
             }
           : option.pass,
-      baseScore: softCapOptionScore(scoreOption(situation, option) + teamRules.adjustment),
+      // logic.md 25.26 L1–L2: a player's own taste nudges the final utility,
+      // after the soft cap (most shots score past it, which hid the taste).
+      baseScore:
+        softCapOptionScore(scoreOption(situation, option) + teamRules.adjustment) +
+        getPersonalTasteTerm(situation, option),
     };
   });
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
@@ -1076,6 +1125,55 @@ export function createAttackingIntentions(
     });
   }
 
+  // logic.md 26.10 PM1–PM2: after the pass he usually runs to a new angle
+  // instead of staying on the line he passed along (a chance, not a rule).
+  if (receiver && selected.passStyle !== "one_two") {
+    const spot = findPassAndMoveSpot({
+      side: situation.side,
+      passerId: situation.carrier.id,
+      passerRole: situation.carrier.role,
+      origin: situation.carrier.position,
+      receiverId: receiver.id,
+      receiveSpot: selected.target,
+      teammates: situation.teammates,
+      opponents: situation.opponents,
+      // logic.md 25.27 AA3: picking the new angle is 60 % attack awareness, 40 % vision.
+      vision:
+        (situation.carrier.stats.attackAwareness ?? situation.carrier.stats.vision) * 0.6 +
+        situation.carrier.stats.vision * 0.4,
+      acceleration: situation.carrier.stats.acceleration,
+      staminaRatio: situation.staminaRatio,
+      random: createPassAndMoveRandom(situation.tick * 7919 + situation.carrier.id * 104729),
+    });
+    if (spot) {
+      upsert({
+        playerId: situation.carrier.id,
+        runType: "SUPPORT",
+        communication: "offer_support",
+        target: spot,
+        priority: 90,
+        expiresAtTick: situation.tick + PASS_AND_MOVE_BALANCE.durationTicks,
+        supportRole: "BallSupport",
+        targetZone: getAttackingTargetZone(spot, situation.side),
+        structureReason: "pass and move: a new passing angle for the receiver",
+        // Pass and go: he gets off the line at once, before the ball comes back.
+        isUrgent: true,
+        passAndMove: { origin: { ...situation.carrier.position }, receiverId: receiver.id },
+      });
+    }
+  }
+  // PM6: the previous passer keeps running to his new angle while it lasts.
+  const carriedMove = situation.previousPasserMove;
+  if (
+    carriedMove?.passAndMove &&
+    carriedMove.expiresAtTick >= situation.tick &&
+    carriedMove.playerId !== receiverId &&
+    carriedMove.playerId !== situation.carrier.id &&
+    teammates.some((player) => player.id === carriedMove.playerId)
+  ) {
+    upsert(carriedMove);
+  }
+
   const wideCarrier = Math.abs(situation.carrier.position.x - 50) >= 22;
   const sameFlankFullback = teammates.find(
     (player) =>
@@ -1182,6 +1280,9 @@ export function createAttackingIntentions(
     const ownRole = structure.assignments.find(
       (assignment) => assignment.playerId === intent.playerId,
     )?.supportRole;
+    // logic.md 25.24 K12: the rest defence holds its line; the forward-run
+    // scheduler's "abort run" (DROP_SHORT) braked every step up the pitch.
+    if (ownRole === "RestDefense" && intent.runType === "HOLD_POSITION") return intent;
     const isSupportDuty = ownRole === "BallSupport" || ownRole === "DepthSupport";
     if (isSupportDuty && !isOffside && ["SUPPORT", "HOLD_POSITION"].includes(intent.runType)) {
       // Support players follow their duty, not the forward-run scheduler.
@@ -1196,7 +1297,9 @@ export function createAttackingIntentions(
       intent.runType === "ONE_TWO_RETURN" ||
       intent.runType === "OVERLAP" ||
       intent.runType === "UNDERLAP" ||
-      intent.runType === "THIRD_MAN_RUN";
+      intent.runType === "THIRD_MAN_RUN" ||
+      // 26.10: the pass-and-move spot is chosen onside; the scheduler must not undo it.
+      (Boolean(intent.passAndMove) && !isOffside);
     const timingMustOverride =
       timing.currentStatus === "offside" ||
       timing.predictedStatus === "offside" ||
@@ -1215,6 +1318,8 @@ export function createAttackingIntentions(
   const isForwardCarrier = ["ST", "W", "AM"].includes(toMatchRole(focusRole));
   timedCandidates.forEach((intent) => {
     if (intent.midfieldDuty !== "connector" && intent.midfieldDuty !== "anchor") return;
+    // 26.10: the pass-and-go run is a sprint whatever his duty.
+    if (intent.passAndMove) return;
     const player = situation.teammates.find((item) => item.id === intent.playerId);
     if (!player) return;
     const gapMeters = metersBetween(player.position, focus);
@@ -1643,6 +1748,7 @@ function createPassOption(
       tackle: opponent.stats.tackle ?? 65,
       jumping: opponent.stats.jumping,
       heading: opponent.stats.heading,
+      balance: opponent.stats.balance,
     }));
   const target = getPassTarget(situation, receiver, style, {
     travelSeconds,
@@ -1704,6 +1810,19 @@ function createPassOption(
     passStyle: style,
     passerAccuracy,
     defenders,
+    // logic.md 25.21 AD9: a lofted ball is priced as the aerial duel it lands in.
+    receiver: {
+      id: receiver.id,
+      position: receiver.position,
+      velocity: receiver.velocity,
+      speed: receiver.stats.speed,
+      acceleration: receiver.stats.acceleration,
+      heading: receiver.stats.heading,
+      jumping: receiver.stats.jumping,
+      balance: receiver.stats.balance,
+      technique: receiver.stats.dribbling * 0.6 + receiver.stats.lowPass * 0.4,
+    },
+    attackDirection: situation.direction,
   });
   // K9: nobody under the flight of a cross can cut it out, and a ball into the
   // space behind the line is judged by the race for it.
@@ -1711,12 +1830,49 @@ function createPassOption(
     style === "cross" || style === "through"
       ? { safety: 1 - interceptionChance, risk: interceptionChance }
       : evaluatePassingLane(situation, target, travelSeconds);
-  const misplacedChance = getMisplacedPassChance({
-    passerAccuracy,
-    pressure: situation.closePressure,
-    passDistance,
-    passStyle: style,
-  });
+  // logic.md 25.21 LP5: a lofted ball may come down off its aim and has to be
+  // brought down; a ground pass keeps the P5 model.
+  const misplacedChance = isLoftedPassStyle(style)
+    ? estimateLoftedDeliveryLoss({
+        spread: {
+          from: situation.ball,
+          to: target,
+          passStyle: style,
+          loftedPass: situation.carrier.stats.loftedPass,
+          vision: situation.carrier.stats.vision,
+          pressure: situation.closePressure,
+          weakFoot: getWeakFootShare({
+            from: situation.ball,
+            to: target,
+            preferredFoot: situation.carrier.preferredFoot === "left" ? "left" : "right",
+            attackDirection: situation.direction,
+          }),
+          passerSpeed: magnitude(situation.carrier.velocity),
+        },
+        touch: {
+          passLengthMeters: metersBetween(situation.ball, target),
+          pressure: clamp01(
+            (6 -
+              Math.min(
+                99,
+                ...situation.opponents
+                  .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+                  .map((opponent) => distance(opponent.position, target)),
+              )) /
+              6,
+          ),
+          dribbling: receiver.stats.dribbling,
+          lowPass: receiver.stats.lowPass,
+          balance: receiver.stats.balance,
+          heading: getHeading(receiver),
+        },
+      })
+    : getMisplacedPassChance({
+        passerAccuracy,
+        pressure: situation.closePressure,
+        passDistance,
+        passStyle: style,
+      });
   const deliveryChance = (1 - interceptionChance) * (1 - misplacedChance);
   const perceivedCompletion = clamp01(
     0.13 +
@@ -1990,6 +2146,20 @@ function createShotOption(
  * 11 m, ~0.09 at 16.5 m, ~0.06 at 20 m and ~0.03 at 25 m, then the shot angle,
  * blockers, pressure, finishing, keeper position, foot and style scale it.
  */
+/** logic.md 25.20 C1–C2: a clear chance (only the keeper to beat) is worth more. */
+export const CLEAR_CHANCE_BALANCE = Object.freeze({
+  /** Extra xG share for a fully clear chance: 1 doubles it. */
+  boost: 1.4,
+  /** Full boost up to here (metres)... */
+  fullBoostMeters: 13,
+  /** ...fading to none here: from range, carrying closer is the better chance (O2). */
+  noBoostMeters: 22,
+  /** A chaser rarely stops a shot already being struck: pressure counts this much. */
+  pressureShare: 0.5,
+  /** The boost adds at most this much xG (a clear 6 m chance stays below ~0.75). */
+  maxExtraXg: 0.3,
+});
+
 export function estimateShotExpectedGoal(input: {
   distanceToGoal: number;
   lateralMeters: number;
@@ -2020,15 +2190,26 @@ export function estimateShotExpectedGoal(input: {
     power: 1,
     header: 0.6,
   };
-  return clamp(
+  // C1–C2: nobody covering the goal and nobody close: only the keeper to beat.
+  const clearChance =
+    clamp01(input.sight) ** 2 * (1 - CLEAR_CHANCE_BALANCE.pressureShare * clamp01(input.pressure));
+  const clearRange = clamp01(
+    (CLEAR_CHANCE_BALANCE.noBoostMeters - input.distanceToGoal) /
+      (CLEAR_CHANCE_BALANCE.noBoostMeters - CLEAR_CHANCE_BALANCE.fullBoostMeters),
+  );
+  const clearChanceFactor =
+    1 + CLEAR_CHANCE_BALANCE.boost * clearChance * clearRange;
+  const typicalXg =
     base *
-      angleFactor *
-      (0.35 + 0.65 * (input.style === "header" ? 0.5 + 0.5 * clamp01(input.sight) : clamp01(input.sight))) *
-      (1 - 0.22 * clamp01(input.pressure)) *
-      (0.7 + 0.4 * clamp01(input.finishing)) *
-      (0.85 + 0.3 * clamp01(input.keeperExposure)) *
-      (0.85 + 0.15 * clamp01(input.footFit)) *
-      styleFactor[input.style],
+    angleFactor *
+    (0.35 + 0.65 * (input.style === "header" ? 0.5 + 0.5 * clamp01(input.sight) : clamp01(input.sight))) *
+    (1 - 0.22 * clamp01(input.pressure)) *
+    (0.7 + 0.4 * clamp01(input.finishing)) *
+    (0.85 + 0.3 * clamp01(input.keeperExposure)) *
+    (0.85 + 0.15 * clamp01(input.footFit)) *
+    styleFactor[input.style];
+  return clamp(
+    Math.min(typicalXg * clearChanceFactor, typicalXg + CLEAR_CHANCE_BALANCE.maxExtraXg),
     0.003,
     0.8,
   );
@@ -2152,12 +2333,19 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
       pass.chanceCreationValue >= 0.68
         ? 10
         : 0;
+    // logic.md 25.26 L2: a one-two / wall pass / give-and-go is not marked
+    // down by the carrier's (low) taste for passing; his taste for
+    // combinations adds on top (getPersonalTasteTerm).
+    const isCombinationPass = isCombinationPassOption(situation, option, comboBonus);
     const personalityPassBias = clamp(
       ((situation.carrier.personality?.passBias ?? 1) - 1) * 7 -
         ((situation.carrier.personality?.dribbleBias ?? 1) - 1) * 4,
-      -8,
+      isCombinationPass ? 0 : -8,
       9,
     );
+    // L3: the part of the pass that is a teammate's shot, weighed by how much
+    // the carrier likes to set others up (a combination comes back to him).
+    const assistWeight = isCombinationPass ? 1 : (situation.carrier.personality?.assistBias ?? 1);
     const styleBonus =
       option.passStyle === "switch"
         ? 2 + pass.switchPlayValue * 4
@@ -2184,10 +2372,41 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         ? 0
         : clamp((ATTACKING_AI_BALANCE.comfortablePassMeters - passMeters) / ATTACKING_AI_BALANCE.comfortablePassMeters, 0, 1) *
           ATTACKING_AI_BALANCE.tooShortPassPenalty;
+    const isReturnPass = option.receiverId === situation.previousPasserId && comboBonus <= 0;
+    // logic.md 26.10 PM3–PM5: straight back to a passer still on the old line,
+    // or a second return in a row, weighs less the more it repeats; less so
+    // when closed down, more so for a carrier who sees the other options.
+    // Only the planned wall return of a one-two is part of a combination; the
+    // ball going back and forth again is not (PM4 applies inside one too).
+    const combination = situation.activeCombination;
+    const isPlannedWallReturn =
+      combination?.kind === "one_two" &&
+      combination.wallPlayerId === situation.carrier.id &&
+      combination.initiatorPlayerId === option.receiverId;
+    const previousPass =
+      option.receiverId === situation.previousPasserId ? situation.previousPass : null;
+    const returnReceiver = previousPass
+      ? situation.teammates.find((player) => player.id === option.receiverId)
+      : undefined;
+    const pingPongPenalty = previousPass
+      ? ((returnReceiver && !isPlannedWallReturn
+          ? getStillOnPassLineShare(returnReceiver.position, previousPass.from) *
+            ATTACKING_AI_BALANCE.unmovedReturnPenalty
+          : 0) +
+          (previousPass.isReturn ? ATTACKING_AI_BALANCE.secondReturnPenalty : 0)) *
+        (1 -
+          (1 - ATTACKING_AI_BALANCE.pressuredReturnPenaltyShare) *
+            clamp01(
+              (situation.closePressure - ATTACKING_AI_BALANCE.returnPenaltyPressureFrom) /
+                (ATTACKING_AI_BALANCE.strongPressureThreshold -
+                  ATTACKING_AI_BALANCE.returnPenaltyPressureFrom),
+            )) *
+        (ATTACKING_AI_BALANCE.returnPenaltyVisionFloor +
+          (1 - ATTACKING_AI_BALANCE.returnPenaltyVisionFloor) * 2 * clamp01(situation.carrier.stats.vision / 100))
+      : 0;
     const returnPassPenalty =
-      option.receiverId === situation.previousPasserId && comboBonus <= 0 && pass.progression < 0.2
-        ? ATTACKING_AI_BALANCE.returnPassPenalty
-        : 0;
+      (isReturnPass && pass.progression < 0.2 ? ATTACKING_AI_BALANCE.returnPassPenalty : 0) +
+      pingPongPenalty;
     return withCurrentActionBonus(
       situation,
       option,
@@ -2200,9 +2419,10 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         pass.switchPlayValue * 8 +
         pass.receiverAdvantage * 7 +
         pass.lineBreakValue * (11 + tactics.directness * 7) +
-        pass.chanceCreationValue * 14 +
-        ATTACKING_AI_BALANCE.passChanceWeight *
-          (1 - Math.exp(-pass.expectedChanceXg / ATTACKING_AI_BALANCE.passChanceXgScale)) +
+        assistWeight *
+          (pass.chanceCreationValue * 14 +
+            ATTACKING_AI_BALANCE.passChanceWeight *
+              (1 - Math.exp(-pass.expectedChanceXg / ATTACKING_AI_BALANCE.passChanceXgScale))) +
         pass.midfieldConnection * ATTACKING_AI_BALANCE.midfieldConnectionBonus +
         transitionBonus +
         comboBonus +
@@ -2263,7 +2483,45 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     if (situation.isSettlingAfterReceive && shot.expectedGoalValue < 0.2) {
       score -= ATTACKING_AI_BALANCE.shotSettlingPenalty;
     }
+    // EE3: an Eagle Eye pass is meant to be finished at once.
+    if (situation.isSkillAssist) score += ATTACKING_AI_BALANCE.skillAssistShotBonus;
     return score;
+  }
+  return 0;
+}
+
+/** logic.md 25.26 L2: a one-two, a wall pass, a planned wall return or a set combination. */
+function isCombinationPassOption(
+  situation: AttackingSituation,
+  option: AttackingOption,
+  comboBonus = getCombinationBonus(situation, option),
+): boolean {
+  const combination = situation.activeCombination;
+  return (
+    option.passStyle === "one_two" ||
+    comboBonus > 0 ||
+    (combination?.kind === "one_two" &&
+      combination.wallPlayerId === situation.carrier.id &&
+      combination.initiatorPlayerId === option.receiverId)
+  );
+}
+
+/**
+ * L1–L2: the player's own taste on the final utility: shootBias on real
+ * attempts (full from personalShotFullXg), comboBias on combination passes.
+ */
+function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOption): number {
+  const personality = situation.carrier.personality;
+  if (!personality) return 0;
+  if (option.kind === "shoot" && option.shot) {
+    return (
+      ((personality.shootBias ?? 1) - 1) *
+      ATTACKING_AI_BALANCE.personalShotWeight *
+      clamp01(option.shot.expectedGoalValue / ATTACKING_AI_BALANCE.personalShotFullXg)
+    );
+  }
+  if (option.kind === "pass" && option.pass && isCombinationPassOption(situation, option)) {
+    return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight;
   }
   return 0;
 }
@@ -2768,8 +3026,9 @@ function getAvailableShotStyles(situation: AttackingSituation): AttackingShotSty
   const maximumDistance = getMaximumShotDistance(situation.carrier);
   const lane = evaluateShotLane(situation);
   const exceptionalFirstContact =
-    situation.isOneTouchWindow &&
-    (situation.lastPassStyle === "cross" || goalDistance <= 18);
+    (situation.isOneTouchWindow &&
+      (situation.lastPassStyle === "cross" || goalDistance <= 18)) ||
+    Boolean(situation.isSkillAssist);
   if (
     maximumDistance <= 0 ||
     // Q1: the role range is a comfort range (scored in scoreOption); only the
@@ -2916,6 +3175,17 @@ function getShotStyleFit(
 function getCombinationBonus(situation: AttackingSituation, option: AttackingOption): number {
   const combination = situation.activeCombination;
   if (!combination || option.kind !== "pass") return 0;
+  // logic.md 26.10 PM7: in a triangle the wall player lays it on to the third
+  // man; straight back to the initiator is not the plan.
+  if (
+    combination.kind === "triangle" &&
+    situation.carrier.id === combination.wallPlayerId &&
+    option.receiverId === combination.initiatorPlayerId &&
+    combination.thirdRunnerPlayerId != null &&
+    combination.thirdRunnerPlayerId !== combination.initiatorPlayerId
+  ) {
+    return 0;
+  }
   const priorityIds = [
     combination.initiatorPlayerId,
     combination.wallPlayerId,

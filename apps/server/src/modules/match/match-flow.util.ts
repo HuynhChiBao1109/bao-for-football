@@ -62,9 +62,17 @@ export type MatchPassPresentation = {
   trajectory: MatchPoint[];
 };
 
-// Six minutes of active play plus cinematic and dead-ball pauses yields a
+// Five minutes of active play plus cinematic and dead-ball pauses yields a
 // compact mobile manager-mode presentation for every simulated match type.
-export const MATCH_ACTIVE_DURATION_MS = 360_000;
+export const MATCH_ACTIVE_DURATION_MS = 300_000;
+
+/**
+ * The stamina drain rates were tuned on a 360-second match. A shorter match
+ * has fewer frames, so the drain is scaled up to leave players as tired at
+ * 90:00 as before.
+ */
+const STAMINA_REFERENCE_ACTIVE_MS = 360_000;
+const MATCH_LENGTH_FATIGUE_SCALE = STAMINA_REFERENCE_ACTIVE_MS / MATCH_ACTIVE_DURATION_MS;
 
 const EMPTY_FLOW: Omit<MatchFlow, "phase"> = {
   urgency: 0,
@@ -446,7 +454,11 @@ export function updateMatchStamina(input: {
   const enduranceFactor = clamp(1.12 - ((natural - 45) / 55) * 0.28, 0.82, 1.16);
   const load = clamp(input.fatigueLoad ?? 1, 0.72, 1.35);
   const drain =
-    drainPerSecond[input.intensity] * clamp(input.elapsedSeconds, 0, 3) * enduranceFactor * load;
+    drainPerSecond[input.intensity] *
+    clamp(input.elapsedSeconds, 0, 3) *
+    enduranceFactor *
+    load *
+    MATCH_LENGTH_FATIGUE_SCALE;
   const next = clamp(current - drain, Math.max(28, natural * 0.42), natural);
   return Number(next.toFixed(3));
 }

@@ -375,6 +375,7 @@
 ### 2.7 Thời lượng trận & bù giờ (đã chốt; L24.1-6)
 - **Định hướng:** giống chế độ tự động đá của FIFA Online 4 mobile. Trận chạy liên tục, đồng hồ rút gọn, người chơi xem và chỉ đạo, **không có nút tạm dừng**.
 - **Đã chốt:** giữ tỉ lệ 4 s thật cho 1 phút trận (360 s hoạt động = 90').
+- **Cập nhật 2026-12-17 (người dùng yêu cầu):** rút còn **5 phút** bóng lăn (300 s = 90', khoảng 3,3 s thật cho 1 phút trận). Tốc độ mất thể lực nhân 1,2 để cuối trận vẫn mệt như trước; số pha bóng mỗi trận giảm theo.
 - **Cách engine đang chạy (đo ở Phase 0):**
   - Mỗi frame có `durationMs` riêng (thời gian diễn hoạt, khoảng 400–1 350 ms).
   - Đồng hồ trận tăng đúng bằng `durationMs`, trừ các frame đóng băng đồng hồ.
@@ -716,6 +717,78 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 
 - tsc server + web, toàn bộ test, batch 200 trận (so với baseline), xem UI thẻ cầu thủ và trang chi tiết.
 
+## Phase 12 – Chuyền rồi chạy chỗ
+
+> Đặc tả: [logic.md 26.10](logic.md#2610-chuyền-rồi-chạy-chỗ-không-chuyền-qua-lại-tại-chỗ).
+
+- `match-pass-and-move.util.ts`: chọn điểm chạy mới cho người vừa chuyền (PM1, PM2).
+- `createAttackingIntentions`: gắn ý định chạy chỗ cho người chuyền, không để lịch chạy (run timing) ghi đè; giữ ý định đó qua các nhịp người nhận còn cầm bóng (PM6).
+- Chấm điểm đường chuyền: trừ khi trả lại cho người còn đứng chỗ cũ và khi trả lại lần thứ hai liên tiếp (PM3–PM5).
+- Đo: chuỗi A→B→A→B, trả lại cho người đứng yên, tổng đường chuyền, mất bóng (mỗi 100 đường chuyền); test đơn vị cho bộ chọn điểm.
+- Trạng thái: ✅ (2026-12-17). Mọi luật là tỉ lệ / điểm có trọng số; nhãn quan, thể lực, tăng tốc chỉnh độ chuẩn. Phối hợp tam giác không còn cộng điểm cho đường trả thẳng về người khởi đầu (PM7). Kết quả trong logic.md 26.10.
+
+## Phase 13 – Còi đá phạt, sút trượt, đối mặt thủ môn
+
+> Đặc tả: logic.md 25.9 T9–T11, 25.19, 25.20.
+
+- T9–T11: khung chuẩn bị mang `restartHoldMs`; web cho cầu thủ tới vị trí rồi đứng yên, còi dừng trận + bảng thông báo khi phạm lỗi / việt vị / đá phạt / phạt góc / penalty, còi bắt đầu lại 0.7 s trước cú đá.
+- 25.19: cú sút trượt luôn bay qua đường biên ngang (`carryMissBehindGoalLine`), nhãn "vọt xà ngang" khi điểm rơi giữa hai cột.
+- 25.20: xG cơ hội rõ ràng (`CLEAR_CHANCE_BALANCE`), so người sút với thủ môn trên cùng thang (`shooterQualityWeight`).
+- T12: chạy lấy đà (`getRunUpSpot`, `getRunUpMs`, `withTakerRunUp`, `highlight.runUpMs`; web `withRestartRunUp`).
+- 25.19 M6: bàn thắng nằm trong lưới (`placeGoalInNet`).
+- 25.28: tốc độ dẫn bóng = nước rút × (0,80 + 0,12 × rê bóng/100) (`MOVEMENT.carrySpeedShare*`).
+- Đo: vị trí bóng sau cú sút trượt, tỉ lệ vào 1v1 theo cự ly, số bàn mỗi trận; batch 200 trận.
+
+## Phase 14 – Skill rê bóng vượt qua người
+
+> Đặc tả: logic.md 8.3, mục "skill rê bóng phải vượt qua người" (DS1–DS8). Mọi kết quả là tỉ lệ theo chỉ số.
+
+- match-skills.util.ts: `getSkillTakeOnChance` (DS1), `getSkillDribbleEase` (DS8), `getSkillDribbleCleanness` + `resolveSkillDribbleMove` + `buildSkillDribbleTrajectory` (DS2, DS3, DS7), `getBeatenDefenderTurnSlowChance` / `getBeatenDefenderLungeMeters` (DS5), `getSkillDribbleEvadeChance` (DS6).
+- Engine: khung skill chỉ khi rê thành công (DS1); người cầm bóng đứng đúng điểm đến (`exact` trong mục tiêu của khung, DS4); hậu vệ bị qua nhoài người rồi có thể mất thêm một khung quay người (DS5); người áp sát khác tắc theo tỉ lệ (DS6).
+- Web: trong khung skill rê bóng, người cầm bóng chạy theo đường cong của bóng (DS4).
+- Đo: vị trí người cầm bóng so với hậu vệ, giữ bóng / mất bóng 2 khung sau, hậu vệ tắc lại (mỗi lần dùng skill); test đơn vị.
+
+## Phase 15 – Tiền đạo giữ tuyến việt vị, hồ sơ Loki
+
+> Đặc tả: logic.md 25.26 (V1–V5, L1–L5).
+
+- `projectPlayers`: mục tiêu từ ý định chạy chỗ và lịch chạy cũng qua kiểm tra việt vị (`applyOnsideDiscipline`); đọc tuyến là xác suất theo attackAwareness / vision và độ hăng (V2), đọc sai thì chỉ lố 1–3 m (V3).
+- AI tấn công: `shootBias`, `comboBias`, `assistBias` vào tính cách người cầm bóng; xu hướng cá nhân cộng sau trần mềm (`getPersonalTasteTerm`).
+- Hồ sơ Loki: comboBias 1,5, assistBias 0,6.
+- Đo: vị trí việt vị của Loki / tiền đạo khác, cú sút mỗi lần chạm bóng, tỉ lệ 1-2, chuyền cho đồng đội sút; `test/match-loki-profile.test.js`.
+
+## Phase 16 – Nhận thức tấn công / phòng ngự
+
+> Đặc tả: logic.md 5.0, 25.27 (AA1–AA5, DA1–DA5).
+
+- Dữ liệu: cột `attack_awareness`, `defense_awareness` (cho phép trống), `resolveAttackAwareness` / `resolveDefenseAwareness` (player-stats.util.ts), migration 1787577600000 (Loki, Isagi = 99), migrate.js + JSON seed, thẻ cầu thủ hiện chỉ số thật.
+- Tấn công: anticipation / offTheBall, chạy lố lúc ra chân, đọc tuyến V2, đọc khoảng trống (AA2), chạy chỗ sau khi chuyền (AA3), quay về khi lỡ việt vị (AA5).
+- Phòng ngự: chỉ số AI phòng ngự (DA1), thứ tự kèm người theo mức nguy hiểm đọc được (DA2), thấy pha chạy chỗ (DA3), tắc / xoạc (25.22 TF9).
+- Đo: A/B cùng trận nhận thức 55 so với 95; `test/match-awareness.test.js`.
+
+## Phase 17 – Tranh chấp bóng bổng, độ chính xác chuyền bổng
+
+> Đặc tả: logic.md 25.21 (AD1–AD11, LP1–LP6).
+
+- `match-aerial-duel.util.ts`: ai kịp tới, có tranh chấp, ai thắng, kết quả, phạm lỗi (lấy mẫu) và ước lượng cho AI.
+- `match-lofted-pass.util.ts`: điểm rơi lệch, nhắm vào trong sân, khống chế bóng đang rơi, ước lượng cho AI.
+- Engine: chuyền bổng (kể cả phát bóng, ném biên) giải quyết ở điểm rơi thật; phòng ngự thắng ra khung cắt bóng, tấn công thắng và phạm lỗi chơi ở khung nhận bóng; chỉ người đang ở điểm rơi mới thắng được.
+- AI: ước lượng chuyền bổng dùng đúng hai mô hình trên.
+- Đo: tranh chấp, tấn công thắng, phạm lỗi, thành công theo độ dài, chạm hỏng, bóng kéo ngược; `test/match-aerial-duel.test.js`.
+
+---
+
+## Phase 18 – EXP cầu thủ, lên cấp, tự tăng chỉ số
+
+> Đặc tả: logic.md 5.8.
+
+- `player-progress.util.ts`: đường cong cấp (L1–L3), EXP mỗi trận (X1–X7), trọng số OVR theo vị trí, kế hoạch tăng chỉ số và rải điểm khi lên cấp (G1–G6).
+- DB: `user_players.level`, `user_players.stat_growth` (JSON), bảng `match_exp_awards` (khoá duy nhất trận + lượt đá + cầu thủ). Migration `1787664000000-AddPlayerProgress` (chưa chạy).
+- `match.service`: cộng EXP khi hết trận (chỉ đội người chơi), gửi kết quả trong gói `MATCH_COMPLETED`; `buildTeamRoster` cộng tăng trưởng vào chỉ số.
+- `player.service`: thẻ có cấp, EXP trong cấp, EXP cần, tăng trưởng từng chỉ số.
+- Web: thanh EXP và "+N" trên hồ sơ cầu thủ, OVR ở trang CLB theo vị trí, danh sách EXP / lên cấp ở màn kết quả trận.
+- Test: đường cong, +10 OVR ở cấp 30 cho mọi vị trí, trần 99, cộng một lần, phân bố tăng trưởng.
+
 ---
 
 ## 8. Lộ trình đề xuất
@@ -758,7 +831,7 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 | 3 | Thời lượng trận | **Như chế độ tự động đá của FIFA Online 4 mobile:** trận chạy liên tục, đồng hồ rút gọn, **có bù giờ**. Trận bắt buộc có đội thắng (`requiresWinner`) thì đá **hiệp phụ** rồi **luân lưu**, không có kết quả hoà | 2.7, 2.8 |
 | 4 | PvP | **Làm PvP async trước** (đấu với AI dùng đội hình người kia). PvP realtime làm sau | 6, 6.1 |
 | 5 | Tạm dừng trận | **Không cho tạm dừng.** Mọi can thiệp đều diễn ra khi trận đang chạy | 0.1, 2.1, 9 |
-| 6 | Tỉ lệ thời gian | **Giữ 4 s thật / 1 phút trận** (360 s hoạt động / 90', khoảng 591 frame). Tách "thời gian trận" khỏi "tốc độ phát". Chỉ thêm x2 cho trận không có người đối diện (chi tiết ở dưới) | 2.7 |
+| 6 | Tỉ lệ thời gian | **Giữ 4 s thật / 1 phút trận** (360 s hoạt động / 90', khoảng 591 frame). Cập nhật 2026-12-17: **300 s / 90'** theo yêu cầu người dùng. Tách "thời gian trận" khỏi "tốc độ phát". Chỉ thêm x2 cho trận không có người đối diện (chi tiết ở dưới) | 2.7 |
 | 7 | Chế độ bắt buộc có đội thắng | **Chỉ cup / vòng loại trực tiếp.** Các chế độ khác để mặc định cho phép hoà, xem lại khi chế độ simulation hoàn thiện | 2.8 |
 | 8 | Phong cách HLV cho đội PvP | **Chưa làm.** Đội PvP async dùng AI HLV mặc định. Bổ sung style HLV ở bản cập nhật sau | 6.1 |
 

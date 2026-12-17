@@ -39,6 +39,10 @@ export type MatchOutcomeCode =
   | "A2"
   | "A3"
   | "A4"
+  // logic.md 25.21: aerial duel at the landing point of a lofted pass
+  | "AD4"
+  | "AD5"
+  | "AD7"
   // Clearances
   | "C1"
   | "C2"
