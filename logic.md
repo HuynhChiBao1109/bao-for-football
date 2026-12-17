@@ -825,21 +825,41 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 
 | Mã | Luật |
 |---|---|
-| SK1 | **Có thể dùng là dùng ngay:** thanh đầy và tình huống hợp lệ thì skill nổ luôn, không có thêm phép thử ngẫu nhiên nào cho việc *có dùng hay không*. Kết quả của skill (vào lưới, cứu, cướp, qua người…) vẫn là xác suất theo chỉ số |
-| SK2 | **Nạp theo thời gian:** mỗi giây trình chiếu thật (theo độ dài từng khung, không theo tick 0,4 s như trước, vốn làm thanh nạp chậm hơn ~35 % so với ghi) cộng một lượng cố định theo skill, đủ để tự đầy sau ~85–100 s |
-| SK3 | **Nạp theo tham gia:** mỗi khung cầu thủ tham gia đúng việc của skill thì cộng thêm: cầm bóng ở 1/3 cuối (skill sút) · cầm bóng (skill rê) · cầm bóng ở nửa sân tấn công (Eagle Eye) · cầm bóng ở biên nửa sân tấn công (Arc Cross) · áp sát người cầm bóng đối phương trong 6 đơn vị (Tank) · đối phương cầm bóng ở 1/3 sân nhà (Iron Grip). Cộng thêm theo sự kiện: mỗi cú sút, mỗi pha vào bóng, mỗi cú sút trúng đích phải đối mặt, mỗi đường chuyền / tạt bổng |
-| SK4 | **Hồi chiêu:** dùng xong thanh về −15 (hiển thị 0) nên phải nạp lại từ dưới 0: không thể dùng hai lần liền nhau, cách nhau ít nhất ~10–15 s |
-| SK5 | **Mục tiêu:** người giữ skill đá đủ trận 5 phút đúng vị trí dùng **ít nhất 2 lần/trận**, thuận lợi (đội áp đảo, tham gia nhiều) 3–4 lần |
-| SK6 | **AI biết thanh đã đầy:** cú sút từ chỗ dùng được skill sút +16 điểm; pha rê qua người +14; quả tạt / bóng bổng từ biên vào 1/3 cuối +14 (Arc Cross); đường chuyền quyết định +10 (Eagle Eye). Vẫn so với các lựa chọn khác như thường |
+| SK1 | **Có thể dùng là dùng ngay:** thanh đầy và tình huống hợp lệ thì AI chọn ngay hành động của skill, không còn thêm phép thử *có dùng hay không*, không bị việc đang làm dở (dẫn bóng đã cam kết, "dẫn thêm rồi sút", ngưỡng xG thấp) giữ lại. Tình huống hợp lệ: cú sút trong cửa sổ của skill · có hậu vệ trước mặt để vượt (rê) · bóng bổng từ biên (Arc Cross) · đường chuyền đưa đồng đội vào cơ hội (Eagle Eye). **Kết quả** (vào lưới, cứu, cướp, qua người…) vẫn là xác suất theo chỉ số |
+| SK2 | **Nạp theo thời gian:** mỗi giây trình chiếu thật (theo độ dài từng khung; trước đây theo tick 0,4 s nên thanh nạp chậm hơn ~35 % so với ghi) cộng một lượng theo skill (bảng dưới) |
+| SK3 | **Nạp theo tham gia:** mỗi khung làm đúng việc của skill thì cộng thêm, và cộng theo sự kiện (bảng dưới) |
+| SK4 | **Hồi chiêu:** dùng xong thanh về −15 (hiển thị 0), phải nạp lại từ dưới 0: không thể dùng hai lần liền nhau |
+| SK5 | **Mục tiêu:** người giữ skill đá đủ trận 5 phút đúng vị trí dùng **ít nhất 2 lần/trận**, thuận lợi 3–4 lần |
+| SK6 | **AI biết thanh đã đầy** (khi chưa có tình huống SK1 thì vẫn ưu tiên tạo ra nó): cú sút trong cửa sổ +50 điểm · pha rê +40 · bóng bổng từ biên +45 · đường chuyền vào cơ hội +20; cầu thủ chạy cánh có skill sút đầy thì cắt vào trong nhiều hơn (+1,0 cho làn cắt vào) |
+| SK7 | **Hiệu quả mỗi lần dùng giảm** vì skill dùng 2–4 lần/trận (giữ số bàn không vọt): Thunder cộng 0,10 khả năng vào (trước 0,30), trần 0,60 (0,75), mũ góc trống 0,45 (0,25) · Kaiser cộng 0,02 (0,12), mũ 0,50 (0,30) · Crescent cộng 0,03, mũ 0,50, sai số ×0,7, bắt dính ×0,7 · phần thưởng skill trong xG 0,25 (0,60) · sai số cú sút skill ×0,65 (×0,5) · rê: giá trị skill khi vượt người Magic 5 (7), Lightning 10 (14) |
 
 | Skill | Nạp thời gian (/s) | Nạp tham gia (/khung) | Nạp theo sự kiện | Tình huống nổ |
 |---|---|---|---|---|
-| Thunder / Kaiser / Crescent | 1,2 × shootMult | +3 khi cầm bóng ở 1/3 cuối | +25 / 22 / 22 mỗi cú sút | cú sút ≤ 30 m, góc ≥ 0,22, che ≤ 75 % (Crescent: từ hành lang / cánh) |
-| Magic / Lightning | 1,1 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | AI chọn rê qua người hoặc bị ép tranh chấp |
-| Tank Tackle | 1,2 | +3 khi áp sát người cầm bóng đối phương | +25 mỗi pha vào bóng | pha vào bóng, hoặc đối phương nhận bóng ngay trước mặt (TT2) |
-| Eagle Eye | 1,0 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | đường chuyền cho người dứt điểm một chạm (EE2), **hoặc** đường chuyền đưa đồng đội vào cơ hội: bóng tới trong 25 m trước khung thành, đi lên ≥ 8 đơn vị hoặc là chọc khe / lốp / tạt (EE6) |
-| Iron Grip | 2,0 | +2 khi đối phương cầm bóng ở 1/3 sân nhà | +20 mỗi cú sút trúng đích phải đối mặt | **mọi** cú sút trúng đích |
-| Arc Cross | 2,0 | +3 khi cầm bóng ở biên nửa sân tấn công | +12 mỗi bóng bổng | bóng bổng từ biên (≥ 14 đv khỏi trục), người chuyền ≤ 70 m tới khung thành, bóng rơi ≤ 45 m trước khung thành |
+| Thunder / Kaiser / Crescent | 2,2 × shootMult | +4 khi cầm bóng ở 1/3 cuối | +25 / 22 / 22 mỗi cú sút | cú sút ≤ 36 m, góc ≥ 0,15 (Crescent ≥ 0,05, từ hành lang / cánh), hậu vệ che ≤ 85 %; Crescent không cần người hướng thẳng khung thành (TV7) |
+| Magic | 1,5 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | AI chọn rê qua người hoặc bị ép tranh chấp |
+| Lightning | 2,0 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | như Magic, **thêm** (LD1): đang dẫn bóng mà có hậu vệ áp sát thì bứt tốc qua |
+| Tank Tackle | 0,8 | +0,5 khi áp sát người cầm bóng đối phương (≤ 6 đv) | +25 mỗi pha vào bóng | pha vào bóng (TT1) và khi đối phương nhận bóng ngay trước mặt (TT2, tới trong ≤ 0,8 s, luôn lao vào khi đầy) |
+| Eagle Eye | 1,3 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | đường chuyền cho người dứt điểm một chạm (EE2), **hoặc** (EE6) đường chuyền đưa đồng đội vào cơ hội: bóng tới trong 35 m trước khung thành và đi lên ≥ 8 đv, hoặc chọc khe / lốp / tạt tới trong 40 m. Người nhận chỉ bắt buộc dứt điểm một chạm (EE3) khi bóng tới trong 20 m |
+| Iron Grip | 2,0 | +2 khi đối phương cầm bóng ở 1/3 sân nhà | +20 mỗi cú sút trúng đích phải đối mặt | **mọi** cú sút trúng đích; thêm (IG7) khi thủ môn lao ra bắt bóng bổng (bắt dính chắc chắn) hoặc lao ra trước tiền đạo |
+| Arc Cross | 2,0 | +3 khi cầm bóng ở biên nửa sân tấn công | +12 mỗi bóng bổng | bóng bổng từ biên (≥ 14 đv khỏi trục), người chuyền ≤ 75 m tới khung thành, bóng rơi ≤ 52 m trước khung thành; thêm (AC6) **phạt góc**: người có Arc Cross là người đá phạt góc của đội, quả treo có skill được +8 điểm trong tranh chấp |
+
+**Giao diện:** mỗi cầu thủ có skill có thanh nộ dưới tên (đầy thì sáng lên), khi nổ có pha "tụ lực" rồi hiệu ứng skill; Iron Grip hiện ở thủ môn (kể cả khi bắt bóng bổng).
+
+**Kết quả đo (2026-12-17, ≤ 12 trận mỗi lượt, số lần dùng / trận của người giữ skill):**
+
+| Skill | Trước (đo cũ) | Đội giả lập thường, mỗi skill một người đúng vị trí (10 trận) | Đội người dùng (team 7: Oren GK, Dario LB, Tiago RB, Caio LW, Loki ST, Isagi CAM; 10 trận) |
+|---|---|---|---|
+| Thunder | 0,5 (batch, cả giải) | 2,7 (5 bàn / 27) | Loki 4,2 (13 bàn / 42) |
+| Magic | 1,5 | 2,8 (giữ bóng 24 / 28) | – |
+| Tank Tackle | 1,2 | 3,1 (cướp 11, húc bật 19) | Dario 3,8 |
+| Lightning | 1,5 | 2,7 | Loki 3,9 |
+| Kaiser | 0,4 | 2,0 (người đá cánh / tiền đạo phải) | Isagi 1,8 (3 bàn) |
+| Eagle Eye | 0,12 | 2,7 | Isagi 2,8 |
+| Iron Grip | 0,56–1,05 | 2,8 (cứu 26, thua 2) | Oren 2,2 |
+| Arc Cross | 0,1–0,95 | 2,0 | Tiago 2,4 |
+| Crescent | 0,4–0,75 | 1,1 (cầu thủ cánh trái giả lập thường) | Caio 2,4 (2 bàn) |
+
+**Cân bằng** (cùng đội hình giả lập, cả hai đội cộng lại): tắt skill 1,83 bàn/trận, 12,7 cú sút, 0,145 bàn/cú sút; bật skill 2,40 bàn/trận, 16,8 cú sút, 0,143 bàn/cú sút, 7,7 cứu thua. Số bàn tăng do nhiều cú sút hơn, không phải do mỗi cú sút dễ vào hơn; Iron Grip không làm thủ môn bất khả chiến bại (bị thủng 2–5 lần khi dùng). Còn mở: Crescent trên một cầu thủ chạy cánh trái bình thường chỉ ~1,1 lần/trận vì cầu thủ cánh ít khi có bóng trong 36 m (Caio với hồ sơ riêng đạt 2,4).
 
 ### 8.3 Hiệu ứng
 

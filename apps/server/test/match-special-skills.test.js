@@ -18,6 +18,7 @@ const {
   getIronGripRescueChance,
   getTankReceiveStealChance,
   isArcCrossSpot,
+  SKILL_CHARGE_RULES,
   TANK_RECEIVE_BALANCE,
   isCrescentShotSpot,
   tryActivateSkill,
@@ -232,11 +233,30 @@ test("TT2: a tank's step-in wins the ball more often against a weaker receiver, 
   const weak = getTankReceiveStealChance({ tackle: 55, receiverControl: 92 });
   assert.ok(strong > even && even > weak);
   assert.ok(weak >= TANK_RECEIVE_BALANCE.minSteal && strong <= TANK_RECEIVE_BALANCE.maxSteal);
-  assert.ok(TANK_RECEIVE_BALANCE.attemptChance < 1, "he does not always go in");
+  // logic.md 8.2 SK1: a full bar is used at once; the outcome stays a chance.
+  assert.equal(TANK_RECEIVE_BALANCE.attemptChance, 1);
 });
 
 test("TT1: a charged tank goes in more readily and from further", () => {
   const tackle = require("../src/modules/match/match-tackle.util.ts");
   assert.ok(tackle.TANK_TACKLE_GO_IN_BONUS > 0.05);
   assert.ok(tackle.TANK_TACKLE_REACH_UNITS > 0);
+});
+
+// --- logic.md 8.2: rage bar -------------------------------------------------------
+
+test("SK2 / SK4: every skill fills by time within ~2 minutes and has a cooldown after use", () => {
+  for (const skill of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+    const perSecond = SKILL_CHARGE_RULES.passivePerSecond[skill];
+    assert.ok(perSecond > 0, `skill ${skill}`);
+    // From the cooldown floor to full by time alone fits 2+ uses into 300 s.
+    assert.ok((100 + SKILL_CHARGE_RULES.cooldownCharge) / perSecond <= 150, `skill ${skill}`);
+  }
+  assert.ok(SKILL_CHARGE_RULES.cooldownCharge > 0);
+});
+
+test("SK6: the AI sees a full bar for every kind of skill", () => {
+  for (const key of ["readyShotBonus", "readyDribbleBonus", "readyCrossBonus", "readyEagleBonus"]) {
+    assert.ok(SKILL_CHARGE_RULES[key] > 0, key);
+  }
 });

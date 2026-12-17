@@ -2784,7 +2784,10 @@ export function generateNextMatchTick(input: {
     previousPass: latestTick.ball.lastPass ?? null,
     isBallInHands,
     isFirstTouch,
-    isSkillAssist: isFirstTouch && latestTick.highlight?.skill === EPlayerSkill.EAGLE_EYE,
+    isSkillAssist:
+      isFirstTouch &&
+      latestTick.highlight?.skill === EPlayerSkill.EAGLE_EYE &&
+      distanceToAttackingGoal(possession, latestTick.ball) <= EAGLE_EYE_BALANCE.maxGoalMeters,
   });
   const clearance = resolveClearanceAction({
     actor,
@@ -9318,7 +9321,7 @@ export const SHOT_SKILL_BALANCE = Object.freeze({
   errorShare: 0.65,
   /** KS5: extra goal chance of an on-target Thunder Shot, and its ceiling (were 0.3 / 0.12 / 0.75). */
   thunderGoalBonus: 0.1,
-  kaiserGoalBonus: 0.06,
+  kaiserGoalBonus: 0.02,
   thunderMaxGoalChance: 0.6,
 });
 
@@ -13150,11 +13153,13 @@ function resolveLooseBallContest(input: {
 
   const playsFirstTime =
       (reachesItNow && loose.source !== "pass" && (canFinish || mustClear)) ||
-      // EE3: an Eagle Eye pass is always hit first time.
+      // EE3: an Eagle Eye pass near goal is hit first time (EE6 passes further
+      // out are played normally).
       (favouriteIsThere &&
         favouriteId === winner.userPlayerId &&
         !isKeeper &&
-        latestTick.highlight?.skill === EPlayerSkill.EAGLE_EYE) ||
+        latestTick.highlight?.skill === EPlayerSkill.EAGLE_EYE &&
+        distanceToAttackingGoal(winner.side, landing) <= EAGLE_EYE_BALANCE.maxGoalMeters) ||
       (favouriteIsThere &&
         favouriteId === winner.userPlayerId &&
         !isKeeper &&

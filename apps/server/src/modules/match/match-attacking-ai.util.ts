@@ -958,7 +958,11 @@ export function scoreAttackingOptions(
     if (option.kind === "shoot" && option.shot) {
       // Shots compete with passes and carries on the same utility scale
       // (scoreOption); only hopeless or out-of-range shots are rejected here.
-      if (option.shot.expectedGoalValue < ATTACKING_AI_BALANCE.minimumShotXg) {
+      // logic.md 8.2 SK1: a charged shooting skill is the chance, whatever the plain xG says.
+      if (
+        option.shot.expectedGoalValue < ATTACKING_AI_BALANCE.minimumShotXg &&
+        !situation.carrier.personality?.shotSkillReady
+      ) {
         return { ...option, rejectedReason: "low expected goal value" };
       }
       if (option.shot.distanceToGoal > ATTACKING_AI_BALANCE.shotMaximumDistance) {
@@ -1149,6 +1153,40 @@ export function selectAttackingAction(
     );
   });
   const ranked = eligible.length ? eligible : randomized;
+  // logic.md 8.2 SK1: a charged skill is used at once when its situation is
+  // there: a shot inside the skill's window, or a defender in front to beat.
+  // Whether it then works stays a matter of chance and stats.
+  const personality = situation.carrier.personality;
+  const readySkillOption =
+    (personality?.shotSkillReady
+      ? randomized.find(
+          (option) =>
+            option.kind === "shoot" &&
+            option.shot != null &&
+            option.shot.distanceToGoal <= SKILL_READY_SHOT_METERS &&
+            option.shot.blockedShotPenalty <= SKILL_READY_MAX_COVER &&
+            (!personality.crescentReady ||
+              isCrescentShotSpot({
+                ballX: situation.carrier.position.x,
+                goalMeters: option.shot.distanceToGoal,
+              })),
+        )
+      : null) ??
+    (personality?.dribbleSkillReady
+      ? randomized.find(
+          (option) =>
+            option.kind === "dribble" &&
+            option.dribble != null &&
+            option.dribble.duelOpportunity >= SKILL_READY_MIN_DUEL,
+        )
+      : null) ??
+    (personality?.arcCrossReady
+      ? randomized.find((option) => isArcCrossSituation(situation, option))
+      : null) ??
+    (personality?.eagleEyeReady
+      ? randomized.find((option) => isEagleEyeSituation(situation, option))
+      : null);
+  if (readySkillOption) return readySkillOption;
   const memory = situation.actionMemory;
   const currentOption = memory?.currentAction
     ? ranked.find((option) => option.kind === memory.currentAction)
@@ -2734,17 +2772,12 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   }
   if (option.kind !== "pass") return 0;
   const targetGoalMeters = metersBetween(option.target, situation.goal);
-  const isWideDelivery =
-    Math.abs(situation.carrier.position.x - 50) >= SKILL_CHARGE_RULES.wideUnits &&
-    (option.passStyle === "cross" ||
-      ((option.passStyle === "long" || option.passStyle === "lob" || option.passStyle === "switch") &&
-        targetGoalMeters <= SKILL_READY_SHOT_METERS + 10));
   // SK6: Arc Cross wants a lofted ball in from wide; Eagle Eye a pass into a chance.
   const skillPassBonus =
-    (personality.arcCrossReady && isWideDelivery ? SKILL_CHARGE_RULES.readyCrossBonus : 0) +
-    (personality.eagleEyeReady &&
-    targetGoalMeters <= SKILL_READY_EAGLE_TARGET_METERS &&
-    directionProgress(situation, option.target) >= SKILL_READY_EAGLE_PROGRESS
+    (personality.arcCrossReady && isArcCrossSituation(situation, option)
+      ? SKILL_CHARGE_RULES.readyCrossBonus
+      : 0) +
+    (personality.eagleEyeReady && isEagleEyeSituation(situation, option)
       ? SKILL_CHARGE_RULES.readyEagleBonus
       : 0);
   if (option.pass && isCombinationPassOption(situation, option)) {
@@ -2760,9 +2793,39 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   return skillPassBonus;
 }
 
+/** logic.md 8.2 AC2: a lofted ball in from wide (cross, or a long ball landing near goal). */
+function isArcCrossSituation(situation: AttackingSituation, option: AttackingOption): boolean {
+  if (option.kind !== "pass") return false;
+  const targetGoalMeters = metersBetween(option.target, situation.goal);
+  return (
+    Math.abs(situation.carrier.position.x - 50) >= SKILL_CHARGE_RULES.wideUnits &&
+    (option.passStyle === "cross" ||
+      ((option.passStyle === "long" || option.passStyle === "lob" || option.passStyle === "switch") &&
+        targetGoalMeters <= SKILL_READY_SHOT_METERS + 10))
+  );
+}
+
+/** logic.md 8.2 EE6: a pass that puts a teammate into a chance (the engine's window). */
+function isEagleEyeSituation(situation: AttackingSituation, option: AttackingOption): boolean {
+  if (option.kind !== "pass") return false;
+  const targetGoalMeters = metersBetween(option.target, situation.goal);
+  if (option.passStyle === "through" || option.passStyle === "lob" || option.passStyle === "cross") {
+    return targetGoalMeters <= SKILL_READY_EAGLE_THROUGH_METERS;
+  }
+  return (
+    targetGoalMeters <= SKILL_READY_EAGLE_TARGET_METERS &&
+    directionProgress(situation, option.target) >= SKILL_READY_EAGLE_PROGRESS
+  );
+}
+
 /** logic.md 8.2 SK6: where a charged skill makes the option more attractive. */
 const SKILL_READY_SHOT_METERS = 36;
-const SKILL_READY_EAGLE_TARGET_METERS = 25;
+/** SK1: the most of the goal defenders may cover for a skill shot (engine gate 0.85). */
+const SKILL_READY_MAX_COVER = 0.85;
+/** SK1: a defender close enough in front to make a take-on the situation. */
+const SKILL_READY_MIN_DUEL = 0.5;
+const SKILL_READY_EAGLE_TARGET_METERS = 35;
+const SKILL_READY_EAGLE_THROUGH_METERS = 40;
 const SKILL_READY_EAGLE_PROGRESS = 8;
 
 /** R6, R7, R9: the midfielder's taste in passes. */

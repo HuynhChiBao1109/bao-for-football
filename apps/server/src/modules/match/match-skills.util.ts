@@ -105,9 +105,9 @@ export const SKILL_CHARGE_RULES = Object.freeze({
   maxFrameSeconds: 2,
   /** SK2: fill per second of presentation time. */
   passivePerSecond: {
-    [EPlayerSkill.SHOOT_THUNDER]: 1.6,
-    [EPlayerSkill.KAISER_SHOT]: 1.6,
-    [EPlayerSkill.CRESCENT_SHOT]: 1.6,
+    [EPlayerSkill.SHOOT_THUNDER]: 2.2,
+    [EPlayerSkill.KAISER_SHOT]: 2.2,
+    [EPlayerSkill.CRESCENT_SHOT]: 2.2,
     [EPlayerSkill.DRIBBLE_MAGIC]: 1.5,
     [EPlayerSkill.LIGHTNING_DRIBBLE]: 2,
     [EPlayerSkill.TANK_TACKLE]: 0.8,
@@ -282,7 +282,8 @@ export const CRESCENT_SHOT_BALANCE = Object.freeze({
   minWidthUnits: 3,
   maxMeters: 36,
   /** TV1: the curler bends round bodies: KS1 limits for this skill. */
-  minAngleScore: 0.15,
+  // TV1: the curler is the tight-angle shot (KS1 for the others is 0.15).
+  minAngleScore: 0.05,
   maxCoverage: 0.85,
   /** TV2: its own passive charge per second (× shootSkillChargeMultiplier). */
   passiveChargePerSecond: 2,
@@ -524,7 +525,8 @@ export const SKILL_DRIBBLE_BALANCE = Object.freeze({
   /** DS2: share of cleanness left to the roll of the day. */
   cleannessRandomShare: 0.5,
   /** DS1: rating points the skill itself is worth in the take-on. */
-  takeOnBonus: { magic: 7, lightning: 14 },
+  // logic.md 8.2 SK7: used 2–4 times a match, so worth less per use (were 7 / 14).
+  takeOnBonus: { magic: 5, lightning: 10 },
   /** DS1: rating gap that moves the take-on chance along the logistic curve. */
   takeOnScale: 18,
   /** DS1: a skill take-on is never certain and never hopeless. */
