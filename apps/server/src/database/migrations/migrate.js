@@ -367,13 +367,13 @@ function normalizePlayer(item, leagueCountryName) {
     positions,
     skills: normalizeSkills(item?.skills),
     archetype: String(item?.archetype || "").trim() || null,
-    // logic.md 6.6: versions of one footballer ("Isagi Yoichi Legend") set it to the
+    // logic.md 6.5: versions of one footballer ("Isagi Yoichi Legend") set it to the
     // same key; empty = derived from the name.
     identityKey: String(item?.identityKey || "").trim().toLowerCase() || null,
   };
 }
 
-// logic.md 6.6. Keep in step with deriveIdentityKey in
+// logic.md 6.5. Keep in step with deriveIdentityKey in
 // src/modules/player/player-identity.util.ts (the server and migrations use that one).
 const IDENTITY_VARIANT_WORDS = new Set([
   "legend",
@@ -509,7 +509,7 @@ async function ensureSkillEnums(connection) {
   );
 }
 
-// logic.md 6.6: the column of the AddPlayerIdentityKey migration, for a database the
+// logic.md 6.5: the column of the AddPlayerIdentityKey migration, for a database the
 // app has not synchronised yet. DDL commits on its own, so it runs before the seed's
 // writes (next to ensureSkillEnums).
 async function ensureIdentityKeyColumn(connection) {
@@ -521,7 +521,7 @@ async function ensureIdentityKeyColumn(connection) {
   }
 }
 
-// logic.md 6.6: a key set in the JSON wins; otherwise a key already in the database
+// logic.md 6.5: a key set in the JSON wins; otherwise a key already in the database
 // (set by an admin) is kept; otherwise it is derived from the name.
 async function syncPlayerIdentityKeys(connection, leagues, specialPlayers) {
   const explicit = new Map();

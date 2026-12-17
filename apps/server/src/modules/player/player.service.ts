@@ -49,7 +49,7 @@ export type UserPlayerCardResponse = {
   userPlayerId: number;
   templateId: number;
   name: string;
-  /** logic.md 6.6: the footballer behind the card. */
+  /** logic.md 6.5: the footballer behind the card. */
   identityKey: string;
   season?: string;
   level: number;
@@ -193,7 +193,7 @@ export class PlayerService implements IPlayerService {
       userPlayerId: userPlayer.id,
       templateId: player.id,
       name: player.name,
-      // logic.md 6.6: versions of one footballer share it (one per matchday squad).
+      // logic.md 6.5: versions of one footballer share it (one per matchday squad).
       identityKey: resolveIdentityKey(player),
       season: player.season,
       // The applied level (growth given), never below what the EXP reached.

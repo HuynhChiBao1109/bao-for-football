@@ -814,11 +814,22 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 
 ## Phase 21 – Phễu tấn công: chạy vào vòng cấm và chọc khe
 
-> Đặc tả: logic.md 25.30 (FN1–FN3).
+> Đặc tả: logic.md 25.30 (FN1–FN4).
 
 - `match-attacking-runs.util.ts`: `FUNNEL_BALANCE`; FN1 (tạt bóng bay qua đầu: người chạy có điểm trong vòng cấm không bỏ chạy, chất lượng đường bóng tối thiểu); FN2b (chuyền được nếu đường bóng vào khoảng trống sau tuyến thông).
-- `match-attacking-ai.util.ts`: FN2 `isRunTriggeredByPass` (đường chọc khe là tín hiệu chạy cho người chờ ở tuyến, theo xác suất đọc kịp).
+- `match-attacking-ai.util.ts`: FN2 `isRunTriggeredByPass` + `getRunTriggerReadChance` (đường chọc khe là tín hiệu chạy cho người chờ ở tuyến, theo xác suất đọc kịp); FN4 `deconflictIntentTargets` thử các điểm lệch hai bên tính từ điểm mong muốn.
+- Test: `test/match-attacking-funnel.test.js`.
 - Đo: phễu theo lượt cầm bóng, phương án AI ở 1/3 cuối, batch 200 trận A/B; test tỉ lệ và chiều tác động của chỉ số.
+
+## Phase 22 – Một cầu thủ một phiên bản trong đội hình
+
+> Đặc tả: logic.md 6.5 (S0–S5).
+
+- `players.identity_key` (VARCHAR, NULL = suy từ tên) + migration `1787923200000-AddPlayerIdentityKey` (thêm cột nếu thiếu, điền từ tên); seed (`migrate.js`) ghi `identityKey` từ JSON hoặc suy ra.
+- `player-identity.util.ts`: `deriveIdentityKey`, `resolveIdentityKey`, `partitionSquadByIdentity`, `findDuplicateIdentities`.
+- Server: lưu đội hình từ chối hai phiên bản (`team.service`); `selectLineup` bỏ phiên bản thứ hai khi vào trận; EXP không cho người ở hàng chờ; thẻ cầu thủ có `identityKey`.
+- Web (`lib/squadIdentity.ts`): trang Chiến thuật và Câu lạc bộ chặn chọn phiên bản thứ hai, tự xếp bỏ qua, hiện "Hàng chờ".
+- Test: suy danh tính, lưu bị từ chối, tự xếp, chọn đội hình khi vào trận với đội hình cũ lỗi.
 
 ---
 

@@ -96,9 +96,9 @@ export const AERIAL_DUEL_MODEL = Object.freeze({
   runUpScale: 8,
   maxRunUpTerm: 0.5,
   attackRunOnBonus: 0.15,
-  defenceFacingBias: -0.15,
+  defenceFacingBias: -0.05,
   /** AD6: foul share of contested duels, rising with the rating gap. */
-  foulBase: 0.05,
+  foulBase: 0.06,
   foulByGap: 0.03,
   foulGapScale: 30,
   /** AD9: share of knock-downs that end with the other side. */
@@ -200,6 +200,8 @@ export type LoftedDefencePlan = {
   coverId: number | null;
   coverPoint: AerialDuelPoint | null;
   markerId: number | null;
+  /** AD17: how late the receiver reads where his own pass really drops. */
+  receiverDelay: number;
 };
 
 /** AD12: chance he reads where the ball will come down at once. */
@@ -233,12 +235,24 @@ export function planLoftedBallDefence(
     attackDirection: -1 | 1;
     passStyle?: string;
     flightSeconds?: number;
+    /** AD17: the receiver's attackAwareness (0–100); he reads his pass like AD12. */
+    receiverAwareness?: number;
   },
   random: () => number,
 ): LoftedDefencePlan {
   const model = LOFTED_READ_MODEL;
   const flight = getFlightSeconds(input);
   const delays = new Map<number, number>();
+  // AD17: a ball dropping on him is read at once; one well off his spot
+  // takes awareness to read in time.
+  const receiverAwareness = input.receiverAwareness ?? 60;
+  const receiverReads =
+    random() <
+    getLoftedReadChance({
+      distanceMeters: metres(input.receiver.position, input.landing),
+      awareness: receiverAwareness,
+    });
+  const receiverDelay = receiverReads ? 0 : getLateReadSeconds(receiverAwareness);
   const ranked = input.defenders
     .map((defender) => {
       const read =
@@ -280,6 +294,7 @@ export function planLoftedBallDefence(
         }
       : null,
     markerId: marker?.id ?? null,
+    receiverDelay,
   };
 }
 

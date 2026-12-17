@@ -43,7 +43,7 @@ export class TeamRepository {
     });
   }
 
-  /** logic.md 6.6: name and identity of the template players, to keep one version per squad. */
+  /** logic.md 6.5: name and identity of the template players, to keep one version per squad. */
   async getPlayerIdentities(
     playerIds: number[],
   ): Promise<Array<Pick<PlayerEntity, "id" | "name" | "identityKey">>> {

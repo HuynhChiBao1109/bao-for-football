@@ -2,7 +2,7 @@ import { MigrationInterface, QueryRunner, TableColumn } from "typeorm";
 import { deriveIdentityKey } from "../../modules/player/player-identity.util";
 
 /**
- * logic.md 6.6: players.identity_key, the footballer behind the card, so that two
+ * logic.md 6.5: players.identity_key, the footballer behind the card, so that two
  * versions of the same player are never in one matchday squad.
  *
  * - Adds the VARCHAR column when it is missing (the server's synchronize() adds it

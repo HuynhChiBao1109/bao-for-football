@@ -468,7 +468,9 @@ test("T1 in a match: nobody crowds the thrower, and the ball goes to a near opti
     );
     assert.ok(distance(execution.ball, spot) <= 60);
   });
-  assert.ok(throws.length >= 8, `${throws.length} throw-ins in six matches`);
+  // logic.md 25.21 AD17: receivers now meet a dropping lofted ball, so fewer
+  // run out for a throw; six matches still give enough of them to check.
+  assert.ok(throws.length >= 6, `${throws.length} throw-ins in six matches`);
   assert.ok(share(gaps, (gap) => gap < TEAM_GAP) < 0.1, "team-mates keep their distance");
   assert.ok(share(throws, (frame) => frame.highlight.outcome === "T1") > 0.7);
 });

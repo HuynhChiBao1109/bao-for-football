@@ -1,5 +1,5 @@
 /**
- * logic.md 6.6: one version of a footballer per matchday squad.
+ * logic.md 6.5: one version of a footballer per matchday squad.
  *
  * Every template player has an identity: the footballer behind the card. Two
  * cards with the same identity (the same name in another season, or a special

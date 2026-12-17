@@ -429,3 +429,23 @@ test("AD14: a late read makes the same defender contest less often", () => {
   const late = sample(longBall({ defenders: [player(4, 46, 30, { readDelaySeconds: 0.7 })] }));
   assert.ok(late.contested < onTime.contested, `late ${late.contested} vs ${onTime.contested}`);
 });
+
+test("AD17: the receiver reads his own pass: easy when it drops on him, awareness when it is off", () => {
+  const lateShare = (receiver, receiverAwareness, runs = 3000) => {
+    let late = 0;
+    for (let run = 0; run < runs; run += 1) {
+      const plan = planLoftedBallDefence(
+        readPlan([reader(4, 70, 60)], { receiver, receiverAwareness }),
+        seeded(run * 4049 + 1),
+      );
+      if (plan.receiverDelay > 0) late += 1;
+    }
+    return late / runs;
+  };
+  // The drop is at (50, 35).
+  assert.ok(lateShare(player(9, 50, 35.5), 30) < 0.08, "a ball on his head is read by anyone");
+  const offSharp = lateShare(player(9, 30, 35), 90);
+  const offDull = lateShare(player(9, 30, 35), 30);
+  assert.ok(offDull > offSharp + 0.15, `dull ${offDull} sharp ${offSharp}`);
+  assert.ok(offSharp > 0, "never certain");
+});

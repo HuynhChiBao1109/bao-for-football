@@ -1,7 +1,7 @@
 import type { UserPlayerCard } from '../types';
 
 /**
- * logic.md 6.6: one version of a footballer per matchday squad (XI + bench).
+ * logic.md 6.5: one version of a footballer per matchday squad (XI + bench).
  * Mirrors apps/server/src/modules/player/player-identity.util.ts: the server
  * sends `identityKey`; the name rule is only a fallback for older responses.
  */

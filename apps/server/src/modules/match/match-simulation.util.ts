@@ -516,7 +516,7 @@ export type SimulationRosterPlayer = {
   teamId: number;
   name: string;
   slug: string | null;
-  /** logic.md 6.6: the footballer behind the card; one version per XI. Optional (sim rosters). */
+  /** logic.md 6.5: the footballer behind the card; one version per XI. Optional (sim rosters). */
   identityKey?: string | null;
   aiProfile: PlayerAiProfile;
   savedSlotId: string | null;
@@ -7559,6 +7559,7 @@ function resolveLoftedPassLanding(input: {
       attackDirection: attackDirection(input.actor.side),
       passStyle: input.passStyle,
       flightSeconds,
+      receiverAwareness: resolveAttackAwareness(input.receiver.raw.stats),
     },
     createDeterministicSkillRandom(
       input.nextTick * 71 + 5,
@@ -15301,9 +15302,10 @@ function getLoftedDefenceChase(input: {
   const share = (id: number) => clamp((flight - (plan.delays.get(id) ?? 0)) / flight, 0.3, 1);
   const orders = new Map<number, BallChaseOrder>();
   if (input.receiverId != null) {
+    // AD17: he reads his own pass like AD12; a late read is a late run.
     orders.set(input.receiverId, {
       target: { x: input.landing.x, y: input.landing.y },
-      speedScale: 1,
+      speedScale: clamp((flight - plan.receiverDelay) / flight, 0.3, 1),
       aiState: "RECEIVE_PASS",
     });
   }
@@ -17033,7 +17035,7 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
     FORMATION_LAYOUTS[team.formation ?? ETeamFormation.F433] ??
     FORMATION_LAYOUTS[ETeamFormation.F433];
   const pool = [...team.players];
-  // logic.md 6.6 S4: never two versions of one footballer on the pitch, even if an
+  // logic.md 6.5 S4: never two versions of one footballer on the pitch, even if an
   // old saved lineup has both: the first saved keeps his place, the slot of the
   // other is filled from the rest of the squad.
   const pickedIdentities = new Set<string>();

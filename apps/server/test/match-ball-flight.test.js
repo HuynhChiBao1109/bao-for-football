@@ -264,13 +264,15 @@ test("BF5 in play: a received lofted pass is not pulled back to the receiver", (
         ((point.x - landing.x) * 0.68 * (landing.x - from.x) * 0.68 +
           (point.y - landing.y) * 1.05 * (landing.y - from.y) * 1.05) /
         length;
-      // A receiver already at the ball may take his first touch back the way it came.
+      // A receiver already at the ball may take his first touch back the way it
+      // came; since logic.md 25.21 AD17 he usually meets the drop, so every
+      // plain control counts and only the ones from further away can be pulled.
       const receiver = [...pass.homePlayers, ...pass.awayPlayers].find(
         (player) => player.userPlayerId === next.ball.ownerPlayerId,
       );
-      if (!receiver || meters(receiver, landing) <= 1) continue;
+      if (!receiver) continue;
       received += 1;
-      if (alongOf(next.ball) < -1) pulledBack += 1;
+      if (meters(receiver, landing) > 1 && alongOf(next.ball) < -1) pulledBack += 1;
     }
   }
   assert.ok(received > 20, `received ${received}`);

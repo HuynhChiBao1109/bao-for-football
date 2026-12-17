@@ -30,7 +30,7 @@ export class PlayerEntity extends AbstractEntity {
   slug: string | null;
 
   /**
-   * logic.md 6.6: the footballer behind the card. Versions of the same player
+   * logic.md 6.5: the footballer behind the card. Versions of the same player
    * (another season, "… Legend") share it and cannot be in one matchday squad.
    * NULL = derived from the name (player-identity.util.ts).
    */

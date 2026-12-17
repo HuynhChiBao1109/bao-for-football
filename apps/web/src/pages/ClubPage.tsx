@@ -895,7 +895,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
       showLineupMessage(getSlotRejectMessage(card, targetSlot));
       return;
     }
-    // logic.md 6.6 S1: a second version of a footballer cannot join the XI.
+    // logic.md 6.5 S1: a second version of a footballer cannot join the XI.
     const clash = findIdentityClash(card, lineup, cardsById, targetSlotId);
     if (clash) {
       showLineupMessage(
@@ -972,7 +972,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
   function autoFill() {
     const pool = [...cards];
     const next: Record<string, number | null> = {};
-    // logic.md 6.6 S3: one version per footballer.
+    // logic.md 6.5 S3: one version per footballer.
     const pickedIdentities = new Set<string>();
     slots.forEach((slot) => {
       let bestIndex = 0;
@@ -1222,7 +1222,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
               <p className="club-roster-empty">Chưa có cầu thủ.</p>
             ) : null}
             {availableCards.map(({ card, score, fit }) => {
-              // logic.md 6.6: another version of him is already in the XI → waiting list.
+              // logic.md 6.5: another version of him is already in the XI → waiting list.
               const clash = findIdentityClash(card, lineup, cardsById, selectedSlot.slotId);
               const blocked = !canPlaceCardInSlot(card, selectedSlot) || Boolean(clash);
               return (

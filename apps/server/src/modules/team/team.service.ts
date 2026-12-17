@@ -226,7 +226,7 @@ export class TeamService implements ITeamService {
       }
     }
 
-    // logic.md 6.6 S1: one version of a footballer per matchday squad.
+    // logic.md 6.5 S1: one version of a footballer per matchday squad.
     const templates = new Map(
       (await this.repository.getPlayerIdentities(ownedPlayers.map((player) => player.playerId))).map(
         (template) => [Number(template.id), template],

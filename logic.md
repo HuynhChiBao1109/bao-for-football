@@ -673,6 +673,23 @@ Từ cấp 1 lên cấp 30 cần 6 918 EXP ≈ 7 thẻ Vàng ≈ 112 triệu, kh
 - Mỗi đội về phần sân nhà: home `y = clamp(52 + anchorY·0.43, 52, 94)`; away `y = clamp(5 + anchorY·0.43, 6, 48)`.
 - Người giao bóng: ưu tiên ST/CF/SS (0) → CAM (8) → CM/CDM (12) → tiền vệ cánh/tiền đạo cánh (18) → hậu vệ biên (32) → CB (45).
 
+### 6.5 Một cầu thủ chỉ được chọn một phiên bản
+
+> Đặc tả viết trước khi code (2026-12-17). Yêu cầu: các phiên bản của cùng một cầu thủ (ví dụ "Isagi Yoichi" và sau này "Isagi Yoichi Legend", hoặc cùng tên ở mùa khác) **không được cùng ra sân hay cùng ngồi dự bị**; chỉ chọn được một, người còn lại vào **hàng chờ** bên ngoài. Vẫn được sở hữu nhiều phiên bản (gacha có thể ra trùng).
+
+**Danh tính cầu thủ (`players.identity_key`):** cầu thủ thật đứng sau tấm thẻ.
+
+| Mã | Luật |
+|---|---|
+| S0 | Mặc định lấy từ tên: chữ thường, bỏ dấu và ký tự đặc biệt, nối bằng "-", bỏ ở cuối các chữ chỉ phiên bản (legend, icon, hero, prime, special, redlock, toty, tots, totw, potm, evo/evolution) và nhãn mùa ("24", "2025"). Ví dụ "Isagi Yoichi Legend" → `isagi-yoichi`. Phiên bản đặc biệt có tên khác hẳn thì ghi `identityKey` trong JSON (league.json / special_player.json); admin sửa được cột này; cột để trống thì server tự suy ra |
+| S1 | **Đội hình chính (11 người):** không có hai thẻ cùng danh tính. Server từ chối khi lưu: "Chỉ được chọn một phiên bản của cùng một cầu thủ: A và B". Web không cho kéo / bấm chọn phiên bản thứ hai (báo lỗi, đánh dấu "Hàng chờ · đã chọn A") |
+| S2 | **Dự bị:** những cầu thủ ngoài đội hình chính, mỗi danh tính một người: phiên bản có chỉ số cao nhất giữ chỗ. Ai trùng danh tính với người đá chính hoặc người dự bị đã giữ chỗ thì vào **hàng chờ** (web hiện riêng, ghi rõ "Đã chọn A") |
+| S3 | **Tự xếp đội hình** (nút tự động ở trang Chiến thuật và Câu lạc bộ) bỏ qua phiên bản thứ hai và chọn người tốt kế tiếp |
+| S4 | **Lúc vào trận (phòng hai lớp):** khi chọn 11 người (`selectLineup`), nếu đội hình đã lưu từ trước lỡ có hai phiên bản, người ở ô xét trước giữ chỗ, ô còn lại lấy người hợp nhất trong số còn lại; không bao giờ lỗi trận. Đội mô phỏng (sim) không có danh tính thì giữ nguyên cách chọn cũ |
+| S5 | **EXP (5.8):** người ở hàng chờ không thuộc đội hình trận nên không nhận EXP dự bị |
+
+**Mục tiêu:** không trận nào có hai phiên bản của một cầu thủ trên sân; lưu đội hình trùng luôn bị từ chối với thông báo rõ.
+
 ---
 
 ## 7. Chiến thuật HLV & can thiệp trong trận
@@ -2576,23 +2593,44 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 
 | Mã | Bước | Tỉ lệ và chỉ số |
 |---|---|---|
-| AD1 | **Ai kịp tới điểm rơi** | Khoảng dư = thời gian bóng bay − (0,5 s đọc đường bóng + thời gian chạy tới tầm với ~1,7 đv, chạy ở ~70 % tốc độ tối đa vì phải tới nơi rồi bật nhảy). Mức kịp = hàm S của khoảng dư: dư 0 s → 50 %, dư 0,2 s → ~73 %, thiếu 0,2 s → ~27 %, thiếu 0,6 s → ~5 %. Tốc độ, tăng tốc và hướng đang chạy quyết định thời gian chạy |
+| AD1 | **Ai kịp tới điểm rơi** (dự đoán lúc chuyền, dùng để chọn người lao tới ở AD13) | Khoảng dư = thời gian bóng bay − (0,5 s đọc đường bóng + thời gian chạy tới tầm với ~1,7 đv, chạy ở ~70 % tốc độ tối đa vì phải tới nơi rồi bật nhảy). Mức kịp = hàm S của khoảng dư: dư 0 s → 50 %, dư 0,2 s → ~73 %, thiếu 0,2 s → ~27 %, thiếu 0,6 s → ~5 %. Tốc độ, tăng tốc và hướng đang chạy quyết định thời gian chạy. Tranh chấp thật thì quyết định ở AD16, từ vị trí thật lúc bóng xuống |
 | AD2 | **Có tranh chấp không** | Tỉ lệ = 1 − (1 − mức kịp của hậu vệ kịp nhất) × (1 − mức kịp của người thứ hai). Không tranh chấp: người nhận khống chế như thường (P10, P11), hoặc cuộc đua bóng nếu anh ta không tới kịp |
-| AD3 | **Ai thắng** | Tỉ lệ người tấn công thắng = hàm S của: chênh sức không chiến / 18 + chênh khoảng dư / 0,6 s (tối đa ±1,2, vì việc tới kịp đã tính ở AD1) + chênh đà chạy về phía bóng + hướng người − 0,3. Sức không chiến = heading·0,4 + jumping·0,35 + balance·0,25. Hậu vệ thường hướng mặt về bóng nên có lợi nhẹ; người tấn công đang lao lên đón bóng gỡ lại một phần. Cùng chỉ số, tới cùng lúc → tấn công thắng ~43 % |
+| AD3 | **Ai thắng** | Tỉ lệ người tấn công thắng = hàm S của: chênh sức không chiến / 18 + chênh khoảng dư / 0,6 s (tối đa ±1,2, vì việc tới kịp đã tính ở AD1) + chênh đà chạy về phía bóng + hướng người − 0,05. Sức không chiến = heading·0,4 + jumping·0,35 + balance·0,25. Hậu vệ thường hướng mặt về bóng nên có lợi rất nhẹ; người tấn công đang lao lên đón bóng gỡ lại một phần. Cùng chỉ số, tới cùng lúc → tấn công thắng ~49 %. Ở AD16, "khoảng dư" là khoảng cách tới bóng lúc bóng xuống (gần hơn = tới trước) |
 | AD4 | **Tấn công thắng** | Chọn ngẫu nhiên có trọng số: khống chế gọn (nhiều hơn khi thắng rõ, kỹ thuật cao), đánh đầu ngay (chuyền đầu, hoặc đánh đầu về khung thành khi gần khung thành; nhiều hơn khi heading cao và với bóng tạt), bóng rơi ra (nhiều hơn khi thắng sát nút) |
 | AD5 | **Phòng ngự thắng** | Chọn ngẫu nhiên có trọng số: đánh đầu phá (nhiều hơn khi càng gần khung thành nhà, heading cao; A3, A4), đánh đầu hoặc khống chế giữ bóng cho đội nhà (nhiều hơn ở giữa sân, khi thắng rõ), bóng rơi ra |
 | AD6 | **Phạm lỗi** | ~5–8 % số pha tranh chấp, tăng khi hai người chênh sức không chiến nhiều. Người yếu thế (khả năng thua cao) dễ là người phạm lỗi hơn (đẩy người, tì tay) |
 | AD7 | **Bóng rơi ra** | Rơi 2–4 đv quanh chỗ tranh chấp, rồi cuộc đua bóng hai (25.2) |
 | AD8 | **Thủ môn** | Thủ môn ra bắt bóng bổng (G4, A6) giữ nguyên, xét khi không có cầu thủ nào thắng bóng trên không |
-| AD9 | **AI chọn đường chuyền** | Ước lượng thành công của đường chuyền bổng dùng đúng AD1–AD6: tỉ lệ mất bóng = có tranh chấp × (phòng ngự thắng + bóng rơi ra về tay đối thủ + tấn công phạm lỗi). Trung vệ không chiến mạnh đứng ở điểm rơi → chuyền sệt hoặc chọn người khác có lợi hơn; tiền đạo cao to (heading, jumping cao) → chuyền dài cho anh ta vẫn là lựa chọn tốt |
-| AD10 | **Hình ảnh** | Hậu vệ được tính là tranh chấp chạy tới điểm rơi ngay trong khung chuyền; nhãn ghi rõ hai người: "X tranh chấp bóng bổng với Y, Y đánh đầu phá" |
+| AD9 | **AI chọn đường chuyền** | Ước lượng thành công của đường chuyền bổng dùng đúng mô hình AD16: đoán mỗi người sẽ còn cách điểm rơi bao xa khi bóng xuống (chạy suốt thời gian bóng bay ở ~8 đv/s sau 0,25 s phản ứng), rồi tính có tranh chấp, ai thắng, như AD3–AD6. Tỉ lệ mất bóng = có tranh chấp × (phòng ngự thắng + bóng rơi ra về tay đối thủ + tấn công phạm lỗi). Trung vệ không chiến mạnh đứng ở điểm rơi → chuyền sệt hoặc chọn người khác có lợi hơn; tiền đạo cao to (heading, jumping cao) → chuyền dài cho anh ta vẫn là lựa chọn tốt |
+| AD10 | **Hình ảnh** | Người lao tới (AD13) và người nhận (AD17) chạy tới điểm rơi ngay trong khung chuyền; nhãn ghi rõ hai người: "X tranh chấp bóng bổng với Y, X đánh đầu phá" |
 | AD11 | **Chỉ người tới được mới thắng được** | Người nhận cũng phải kịp tới (cùng công thức AD1); không kịp thì hậu vệ có bóng một mình. Lúc bóng xuống, người thắng phải đang ở điểm rơi (trong ~2,5 m); nếu không, bóng thành bóng tự do, lăn tiếp và cuộc đua quyết định, không bao giờ kéo bóng về chân người đứng xa. Hậu vệ chỉ vừa kịp (khoảng dư âm) thì chỉ chạm đầu được (đánh đầu đi hoặc bóng rơi ra), không khống chế |
 | AD12 | **Đọc đường bóng bổng** (2026-12-17) | Lúc bóng rời chân, mỗi hậu vệ đọc được điểm rơi với tỉ lệ = dễ + (1 − dễ) × (0,3 + 0,6 × defenseAwareness/100). Độ dễ = 1 khi bóng rơi ngay chỗ anh ta, giảm dần về 0 khi điểm rơi cách 10 m trở lên. Bóng rơi ngay đầu thì ai cũng đọc được (~95 %); điểm rơi xa thì người nhận thức 90 đọc được ~84 %, người nhận thức 30 chỉ ~48 %. Đọc chậm (không đọc được ngay): phản ứng trễ thêm 0,4 + 0,4 × (1 − nhận thức) giây |
 | AD13 | **Ai lao tới, ai bọc lót** | Người tới điểm rơi sớm nhất (AD1, đã tính độ trễ AD12) **lao tới tranh bóng**, chạy nước rút ngay trong khung chuyền. Người thứ hai bọc lót: đứng sau điểm rơi ~4 m về phía khung thành nhà (đón bóng rơi ra, che sau lưng người nhận). Người đang kèm sát người nhận (trong ~4 m) vẫn bám người, trừ khi chính anh ta là người lao tới bóng. Những người còn lại giữ tuyến. Người đọc chậm chạy muộn, nên trong khung chỉ đi được (thời gian bay − độ trễ)/thời gian bay quãng đường |
-| AD14 | **Khớp với tranh chấp** | AD1–AD3 dùng cùng độ trễ đọc bóng, và người lao tới được di chuyển bằng đúng tốc độ nước rút đó, nên ai được tính là kịp thì thật sự đang ở điểm rơi (AD11 vẫn kiểm tra lại) |
+| AD14 | **Khớp với tranh chấp** | Người đọc chậm (AD12) chạy muộn thật trong khung chuyền; tranh chấp (AD16) dùng vị trí thật mà khung chuyền để lại, nên độ trễ đọc bóng, tốc độ nước rút và thời gian bay tự nhiên khớp nhau (AD11 vẫn kiểm tra lại) |
 | AD15 | **Mục tiêu** | Khoảng cách từ hậu vệ gần nhất tới điểm rơi lúc bóng xuống giảm rõ (đo trước 8–10 m); tỉ lệ tranh chấp với bóng > 30 m ~25–40 %; tấn công vẫn thắng 40–55 %; bóng dài > 30 m vẫn thành công ~50–60 % |
+| AD16 | **Tranh chấp quyết định ở chỗ bóng rơi, từ vị trí thật** (2026-12-17) | Khung chuyền chỉ lập kế hoạch (AD12–AD13) và xét thủ môn (AD8). Khi bóng xuống, mỗi người có mặt ở bóng với tỉ lệ = hàm S của khoảng cách thật tới điểm rơi: trong 2,2 đv → 50 %, 1 đv → ~88 %, 3 đv → ~21 %, 5 đv → ~1 %. Có tranh chấp = 1 − (1 − có mặt của hậu vệ thứ nhất) × (1 − của người thứ hai); người nhận cũng phải có mặt, không thì hậu vệ có bóng một mình. Rồi AD3–AD7 như trên. Vì dùng đúng vị trí khung bay để lại (sau khi chạy suốt chuyến bay, BF15), người thắng luôn đang ở bóng trên màn hình. Hậu vệ thắng thì đánh đầu phá / đánh đầu cho đồng đội (bóng bay theo tốc độ cú đánh đầu ~14 m/s) / khống chế / bóng rơi ra, và đường chuyền tính là không thành công |
+| AD17 | **Người nhận đọc đường bóng của mình** | Người nhận đọc điểm rơi thật (bóng lệch LP1) như AD12, với attackAwareness: bóng rơi gần anh ta thì gần như luôn đọc được; rơi lệch xa thì tuỳ nhận thức. Đọc được thì chạy thẳng tới điểm rơi suốt chuyến bay; đọc chậm thì chạy muộn (0,4 + 0,4 × (1 − nhận thức) giây). Nhờ vậy tranh chấp diễn ra giữa hai người thật sự ở bóng, còn bóng chuyền quá tay vẫn có thể lăn ra ngoài |
 
-**Đo AD12–AD15 (20 trận, trận 5 phút):** 🟡
+**Đo AD16–AD17 (20 trận, trận 5 phút, đã có BF15):** ✅
+
+| Chỉ số | Trước (đo của nhánh BF15, 40 trận) | Sau |
+|---|---|---|
+| Tranh chấp, bóng > 30 m / 20–30 m | 20 % / 14,5 % | 31 % / 30 % |
+| Tấn công thắng / số pha tranh chấp có kết quả | 70,5 % (> 30 m) | 48 % (154 pha, gồm cả pha người nhận không tới kịp: 12 %) |
+| Phạm lỗi / tranh chấp | — | 4,5 % |
+| Người thắng cách bóng lúc bóng xuống | có thể 9–13 m | 0–2 m (thường 0) |
+| Bóng kéo ngược > 1 m | — | 0,5 % |
+| Bóng dài > 30 m thành công | — | 59 % |
+| Bóng bổng ≤ 30 m thành công | — | 70 % |
+| Hậu vệ gần nhất tới điểm rơi, bóng > 30 m / 20–30 m | 6,7 m / — | 7,5 m / 6,2 m |
+| Hậu vệ #1 rút ngắn trong lúc bóng bay (> 30 m) | — | 13,2 → 8,4 m |
+| Đổi quyền kiểm soát / 100 đường chuyền | ~22–24 | 22,8 |
+| Bàn / khung sút mỗi trận | — | 1,75 / 9,2 |
+| Ném biên mỗi trận | ~3 | 1,8 |
+
+Khoảng cách hậu vệ gần nhất với bóng > 30 m không giảm thêm vì AI chuyền giờ định giá tranh chấp đúng (AD9) nên chọn bóng dài tới người trống nhiều hơn (~5–6 thay vì ~7 bóng > 30 m mỗi trận). Ném biên giảm vì trước đây người nhận bóng "vào chân" đứng yên khi bóng bổng rơi lệch vài mét, bóng lăn ra ngoài; nay anh ta đọc và đón bóng (AD17).
+
+**Đo AD12–AD15 (20 trận, trận 5 phút, trước BF15 và AD16):** 🟡
 
 | Chỉ số | Trước | Sau |
 |---|---|---|
@@ -2993,22 +3031,27 @@ Số bàn giảm 0,065 nằm trong dao động (sai số chuẩn ~0,09 với 200
 | FN2 | **Đường chọc khe là tín hiệu chạy:** người đứng chờ ngang tuyến (không việt vị, phía sau còn ≥ 9 đơn vị khoảng trống) đi ngay khi bóng được chọc vào sau lưng hàng thủ. Người chuyền chỉ có phương án này khi người chạy **đọc kịp**: xác suất 0,20 + 0,40 × nhận thức tấn công + 0,30 × tầm nhìn người chuyền (giới hạn 0,25–0,92) |
 | FN2b | **Chuyền vào khoảng trống:** với người được phép chạy sâu, "chuyền được hay không" xét cả đường bóng vào khoảng trống sau tuyến (làn chạy của anh ta), không chỉ đường bóng tới chỗ anh ta đứng |
 | FN3 | Mọi thứ khác giữ nguyên: độ chính xác, cắt bóng, việt vị, tranh chấp, quyết định sút đều theo mô hình sẵn có |
+| FN4 | **Giãn cách điểm chạy:** khi hai ý định chạy trùng chỗ (dưới 9,5 đơn vị), người ưu tiên thấp thử lần lượt các điểm lệch dần sang hai bên **tính từ điểm mong muốn**. Trước đây mỗi lần thử lệch từ điểm vừa thử, nên lắc qua lại và có lúc bỏ cuộc trong khi vẫn trùng (lộ ra khi đường chọc khe làm người chuyền chạy chỗ trùng với người thứ ba) |
 
 **Mục tiêu:** chọc khe và tạt có người nhận nhiều hơn; người cầm bóng vào vòng cấm nhiều hơn; cú sút và bàn mỗi trận tăng; tỉ lệ chuyền thành công vẫn 0,75–0,88; việt vị trong 1–5 mỗi trận.
 
-**Kết quả (batch 200 trận, cùng bản mã, chỉ khác FN1–FN2b):**
+**Kết quả (batch 200 trận, cùng bản mã hiện tại; "trước" = hoàn lại FN1–FN4):**
 
-| Chỉ số | Trước | FN1 + FN2 | FN1 + FN2 + FN2b |
-|---|---|---|---|
-| Cú sút / đội | 4,49 | 5,03 | 4,95 |
-| Bàn / trận | 1,48 | 1,66 | 1,78 |
-| Quyết định có bóng trong vòng cấm / trận | 2,72 | 2,96 | 3,20 |
-| Quyết định có bóng sát vòng cấm (16,5–25 m) | 9,59 | 10,76 | 11,07 |
-| Trúng đích | 0,519 | 0,530 | 0,572 |
-| Tỉ lệ chuyền thành công | 0,842 | 0,833 | 0,824 |
-| Bị cắt bóng / trận | 33,8 | 35,6 | 37,5 |
-| Việt vị / trận | — | — | 1,53 |
-| Tỉ lệ hoà | 0,335 | 0,38 | 0,385 |
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Cú sút / đội | 4,40 | 4,86 (+10 %) |
+| Bàn / trận | 1,41 | 1,68 (+19 %) |
+| Quyết định sút / trận | 7,5 | 8,2 |
+| Quyết định có bóng trong vòng cấm / trận | 2,69 | 3,24 (+20 %) |
+| Quyết định có bóng sát vòng cấm (16,5–25 m) | 9,69 | 10,58 |
+| Trúng đích | 0,536 | 0,547 |
+| Bàn / cú sút | 0,160 | 0,173 |
+| Tỉ lệ chuyền thành công | 0,844 | 0,823 |
+| Bị cắt bóng / trận | 28,6 | 32,7 |
+| Việt vị / trận | 1,29 | 1,69 |
+| Tỉ lệ hoà | 0,385 | 0,350 |
+
+Đo giữa chừng (bản mã cũ hơn): FN1 + FN2 cho +12 % cú sút và bàn; FN2b thêm cơ hội ngon hơn (+0,12 bàn) nhưng không thêm cú sút. Ở 1/3 cuối, chọc khe từ 0 % lên 5 % số đường chuyền; khi có, AI chọn 75 %.
 
 **Giới hạn còn lại — nhịp trận, không phải phễu:** 477 khung / trận, 54 lượt cầm bóng; thời gian trận: chuyền 35 %, nhận / dẫn bóng 33 %, bị cắt 11 %, tranh chấp 6 %, bóng chết ~10 %. Tính theo lượt, đội đã sút ~20 % (gấp đôi thực tế), nên muốn 7–9 cú sút / đội trong trận 5 phút phải có **thêm lượt cầm bóng** (khung ngắn hơn hoặc trận dài hơn), không thể chỉ mở phễu mà không làm tỉ lệ theo lượt phi thực tế.
 

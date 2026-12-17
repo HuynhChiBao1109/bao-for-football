@@ -503,7 +503,7 @@ export class MatchService implements IMatchService {
         }
       });
       const result = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
-      // logic.md 6.6 S5: a second version of a footballer who played waits outside
+      // logic.md 6.5 S5: a second version of a footballer who played waits outside
       // the squad and earns nothing; the bench is one version per footballer.
       const matchday = partitionSquadByIdentity(
         squad.flatMap((owned) => {
@@ -1317,7 +1317,7 @@ export class MatchService implements IMatchService {
           teamId,
           name: player.name,
           slug: player.slug,
-          // logic.md 6.6 S4: the engine keeps one version per footballer in the XI.
+          // logic.md 6.5 S4: the engine keeps one version per footballer in the XI.
           identityKey: resolveIdentityKey(player),
           aiProfile: this.playerAiService.getProfileForPlayer(player),
           savedSlotId: formationByUserPlayerId[String(item.id)]?.slotId ?? null,

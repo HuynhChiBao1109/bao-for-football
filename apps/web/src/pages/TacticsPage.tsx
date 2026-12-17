@@ -506,7 +506,7 @@ export function TacticsPage({
     [starters],
   );
 
-  // logic.md 6.6: the bench holds one version per footballer; the others wait outside.
+  // logic.md 6.5: the bench holds one version per footballer; the others wait outside.
   const { bench: benchPlayers, waiting: waitingPlayers } = useMemo(() => {
     const outside = cards
       .filter((card) => !usedStarterIds.has(card.userPlayerId))
@@ -594,7 +594,7 @@ export function TacticsPage({
     if (cards.length === 0) return;
     const available = [...cards];
     const next: Record<string, number | null> = {};
-    // logic.md 6.6 S3: auto-fill skips a second version of a footballer already picked.
+    // logic.md 6.5 S3: auto-fill skips a second version of a footballer already picked.
     const pickedIdentities = new Set<string>();
 
     for (const slot of formationSlots) {
@@ -645,7 +645,7 @@ export function TacticsPage({
     setDragOverSlot('');
     const payload = parseDragPayload(event);
     if (!payload) return;
-    // logic.md 6.6 S1: a second version of a footballer cannot join the XI.
+    // logic.md 6.5 S1: a second version of a footballer cannot join the XI.
     const dragged = cardsById.get(payload.playerId);
     const clash = dragged ? findIdentityClash(dragged, lineup, cardsById, targetSlotId) : null;
     if (dragged && clash) {
