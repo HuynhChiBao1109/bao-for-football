@@ -194,16 +194,51 @@ test("AD9: the interception estimate uses the duel when it knows the receiver", 
   assert.ok(Math.abs(estimate - estimateAerialDuel(input).lossChance) < 1e-9);
 });
 
-test("AD1–AD6 agree: the sampled loss rate matches the estimate", () => {
+test("AD9 / AD16 agree: the drop-point duel's loss rate matches the passer's estimate", () => {
+  const { predictDropGap, resolveAerialDuelAtDrop, getFlightSeconds } = require("../src/modules/match/match-aerial-duel.util.ts");
   const input = longBall();
-  const duel = sample(input, 8000);
+  const flight = getFlightSeconds(input);
+  const gaps = new Map(input.defenders.map((item) => [item.id, predictDropGap(item, input.landing, flight)]));
+  const receiverGap = predictDropGap(input.receiver, input.landing, flight);
+  const runs = 8000;
+  let settledLoss = 0;
+  for (let run = 0; run < runs; run += 1) {
+    const result = resolveAerialDuelAtDrop({ ...input, receiverGap, defenderGaps: gaps }, seeded(run * 7919 + 13));
+    if (result && ["defence_clear", "defence_keep", "foul_by_attacker"].includes(result.outcome)) settledLoss += 1;
+  }
   const estimate = estimateAerialDuel(input);
   // Knock-downs are split between the sides by the next race, so compare
   // the outcomes that settle possession at once.
-  const settledLoss =
-    duel.rate("defence_clear", "defence_keep") + duel.rate("foul_by_attacker");
-  assert.ok(settledLoss < estimate.lossChance + 0.05);
-  assert.ok(settledLoss > estimate.lossChance - 0.2);
+  assert.ok(settledLoss / runs < estimate.lossChance + 0.05);
+  assert.ok(settledLoss / runs > estimate.lossChance - 0.2);
+});
+
+test("AD16: who is really at the drop decides the duel", () => {
+  const { getDropPresenceChance, resolveAerialDuelAtDrop } = require("../src/modules/match/match-aerial-duel.util.ts");
+  assert.ok(getDropPresenceChance(0.3) > 0.9);
+  assert.ok(getDropPresenceChance(2.2) > 0.45 && getDropPresenceChance(2.2) < 0.55);
+  assert.ok(getDropPresenceChance(5) < 0.02);
+  const drop = (receiverGap, defenderGap, runs = 4000) => {
+    const counts = { none: 0, attack: 0, defence: 0, foul: 0 };
+    for (let run = 0; run < runs; run += 1) {
+      const result = resolveAerialDuelAtDrop(
+        { ...longBall(), receiverGap, defenderGaps: new Map([[4, defenderGap]]) },
+        seeded(run * 3571 + 9),
+      );
+      const key = !result ? "none" : /^attack/.test(result.outcome) ? "attack" : /^defence/.test(result.outcome) ? "defence" : "foul";
+      counts[key] += 1;
+    }
+    return counts;
+  };
+  const nobody = drop(0.5, 8);
+  assert.ok(nobody.none / 4000 > 0.97, "nobody near: no duel");
+  const both = drop(0.5, 0.5);
+  const attackShare = both.attack / (both.attack + both.defence);
+  assert.ok(attackShare > 0.36 && attackShare < 0.56, `even ${attackShare}`);
+  const receiverLate = drop(5, 0.5);
+  assert.ok(receiverLate.defence / 4000 > 0.85, "defender alone at the ball wins it");
+  const closer = drop(0.3, 1.8);
+  assert.ok(closer.attack / Math.max(1, closer.attack + closer.defence) > attackShare, "the one first under it has the edge");
 });
 
 // --- LP1–LP5: accuracy and first touch of lofted passes -------------------

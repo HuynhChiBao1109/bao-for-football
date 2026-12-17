@@ -7,6 +7,7 @@ import { Banner } from '../components/feedback';
 import { API_BASE_URL } from '../lib/apiClient';
 import { DEFAULT_PLAYER_AVATAR } from '../lib/referenceImage';
 import { lineupPositionScore } from '../lib/lineupRating';
+import { findIdentityClash, identityOf, splitBenchAndWaiting } from '../lib/squadIdentity';
 import type { Tactics } from '../types';
 import type { UserPlayerCard } from '../types';
 import { useStartCampaignMatch } from '../hooks/useMatch';
@@ -443,6 +444,7 @@ export function TacticsPage({
 
   const [form, setForm] = useState<Tactics>(DEFAULT_TACTICS);
   const [message, setMessage] = useState('');
+  const [squadWarning, setSquadWarning] = useState('');
   const [lineup, setLineup] = useState<Record<string, number | null>>({});
   const [dragOverSlot, setDragOverSlot] = useState<string>('');
   const [detailPlayerId, setDetailPlayerId] = useState<number | null>(null);
@@ -504,8 +506,9 @@ export function TacticsPage({
     [starters],
   );
 
-  const benchPlayers = useMemo(() => {
-    return cards
+  // logic.md 6.6: the bench holds one version per footballer; the others wait outside.
+  const { bench: benchPlayers, waiting: waitingPlayers } = useMemo(() => {
+    const outside = cards
       .filter((card) => !usedStarterIds.has(card.userPlayerId))
       .map((card) => {
         const primary = inferPrimaryRole(card);
@@ -517,9 +520,12 @@ export function TacticsPage({
           effect,
           rating: Math.round(lineupPositionScore(card, primary) * effect),
         };
-      })
-      .sort((a, b) => b.rating - a.rating);
-  }, [cards, usedStarterIds]);
+      });
+    const starterCards = starters
+      .map((slot) => slot.card)
+      .filter((card): card is UserPlayerCard => Boolean(card));
+    return splitBenchAndWaiting(outside, starterCards);
+  }, [cards, usedStarterIds, starters]);
 
   const lineupPayload = useMemo(
     () =>
@@ -588,11 +594,14 @@ export function TacticsPage({
     if (cards.length === 0) return;
     const available = [...cards];
     const next: Record<string, number | null> = {};
+    // logic.md 6.6 S3: auto-fill skips a second version of a footballer already picked.
+    const pickedIdentities = new Set<string>();
 
     for (const slot of formationSlots) {
       let bestIndex = -1;
       let bestScore = -1;
       for (let i = 0; i < available.length; i += 1) {
+        if (pickedIdentities.has(identityOf(available[i]))) continue;
         const score =
           lineupPositionScore(available[i], slot.role) *
           positionEffect(available[i], roleToPosition(slot.role));
@@ -605,6 +614,7 @@ export function TacticsPage({
       if (bestIndex >= 0) {
         const picked = available.splice(bestIndex, 1)[0];
         next[slot.slotId] = picked.userPlayerId;
+        pickedIdentities.add(identityOf(picked));
       } else {
         next[slot.slotId] = null;
       }
@@ -635,6 +645,16 @@ export function TacticsPage({
     setDragOverSlot('');
     const payload = parseDragPayload(event);
     if (!payload) return;
+    // logic.md 6.6 S1: a second version of a footballer cannot join the XI.
+    const dragged = cardsById.get(payload.playerId);
+    const clash = dragged ? findIdentityClash(dragged, lineup, cardsById, targetSlotId) : null;
+    if (dragged && clash) {
+      setSquadWarning(
+        `${dragged.name} và ${clash.name} là cùng một cầu thủ: chỉ được chọn một phiên bản. Kéo ${clash.name} ra trước.`,
+      );
+      return;
+    }
+    setSquadWarning('');
 
     setLineup((prev) => {
       const next = { ...prev };
@@ -694,6 +714,7 @@ export function TacticsPage({
           )}
           {cardError && <Banner text={(cardError as Error).message} tone="error" />}
           {message && <Banner text={message} tone="success" />}
+          {squadWarning && <Banner text={squadWarning} tone="error" />}
           {saveMutation.error && (
             <Banner text={(saveMutation.error as Error).message} tone="error" />
           )}
@@ -879,6 +900,46 @@ export function TacticsPage({
                   ))}
                 </div>
               </div>
+
+              {waitingPlayers.length > 0 && (
+                <div className="game-stat-card">
+                  <div className="mb-3 flex items-center justify-between">
+                    <p className="game-stat-card__label">Hàng chờ</p>
+                    <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-xs text-slate-200">
+                      {waitingPlayers.length} cầu thủ
+                    </span>
+                  </div>
+                  <p className="mb-2 text-xs text-slate-400">
+                    Phiên bản khác của cầu thủ đã có trong đội hình hoặc dự bị. Mỗi cầu thủ chỉ được chọn
+                    một phiên bản.
+                  </p>
+                  <div className="space-y-2">
+                    {waitingPlayers.map(({ item: { card, primary, rating }, blockedBy }) => (
+                      <div
+                        key={card.userPlayerId}
+                        className="flex items-center gap-3 rounded-[6px] border border-white/10 bg-black/30 p-2.5 opacity-70"
+                        title={`Đã chọn ${blockedBy.name}`}
+                      >
+                        <img
+                          src={resolvePlayerAvatarUrl(card)}
+                          alt={card.name}
+                          className="h-10 w-10 rounded-full bg-black object-cover grayscale"
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = DEFAULT_PLAYER_AVATAR;
+                          }}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-white">{card.name}</p>
+                          <p className="text-xs text-slate-400">
+                            {primary} · POS {rating} · Đã chọn {blockedBy.name}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

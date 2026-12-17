@@ -96,7 +96,7 @@ export const AERIAL_DUEL_MODEL = Object.freeze({
   runUpScale: 8,
   maxRunUpTerm: 0.5,
   attackRunOnBonus: 0.15,
-  defenceFacingBias: -0.3,
+  defenceFacingBias: -0.15,
   /** AD6: foul share of contested duels, rising with the rating gap. */
   foulBase: 0.05,
   foulByGap: 0.03,
@@ -459,6 +459,8 @@ export const AERIAL_DROP_MODEL = Object.freeze({
   presenceScale: 0.6,
   /** Pitch units per second used to turn a distance into seconds for AD3. */
   closingSpeed: 8,
+  /** AD9: what the passer expects a defender to lose reading the ball. */
+  predictedReactionSeconds: 0.25,
 });
 
 /** AD16: chance a player this far from the drop gets to it, head or foot. */
@@ -546,18 +548,48 @@ function settleAerialDuel(
   return { ...base, outcome, receiverInTime: true };
 }
 
+/**
+ * AD9 / AD16: where each player will be when the ball drops, if he reads it
+ * and runs for it the whole flight (BF15 movement, AD13 sprint).
+ */
+export function predictDropGap(
+  player: AerialDuelPlayer,
+  landing: AerialDuelPoint,
+  flightSeconds: number,
+) {
+  const model = AERIAL_DROP_MODEL;
+  const running = Math.max(
+    0,
+    flightSeconds - model.predictedReactionSeconds - Math.max(0, player.readDelaySeconds ?? 0),
+  );
+  return Math.max(0, distance(player.position, landing) - running * model.closingSpeed);
+}
+
 /** AD9: the same model as an expectation, for the passing AI. */
 export function estimateAerialDuel(input: AerialDuelInput): AerialDuelEstimate {
-  const contesters = rankContesters(input);
-  const first = contesters.ranked[0];
+  const model = AERIAL_DROP_MODEL;
+  const flight = getFlightSeconds(input);
+  const ranked = input.defenders
+    .map((defender) => {
+      const gap = predictDropGap(defender, input.landing, flight);
+      return { defender, gap, presence: getDropPresenceChance(gap) };
+    })
+    .sort((left, right) => right.presence - left.presence || left.defender.id - right.defender.id);
+  const first = ranked[0];
   if (!first) {
     return { contestChance: 0, attackWinChance: 1, foulChance: 0, lossChance: 0, defenderId: null };
   }
+  const receiverGap = predictDropGap(input.receiver, input.landing, flight);
+  const spare = (gap: number) => (model.reach - gap) / model.closingSpeed;
+  const contesters = {
+    contestChance: 1 - (1 - first.presence) * (1 - (ranked[1]?.presence ?? 0)),
+    receiverSpare: spare(receiverGap),
+  };
   const attackWinChance = getAttackWinChance({
     receiver: input.receiver,
     defender: first.defender,
     receiverSpare: contesters.receiverSpare,
-    defenderSpare: first.spare,
+    defenderSpare: spare(first.gap),
     landing: input.landing,
     attackDirection: input.attackDirection,
     bonus: input.attackBonus,
@@ -570,7 +602,7 @@ export function estimateAerialDuel(input: AerialDuelInput): AerialDuelEstimate {
   const defenceLoss =
     1 - share(defenceWeights, "defence_knock_down") * (1 - knockDownLoss);
   const attackLoss = share(attackWeights, "attack_knock_down") * knockDownLoss;
-  const receiverInTime = getInTimeChance(contesters.receiverSpare);
+  const receiverInTime = getDropPresenceChance(receiverGap);
   const unopposedDefenceLoss =
     1 -
     share(getDefenceOutcomeWeights(input, first.defender, 1), "defence_knock_down") *

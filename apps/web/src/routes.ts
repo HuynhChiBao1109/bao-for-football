@@ -12,6 +12,7 @@ export const ROUTES = {
   matchLive: AppRoute.MatchLive,
   pvp: AppRoute.Pvp,
   gacha: AppRoute.Gacha,
+  shop: AppRoute.Shop,
   admin: AppRoute.Admin,
 } as const;
 
@@ -34,5 +35,6 @@ export function navItems(isAdmin: boolean) {
     { path: ROUTES.aiMatch, label: 'Campaign AI' },
     { path: ROUTES.pvp, label: 'PvP' },
     { path: ROUTES.gacha, label: 'Gacha' },
+    { path: ROUTES.shop, label: 'Shop' },
   ];
 }

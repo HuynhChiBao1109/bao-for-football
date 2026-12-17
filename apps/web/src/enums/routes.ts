@@ -9,6 +9,7 @@ export const AppRoute = {
   AiMatch: '/match/ai',
   Pvp: '/match/pvp',
   Gacha: '/gacha',
+  Shop: '/shop',
   Admin: '/admin',
   LeagueMatch: '/match/league',
   ChampionShipMatch: '/match/championship',

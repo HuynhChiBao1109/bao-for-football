@@ -83,6 +83,8 @@ export type UserPlayerCard = {
   userPlayerId: number;
   templateId: number;
   name: string;
+  /** logic.md 6.6: the footballer behind the card; one version per matchday squad. */
+  identityKey?: string;
   imageUrl?: string;
   clubImage?: string;
   clubSlug?: string;

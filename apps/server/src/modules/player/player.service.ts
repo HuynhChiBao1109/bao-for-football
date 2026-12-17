@@ -13,6 +13,7 @@ import {
   resolveKickingPower,
 } from "./player-stats.util";
 import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
+import { resolveIdentityKey } from "./player-identity.util";
 import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
 
 /** Card stats from engine stats (logic.md 5.3), used to show the level growth. */
@@ -48,6 +49,8 @@ export type UserPlayerCardResponse = {
   userPlayerId: number;
   templateId: number;
   name: string;
+  /** logic.md 6.6: the footballer behind the card. */
+  identityKey: string;
   season?: string;
   level: number;
   maxLevel: number;
@@ -190,6 +193,8 @@ export class PlayerService implements IPlayerService {
       userPlayerId: userPlayer.id,
       templateId: player.id,
       name: player.name,
+      // logic.md 6.6: versions of one footballer share it (one per matchday squad).
+      identityKey: resolveIdentityKey(player),
       season: player.season,
       // The applied level (growth given), never below what the EXP reached.
       level: Math.max(1, Number(userPlayer.level ?? 1)),

@@ -26,9 +26,11 @@ import { getOwnedBaseStats, getOwnedPrimaryPosition, getOwnedStats } from "../pl
 import {
   applyExpGain,
   computeMatchExp,
+  computeOvr,
   getGrowthSeed,
   hashProgressSeed,
 } from "../player/player-progress.util";
+import { partitionSquadByIdentity, resolveIdentityKey } from "../player/player-identity.util";
 import { TeamEntity } from "../team/entities/team.entity";
 import { ETeamType } from "../team/enums/team-type.enum";
 import { PlayerAiService } from "../player/player-ai.service";
@@ -501,10 +503,32 @@ export class MatchService implements IMatchService {
         }
       });
       const result = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
+      // logic.md 6.6 S5: a second version of a footballer who played waits outside
+      // the squad and earns nothing; the bench is one version per footballer.
+      const matchday = partitionSquadByIdentity(
+        squad.flatMap((owned) => {
+          const template = templates.get(owned.playerId);
+          return template
+            ? [
+                {
+                  id: owned.id,
+                  identityKey: resolveIdentityKey(template),
+                  rating: computeOvr(
+                    getOwnedBaseStats(template, owned),
+                    getOwnedPrimaryPosition(template, owned),
+                  ),
+                },
+              ]
+            : [];
+        }),
+        squad.filter((owned) => played.has(owned.id)).map((owned) => owned.id),
+      );
+      const inSquad = new Set([...matchday.starters, ...matchday.bench]);
 
       for (const owned of squad) {
         const template = templates.get(owned.playerId);
         if (!template) continue;
+        if (!inSquad.has(owned.id) && !played.has(owned.id)) continue;
         const position = getOwnedPrimaryPosition(template, owned);
         const gained = computeMatchExp({
           played: played.has(owned.id),
@@ -1293,6 +1317,8 @@ export class MatchService implements IMatchService {
           teamId,
           name: player.name,
           slug: player.slug,
+          // logic.md 6.6 S4: the engine keeps one version per footballer in the XI.
+          identityKey: resolveIdentityKey(player),
           aiProfile: this.playerAiService.getProfileForPlayer(player),
           savedSlotId: formationByUserPlayerId[String(item.id)]?.slotId ?? null,
           savedPosition: formationByUserPlayerId[String(item.id)]?.position ?? null,

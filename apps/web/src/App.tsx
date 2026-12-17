@@ -7,6 +7,7 @@ import { AdminLoginPage, AdminPage } from './pages/admin';
 import { ClubPage } from './pages/ClubPage';
 import { PlayersPage } from './pages/PlayersPage';
 import { GachaPage } from './pages/GachaPage';
+import { ShopPage } from './pages/ShopPage';
 import { AiMatchPage } from './pages/AiMatchPage';
 import { PvpPage } from './pages/PvpPage';
 import { TeamSetupPage } from './pages/TeamSetupPage';
@@ -101,6 +102,7 @@ function App() {
           <Route path={ROUTES.club} element={<ClubPage />} />
           <Route path={ROUTES.players} element={<PlayersPage />} />
           <Route path={ROUTES.gacha} element={<GachaPage />} />
+          <Route path={ROUTES.shop} element={<ShopPage />} />
           <Route path={ROUTES.aiMatch} element={<AiMatchPage />} />
           <Route path={ROUTES.matchLive} element={<MatchView />} />
           <Route path={ROUTES.pvp} element={<PvpPage />} />

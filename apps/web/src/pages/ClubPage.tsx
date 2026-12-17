@@ -33,6 +33,7 @@ import { EPlayerSkill, skillName } from '../enums/skill';
 import { queryClient } from '../lib/queryClient';
 import { normalizeSnapshot } from '../lib/normalizeMatchSnapshot';
 import { lineupPositionScore } from '../lib/lineupRating';
+import { findIdentityClash, identityOf } from '../lib/squadIdentity';
 import { DEFAULT_CLUB_IMAGE } from '../lib/referenceImage';
 import { DEFAULT_TACTICS } from '../lib/tactics';
 import { ROUTES } from '../routes';
@@ -894,6 +895,14 @@ function LineupPopup({ teamId }: { teamId: string }) {
       showLineupMessage(getSlotRejectMessage(card, targetSlot));
       return;
     }
+    // logic.md 6.6 S1: a second version of a footballer cannot join the XI.
+    const clash = findIdentityClash(card, lineup, cardsById, targetSlotId);
+    if (clash) {
+      showLineupMessage(
+        `${card.name} và ${clash.name} là cùng một cầu thủ: chỉ được chọn một phiên bản. Bỏ ${clash.name} ra trước.`,
+      );
+      return;
+    }
 
     const targetPlayerId = lineup[targetSlotId] ?? null;
     const sourceSlotId =
@@ -963,11 +972,14 @@ function LineupPopup({ teamId }: { teamId: string }) {
   function autoFill() {
     const pool = [...cards];
     const next: Record<string, number | null> = {};
+    // logic.md 6.6 S3: one version per footballer.
+    const pickedIdentities = new Set<string>();
     slots.forEach((slot) => {
       let bestIndex = 0;
       let bestScore = -1;
       pool.forEach((card, index) => {
         if (!canPlaceCardInSlot(card, slot)) return;
+        if (pickedIdentities.has(identityOf(card))) return;
         const score = lineupPositionScore(card, slot.role) * positionFit(card, slot.role);
         if (score > bestScore) {
           bestScore = score;
@@ -975,6 +987,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
         }
       });
       const picked = bestScore >= 0 ? pool.splice(bestIndex, 1)[0] : null;
+      if (picked) pickedIdentities.add(identityOf(picked));
       next[slot.slotId] = picked?.userPlayerId ?? null;
     });
     setLineup(next);
@@ -1208,27 +1221,39 @@ function LineupPopup({ teamId }: { teamId: string }) {
             {availableCards.length === 0 ? (
               <p className="club-roster-empty">Chưa có cầu thủ.</p>
             ) : null}
-            {availableCards.map(({ card, score, fit }) => (
-              <button
-                key={card.userPlayerId}
-                type="button"
-                className="club-roster-row"
-                data-used={usedIds.has(card.userPlayerId)}
-                data-current={lineup[selectedSlot.slotId] === card.userPlayerId}
-                data-invalid={!canPlaceCardInSlot(card, selectedSlot)}
-                draggable
-                aria-disabled={!canPlaceCardInSlot(card, selectedSlot)}
-                onDragStart={(event) => startDrag(card.userPlayerId, null, event)}
-                onDragEnd={() => setDragState(null)}
-                onClick={() => assignPlayer(card.userPlayerId)}
-              >
-                <span>{card.positions?.[0]?.position ?? 'ANY'}</span>
-                <strong>{card.name}</strong>
-                <small>
-                  POS <b>{Math.round(score)}</b> · FIT <b>{Math.round(fit * 100)}</b>
-                </small>
-              </button>
-            ))}
+            {availableCards.map(({ card, score, fit }) => {
+              // logic.md 6.6: another version of him is already in the XI → waiting list.
+              const clash = findIdentityClash(card, lineup, cardsById, selectedSlot.slotId);
+              const blocked = !canPlaceCardInSlot(card, selectedSlot) || Boolean(clash);
+              return (
+                <button
+                  key={card.userPlayerId}
+                  type="button"
+                  className="club-roster-row"
+                  data-used={usedIds.has(card.userPlayerId)}
+                  data-current={lineup[selectedSlot.slotId] === card.userPlayerId}
+                  data-invalid={blocked}
+                  draggable
+                  aria-disabled={blocked}
+                  title={clash ? `Hàng chờ: đã chọn ${clash.name}` : undefined}
+                  onDragStart={(event) => startDrag(card.userPlayerId, null, event)}
+                  onDragEnd={() => setDragState(null)}
+                  onClick={() => assignPlayer(card.userPlayerId)}
+                >
+                  <span>{card.positions?.[0]?.position ?? 'ANY'}</span>
+                  <strong>{card.name}</strong>
+                  <small>
+                    {clash ? (
+                      <>Hàng chờ · đã chọn {clash.name}</>
+                    ) : (
+                      <>
+                        POS <b>{Math.round(score)}</b> · FIT <b>{Math.round(fit * 100)}</b>
+                      </>
+                    )}
+                  </small>
+                </button>
+              );
+            })}
           </div>
         </div>
       </div>

@@ -2,6 +2,7 @@ import { useParams } from 'react-router-dom';
 import { useMemo } from 'react';
 import type { CSSProperties } from 'react';
 import { usePlayerCards } from '../hooks/usePlayerCards';
+import { TrainingCardPanel } from '../components/shop/TrainingCards';
 import { API_BASE_URL } from '../lib/apiClient';
 import {
   DEFAULT_CLUB_IMAGE,
@@ -261,6 +262,7 @@ export function PlayerDetailSheet({
             <b>{rank(total)}</b>
           </div>
           <PlayerLevelBar card={card} />
+          <TrainingCardPanel card={card} />
           <div className="redlock-detail-meta">
             <img
               src={resolveClubImage({
