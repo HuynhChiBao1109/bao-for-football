@@ -48,8 +48,27 @@ export class MatchRepository {
   ) {}
 
   /** logic.md 5.8: the events of the current run (a replay deletes the old ones). */
+  /**
+   * logic.md 5.8: the events the EXP award needs (who did what, in order).
+   * Ordered by (minute, id) so MySQL reads them straight from
+   * IDX_match_events_match_minute_id instead of sorting; and without the JSON
+   * payload, whose size made that sort overflow ("Out of sort memory") on long
+   * matches. Events are written in time order, so this is the id order too.
+   */
   async getMatchEvents(matchId: number): Promise<MatchEventEntity[]> {
-    return this.matchEventRepository.find({ where: { matchId }, order: { id: "ASC" } });
+    return this.matchEventRepository.find({
+      select: {
+        id: true,
+        matchId: true,
+        event: true,
+        minute: true,
+        teamId: true,
+        actorPlayerId: true,
+        secondaryPlayerId: true,
+      },
+      where: { matchId },
+      order: { minute: "ASC", id: "ASC" },
+    });
   }
 
   async findExpAwards(matchId: number, runId: string): Promise<MatchExpAwardEntity[]> {
