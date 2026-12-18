@@ -927,6 +927,21 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 
 Còn mở từ trước (chưa nằm trong issue.md): tiền đạo cánh dẫn xuống biên ngang rồi tạt / chuyền ngược (Phase 25).
 
+**Kết quả (2026-12-18):**
+
+| # | Trạng thái | Chi tiết |
+|---|---|---|
+| 1 | 🟡 một phần | logic.md 25.34 BU1–BU2. Bóng dài từ sân nhà 30 → 27 % (mục tiêu ≤ 24 %); lên 1/3 cuối bằng phối hợp 22 → 25 %, bằng bóng dài 22 → 18 %. Còn mở: mẫu phối hợp tuyến giữa sau đường chuyền ngắn đầu tiên (người thứ ba) |
+| 2 | ✅ | logic.md 8.2 SK9–SK12, EE3+, EE8–EE10. Skill sút chỉ dùng khi khả năng vào có skill ≥ 0,25; Thunder (Loki) vào 41 %, Crescent (Caio) 34 %, Kaiser (Isagi) 33 %; Mắt Chim Ưng tới người sút một chạm tốt nhất, 18/22 sút một chạm. Kaiser / Crescent dưới 2 lần / trận vì cơ hội đủ tốt chỉ ~1 lần |
+| 3 | ✅ | logic.md 25.36 MS1–MS7. Người chạy chỗ p50 3,2 → 4,4 m/s; áp sát 2,9 → 3,9; người ở xa giữ nguyên; thể lực cuối trận không đổi |
+| 4 | ✅ | logic.md 25.37 LB1–LB4. Bóng giật lùi khi nhận chuyền sệt 22 % → 0,1 %; bóng tự do 16 % → 0 % |
+| 5 | ✅ | logic.md 25.35 DR1. Phía trước trống: dẫn bóng 65 → 70 % (giữa sân), 58 → 64 % (1/3 cuối) |
+| 6 | 🟡 | logic.md 25.34 WS1–WS2. CM trong 15 m khi bóng ở biên 32 → 43 % (mục tiêu 50 %); tạt 1,7 → 2,75 / trận |
+| 7 | 🟡 | logic.md 25.35 DR2–DR6. Pha rê / đội / trận 3,75 → 6,3, thành công 44 → 51 %. Rê 1 đối 1 ở 1/3 cuối 17 % (mục tiêu 25–35 %): cần chỉnh điểm chuyền ở 1/3 cuối |
+| 8 | ✅ | logic.md 25.37 LB5–LB7. Bóng – thủ môn lúc chạm: đẩy ra 3,7 → 1,0 m, bắt dính 2,45 → 0,58 m, đấm 4,6 → 0,5 m |
+
+Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2–3,2), 5,7 cú sút / đội, trúng đích 0,545, chuyền thành công 0,80, tỉ lệ hoà 0,29 (đạt), phạm lỗi 6,0, thẻ vàng 1,3. 411/411 test trận đấu pass, tsc server và web sạch.
+
 ### 26.B Dẫn bóng vào khoảng trống, rê qua người 1 đối 1 (issue 5, 7) – logic.md 25.35
 
 - `match-attacking-ai.util.ts`: `TAKE_ON_AI_BALANCE`; `hasOpenSpaceAhead`, `getOpenSpaceCarryBonus`, `getOpenSpaceSidePassPenalty` (DR1, trong `scoreTeamRules`, mã "DR1"); `createDribbleOption`: điểm đích sau lưng hậu vệ (DR2, `goesPast`), đà lao vào và người bọc (DR3, `getDefenderRushShare`, `isDefenderCovered`), `isOneVOne`; điểm rê 1 đối 1 và áp lực theo độ giỏi rê trong `scoreOption` (DR4).
