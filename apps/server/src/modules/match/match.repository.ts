@@ -10,6 +10,7 @@ import { TeamEntity } from "../team/entities/team.entity";
 import { TeamFormationEntity } from "../team/entities/team-formatition.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
+import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { EMatchStatus } from "./enums";
 import type { TeamTactics } from "../team/team-tactics";
 
@@ -45,6 +46,9 @@ export class MatchRepository {
 
     @InjectRepository(MatchExpAwardEntity)
     private readonly matchExpAwardRepository: Repository<MatchExpAwardEntity>,
+
+    @InjectRepository(GeneratedTeamEntity)
+    private readonly generatedTeamRepository: Repository<GeneratedTeamEntity>,
   ) {}
 
   /** logic.md 5.8: the events of the current run (a replay deletes the old ones). */
@@ -187,6 +191,7 @@ export class MatchRepository {
       .createQueryBuilder("campaignMatch")
       .leftJoinAndSelect("campaignMatch.match", "match")
       .leftJoinAndSelect("campaignMatch.campain", "campain")
+      .leftJoinAndSelect("campain.team", "campainTeam")
       .where("campaignMatch.campain_id = :campaignId", { campaignId })
       .andWhere("campaignMatch.level < :level", { level })
       .orderBy("campaignMatch.level", "ASC")
@@ -245,6 +250,11 @@ export class MatchRepository {
     teamId: number;
     nextLevel: number;
     reward: number;
+    /** logic.md 1.7 T6: country bonus, paid with the last stage. */
+    bonusReward?: number;
+    /** logic.md 1.7 T6 / 1.8 S7: a training card for the owner's inventory. */
+    itemCode?: string | null;
+    userId?: number | null;
   }): Promise<{ progressUpdated: boolean }> {
     return this.campainMatchRepository.manager.transaction(async (manager) => {
       const progressResult = await manager.query(
@@ -253,11 +263,19 @@ export class MatchRepository {
       );
       const progressUpdated = Number(progressResult?.affectedRows ?? 0) > 0;
 
-      if (progressUpdated && data.reward > 0) {
+      // Everything below is paid once: only the call that raised the level gets here.
+      const money = Number(data.reward ?? 0) + Number(data.bonusReward ?? 0);
+      if (progressUpdated && money > 0) {
         await manager.query("UPDATE teams SET budget = budget + ? WHERE id = ?", [
-          data.reward,
+          money,
           data.teamId,
         ]);
+      }
+      if (progressUpdated && data.itemCode && data.userId) {
+        await manager.query(
+          "INSERT INTO user_items (user_id, item_code, quantity) VALUES (?, ?, 1) ON DUPLICATE KEY UPDATE quantity = quantity + 1",
+          [data.userId, data.itemCode],
+        );
       }
 
       return { progressUpdated };
@@ -318,5 +336,23 @@ export class MatchRepository {
       .leftJoinAndSelect("player.skills", "skills")
       .where("player.id IN (:...playerIds)", { playerIds })
       .getMany();
+  }
+
+  /** logic.md 1.8 S4: template players a story opponent fields as stars. */
+  async getPlayersByNames(names: string[]): Promise<PlayerEntity[]> {
+    if (!names.length) {
+      return [];
+    }
+
+    return this.playerRepository
+      .createQueryBuilder("player")
+      .leftJoinAndSelect("player.skills", "skills")
+      .where("player.name IN (:...names)", { names })
+      .getMany();
+  }
+
+  /** logic.md 1.7 T5: the generated opponent behind a BOT team, if any. */
+  async findGeneratedTeamByTeamId(teamId: number): Promise<GeneratedTeamEntity | null> {
+    return this.generatedTeamRepository.findOne({ where: { teamId } });
   }
 }

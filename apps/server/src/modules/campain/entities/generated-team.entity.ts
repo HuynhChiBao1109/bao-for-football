@@ -1,0 +1,53 @@
+import { Column, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
+import { AbstractEntity } from "src/database/database.abjact";
+
+/** logic.md 1.7 T5 / 1.8 S4: what the generated roster is built from. */
+export type GeneratedTeamSpec = {
+  /** Team average around which stats are generated (sim-roster level). */
+  strength: number;
+  /** Share of players who get a skill. */
+  skillRate: number;
+  /** Country slug for player names (countries.slug). */
+  countrySlug: string | null;
+  /** "4-3-3" style; null lets the seed choose. */
+  formation: string | null;
+  /** Template player names (players.name) placed in their own positions. */
+  stars: string[];
+};
+
+/**
+ * logic.md 1.7 T5: an opponent of the tour or of a story stage. The team is an
+ * ordinary BOT `teams` row without owner; its players are generated when the
+ * match starts, from `seed` and `spec`, so no rows go into the shared
+ * `players` / `user_players` tables.
+ */
+@Index("UQ_generated_teams_key", ["key"], { unique: true })
+@Index("UQ_generated_teams_team", ["teamId"], { unique: true })
+@Entity("generated_teams")
+export class GeneratedTeamEntity extends AbstractEntity {
+  @PrimaryGeneratedColumn({ type: "int", unsigned: true })
+  id: number;
+
+  /** "tour:vietnam:3" or "story:chuong-1/man-2". */
+  @Column({ name: "key", type: "varchar", length: 96 })
+  key: string;
+
+  @Column({ name: "team_id", type: "int", unsigned: true })
+  teamId: number;
+
+  /** "tour" or "story". */
+  @Column({ name: "kind", type: "varchar", length: 16 })
+  kind: string;
+
+  @Column({ name: "country_id", type: "int", unsigned: true, nullable: true })
+  countryId: number | null;
+
+  @Column({ name: "strength", type: "int", unsigned: true })
+  strength: number;
+
+  @Column({ name: "seed", type: "int", unsigned: true })
+  seed: number;
+
+  @Column({ name: "spec", type: "json", nullable: true })
+  spec: GeneratedTeamSpec | null;
+}

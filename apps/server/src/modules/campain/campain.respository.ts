@@ -4,8 +4,17 @@ import { InjectRepository } from "@nestjs/typeorm/dist/common/typeorm.decorators
 import { CampainEntity } from "./entities/campain.entity";
 import { CampainMatchEntity } from "./entities/campain-match.entity";
 import { ECampainType } from "./enum/campain-type.enum";
+import { In } from "typeorm";
 import { TeamEntity } from "../team/entities/team.entity";
 import { ETeamType } from "../team/enums/team-type.enum";
+import { ETeamFormation } from "../team/enums/team-formation.enum";
+import { CountryEntity } from "../reference/entities/country.entity";
+import { GeneratedTeamEntity, type GeneratedTeamSpec } from "./entities/generated-team.entity";
+import type { CampainMode } from "./entities/campain.entity";
+import { buildGeneratedTeamTemplate } from "./generated-team.util";
+
+/** Level given to a played stage that left story.md (far past every real stage). */
+const ORPHAN_STAGE_LEVEL = 100_000;
 
 @Injectable()
 export class CampainRepository {
@@ -18,6 +27,12 @@ export class CampainRepository {
 
     @InjectRepository(TeamEntity)
     private readonly teamRepository: Repository<TeamEntity>,
+
+    @InjectRepository(GeneratedTeamEntity)
+    private readonly generatedTeamRepository: Repository<GeneratedTeamEntity>,
+
+    @InjectRepository(CountryEntity)
+    private readonly countryRepository: Repository<CountryEntity>,
   ) {}
 
   /**
@@ -46,12 +61,192 @@ export class CampainRepository {
       ]);
   }
 
+  /** The old 10-stage campaign only (logic.md 1.7 T7: tour / story have their own lists). */
   async getListCampainByTeamId(teamId: number) {
     return this.campainWithMatches()
       .where("campain.teamId = :teamId", { teamId })
+      .andWhere("campain.mode = :mode", { mode: "normal" })
       .orderBy("campain.id", "ASC")
       .addOrderBy("campainMatch.level", "ASC")
       .getMany();
+  }
+
+  /** logic.md 1.7 / 1.8: a team's tour countries or story chapters with their stages. */
+  async getModeCampains(teamId: number, mode: CampainMode): Promise<CampainEntity[]> {
+    return this.campainWithMatches()
+      .where("campain.teamId = :teamId", { teamId })
+      .andWhere("campain.mode = :mode", { mode })
+      .orderBy("campain.id", "ASC")
+      .addOrderBy("campainMatch.level", "ASC")
+      .getMany();
+  }
+
+  async findTeamById(teamId: number): Promise<TeamEntity | null> {
+    return this.teamRepository.findOne({ where: { id: teamId } });
+  }
+
+  async findCountriesBySlugs(slugs: string[]): Promise<CountryEntity[]> {
+    if (!slugs.length) return [];
+    return this.countryRepository.find({ where: { slug: In(slugs) } });
+  }
+
+  async findGeneratedTeams(keys: string[]): Promise<GeneratedTeamEntity[]> {
+    if (!keys.length) return [];
+    return this.generatedTeamRepository.find({ where: { key: In(keys) } });
+  }
+
+  /**
+   * logic.md 1.7 T5: the BOT `teams` row and `generated_teams` row of a
+   * generated opponent. Shared by every user; created once, updated when a
+   * story stage's spec changes. Safe when two requests race (unique key).
+   */
+  async ensureGeneratedTeam(input: {
+    key: string;
+    kind: "tour" | "story";
+    name: string;
+    countryId: number | null;
+    imgUrl: string | null;
+    seed: number;
+    spec: GeneratedTeamSpec;
+  }): Promise<GeneratedTeamEntity> {
+    const existing = await this.generatedTeamRepository.findOne({ where: { key: input.key } });
+    const template = buildGeneratedTeamTemplate({ seed: input.seed, spec: input.spec });
+    const teamFields = {
+      teamName: input.name,
+      imgUrl: input.imgUrl,
+      formation: template.formation ?? ETeamFormation.F442,
+      passRatio: template.passRatio,
+      shotRatio: template.shotRatio,
+      pressure: template.pressure,
+      mentality: template.mentality,
+      defensiveWidth: template.defensiveWidth,
+      defensiveDepth: template.defensiveDepth,
+      buildUpPlay: template.buildUpPlay,
+      chanceCreation: template.chanceCreation,
+      attackingWidth: template.attackingWidth,
+      playersInBox: template.playersInBox,
+      corners: template.corners,
+      freeKicks: template.freeKicks,
+    } satisfies Partial<TeamEntity>;
+
+    if (existing) {
+      const changed =
+        existing.strength !== input.spec.strength ||
+        existing.seed !== input.seed ||
+        JSON.stringify(existing.spec ?? null) !== JSON.stringify(input.spec);
+      if (changed) {
+        await this.generatedTeamRepository.update(existing.id, {
+          strength: input.spec.strength,
+          seed: input.seed,
+          spec: input.spec,
+          countryId: input.countryId,
+        });
+        await this.teamRepository.update(existing.teamId, teamFields);
+        return Object.assign(existing, {
+          strength: input.spec.strength,
+          seed: input.seed,
+          spec: input.spec,
+          countryId: input.countryId,
+        });
+      }
+      return existing;
+    }
+
+    try {
+      return await this.generatedTeamRepository.manager.transaction(async (manager) => {
+        const team = await manager.save(
+          manager.create(TeamEntity, { ...teamFields, type: ETeamType.BOT, userId: null as unknown as number }),
+        );
+        return manager.save(
+          manager.create(GeneratedTeamEntity, {
+            key: input.key,
+            teamId: team.id,
+            kind: input.kind,
+            countryId: input.countryId,
+            strength: input.spec.strength,
+            seed: input.seed,
+            spec: input.spec,
+          }),
+        );
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code !== "ER_DUP_ENTRY") throw error;
+      const raced = await this.generatedTeamRepository.findOne({ where: { key: input.key } });
+      if (!raced) throw error;
+      return raced;
+    }
+  }
+
+  /**
+   * logic.md 1.7 T7 / 1.8 S9: the campaign of one tour country or story chapter
+   * for a team, with its stages. Idempotent; missing stages are added and the
+   * stages nobody has played yet follow the current spec (order, reward, opponent).
+   */
+  async ensureModeCampain(input: {
+    teamId: number;
+    mode: Exclude<CampainMode, "normal">;
+    countryId: number | null;
+    chapterKey: string | null;
+    stages: Array<{ level: number; competitorId: number; reward: number; stageKey: string }>;
+  }): Promise<CampainEntity> {
+    const where =
+      input.mode === "tour"
+        ? { teamId: input.teamId, mode: input.mode, countryId: input.countryId }
+        : { teamId: input.teamId, mode: input.mode, chapterKey: input.chapterKey };
+    let campain = await this.repository.findOne({ where });
+    if (!campain) {
+      campain = await this.repository.save(
+        this.repository.create({
+          teamId: input.teamId,
+          type: ECampainType.NORMAL,
+          mode: input.mode,
+          countryId: input.countryId,
+          chapterKey: input.chapterKey,
+          level: 1,
+        }),
+      );
+    }
+
+    const existing = await this.campainMatchRepository
+      .createQueryBuilder("campainMatch")
+      .leftJoin("campainMatch.match", "match")
+      .addSelect(["match.id"])
+      .where("campainMatch.campain_id = :campainId", { campainId: campain.id })
+      .getMany();
+    const byKey = new Map(existing.map((item) => [item.stageKey ?? "", item]));
+    const toCreate: CampainMatchEntity[] = [];
+    for (const stage of input.stages) {
+      const current = byKey.get(stage.stageKey);
+      if (!current) {
+        toCreate.push(
+          this.campainMatchRepository.create({
+            campainId: campain.id,
+            level: stage.level,
+            competitorId: stage.competitorId,
+            matchReward: stage.reward,
+            stageKey: stage.stageKey,
+          }),
+        );
+        continue;
+      }
+      const played = Boolean(current.match?.id);
+      const update: Partial<CampainMatchEntity> = {};
+      if (current.level !== stage.level) update.level = stage.level;
+      if (!played && current.matchReward !== stage.reward) update.matchReward = stage.reward;
+      if (!played && current.competitorId !== stage.competitorId) update.competitorId = stage.competitorId;
+      if (Object.keys(update).length) await this.campainMatchRepository.update(current.id, update);
+    }
+    // A stage removed from story.md must not keep its level: an unplayed one is
+    // deleted, a played one (it has a match) is moved past every real stage.
+    const wanted = new Set(input.stages.map((stage) => stage.stageKey));
+    for (const orphan of existing.filter((item) => !wanted.has(item.stageKey ?? ""))) {
+      if (!orphan.match?.id) await this.campainMatchRepository.delete(orphan.id);
+      else if (orphan.level < ORPHAN_STAGE_LEVEL) {
+        await this.campainMatchRepository.update(orphan.id, { level: ORPHAN_STAGE_LEVEL + orphan.id });
+      }
+    }
+    if (toCreate.length) await this.campainMatchRepository.save(toCreate);
+    return campain;
   }
 
   async createCompainNormal(teamId: number): Promise<CampainMatchEntity[]> {
@@ -97,6 +292,8 @@ export class CampainRepository {
     return this.campainWithMatches()
       .where("campain.teamId = :teamId", { teamId })
       .andWhere("campain.type = :type", { type })
+      // Tour and story campaigns share type NORMAL; only the old campaign counts here.
+      .andWhere("campain.mode = :mode", { mode: "normal" })
       .getOne();
   }
 }

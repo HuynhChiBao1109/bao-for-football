@@ -1,0 +1,95 @@
+<!--
+  MẪU (SAMPLE) – chế độ Story (logic.md 1.8).
+  Server chỉ dùng file này khi story.md chưa có chương hợp lệ nào.
+  Đây không phải câu chuyện thật của game: thay bằng câu chuyện của bạn trong story.md.
+
+  ĐỊNH DẠNG
+  # Chương N: Tên chương              ← mỗi chương một dòng "#"
+  ## Màn M: Tên màn                    ← mỗi màn một dòng "##" (một trận)
+  ```man                               ← khối thiết lập của màn, các dòng "khoá: giá trị"
+  doi_thu: tu_sinh                     ← tu_sinh, hoặc "tour <quốc gia> <số đội>" (vd: tour vietnam 3)
+  ten_doi: Học viện Sao Đỏ             ← (tu_sinh) tên đội
+  quoc_gia: vietnam                    ← (tu_sinh) tên cầu thủ theo nước: vietnam, thailand, japan,
+                                          south-korea, netherlands, portugal, germany, brazil
+  suc_manh: 58                         ← (tu_sinh) 30–99, mức chỉ số trung bình
+  so_do: 4-3-3                         ← (tu_sinh) 4-4-2, 4-3-3, 3-5-2, 3-4-3, 4-5-1, 5-4-1
+  ngoi_sao: Loki                       ← (tu_sinh) cầu thủ trong bảng players đá cho đối thủ, cách nhau dấu phẩy
+  ket_qua: thang                       ← thang (mặc định) | khong_thua
+  cach_biet: 2                         ← thắng cách biệt ít nhất N bàn
+  giu_sach_luoi: co                    ← không để thủng lưới
+  ghi_ban_toi_thieu: 2                 ← đội bạn ghi ít nhất N bàn
+  nguoi_ghi_ban: Loki                  ← cầu thủ của bạn phải ghi bàn
+  nguoc_dong: co                       ← bị dẫn trước rồi vẫn thắng
+  thuong: 1500000                      ← tiền thưởng lần đầu đạt (vd 1500000, 1.5tr)
+  the: training_card_s                 ← thẻ huấn luyện thưởng thêm: training_card_s / _m / _l
+  ma: tran-mo-man                      ← (tuỳ chọn) mã cố định của màn, giữ tiến độ khi đổi thứ tự
+  ```
+  ### Mở đầu                           ← văn bản trước trận
+  ### Thắng                            ← văn bản khi đạt mục tiêu
+  ### Thua                             ← văn bản khi chưa đạt
+
+  Màn viết sai sẽ bị bỏ qua và hiện trong danh sách lỗi ở Story popup.
+-->
+
+# Chương 1: Mẫu – Ngày đầu tiên
+
+## Màn 1: Trận làm quen
+
+```man
+doi_thu: tu_sinh
+ten_doi: Đội Mẫu Sao Trắng
+quoc_gia: vietnam
+suc_manh: 52
+ket_qua: thang
+thuong: 1000000
+```
+
+### Mở đầu
+(MẪU) Một trận giao hữu nhẹ nhàng để làm quen đội hình. Chỉ cần thắng.
+
+### Thắng
+(MẪU) Khởi đầu suôn sẻ. Màn tiếp theo đã mở.
+
+### Thua
+(MẪU) Chưa thắng được. Chỉnh lại đội hình rồi đá lại.
+
+## Màn 2: Giữ sạch lưới
+
+```man
+doi_thu: tour vietnam 2
+ket_qua: thang
+giu_sach_luoi: co
+thuong: 1500000
+```
+
+### Mở đầu
+(MẪU) Gặp lại một đội trong chuyến du đấu Việt Nam. Lần này phải thắng mà không để thủng lưới.
+
+### Thắng
+(MẪU) Hàng thủ chắc chắn. Đi tiếp.
+
+### Thua
+(MẪU) Hoặc chưa thắng, hoặc đã để thủng lưới. Đá lại.
+
+## Màn 3: Đối thủ mạnh hơn
+
+```man
+doi_thu: tu_sinh
+ten_doi: Đội Mẫu Hổ Đen
+quoc_gia: japan
+suc_manh: 60
+so_do: 4-3-3
+ket_qua: thang
+ghi_ban_toi_thieu: 2
+thuong: 2000000
+the: training_card_s
+```
+
+### Mở đầu
+(MẪU) Đối thủ mạnh hơn. Thắng và ghi ít nhất 2 bàn.
+
+### Thắng
+(MẪU) Xong chương mẫu. Thêm thẻ huấn luyện Đồng vào kho.
+
+### Thua
+(MẪU) Chưa đạt mục tiêu. Đá lại khi đã sẵn sàng.

@@ -256,7 +256,7 @@
 
 .club-dashboard__hub {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
   width: min(100%, 1240px);
   margin: 0 auto;
@@ -1422,6 +1422,16 @@
   display: none;
 }
 
+/* Shop (ShopPage inside the modal). Its hero stays because it shows the
+   budget; only its "Shop" title goes, the modal head already says it. */
+.club-popup--shop {
+  padding: 20px 24px 24px;
+}
+
+.club-popup--shop > :first-child > .game-panel--accent:first-child h2 {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ */
 /* Training room                                                       */
 /* ------------------------------------------------------------------ */
@@ -1781,7 +1791,7 @@
 
 @media (max-width: 1100px) {
   .club-dashboard__hub {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .club-hub-card {
@@ -1898,6 +1908,11 @@
     gap: 8px;
   }
 
+  /* Seven cards in two columns: the last one takes the whole row. */
+  .club-hub-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
   .club-hub-card {
     gap: 10px;
     min-height: 128px;
@@ -1936,7 +1951,8 @@
   }
 
   .club-popup,
-  .club-popup--gacha {
+  .club-popup--gacha,
+  .club-popup--shop {
     padding: 14px;
   }
 

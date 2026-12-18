@@ -85,11 +85,13 @@
 
 | Chế độ | Trạng thái | Lối vào |
 |---|---|---|
-| **Campaign vs AI** | ✅ Hoạt động. Đây là chế độ thi đấu duy nhất có thật | Nút "Campaign" ở Club hub, hoặc `/match/ai` |
+| **Du đấu giao hữu theo quốc gia** (1.7) | 🆕 Thay Campaign 10 màn trên UI | Nút "Campaign" ở Club hub |
+| **Story** (1.8) | 🆕 Nội dung lấy từ `story.md` (người dùng đang viết) | Nút "Story" ở Club hub |
+| **Campaign vs AI** (10 màn cũ) | Dữ liệu cũ giữ nguyên, không còn hiện trên Club hub | `/match/ai` |
 | **Xem trận trực tiếp** | ✅ Hoạt động (dùng cho Campaign) | `/match/live/:matchId`, mở dạng modal |
 | **Training Room** (sân tập) | ⚠️ Server và client đã làm xong nhưng **không có nút mở** trong UI | Không vào được |
 | **PvP** | ⛔ Placeholder ("Đang cập nhật"), không có module server | `/match/pvp` |
-| **Shop** | ⛔ Placeholder (`ComingSoonPopup`) | Club hub |
+| **Shop** | ✅ Hoạt động (5.9) | Club hub, `/shop` |
 | **Tournament** (`tourment`) | ⛔ Module rỗng. Entity chỉ có `id` và bị đặt nhầm tên class `TeamEntity` | — |
 | **League / Championship** | ⛔ Chỉ có hằng số route, chưa đăng ký route nào | — |
 | **Gacha** | ✅ Hoạt động | Club hub, `/gacha` |
@@ -148,6 +150,39 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 - Mỗi ngày (theo múi giờ Asia/Bangkok) nhận tối đa 1 lần. Không cần nhận liên tục.
 - Chu kỳ chỉ chạy một lần, không lặp lại.
 - Đã sở hữu cầu thủ thưởng thì bỏ qua.
+
+### 1.7 Du đấu giao hữu theo quốc gia
+
+> Đặc tả viết trước khi code (2026-12-18). Thay Campaign 10 màn trên Club hub: đội của bạn đi du đấu từng quốc gia, mỗi nước 5–10 đội, thắng thì nhận thưởng.
+
+| Mã | Luật |
+|---|---|
+| T1 | **8 quốc gia, theo thứ tự:** Việt Nam (5 đội), Thái Lan (6), Nhật Bản (6), Hàn Quốc (7), Hà Lan (8), Bồ Đào Nha (8), Đức (9), Brazil (10). Tổng 59 đội. Cờ và tên lấy từ bảng `countries` (theo slug) |
+| T2 | **Mở khoá quốc gia:** nước đầu mở sẵn; nước sau mở khi đã thắng hết các đội của nước trước (kể cả đội trùm) |
+| T3 | **Trong một nước:** đá lần lượt; thắng mới mở đội kế; hoà hoặc thua thì đá lại (như Campaign cũ) |
+| T4 | **Sức mạnh đối thủ** (mức chỉ số trung bình của đội): nước thứ k (0–7) có nền 56 + 4,5k. Đội thường thứ j (0 … n−2) mạnh dần tới nền + 6; đội cuối là **đội trùm** = nền + 9 (tối đa 95). Thẻ đội hiện "sức mạnh" để người chơi so với OVR đội mình |
+| T5 | **Đội hình đối thủ sinh tự động, cố định** (seed theo quốc gia + số thứ tự): sơ đồ, chiến thuật, chỉ số theo vai trò như bộ đội mô phỏng (`sim-roster`), tên cầu thủ theo quốc gia, tên đội theo thành phố. Không thêm cầu thủ vào bảng `players`: mỗi đối thủ chỉ là 1 dòng `teams` (BOT, không chủ) + 1 dòng `generated_teams`; cầu thủ được sinh lúc vào trận, với id dành riêng (từ 800.000.000) để không trùng cầu thủ thật. Đội thường có tỉ lệ skill thấp (10 %), đội trùm 35 % |
+| T6 | **Thưởng thắng (lần đầu):** (0,8 + 0,45k) triệu × (1 + 0,12j), đội trùm × 2, làm tròn 100.000. **Xong một nước:** thêm (2 + 1,5k) triệu và 1 thẻ huấn luyện (Đồng cho 3 nước đầu, Bạc cho 3 nước giữa, Vàng cho 2 nước cuối). Mọi thưởng chỉ trả một lần |
+| T7 | **Dữ liệu:** dùng lại `campains` / `campain_matches`. Mỗi nước của một đội là một `campains` với `mode = 'tour'`, `country_id`; mỗi đối thủ là một `campain_matches` (`level` = thứ tự, `stage_key`). Campaign 10 màn cũ (`mode = 'normal'`) giữ nguyên dữ liệu, chỉ không hiện trên Club hub |
+| T8 | EXP cầu thủ cộng như mọi trận (5.8) |
+
+**Ước lượng tổng thưởng:** Việt Nam ≈ 6 triệu + 2 triệu + thẻ Đồng; Brazil ≈ 66 triệu + 12,5 triệu + thẻ Vàng; cả 8 nước ≈ 300 triệu.
+
+### 1.8 Chế độ Story
+
+> Đặc tả viết trước khi code (2026-12-18). Nội dung do người dùng viết trong `story.md` (đang phát triển). Code chỉ đọc file đó; khi file còn trống thì hiện chương mẫu trong `story.sample.md` (đánh dấu "Mẫu").
+
+| Mã | Luật |
+|---|---|
+| S1 | **Cấu trúc:** chương → màn; mỗi màn là một trận |
+| S2 | **Nguồn:** server đọc `story.md` (biến môi trường `STORY_FILE` nếu có), đọc lại khi file đổi. Màn sai định dạng bị bỏ qua và được liệt kê trong danh sách lỗi (API trả về, Story popup hiện ra) |
+| S3 | **Định dạng:** `# Chương N: Tên chương`, rồi mỗi màn `## Màn M: Tên màn` kèm một khối ` ```man ` gồm các dòng `khoá: giá trị`, sau đó các phần `### Mở đầu`, `### Thắng`, `### Thua` (văn bản tự do). Hướng dẫn đầy đủ ở đầu `story.sample.md` |
+| S4 | **Đối thủ:** `doi_thu: tour vietnam 3` (dùng lại đội du đấu thứ 3 của Việt Nam), hoặc tự sinh với `suc_manh`, `ten_doi`, `quoc_gia`, `so_do` (vd 4-3-3), `ngoi_sao` (tên cầu thủ trong bảng `players`, ví dụ cầu thủ đặc biệt, được xếp vào đúng vị trí của họ) |
+| S5 | **Mục tiêu (v1, phải đạt tất cả):** `ket_qua: thang` (mặc định) hoặc `khong_thua`; `cach_biet: N` (thắng cách biệt ≥ N); `giu_sach_luoi: co`; `ghi_ban_toi_thieu: N`; `nguoi_ghi_ban: <tên cầu thủ của bạn>`; `nguoc_dong: co` (bị dẫn trước rồi vẫn thắng) |
+| S6 | **Mở khoá:** màn đầu của chương đầu mở sẵn; đạt mục tiêu mới mở màn kế; xong chương mới mở chương kế. Chưa đạt thì đá lại. Màn đã qua vẫn đá lại được ("Đá lại") nhưng thưởng chỉ trả lần đầu |
+| S7 | **Thưởng (lần đầu đạt):** `thuong: <số tiền>` vào ngân sách, `the: training_card_s / _m / _l` (tuỳ chọn) |
+| S8 | **Văn bản:** "Mở đầu" hiện trước trận; sau trận hiện "Thắng" nếu đạt mục tiêu, "Thua" nếu chưa |
+| S9 | **Dữ liệu:** mỗi chương của một đội là một `campains` với `mode = 'story'`, `chapter_key`; mỗi màn là một `campain_matches` với `stage_key`. Thêm màn mới vào `story.md` thì lần mở sau tự tạo thêm |
 
 ---
 

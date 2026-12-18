@@ -6,11 +6,23 @@ import { TeamEntity } from "../team/entities/team.entity";
 import { CampainRepository } from "./campain.respository";
 import { CampainController } from "./campain.controller";
 import { CampainService } from "./campain.service";
+import { GameModesService } from "./game-modes.service";
 import { ClubEntity } from "../reference/entities/club.entity";
+import { CountryEntity } from "../reference/entities/country.entity";
+import { GeneratedTeamEntity } from "./entities/generated-team.entity";
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CampainEntity, CampainMatchEntity, TeamEntity, ClubEntity])],
+  imports: [
+    TypeOrmModule.forFeature([
+      CampainEntity,
+      CampainMatchEntity,
+      TeamEntity,
+      ClubEntity,
+      CountryEntity,
+      GeneratedTeamEntity,
+    ]),
+  ],
   controllers: [CampainController],
-  providers: [CampainService, CampainRepository],
+  providers: [CampainService, GameModesService, CampainRepository],
 })
 export class CampainModule {}

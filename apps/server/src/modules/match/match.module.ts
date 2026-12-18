@@ -14,6 +14,7 @@ import { CampainMatchEntity } from "../campain/entities/campain-match.entity";
 import { TeamFormationEntity } from "../team/entities/team-formatition.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
+import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { SocketModule } from "../socket/socket.module";
 import { RedisModule } from "../redis/redis.module";
 import { PlayerModule } from "../player/player.module";
@@ -35,6 +36,7 @@ import { PlayerModule } from "../player/player.module";
       UserPlayerEntity,
       UserPlayerSkillEntity,
       PlayerEntity,
+      GeneratedTeamEntity,
     ]),
   ],
   controllers: [MatchController],

@@ -13,11 +13,8 @@ import {
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Banner } from '../components/feedback';
 import { TacticsControls } from '../components/TacticsControls';
-import {
-  getCampaignMatchAccess,
-  useCampainMatches,
-  useCreateCompainNormal,
-} from '../hooks/useAiCampaign';
+import { StoryPopup } from '../components/modes/StoryPopup';
+import { TourPopup } from '../components/modes/TourPopup';
 import { useAuth } from '../hooks/useAuth';
 import { usePlayerCards } from '../hooks/usePlayerCards';
 import { useSession } from '../hooks/useSession';
@@ -38,26 +35,24 @@ import { DEFAULT_CLUB_IMAGE } from '../lib/referenceImage';
 import { DEFAULT_TACTICS } from '../lib/tactics';
 import { ROUTES } from '../routes';
 import { GachaPage } from './GachaPage';
+import { ShopPage } from './ShopPage';
 import { PlayerDetailPopup } from './PlayerDetailPage';
-import { TacticsPopup } from './TacticsPage';
 import { DailyLoginPopup } from '../components/daily-login/DailyLoginPopup';
 import { BallParts } from '../components/match/BallSphere';
 import {
-  CheckIcon,
+  BookIcon,
   CloseIcon,
   FormationIcon,
   GiftIcon,
-  LockIcon,
+  GlobeIcon,
   MoveIcon,
   PowerIcon,
   ResetIcon,
   ScoutIcon,
   ShopIcon,
   VersusIcon,
-  WhistleIcon,
 } from '../components/icons';
 import type {
-  CampaignMatch,
   MatchPitchPlayer,
   MatchSnapshot,
   Tactics,
@@ -68,6 +63,7 @@ import './ClubPage.css';
 
 type ClubModal =
   | 'campaign'
+  | 'story'
   | 'lineup'
   | 'gacha'
   | 'pvp'
@@ -263,9 +259,10 @@ export function ClubPage() {
 
   useEffect(() => {
     const routeState = location.state as { openClubModal?: ClubModal } | null;
-    if (routeState?.openClubModal !== 'campaign') return;
+    const reopen = routeState?.openClubModal;
+    if (reopen !== 'campaign' && reopen !== 'story') return;
 
-    setActiveModal('campaign');
+    setActiveModal(reopen);
     navigate(ROUTES.club, { replace: true, state: null });
   }, [location.state, navigate]);
 
@@ -314,12 +311,19 @@ export function ClubPage() {
       modal: 'lineup',
     },
     {
-      label: 'Campaign',
-      eyebrow: 'Đấu với AI',
-      description: 'Thắng từng trận để mở khoá trận tiếp theo.',
-      icon: <WhistleIcon />,
+      label: 'Du đấu',
+      eyebrow: 'Giao hữu theo quốc gia',
+      description: 'Thắng từng đội của mỗi nước để nhận thưởng và mở nước kế tiếp.',
+      icon: <GlobeIcon />,
       modal: 'campaign',
       tone: 'red',
+    },
+    {
+      label: 'Story',
+      eyebrow: 'Cốt truyện',
+      description: 'Đá từng màn theo câu chuyện, đạt mục tiêu để qua màn.',
+      icon: <BookIcon />,
+      modal: 'story',
     },
     {
       label: 'PvP',
@@ -331,11 +335,10 @@ export function ClubPage() {
     },
     {
       label: 'Shop',
-      eyebrow: 'Sắp ra mắt',
-      description: 'Mua vật phẩm cho đội.',
+      eyebrow: 'Thẻ huấn luyện',
+      description: 'Mua thẻ huấn luyện cộng EXP cho cầu thủ.',
       icon: <ShopIcon />,
       modal: 'shop',
-      tone: 'soon',
     },
     {
       label: 'Gacha',
@@ -439,7 +442,9 @@ export function ClubPage() {
           onClose={() => setActiveModal(null)}
         >
           {activeModal === 'campaign' ? (
-            <CampaignPopup teamId={Number(team.id)} />
+            <TourPopup teamId={Number(team.id)} />
+          ) : activeModal === 'story' ? (
+            <StoryPopup teamId={Number(team.id)} />
           ) : activeModal === 'daily-login' ? (
             <DailyLoginPopup
               status={dailyLogin.data}
@@ -455,7 +460,9 @@ export function ClubPage() {
           ) : activeModal === 'pvp' ? (
             <ComingSoonPopup feature="PvP" />
           ) : activeModal === 'shop' ? (
-            <ComingSoonPopup feature="Shop" />
+            <div className="club-popup club-popup--shop">
+              <ShopPage />
+            </div>
           ) : (
             <TrainingPopup />
           )}
@@ -467,7 +474,8 @@ export function ClubPage() {
 
 function getClubModalTitle(modal: Exclude<ClubModal, null>) {
   if (modal === 'daily-login') return 'Điểm danh 7 ngày';
-  if (modal === 'campaign') return 'Campaign';
+  if (modal === 'campaign') return 'Du đấu giao hữu';
+  if (modal === 'story') return 'Story';
   if (modal === 'lineup') return 'Đội hình';
   if (modal === 'gacha') return 'Gacha';
   if (modal === 'pvp') return 'PvP';
@@ -477,7 +485,7 @@ function getClubModalTitle(modal: Exclude<ClubModal, null>) {
 
 function getClubModalTone(modal: Exclude<ClubModal, null>) {
   if (modal === 'daily-login') return 'gold';
-  if (modal === 'campaign' || modal === 'lineup') return 'red';
+  if (modal === 'campaign' || modal === 'story' || modal === 'lineup') return 'red';
   if (modal === 'gacha' || modal === 'shop') return 'gold';
   return 'cyan';
 }
@@ -524,128 +532,9 @@ function ComingSoonPopup({ feature }: { feature: 'PvP' | 'Shop' }) {
         </span>
         <span>{feature}</span>
         <strong>Đang cập nhật</strong>
-        <p>Tính năng này đang được hoàn thiện. Trong lúc chờ, hãy thử Campaign.</p>
+        <p>Tính năng này đang được hoàn thiện. Trong lúc chờ, hãy thử Du đấu hoặc Story.</p>
       </div>
     </div>
-  );
-}
-
-function CampaignPopup({ teamId }: { teamId: number }) {
-  const { data: matches = [], isLoading, isFetching, error, refetch } = useCampainMatches(teamId);
-  const createCampaign = useCreateCompainNormal();
-  const [bootstrapping, setBootstrapping] = useState(false);
-  const [initAttempted, setInitAttempted] = useState(false);
-  const [selectedCampaignMatchId, setSelectedCampaignMatchId] = useState<string>('');
-
-  useEffect(() => {
-    setInitAttempted(false);
-  }, [teamId]);
-
-  useEffect(() => {
-    if (!teamId || isLoading || isFetching || initAttempted || matches.length > 0) return;
-    setInitAttempted(true);
-    setBootstrapping(true);
-    createCampaign
-      .mutateAsync({ teamId })
-      .then(() => refetch())
-      .finally(() => setBootstrapping(false));
-  }, [createCampaign, initAttempted, isFetching, isLoading, matches.length, refetch, teamId]);
-
-  const totalReward = useMemo(
-    () => matches.reduce((sum, item) => sum + Number(item.matchReward ?? 0), 0),
-    [matches],
-  );
-  const campaignLevel = useMemo(
-    () =>
-      matches.reduce(
-        (max, item) => Math.max(max, Number(item.campainLevel ?? item.campain?.level ?? 1)),
-        1,
-      ),
-    [matches],
-  );
-
-  return (
-    <div className="club-popup club-popup--campaign">
-      <div className="club-popup__stats">
-        <MiniStat label="Số trận" value={matches.length} />
-        <MiniStat label="Tổng thưởng" value={totalReward.toLocaleString()} tone="gold" />
-        <MiniStat label="Chế độ" value="Thường" />
-      </div>
-
-      {error ? <Banner text={(error as Error).message} tone="error" /> : null}
-      {isLoading || bootstrapping ? (
-        <div className="club-popup__loading" role="status">Đang khởi tạo Campaign...</div>
-      ) : (
-        <div className="club-campaign-list">
-          {matches.map((match) => (
-            <CampaignPopupCard
-              key={String(match.id)}
-              match={match}
-              campaignLevel={campaignLevel}
-              onStart={async () => {
-                setSelectedCampaignMatchId(String(match.id));
-              }}
-            />
-          ))}
-        </div>
-      )}
-      {selectedCampaignMatchId ? (
-        <TacticsPopup
-          campaignMatchId={selectedCampaignMatchId}
-          onClose={() => setSelectedCampaignMatchId('')}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-function CampaignPopupCard({
-  match,
-  campaignLevel,
-  isStarting,
-  onStart,
-}: {
-  match: CampaignMatch;
-  campaignLevel: number;
-  isStarting?: boolean;
-  onStart: () => Promise<void>;
-}) {
-  const clubName = match.competitor?.name || `BOT #${String(match.competitorId ?? '-')}`;
-  const level = Number(match.level ?? 0);
-  const { isCleared, isLocked, mustRetry } = getCampaignMatchAccess(match, campaignLevel);
-
-  return (
-    <article className="club-campaign-card" data-locked={isLocked} data-cleared={isCleared}>
-      <span>
-        Trận {level} ·{' '}
-        {isCleared ? 'Đã thắng' : isLocked ? 'Chưa mở' : mustRetry ? 'Đá lại' : 'Đang mở'}
-      </span>
-      <strong>{clubName}</strong>
-      <p>
-        Thưởng <b>{Number(match.matchReward ?? 0).toLocaleString()}</b>
-      </p>
-      <button
-        type="button"
-        disabled={isStarting || isLocked || isCleared}
-        title={isLocked ? `Thắng trận ${level - 1} để mở khoá` : undefined}
-        onClick={() => void onStart()}
-      >
-        {isCleared ? (
-          <CheckIcon size={16} />
-        ) : isLocked ? (
-          <LockIcon size={16} />
-        ) : null}
-        {isCleared
-          ? 'Đã thắng'
-          : isLocked
-            ? 'Chưa mở khoá'
-            : isStarting
-              ? 'Đang vào trận...'
-              : mustRetry
-                ? 'Đá lại trận'
-                : 'Bắt đầu trận'}
-      </button>
-    </article>
   );
 }
 
@@ -1879,15 +1768,6 @@ function TrainingSkillOverlay({ snapshot }: { snapshot: MatchSnapshot }) {
         <span>Kích hoạt skill</span>
         <strong>{skillName(skill)}</strong>
       </div>
-    </div>
-  );
-}
-
-function MiniStat({ label, value, tone }: { label: string; value: ReactNode; tone?: 'gold' }) {
-  return (
-    <div className="club-mini-stat" data-tone={tone}>
-      <span>{label}</span>
-      <strong>{value}</strong>
     </div>
   );
 }

@@ -958,6 +958,28 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Đo: `speed26.js` (tốc độ theo vai trò / tình huống), batch 200 trận A/B bật / tắt.
 - Làm lại (phản hồi "nhanh bất thường và liên tục quá"): nước rút theo đợt có hồi sức, trạng thái `sprintBurst` mang qua nhịp (`MatchRenderPlayer`, `PositionState`, `extractPositionState`); `getInvolvedPace` trả `{ pace, burst }`; người hỗ trợ gần bóng chỉ "drive" khi đích xa; giữ 30 % đà khi tới đích chỉ cho người đang nước rút. Tiền vệ cường độ cao 27,7 % → 16,9 % (tắt MS 12,0 %), ≥ 3 người một đội cùng chạy nhanh 33,7 % → 14,5 %. Test `match-involved-pace` (8); `match-rebound` "shooter follows in" bỏ qua cả khi đồng đội chơi ngay bóng bật ra.
 
+## Phase 27 – Du đấu giao hữu theo quốc gia
+
+> Đặc tả: logic.md 1.7 (T1–T8).
+
+- DB (migration `1788009600000-AddGameModes`, chưa chạy, không đổi ENUM nào): `campains.mode` (varchar, mặc định `normal`), `campains.country_id`, `campains.chapter_key`; `campain_matches.stage_key`; bảng mới `generated_teams` (`key` duy nhất, `team_id`, `kind`, `country_id`, `strength`, `seed`, `spec` JSON).
+- `campain/tour.config.ts`: 8 quốc gia, số đội, công thức sức mạnh và thưởng (T4, T6), tên đội / cầu thủ theo quốc gia.
+- `campain/generated-team.util.ts`: sinh đối thủ cố định từ `createSimTeam` (T5), id cầu thủ dành riêng.
+- `campain.service.ts` / controller: `GET /campains/team/:teamId/tour`, `POST /campains/team/:teamId/tour/:countryId` (tạo đội đối thủ và các màn khi mở nước, idempotent).
+- `match.service.ts`: `buildKickoffLineups` sinh đội hình cho đội tự sinh; hoàn thành nước cuối cùng → thưởng thêm + thẻ (T6) trong cùng giao dịch với tiến độ.
+- Web: `components/modes/TourPopup.tsx` thay `CampaignPopup` trên Club hub (danh sách nước → đội → `TacticsPopup`).
+- Test: `test/game-modes.test.js` (sinh đội cố định, sức mạnh tăng dần, mở khoá, thưởng một lần).
+
+## Phase 28 – Chế độ Story
+
+> Đặc tả: logic.md 1.8 (S1–S9).
+
+- `campain/story.parser.ts`: đọc định dạng `story.md` (S3), báo lỗi từng màn; `story.objective.ts`: kiểm tra mục tiêu (S5); `story.catalogue.ts`: nạp file (theo thời gian sửa), dùng `story.sample.md` khi `story.md` trống.
+- `campain.service.ts` / controller: `GET /campains/team/:teamId/story`, `POST /campains/team/:teamId/story/:chapterKey`.
+- `match.service.ts`: màn Story qua khi đạt mục tiêu (thay "thắng"), thưởng tiền + thẻ (S7).
+- Web: `components/modes/StoryPopup.tsx` (chương → màn, văn bản mở đầu / thắng / thua, mục tiêu, thưởng, đá lại); nút "Story" trên Club hub.
+- Test: parser (đúng / sai định dạng), mục tiêu, tiến độ.
+
 ---
 
 ## 8. Lộ trình đề xuất

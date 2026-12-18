@@ -799,10 +799,13 @@ export type MatchState = {
     id: number | string;
     level: number;
     matchReward: number | string;
+    /** logic.md 1.7 / 1.8: "tour:vietnam:3", "story:chuong-1/man-2". */
+    stageKey?: string | null;
     campain?: {
       id: number | string;
       level: number;
       teamId?: number | string;
+      mode?: GameMode;
     };
   };
 };
@@ -822,6 +825,98 @@ export type CampaignCompletion = {
   nextStageUnlocked: boolean;
   campaignCompleted: boolean;
   rewardGranted: number;
+  /** logic.md 1.7 / 1.8 */
+  mode?: GameMode;
+  stageKey?: string | null;
+  objectiveChecks?: StoryObjectiveCheck[] | null;
+  stageTitle?: string | null;
+  storyText?: string | null;
+  bonusGranted?: number;
+  itemGranted?: string | null;
+};
+
+// ─── Game modes: tour (logic.md 1.7) and story (1.8) ─────────────────────────
+
+export type GameMode = 'normal' | 'tour' | 'story';
+
+export type StageStatus = 'locked' | 'open' | 'retry' | 'cleared';
+
+export type StageMatchView = {
+  id: number;
+  status: string;
+  homeScore: number | null;
+  awayScore: number | null;
+} | null;
+
+export type TourTeamView = {
+  campaignMatchId: number | null;
+  stageKey: string;
+  index: number;
+  name: string;
+  strength: number;
+  isBoss: boolean;
+  reward: number;
+  status: StageStatus;
+  match: StageMatchView;
+};
+
+export type TourCountryView = {
+  countryId: number | null;
+  slug: string;
+  name: string;
+  imgUrl: string | null;
+  index: number;
+  teamCount: number;
+  unlocked: boolean;
+  started: boolean;
+  finished: boolean;
+  clearedCount: number;
+  bonus: number;
+  card: string;
+  teams: TourTeamView[];
+};
+
+export type StoryObjectiveCheck = { code: string; label: string; met: boolean };
+
+export type StoryIssue = {
+  level: 'error' | 'warning';
+  line: number;
+  chapter: string | null;
+  stage: string | null;
+  message: string;
+};
+
+export type StoryStageView = {
+  stageKey: string;
+  index: number;
+  title: string;
+  intro: string;
+  winText: string;
+  loseText: string;
+  objective: string[];
+  reward: number;
+  card: string | null;
+  opponent: { name: string; strength: number; source: 'tour' | 'generated'; stars: string[] };
+  campaignMatchId: number | null;
+  status: StageStatus;
+  match: StageMatchView;
+};
+
+export type StoryChapterView = {
+  key: string;
+  index: number;
+  title: string;
+  unlocked: boolean;
+  started: boolean;
+  finished: boolean;
+  clearedCount: number;
+  stages: StoryStageView[];
+};
+
+export type StoryView = {
+  sample: boolean;
+  chapters: StoryChapterView[];
+  issues: StoryIssue[];
 };
 
 /** logic.md 5.8: EXP one player got from a finished match. */

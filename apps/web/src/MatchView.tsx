@@ -22,10 +22,13 @@ import {
 import { ROUTES } from './routes';
 import type {
   CampaignCompletion,
+  GameMode,
   MatchPitchPlayer,
   MatchSnapshot,
   PlayerProgressAward,
 } from './types';
+import { getStageModeCopy } from './hooks/useGameModes';
+import { StageResultExtras } from './components/modes/StageResultExtras';
 import { useSession } from './hooks/useSession';
 import { useTactics } from './hooks/useTactics';
 import { TacticsControls } from './components/TacticsControls';
@@ -896,6 +899,7 @@ function MatchResultOverlay({
   onContinue,
   campaignCompletion,
   playerProgress = [],
+  mode,
 }: {
   snapshot: MatchSnapshot;
   reward: number;
@@ -905,10 +909,13 @@ function MatchResultOverlay({
   onContinue: () => void;
   campaignCompletion?: CampaignCompletion | null;
   playerProgress?: PlayerProgressAward[];
+  mode?: GameMode;
 }) {
   const won = campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore;
   const draw = snapshot.homeScore === snapshot.awayScore;
   const rewardGranted = campaignCompletion?.rewardGranted ?? reward;
+  // logic.md 1.7 / 1.8: the tour and the story use their own words.
+  const modeCopy = getStageModeCopy(campaignCompletion?.mode ?? mode);
 
   return (
     <div
@@ -918,8 +925,10 @@ function MatchResultOverlay({
       aria-modal="true"
     >
       <section className="match-result-panel">
-        <span className="match-result-panel__eyebrow">Kết quả Campaign</span>
-        <strong className="match-result-panel__title">{won ? 'Chiến thắng' : 'Chưa qua màn'}</strong>
+        <span className="match-result-panel__eyebrow">{modeCopy?.eyebrow ?? 'Kết quả Campaign'}</span>
+        <strong className="match-result-panel__title">
+          {won ? (modeCopy?.wonTitle ?? 'Chiến thắng') : (modeCopy?.lostTitle ?? 'Chưa qua màn')}
+        </strong>
         <div className="match-result-panel__score" aria-label="Tỉ số chung cuộc">
           <span>{snapshot.homeScore}</span>
           <i>:</i>
@@ -928,14 +937,18 @@ function MatchResultOverlay({
         <p className="match-result-panel__message">
           {won
             ? campaignCompletion?.campaignCompleted
-              ? 'Đã qua màn. Bạn đã hoàn thành chuỗi Campaign này.'
+              ? (modeCopy?.completed ?? 'Đã qua màn. Bạn đã hoàn thành chuỗi Campaign này.')
               : campaignCompletion?.nextStageUnlocked
-                ? `Đã qua màn ${campaignCompletion.completedLevel}. Màn ${campaignCompletion.unlockedLevel} đã được mở khoá.`
+                ? (modeCopy?.next ??
+                  `Đã qua màn ${campaignCompletion.completedLevel}. Màn ${campaignCompletion.unlockedLevel} đã được mở khoá.`)
                 : 'Đã qua màn. Trận Campaign tiếp theo đã được mở khoá.'
-            : draw
-              ? 'Trận đấu hoà. Bạn cần thắng để qua màn này.'
-              : 'Màn này vẫn bị khoá. Điều chỉnh đội hình rồi đá lại.'}
+            : modeCopy
+              ? modeCopy.notCleared
+              : draw
+                ? 'Trận đấu hoà. Bạn cần thắng để qua màn này.'
+                : 'Màn này vẫn bị khoá. Điều chỉnh đội hình rồi đá lại.'}
         </p>
+        <StageResultExtras completion={campaignCompletion} />
         {won && rewardGranted > 0 ? (
           <div className="match-result-panel__reward">
             <span>Phần thưởng</span>
@@ -951,7 +964,7 @@ function MatchResultOverlay({
               className="match-result-button match-result-button--primary"
               onClick={onContinue}
             >
-              Tiếp tục Campaign
+              {modeCopy?.continueLabel ?? 'Tiếp tục Campaign'}
             </button>
           ) : (
             <>
@@ -964,7 +977,7 @@ function MatchResultOverlay({
                 {isRetrying ? 'Đang đặt lại…' : 'Đá lại trận'}
               </button>
               <button type="button" className="match-result-button" onClick={onContinue}>
-                Về Campaign
+                {modeCopy?.backLabel ?? 'Về Campaign'}
               </button>
             </>
           )}
@@ -1295,15 +1308,17 @@ export function MatchView() {
   });
   const isMatchEnded = renderedSnapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
+  const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
   const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Đội nhà';
   const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Đội khách';
 
   const returnToCampaign = () => {
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
+    void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
     void queryClient.invalidateQueries({ queryKey: ['session'] });
     navigate(ROUTES.club, {
       replace: true,
-      state: { openClubModal: 'campaign' },
+      state: { openClubModal: getStageModeCopy(matchMode)?.modal ?? 'campaign' },
     });
   };
 
@@ -1568,6 +1583,7 @@ export function MatchView() {
             onContinue={returnToCampaign}
             campaignCompletion={campaignCompletion}
             playerProgress={playerProgress}
+            mode={matchMode}
           />
         ) : null}
       </section>

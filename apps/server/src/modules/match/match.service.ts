@@ -64,6 +64,18 @@ import {
   MatchHistoryFrame,
 } from "./match-history.util";
 import { toClientMatchLineup, toClientMatchSnapshot } from "./match-client-snapshot.util";
+import { generateTeamRoster } from "../campain/generated-team.util";
+import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
+import type { CampainEntity } from "../campain/entities/campain.entity";
+import type { CampainMatchEntity } from "../campain/entities/campain-match.entity";
+import { findStoryStage } from "../campain/story.catalogue";
+import { evaluateObjective, type ObjectiveCheck } from "../campain/story.objective";
+import {
+  getTourCountryBonus,
+  getTourCountryCard,
+  getTourCountryIndex,
+} from "../campain/tour.config";
+import { toMatchRole } from "./match-roles.util";
 import {
   getLegacyTacticRatios,
   normalizeTeamTactics,
@@ -154,6 +166,18 @@ type CampaignCompletionResult = {
   nextStageUnlocked: boolean;
   campaignCompleted: boolean;
   rewardGranted: number;
+  /** logic.md 1.7 / 1.8: "normal", "tour" or "story". */
+  mode?: string;
+  stageKey?: string | null;
+  /** Story: each objective and whether it was met. */
+  objectiveChecks?: ObjectiveCheck[] | null;
+  /** Story: stage title and its "Thắng" / "Thua" text. */
+  stageTitle?: string | null;
+  storyText?: string | null;
+  /** Tour: the country bonus paid with the last stage. */
+  bonusGranted?: number;
+  /** Training card added to the inventory (tour country / story stage). */
+  itemGranted?: string | null;
 };
 
 /** logic.md 5.8: what one player got from a finished match (result screen). */
@@ -292,8 +316,12 @@ export class MatchService implements IMatchService {
       }
 
       if (existingMatch.status === EMatchStatus.FINISHED) {
-        const campaignTeamWon = this.didCampaignTeamWin(existingMatch, Number(homeTeam.id));
-        if (!campaignTeamWon) {
+        const { cleared: campaignStageCleared } = await this.isCampaignStageCleared(
+          existingMatch,
+          campaignMatch.campain ?? { teamId: homeTeam.id, mode: "normal", chapterKey: null },
+          campaignMatch,
+        );
+        if (!campaignStageCleared) {
           const retryMatch = await this.resetMatch(existingMatch.id);
           return {
             matchId: String(retryMatch.id),
@@ -1188,7 +1216,24 @@ export class MatchService implements IMatchService {
     const completedLevel = Number(campaignMatch.level ?? 0);
     const nextLevel = completedLevel + 1;
     const currentLevel = Number(campaign.level ?? 1);
-    const stageCleared = this.didCampaignTeamWin(match, Number(campaign.teamId));
+    // logic.md 1.8 S5: a story stage is cleared by its objective, the others by a win.
+    const { cleared: stageCleared, checks: objectiveChecks } = await this.isCampaignStageCleared(
+      match,
+      campaign,
+      campaignMatch,
+    );
+    const storyStage =
+      campaign.mode === "story" ? findStoryStage(campaign.chapterKey, campaignMatch.stageKey) : null;
+    const modeFields = {
+      mode: campaign.mode ?? "normal",
+      stageKey: campaignMatch.stageKey ?? null,
+      objectiveChecks,
+      // 1.8 S8: the "Thắng" text when the objective is met, "Thua" otherwise.
+      stageTitle: storyStage?.title ?? null,
+      storyText: storyStage ? (stageCleared ? storyStage.winText : storyStage.loseText) || null : null,
+      bonusGranted: 0,
+      itemGranted: null as string | null,
+    };
 
     if (!stageCleared) {
       return {
@@ -1198,6 +1243,7 @@ export class MatchService implements IMatchService {
         nextStageUnlocked: false,
         campaignCompleted: false,
         rewardGranted: 0,
+        ...modeFields,
       };
     }
 
@@ -1213,6 +1259,7 @@ export class MatchService implements IMatchService {
         nextStageUnlocked: Boolean(nextStage),
         campaignCompleted: !nextStage,
         rewardGranted: 0,
+        ...modeFields,
       };
     }
 
@@ -1220,11 +1267,15 @@ export class MatchService implements IMatchService {
       Number(campaign.id),
       nextLevel,
     );
+    const extras = this.getStageCompletionExtras(campaign, campaignMatch, !nextStage);
     const completion = await this.repository.completeCampaignMatch({
       campaignId: campaign.id,
       teamId: campaign.teamId,
       nextLevel,
       reward: Number(campaignMatch.matchReward ?? 0),
+      bonusReward: extras.bonusReward,
+      itemCode: extras.itemCode,
+      userId: match.homeTeam?.userId ?? null,
     });
 
     return {
@@ -1234,7 +1285,72 @@ export class MatchService implements IMatchService {
       nextStageUnlocked: Boolean(nextStage),
       campaignCompleted: !nextStage,
       rewardGranted: completion.progressUpdated ? Number(campaignMatch.matchReward ?? 0) : 0,
+      ...modeFields,
+      bonusGranted: completion.progressUpdated ? extras.bonusReward : 0,
+      itemGranted: completion.progressUpdated ? extras.itemCode : null,
     };
+  }
+
+  /**
+   * logic.md 1.3 / 1.7 T3: a campaign or tour stage is cleared by a win;
+   * 1.8 S5: a story stage by meeting its objective (a stage no longer in
+   * story.md falls back to a win).
+   */
+  private async isCampaignStageCleared(
+    match: MatchEntity,
+    campaign: Pick<CampainEntity, "teamId" | "mode" | "chapterKey">,
+    campaignMatch: Pick<CampainMatchEntity, "stageKey">,
+  ): Promise<{ cleared: boolean; checks: ObjectiveCheck[] | null }> {
+    if (match.status !== EMatchStatus.FINISHED) return { cleared: false, checks: null };
+    const teamId = Number(campaign.teamId);
+    const stage = campaign.mode === "story" ? findStoryStage(campaign.chapterKey, campaignMatch.stageKey) : null;
+    if (!stage) return { cleared: this.didCampaignTeamWin(match, teamId), checks: null };
+
+    const isHome = Number(match.homeTeamId) === teamId;
+    const goalsFor = Number((isHome ? match.homeScore : match.awayScore) ?? 0);
+    const goalsAgainst = Number((isHome ? match.awayScore : match.homeScore) ?? 0);
+    const goals = (await this.repository.getMatchEvents(Number(match.id))).filter(
+      (event) => event.event === EMatchEvent.GOAL,
+    );
+    const lineup = (isHome ? match.homeLineup : match.awayLineup) ?? [];
+    const nameById = new Map(
+      lineup.map((player) => [Number(player.userPlayerId), String(player.name ?? "")]),
+    );
+    const result = evaluateObjective(stage.objective, {
+      goalsFor,
+      goalsAgainst,
+      scorers: goals
+        .filter((goal) => Number(goal.teamId) === teamId)
+        .map((goal) => nameById.get(Number(goal.actorPlayerId)) ?? ""),
+      concededFirst: Boolean(goals[0]) && Number(goals[0].teamId) !== teamId,
+    });
+    return { cleared: result.met, checks: result.checks };
+  }
+
+  /**
+   * logic.md 1.7 T6: finishing a tour country pays a bonus and a training
+   * card with its last stage; 1.8 S7: a story stage may give a card.
+   */
+  private getStageCompletionExtras(
+    campaign: Pick<CampainEntity, "mode" | "countryId" | "chapterKey">,
+    campaignMatch: Pick<CampainMatchEntity, "stageKey">,
+    isLastStage: boolean,
+  ): { bonusReward: number; itemCode: string | null } {
+    if (campaign.mode === "tour" && isLastStage) {
+      const slug = String(campaignMatch.stageKey ?? "").split(":")[1] ?? "";
+      const countryIndex = getTourCountryIndex(slug);
+      if (countryIndex >= 0) {
+        return {
+          bonusReward: getTourCountryBonus(countryIndex),
+          itemCode: getTourCountryCard(countryIndex),
+        };
+      }
+    }
+    if (campaign.mode === "story") {
+      const stage = findStoryStage(campaign.chapterKey, campaignMatch.stageKey);
+      return { bonusReward: 0, itemCode: stage?.card ?? null };
+    }
+    return { bonusReward: 0, itemCode: null };
   }
 
   private async completePreviousCampaignProgress(campaignId: number, targetLevel: number) {
@@ -1242,7 +1358,9 @@ export class MatchService implements IMatchService {
       campaignId,
       targetLevel,
     );
-    let unlockedLevel = 1;
+    // Stages below the stored level stay cleared even when a replay of one is
+    // lost (logic.md 1.8 S6) or a story objective changed since it was cleared.
+    let unlockedLevel = Math.max(1, Number(previousMatches[0]?.campain?.level ?? 1));
 
     for (const campaignMatch of previousMatches) {
       const match = campaignMatch.match;
@@ -1261,7 +1379,7 @@ export class MatchService implements IMatchService {
         !match ||
         !campaign ||
         match.status !== EMatchStatus.FINISHED ||
-        !this.didCampaignTeamWin(match, Number(campaign.teamId))
+        !(await this.isCampaignStageCleared(match, campaign, campaignMatch)).cleared
       ) {
         break;
       }
@@ -1271,11 +1389,16 @@ export class MatchService implements IMatchService {
         continue;
       }
 
+      // An earlier stage is never the last one, so only a story card can come with it.
+      const extras = this.getStageCompletionExtras(campaign, campaignMatch, false);
       await this.repository.completeCampaignMatch({
         campaignId: campaign.id,
         teamId: campaign.teamId,
         nextLevel,
         reward: Number(campaignMatch.matchReward ?? 0),
+        bonusReward: extras.bonusReward,
+        itemCode: extras.itemCode,
+        userId: Number(campaign.team?.userId ?? 0) || null,
       });
       unlockedLevel = nextLevel;
     }
@@ -1376,8 +1499,8 @@ export class MatchService implements IMatchService {
 
   private async buildKickoffLineups(homeTeam: TeamEntity, awayTeam: TeamEntity) {
     const [homePlayers, awayPlayers] = await Promise.all([
-      this.buildTeamRoster(homeTeam.id, homeTeam.userId, homeTeam.teamName),
-      this.buildTeamRoster(awayTeam.id, awayTeam.userId, awayTeam.teamName),
+      this.buildRosterForTeam(homeTeam),
+      this.buildRosterForTeam(awayTeam),
     ]);
 
     if (homePlayers.length < 11 || awayPlayers.length < 11) {
@@ -1422,6 +1545,87 @@ export class MatchService implements IMatchService {
         players: awayPlayers,
       },
     );
+  }
+
+  /**
+   * logic.md 1.7 T5: a generated opponent (tour / story) has no saved squad;
+   * its XI is built at kickoff from its seed and spec. Other teams use theirs.
+   */
+  private async buildRosterForTeam(team: TeamEntity): Promise<SimulationRosterPlayer[]> {
+    const generated = team.userId
+      ? null
+      : await this.repository.findGeneratedTeamByTeamId(Number(team.id));
+    if (!generated) {
+      return this.buildTeamRoster(team.id, team.userId, team.teamName);
+    }
+    const spec: GeneratedTeamSpec = generated.spec ?? {
+      strength: Number(generated.strength),
+      skillRate: 0.1,
+      countrySlug: null,
+      formation: null,
+      stars: [],
+    };
+    const roster = generateTeamRoster({
+      generatedTeamId: Number(generated.id),
+      teamId: Number(team.id),
+      seed: Number(generated.seed),
+      spec,
+      formation: team.formation ?? ETeamFormation.F433,
+    });
+    return spec.stars?.length ? this.placeStoryStars(roster, spec.stars) : roster;
+  }
+
+  /**
+   * logic.md 1.8 S4: template players named in a story stage take the
+   * generated slot of their own position (or the last outfield slot left).
+   */
+  private async placeStoryStars(
+    roster: SimulationRosterPlayer[],
+    names: string[],
+  ): Promise<SimulationRosterPlayer[]> {
+    const players = await this.repository.getPlayersByNames(names);
+    const result = [...roster];
+    const replaced = new Set<number>();
+    names.forEach((name, starIndex) => {
+      const player = players.find((item) => item.name === name);
+      if (!player) return;
+      const position = String(player.positions?.[0]?.position ?? "ST");
+      const role = toMatchRole(position);
+      const slotIndex = result.findIndex(
+        (item, index) => !replaced.has(index) && toMatchRole(item.positions[0]?.position) === role,
+      );
+      const fallback = [...result.keys()]
+        .reverse()
+        .find((index) => !replaced.has(index) && toMatchRole(result[index].positions[0]?.position) !== "GK");
+      const index = slotIndex >= 0 ? slotIndex : fallback;
+      if (index == null) return;
+      const slot = result[index];
+      replaced.add(index);
+      const skills = (player.skills ?? []).map((item) => item.skill);
+      result[index] = {
+        ...slot,
+        // A reserved id next to the generated ones: never a real user_players id.
+        userPlayerId: slot.userPlayerId + 50 + starIndex,
+        playerId: Number(player.id),
+        name: player.name,
+        slug: player.slug,
+        identityKey: resolveIdentityKey(player),
+        aiProfile: this.playerAiService.getProfileForPlayer(player),
+        skills,
+        skillSlugs: (player.skills ?? []).map(
+          (item) => item.slug ?? getPlayerSkillSlug(item.skill) ?? `skill-${item.skill}`,
+        ),
+        stats: getOwnedStats(player, {
+          bonusAttack: 0,
+          bonusDefense: 0,
+          bonusAgility: 0,
+          bonusPass: 0,
+          bonusGoalkeeping: 0,
+          statGrowth: null,
+        }),
+      } as SimulationRosterPlayer;
+    });
+    return result;
   }
 
   private async buildTeamRoster(

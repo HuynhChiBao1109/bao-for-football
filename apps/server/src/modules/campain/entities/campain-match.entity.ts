@@ -26,6 +26,13 @@ export class CampainMatchEntity extends AbstractEntity {
   @Column({ name: "reward", type: "int", unsigned: true })
   matchReward: number;
 
+  /**
+   * logic.md 1.7 / 1.8: the stable key of this stage ("tour:vietnam:3",
+   * "story:chuong-1/man-2"), so progress survives reordering story.md.
+   */
+  @Column({ name: "stage_key", type: "varchar", length: 96, nullable: true })
+  stageKey: string | null;
+
   @ManyToOne(() => CampainEntity, (campain) => campain.campainMatches, {
     onDelete: "CASCADE",
   })
