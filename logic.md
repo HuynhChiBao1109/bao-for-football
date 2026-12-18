@@ -3308,17 +3308,49 @@ Người đang tham gia pha bóng **không nhanh hơn** người ở xa. Nguyên
 
 | Mã | Luật |
 |---|---|
-| MS1 | **Ai đang tham gia pha bóng:** bên tấn công: người đang chạy chỗ, người được chuyền tới, người có ý định chạy (RECEIVE, ONE_TWO_RETURN, THIRD_MAN_RUN, OVERLAP, UNDERLAP, BOX_RUN), và người trong 25 m quanh bóng; bên phòng ngự: người áp sát / tắc / cắt bóng, người bám người chạy, người đang chạy lùi về (nước rút về khung thành, hoặc đang ở trạng thái lùi về RECOVER_DEFENSE / RECOVER_SHAPE / RETREAT khi bóng đã vượt qua anh ta về phía khung thành nhà), và người trong 12 m quanh bóng (bản đầu 20 m: cả khối phòng ngự chạy nước rút vào vị trí, batch 200 trận mất 0,45 bàn mỗi trận). Không tính thủ môn, người cầm bóng (đã có CS1), tình huống bóng chết |
-| MS2 | **Chạy hết tốc lực hay chạy nhanh:** người tham gia pha bóng mỗi nhịp chạy hết tốc lực với xác suất 0,45 + 0,35 × ý chí (xu hướng defensiveWorkRate trong hồ sơ, quy về 0–1) + 0,35 × (thể lực hiện tại − 55)/45, giới hạn 0,30–0,97; còn lại chạy nhanh bằng 85 % tốc độ nước rút. Tốc độ vẫn nhân speed / thể lực như cũ, nên người mệt vừa ít chạy hết tốc lực vừa chậm hơn |
-| MS3 | **Không phanh sớm, không đứng khựng:** người tham gia pha bóng chỉ phanh trong 2,5 đơn vị quanh điểm đích (thay vì 6,2), và tới điểm đích thì giữ 50 % vận tốc sang nhịp sau thay vì dừng hẳn |
+| MS1 | **Người có việc phải chạy (ứng viên nước rút):** chỉ những người thật sự ở trong pha bóng: bên tấn công: người được chuyền tới, người đang chạy chỗ có mục đích (ATTACK_SPACE_BEHIND, RUN_ON_SHOULDER, DIAGONAL_RUN, CURVED_RUN, THIRD_MAN_RUN, BACK_POST_RUN, OVERLAP, UNDERLAP, RECEIVE_PASS) hoặc có kế hoạch chạy (ONE_TWO_RETURN, THIRD_MAN_RUN, OVERLAP, UNDERLAP, BOX_RUN); bên phòng ngự: người áp sát chính, người đang tắc / cắt bóng, người áp sát phụ khi bóng trong 15 m, người đang lùi về khi đã mất vị trí (nước rút về khung thành, hoặc trạng thái lùi về khi bóng đã vượt qua anh ta). **Không** còn tính "mọi người trong 25 m / 12 m quanh bóng" (bản trước: 3 người trở lên của một đội cùng chạy nhanh trong 33,7 % số khung). Không tính thủ môn, người cầm bóng (CS1), bóng chết |
+| MS2 | **Nước rút theo đợt:** ứng viên bắt đầu một đợt nước rút với xác suất 0,14 + 0,12 × ý chí (defensiveWorkRate quy về 0–1) + 0,08 × (thể lực − 55)/45, giới hạn 0,08–0,30 mỗi nhịp; không bắt đầu thì giữ dáng chạy của trạng thái mình và cân nhắc lại ở nhịp sau. Một đợt dài 1,2 + 1,3 × sức bền giây di chuyển (≈ 1,7–3,5 s trên màn hình), sức bền = ½ ý chí + ½ thể lực (thể lực 40 → 0, 100 → 1), dao động ±0,25 s. Hết đợt (hoặc mất lý do chạy giữa chừng) là pha hồi sức 7 − 2,5 × sức bền giây (hết giữa chừng thì hồi sức tỉ lệ với phần đã chạy), trong lúc đó không nước rút, không drive. Băng vào vòng cấm theo kế hoạch (BOX_RUN) chỉ là lý do khi bóng trong 35 m; áp sát phụ (PRESS_BALL không phải người áp sát chính) chỉ trong 15 m; người bám người chạy không tự có lý do nước rút (drive theo MS2b khi người bị bám kéo xa); pha chạy chỗ chỉ tính khi lịch chạy đã bung (TriggerRun / CurveRun / ReceivePass). Tốc độ vẫn nhân speed / thể lực như cũ |
+| MS2b | **Người hỗ trợ gần bóng** (bên tấn công trong 25 m, bên phòng ngự trong 12 m, và người bám người chạy) chạy dáng bình thường (chạy bộ nhanh); chỉ khi điểm đích xa hơn khoảng 5 nhịp chạy bộ (≈ 2,3 s, tức phải vội mới kịp) mới chạy nhanh (80 % tốc độ nước rút, "drive"); đang hồi sức thì không. Người có lý do chạy (MS1) mà chưa bắt đầu đợt nước rút thì giữ dáng chạy của trạng thái mình, không drive |
+| MS3 | **Tới đích giảm tốc tự nhiên:** người đang nước rút chỉ phanh trong 2,5 đơn vị quanh điểm đích và giữ 30 % đà khi tới nơi (chạy tiếp pha chạy của mình); người chạy nhanh "drive" phanh trong 4 đơn vị và dừng hẳn khi tới; người khác như cũ (6,2 đơn vị, dừng hẳn). Bản trước giữ 50 % đà cho mọi người tham gia: 49,9 % số khung đã sát điểm đích (< 1,2 m) mà vẫn chạy > 3 m/s |
 | MS4 | Người ở xa pha bóng giữ như cũ: chạy bộ về vị trí nếu còn xa, đi bộ khi giữ đội hình |
 | MS5 | Người cầm bóng giữ CS1 (80–92 % tốc độ nước rút của chính mình), nên vẫn chậm hơn người chạy không bóng cùng tốc độ |
 | MS6 | Thể lực tụt theo quãng đường chạy như cũ (3.x, MATCH_LENGTH_FATIGUE_SCALE): chạy nhiều thì mệt nhanh hơn, và MS2 tự giảm việc chạy hết tốc lực |
 | MS7 | **Người tham gia pha bóng chạy thật:** (a) thể lực chỉ lấy đi vài phần trăm tốc độ tối đa: hệ số 0,85 + 0,17 × thể lực/100 (100 → 1,02, 70 → 0,97, 40 → 0,92), thay vì nhân thẳng thể lực/100 (70 → 0,72; người ở xa pha bóng giữ cách cũ); (b) tăng tốc dứt khoát hơn: mỗi nhịp khép 0,78 khoảng cách tới tốc độ mong muốn (thay vì 0,52); (c) đổi hướng nhẹ ít mất tốc độ (phanh theo bình phương mức rẽ), rẽ gắt vẫn phanh như cũ. Đo trước khi thêm MS7: người tham gia chỉ tăng ~10 % vì họ bắt đầu mỗi bước ở 4,6 đơn vị/s, kết thúc 5,3, không bao giờ chạm tốc độ tối đa 9 đơn vị/s |
 
-**Mục tiêu:** người đang chạy chỗ p50 ≥ 4,5 m/s, p90 ≥ 6,5; hỗ trợ, áp sát, bám người, lùi về nhanh hơn ít nhất 25 %; người tham gia nhanh hơn rõ rệt so với người ở xa (p50 gấp ≥ 1,4 lần); thể lực cuối trận ≥ 55; số bàn, cú sút, việt vị, đổi quyền kiểm soát không lệch quá ±20 %.
+**Mục tiêu (bản làm lại 2026-12-18, sau phản hồi "nhanh bất thường và liên tục quá"):** tiền vệ / tiền đạo ở cường độ cao (≥ 5,5 m/s) khoảng 10–15 % số khung; mỗi đợt nước rút ~2–4 s; một đội cùng lúc tối đa ~2–3 người chạy nhanh; người tới đích thì dừng lại được; người ở xa pha bóng như cũ; người cầm bóng vẫn 80–92 % tốc độ nước rút của mình (25.28); người có việc phải chạy vẫn nhanh hơn người không có việc.
 
-**Kết quả (A/B trên cùng bản mã, chỉ bật / tắt MS1–MS7; tốc độ: 16 trận, p50 / p90 m/s):**
+**Mục tiêu của bản đầu (đã thay):** người đang chạy chỗ p50 ≥ 4,5 m/s, p90 ≥ 6,5; hỗ trợ, áp sát, bám người, lùi về nhanh hơn ít nhất 25 %; người tham gia nhanh hơn rõ rệt so với người ở xa (p50 gấp ≥ 1,4 lần); thể lực cuối trận ≥ 55; số bàn, cú sút, việt vị, đổi quyền kiểm soát không lệch quá ±20 %.
+
+**Kết quả bản làm lại (2026-12-18; 12 trận cùng hạt giống, cùng bản mã; "tắt" = không có MS):**
+
+| Chỉ số | Tắt | Bản đầu | Bản làm lại |
+|---|---|---|---|
+| Thời gian ở cường độ cao ≥ 5,5 m/s: tiền vệ / cánh / tiền đạo | 12,0 / 10,4 / 3,5 % | 27,7 / 25,7 / 15,5 % | 16,9 / 14,8 / 7,0 % |
+| … hậu vệ biên / trung vệ | 7,4 / 3,8 % | 22,2 / 13,5 % | 12,4 / 6,6 % |
+| Nước rút ≥ 7 m/s: tiền vệ / cánh | 2,5 / 2,0 % | 12,8 / 13,6 % | 6,2 / 5,8 % |
+| Khung có ≥ 3 người một đội cùng chạy ≥ 5,5 m/s | 8,6 % | 33,7 % | 14,5 % |
+| Sát điểm đích (< 1,2 m) mà vẫn chạy > 3 m/s | 19,3 % | 49,9 % | 28,5 % |
+| Đang chạy chỗ p50 / p90 (m/s) | 3,14 / 5,65 | 4,37 / 8,12 | 3,42 / 6,65 |
+| Hỗ trợ trong 25 m p50 / p90 | 2,97 / 5,14 | 3,74 / 7,08 | 3,06 / 5,83 |
+| Áp sát p50 / p90 | 2,91 / 5,52 | 3,94 / 7,33 | 3,27 / 6,25 |
+| Ở xa pha bóng p50 / p90 | 3,00 / 4,50 | 2,96 / 4,58 | 3,01 / 4,52 |
+| Đổi quyền kiểm soát / 100 đường chuyền | 35,2 | 34,9 | 34,1 |
+| Thể lực cuối trận | 65,3 | 65,0 | 65,3 |
+
+| Batch 200 trận | Tắt | Bản đầu (baseline lưu 2026-12-18) | Bản làm lại |
+|---|---|---|---|
+| Bàn / trận | 2,75 | 2,33 | 2,48 |
+| Cú sút / trận | 12,4 | 11,3 | 11,7 |
+| Tắc bóng / trận | 9,3 | 11,2 | 10,2 |
+| Phạm lỗi / trận | 4,3 | 6,0 | 5,2 |
+| Cắt bóng / trận | 30,4 | 33,9 | 31,7 |
+| Việt vị / trận | 1,22 | 1,33 | 1,52 |
+| Chuyền thành công | 0,818 | 0,802 | 0,812 |
+| Tỉ lệ hoà | 0,255 | 0,29 | 0,33 |
+
+Bản đầu được đo trên cây mã của lúc lưu baseline; các nhóm khác có thể đã đổi engine sau đó, nên cột "bản đầu" của batch chỉ để tham khảo. **Còn lệch:** tiền vệ 16,9 % (mục tiêu 10–15 %, mức nền không MS đã 12 %); độ dài đợt chạy cường độ cao đo theo khung liên tiếp ≥ 5,5 m/s vẫn p50 1,1 s / p90 2,6 s như khi tắt MS (tốc độ hiển thị dao động giữa các khung, nên phép đo này cắt đợt ngắn hơn đợt nước rút thật 1,7–3,5 s). Kiểm thử "người sút theo vào khi thủ môn đẩy ra" (match-rebound) nay bỏ qua cả khi một đồng đội gần bóng hơn chơi ngay một chạm ở nhịp sau (trước chỉ bỏ qua khi hàng thủ phá ngay): bóng đã đi, không còn gì để theo vào (ca gặp: trung vệ lên đánh đầu phạt góc, tiền đạo đứng 2,8 m chuyền về, trung vệ lùi về vị trí).
+
+**Kết quả bản đầu (A/B trên cùng bản mã, chỉ bật / tắt MS1–MS7; tốc độ: 16 trận, p50 / p90 m/s):**
 
 | Nhóm | Tắt | Bật |
 |---|---|---|

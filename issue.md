@@ -1,3 +1,5 @@
+17-12-2026
+
 - nâng khả năng phểu tấn công từ phần sân nhà => hiện tại khi lấy được banh từ phần sân nhà thì khả năng triển khai tấn công chưa cao, cần cải thiện khả năng phối hợp giữa các tuyến để tạo ra các cơ hội nguy hiểm hơn. Các cầu thủ hiện tại chỉ phất bổng lên tiền đạo trên cùng khi có banh từ phần sân nhà, nhưng chưa có sự phối hợp tốt giữa các tuyến. Đặc biệt là tuyến giữa và tuyến tiền đạo cần phối hợp tốt hơn để tạo ra các cơ hội nguy hiểm hơn
 - skills sút đang bị sài ngay lập tức khi có thể => mặc dù theo logic của tôi là 1 trận phải sài 2,3 lần 1 kĩ năng nhưng khi chơi thì các cầu thủ lại sài ngay lập tức khi có thể, dẫn đến việc không tận dụng được tối đa sức mạnh của kĩ năng. Cần cải thiện việc sử dụng kĩ năng một cách chiến lược hơn, chỉ sử dụng khi có cơ hội tốt để ghi bàn và tình huống phù hợp (tỉ lệ vào không quá thấp).
 - các cầu thủ di chuyển quá chậm khi tham gia tấn công, khi tấn công hay phòng thủ các cầu thủ tham gia phải giữ tốc độ cao, đặc biệt là các tiền vệ và tiền đạo cần di chuyển nhanh hơn để tạo khoảng trống và nhận bóng
@@ -6,3 +8,5 @@
 - tình huống khi tấn công ra biên => hiện tại ít CM lại gần để nhận banh và phối hợp, dẫn đến việc tấn công ra biên chưa hiệu quả. Cần cải thiện khả năng di chuyển của các tiền vệ để hỗ trợ tấn công ra biên tốt hơn.
 - các cầu thủ ít dribble qua người 1 vs 1 luôn lựa chọn chuyền banh (chỉ có Loki khi có skill là dribble qua người mới thực hiện) => cần cải thiện khả năng dribble qua người của các cầu thủ để tạo ra các cơ hội nguy hiểm hơn, đặc biệt là khi đối phương đang áp sát.
 - khi sút, chuyền bổng vào => thủ môn phá banh => theo UI trái banh còn chưa chạm thủ môn nhưng thực tế đã chạm => cần cải thiện tình huống này để tránh gây khó chịu cho người chơi.
+
+18-12-2026

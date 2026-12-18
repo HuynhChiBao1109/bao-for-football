@@ -383,9 +383,9 @@ test("the shooter follows his shot in when the keeper parries it within 30 units
     const after = find(next, teamSide, actorPlayerId);
     // A ball pushed to the far side of the box is somebody else's (RACE_CHASE_BALANCE).
     if (!before || !after || distance(before, snapshot.ball) > 30) return;
-    // Cleared first time by the defence in the next frame: the ball is gone,
-    // there is nothing left to follow in.
-    if (next.highlight.teamSide !== teamSide && next.highlight.event === EMatchEvent.PASS) return;
+    // Played first time in the next frame (cleared by the defence, or recycled
+    // by a closer team-mate): the ball is gone, there is nothing left to follow in.
+    if (next.highlight.event === EMatchEvent.PASS && next.highlight.actorPlayerId !== actorPlayerId) return;
     followed += 1;
     const gap = distance(after, snapshot.ball);
     assert.ok(

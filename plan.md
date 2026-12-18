@@ -956,6 +956,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - `match-simulation.util.ts`: `INVOLVED_PACE_BALANCE`, `getInvolvedPace` (MS1–MS2), gán `involvedPace` trong `projectPlayers` sau mức khẩn trương.
 - Test: `test/match-involved-pace.test.js` (6). Sửa test do hành vi đổi: `match-restart` T1 (chỉ kiểm tra chen người ở khung chuẩn bị và quả ném gọn), `match-ball-flight` BF7 (kiểm tra mọi khung sau một bóng còn đà).
 - Đo: `speed26.js` (tốc độ theo vai trò / tình huống), batch 200 trận A/B bật / tắt.
+- Làm lại (phản hồi "nhanh bất thường và liên tục quá"): nước rút theo đợt có hồi sức, trạng thái `sprintBurst` mang qua nhịp (`MatchRenderPlayer`, `PositionState`, `extractPositionState`); `getInvolvedPace` trả `{ pace, burst }`; người hỗ trợ gần bóng chỉ "drive" khi đích xa; giữ 30 % đà khi tới đích chỉ cho người đang nước rút. Tiền vệ cường độ cao 27,7 % → 16,9 % (tắt MS 12,0 %), ≥ 3 người một đội cùng chạy nhanh 33,7 % → 14,5 %. Test `match-involved-pace` (8); `match-rebound` "shooter follows in" bỏ qua cả khi đồng đội chơi ngay bóng bật ra.
 
 ---
 

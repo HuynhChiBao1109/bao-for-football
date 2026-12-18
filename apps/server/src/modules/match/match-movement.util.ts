@@ -24,12 +24,14 @@ export const MOVEMENT = {
 
   arrivalRadius: 6.2,
   stopRadius: 0.5,
-  /** logic.md 25.36 MS2: "drive" pace as a share of the sprint. */
-  involvedDriveShare: 0.85,
-  /** MS3: a player in the play brakes only this close to his target… */
+  /** logic.md 25.36 MS2b: "drive" pace (a supporter hurrying) as a share of the sprint. */
+  involvedDriveShare: 0.8,
+  /** MS3: a sprinter brakes only this close to his target… */
   involvedArrivalRadius: 2.5,
-  /** …and keeps this share of his speed when he gets there. */
-  involvedArrivalMomentum: 0.5,
+  /** …and keeps this share of his speed when he gets there (his run goes on). */
+  involvedArrivalMomentum: 0.3,
+  /** MS3: a driving supporter brakes from here and settles into his spot. */
+  involvedDriveArrivalRadius: 4,
   /** MS7: top-speed share from stamina in the play: base + share × stamina/100 (0.86–1.02). */
   involvedStaminaBase: 0.85,
   involvedStaminaShare: 0.17,
@@ -228,10 +230,14 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   const direction = distance > 0 ? scale(toTarget, 1 / distance) : { x: 0, y: 0 };
   const maxSpeed = getPlayerMaxSpeed(player) * safeSpeedMultiplier;
-  // logic.md 25.36 MS3: a player in the play brakes late.
-  const arrivalRadius = player.involvedPace
-    ? MOVEMENT.involvedArrivalRadius
-    : MOVEMENT.arrivalRadius;
+  // logic.md 25.36 MS3: a sprinter brakes late, a driving supporter a little
+  // earlier, everybody else as before.
+  const arrivalRadius =
+    player.involvedPace === "sprint"
+      ? MOVEMENT.involvedArrivalRadius
+      : player.involvedPace === "drive"
+        ? MOVEMENT.involvedDriveArrivalRadius
+        : MOVEMENT.arrivalRadius;
   const arrivalScale = clamp(distance / arrivalRadius, 0.15, 1);
   const currentSpeed = length(player.velocity);
   const currentDirection = currentSpeed > 0.05 ? scale(player.velocity, 1 / currentSpeed) : direction;
@@ -258,10 +264,12 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   if (length(nextStep) >= distance) {
     player.position = target;
-    // MS3: in the play he keeps part of his momentum instead of a dead stop.
-    player.velocity = player.involvedPace
-      ? scale(nextVelocity, MOVEMENT.involvedArrivalMomentum)
-      : { x: 0, y: 0 };
+    // MS3: only a sprinter carries on through his spot (his run goes on);
+    // everybody else settles into it.
+    player.velocity =
+      player.involvedPace === "sprint"
+        ? scale(nextVelocity, MOVEMENT.involvedArrivalMomentum)
+        : { x: 0, y: 0 };
     return;
   }
 

@@ -637,6 +637,8 @@ export type MatchRenderPlayer = {
   targetY?: number;
   aiState?: PlayerAIState;
   stamina: number;
+  /** logic.md 25.36 MS2: his sprint burst or the recovery after it, carried to the next frame. */
+  sprintBurst?: SprintBurst | null;
   card?: TackleCard;
   tackleState?: PlayerTackleState;
   activeSkill: EPlayerSkill | null;
@@ -829,6 +831,8 @@ type PositionState = {
       targetX: number;
       targetY: number;
       aiState: PlayerAIState;
+      /** logic.md 25.36 MS2. */
+      sprintBurst?: SprintBurst | null;
     }
   >;
   ball: { x: number; y: number };
@@ -16674,8 +16678,10 @@ function projectPlayers(input: {
           })
         : null;
     movementPlayer.movementUrgency = movementUrgency;
-    // logic.md 25.36 MS1–MS2: in the play he runs flat out or close to it.
-    movementPlayer.involvedPace =
+    // logic.md 25.36 MS1–MS2b: sprint bursts for players with a reason to run,
+    // a drive for a supporter whose spot is out of jogging reach.
+    const paceStamina = Number(movementPlayer.stamina ?? 70);
+    const involvement =
       input.matchStep === "play" &&
       !hasBall &&
       !keeperAction &&
@@ -16686,15 +16692,29 @@ function projectPlayers(input: {
             aiState,
             ballMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, input.ball),
             isIntendedReceiver,
-            isPress: isPress || aiState === "PRESS_BALL",
+            isPress,
             runType: attackingIntent?.runType ?? null,
+            runTimingState: attackingIntent?.timingState ?? attackingIntent?.runTiming?.state ?? null,
             sprintingBack: !onAttack && movementUrgency === "sprint",
             ballPastHim: (input.ball.y - prev.y) * -attackDirection(player.side) > 2,
-            stamina: Number(movementPlayer.stamina ?? 70),
+            stamina: paceStamina,
             workRate: getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8),
             random: createDeterministicSkillRandom(input.tick * 71 + 5, player.userPlayerId),
+            burst: prev.sprintBurst ?? null,
+            seconds: movementDeltaSeconds,
+            targetMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, target),
+            // Pitch units → metres at ~0.85 m per unit (x 0.68, y 1.05).
+            jogReachMeters:
+              MOVEMENT.jogSpeed *
+              PLAYER_MOVEMENT_TEMPO_MULTIPLIER *
+              clamp(player.raw.stats.speed / 100, 0.78, 1.12) *
+              clamp(paceStamina / 100, 0.72, 1.05) *
+              movementDeltaSeconds *
+              0.85,
           })
         : null;
+    movementPlayer.involvedPace = involvement?.pace ?? null;
+    const nextSprintBurst = involvement?.burst ?? null;
     const isCheckingBackOnside = aiState === "CHECK_BACK_ONSIDE" || aiState === "DROP_SHORT";
     if (isCheckingBackOnside && movementPlayer.velocity.y * attackDirection(player.side) > 0) {
       movementPlayer.velocity = {
@@ -16821,6 +16841,7 @@ function projectPlayers(input: {
       targetY: clamp(movementPlayer.targetPosition.y, 0, 100),
       aiState,
       stamina: nextStamina,
+      sprintBurst: nextSprintBurst,
       card: player.card ?? null,
       tackleState: player.tackleState,
       activeSkill: null,
@@ -17358,25 +17379,49 @@ function getMovementUrgency(input: {
 
 /** logic.md 25.36: who is in the play and how hard he runs. */
 export const INVOLVED_PACE_BALANCE = Object.freeze({
-  /** MS1: attackers this close to the ball support the play… */
+  /** MS2b: attackers this close to the ball support the play… */
   attackSupportMeters: 25,
-  /**
-   * …defenders this close are in it. 20 m made the whole block sprint into
-   * shape (200-match batch: goals 2.44 → 1.99); 12 m keeps it to the duel zone.
-   */
+  /** …defenders this close are in it (support pace only, never a sprint burst). */
   defendNearMeters: 12,
-  /** MS2: flat-out chance = base + work × willingness + stamina term, within [min, max]. */
-  sprintBase: 0.45,
-  sprintWorkRate: 0.35,
-  sprintStamina: 0.35,
+  /**
+   * MS2b: a supporter drives only when his spot is more than this many frames
+   * of jogging away (≈ 1.8 s): he must hurry to be there in time.
+   */
+  supportReachShare: 5,
+  /** MS1: a second presser (not the designated one) sprints only this close to the ball. */
+  pressBurstMeters: 15,
+  /** MS1: a planned box run is a reason to sprint only with the ball this close. */
+  boxRunBallMeters: 35,
+  /** MS2: chance to start a burst = base + work × willingness + stamina term, within [min, max]. */
+  sprintBase: 0.14,
+  sprintWorkRate: 0.12,
+  sprintStamina: 0.08,
   staminaPivot: 55,
   staminaSpan: 45,
-  minSprint: 0.3,
-  maxSprint: 0.97,
+  minSprint: 0.08,
+  maxSprint: 0.3,
+  /** MS2: a burst lasts base + vigour × span seconds of movement (≈ 1.7–3.5 s on screen), ± jitter. */
+  burstBaseSeconds: 1.2,
+  burstVigourSeconds: 1.3,
+  burstJitterSeconds: 0.25,
+  /** MS2: recovery after a full burst: base − vigour × span seconds. */
+  recoveryBaseSeconds: 7,
+  recoveryVigourSeconds: 2.5,
+  /** Vigour from stamina: 0 at this stamina, 1 at 100. */
+  vigourStaminaFloor: 40,
 });
 
+/** logic.md 25.36 MS2: a sprint burst in progress, or the recovery after one. */
+export type SprintBurst = {
+  /** Seconds of movement already sprinted in this burst (0 = none running). */
+  used: number;
+  /** Length of this burst, seconds of movement. */
+  limit: number;
+  /** Seconds of recovery left before the next burst may start. */
+  recover: number;
+};
+
 const INVOLVED_ATTACK_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState>([
-  "ATTACK_SPACE",
   "ATTACK_SPACE_BEHIND",
   "RUN_ON_SHOULDER",
   "CURVED_RUN",
@@ -17386,7 +17431,6 @@ const INVOLVED_ATTACK_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState
   "OVERLAP",
   "UNDERLAP",
   "RECEIVE_PASS",
-  "CUT_INSIDE",
 ]);
 const INVOLVED_ATTACK_RUNS: ReadonlySet<string> = new Set([
   "RECEIVE",
@@ -17396,13 +17440,14 @@ const INVOLVED_ATTACK_RUNS: ReadonlySet<string> = new Set([
   "UNDERLAP",
   "BOX_RUN",
 ]);
+/** MS1: closing the carrier down or going for the ball (TRACK_RUNNER drives instead, MS2b). */
 const INVOLVED_DEFEND_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState>([
-  "PRESS_BALL",
   "TACKLE_APPROACH",
   "TACKLE_COMMIT",
   "INTERCEPT",
-  "TRACK_RUNNER",
 ]);
+/** MS1: a run the timing has released (not one being prepared or held). */
+const RELEASED_RUN_TIMING: ReadonlySet<string> = new Set(["TriggerRun", "CurveRun", "ReceivePass"]);
 /** MS1: getting back once the ball has gone past him. */
 const INVOLVED_RECOVERY_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState>([
   "RECOVER_DEFENSE",
@@ -17411,9 +17456,11 @@ const INVOLVED_RECOVERY_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAISta
 ]);
 
 /**
- * logic.md 25.36 MS1–MS2: a player in the play this frame runs flat out with a
- * chance from his willingness and stamina, otherwise at 85 % of a sprint.
- * Players away from the play return null and keep their usual gait (MS4).
+ * logic.md 25.36 MS1–MS2b: only a player with a reason to run (receiver,
+ * purposeful run, presser, tracker, beaten defender) sprints, and in bursts:
+ * a burst of ~2–4 s, then a recovery before the next one. A supporter near the
+ * ball drives (85 % of a sprint) only when his spot is out of jogging reach.
+ * Everybody else returns null and keeps his usual gait (MS4).
  */
 export function getInvolvedPace(input: {
   onAttack: boolean;
@@ -17429,28 +17476,94 @@ export function getInvolvedPace(input: {
   /** defensiveWorkRate tendency, 0.45–1.8. */
   workRate: number;
   random: () => number;
-}): "sprint" | "drive" | null {
+  /** MS2: his burst / recovery from the last frame. */
+  burst?: SprintBurst | null;
+  /** Seconds of movement in this frame. */
+  seconds?: number;
+  /** MS2b: metres to his target, and what he covers jogging this frame. */
+  targetMeters?: number;
+  jogReachMeters?: number;
+  /** MS1: the run-timing state of his run, when he has one. */
+  runTimingState?: string | null;
+}): { pace: "sprint" | "drive" | null; burst: SprintBurst | null } {
   const balance = INVOLVED_PACE_BALANCE;
-  const involved = input.onAttack
-    ? input.isIntendedReceiver ||
-      INVOLVED_ATTACK_STATES.has(input.aiState) ||
-      (input.runType != null && INVOLVED_ATTACK_RUNS.has(input.runType)) ||
-      input.ballMeters <= balance.attackSupportMeters
+  const seconds = Math.max(0, input.seconds ?? 0.45);
+  // MS1: a run counts once it is released; a run being prepared or held does not.
+  const releasedRun =
+    INVOLVED_ATTACK_STATES.has(input.aiState) &&
+    (input.runTimingState == null || RELEASED_RUN_TIMING.has(input.runTimingState));
+  const plannedRun =
+    input.runType != null &&
+    INVOLVED_ATTACK_RUNS.has(input.runType) &&
+    (input.runType !== "BOX_RUN" || input.ballMeters <= balance.boxRunBallMeters);
+  const hasReason = input.onAttack
+    ? input.isIntendedReceiver || releasedRun || plannedRun
     : input.isPress ||
       INVOLVED_DEFEND_STATES.has(input.aiState) ||
-      input.sprintingBack ||
-      (Boolean(input.ballPastHim) && INVOLVED_RECOVERY_STATES.has(input.aiState)) ||
-      input.ballMeters <= balance.defendNearMeters;
-  if (!involved) return null;
+      (input.aiState === "PRESS_BALL" && input.ballMeters <= balance.pressBurstMeters) ||
+      // A defender sprinting back already runs flat out by his urgency; only a
+      // beaten one (ball past him) gets a burst on top.
+      (Boolean(input.ballPastHim) &&
+        (input.sprintingBack || INVOLVED_RECOVERY_STATES.has(input.aiState)));
+  // MS2b: near the ball, or tracking a runner, he may drive to keep up.
+  const supports =
+    input.aiState === "TRACK_RUNNER" ||
+    input.ballMeters <= (input.onAttack ? balance.attackSupportMeters : balance.defendNearMeters);
   const willingness = clamp((input.workRate - 0.45) / (1.8 - 0.45), 0, 1);
-  const sprintChance = clamp(
-    balance.sprintBase +
-      balance.sprintWorkRate * willingness +
-      (balance.sprintStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan,
-    balance.minSprint,
-    balance.maxSprint,
-  );
-  return input.random() < sprintChance ? "sprint" : "drive";
+  const vigour =
+    0.5 * willingness +
+    0.5 * clamp((input.stamina - balance.vigourStaminaFloor) / (100 - balance.vigourStaminaFloor), 0, 1);
+  const recoveryFor = (share: number) =>
+    (balance.recoveryBaseSeconds - balance.recoveryVigourSeconds * vigour) * clamp(share, 0, 1);
+  const previous = input.burst ?? null;
+
+  // Recovering: no burst and no drive until it is over.
+  if (previous && previous.recover > 0) {
+    const recover = previous.recover - seconds;
+    return { pace: null, burst: recover > 0 ? { used: 0, limit: 0, recover } : null };
+  }
+  // A burst running on.
+  if (previous && previous.used > 0) {
+    if (!hasReason) {
+      // The reason to run went away: recover in proportion to what he ran.
+      const recover = recoveryFor(previous.used / Math.max(0.1, previous.limit));
+      return { pace: null, burst: recover > 0 ? { used: 0, limit: 0, recover } : null };
+    }
+    const used = previous.used + seconds;
+    return {
+      pace: "sprint",
+      burst: used >= previous.limit ? { used: 0, limit: 0, recover: recoveryFor(1) } : { ...previous, used },
+    };
+  }
+  // A reason to run: start a burst with a chance from willingness and stamina.
+  if (hasReason) {
+    const startChance = clamp(
+      balance.sprintBase +
+        balance.sprintWorkRate * willingness +
+        (balance.sprintStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan,
+      balance.minSprint,
+      balance.maxSprint,
+    );
+    if (input.random() < startChance) {
+      const limit =
+        balance.burstBaseSeconds +
+        balance.burstVigourSeconds * vigour +
+        (input.random() - 0.5) * 2 * balance.burstJitterSeconds;
+      return { pace: "sprint", burst: { used: seconds, limit, recover: 0 } };
+    }
+  }
+  // MS2b: a supporter only drives when his spot is out of jogging reach
+  // (a player with a reason who did not burst just keeps his gait).
+  if (
+    !hasReason &&
+    supports &&
+    input.targetMeters != null &&
+    input.jogReachMeters != null &&
+    input.targetMeters > input.jogReachMeters * balance.supportReachShare
+  ) {
+    return { pace: "drive", burst: null };
+  }
+  return { pace: null, burst: null };
 }
 
 /** R16: a holding midfielder goes into the tackle more readily, an attacking one less. */
@@ -17599,6 +17712,7 @@ function extractPositionState(snapshot: MatchSnapshot): PositionState {
       targetX: number;
       targetY: number;
       aiState: PlayerAIState;
+      sprintBurst?: SprintBurst | null;
     }
   >();
   [...snapshot.homePlayers, ...snapshot.awayPlayers].forEach((player) =>
@@ -17610,6 +17724,8 @@ function extractPositionState(snapshot: MatchSnapshot): PositionState {
       targetX: player.targetX ?? player.x,
       targetY: player.targetY ?? player.y,
       aiState: player.aiState ?? "HOLD_POSITION",
+      // logic.md 25.36 MS2: a burst or its recovery carries over.
+      sprintBurst: player.sprintBurst ?? null,
     }),
   );
   const runUpTakerId = snapshot.ball.ownerPlayerId ?? snapshot.highlight?.actorPlayerId ?? null;
