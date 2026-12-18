@@ -589,6 +589,8 @@ const PlayerCircle = memo(function PlayerCircle({
   const style = {
     ...toPitchPosition(player, mirrorY),
     '--status-bars': statusBars,
+    // logic.md 25.37 LB6: the save dive is timed to the ball's arrival.
+    '--keeper-dive-delay': `${Math.round(player.diveDelayMs ?? 0)}ms`,
   } as CSSProperties;
   const diveDirection =
     Number(player.move?.directionX ?? player.vx ?? 0) < -0.08

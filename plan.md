@@ -901,6 +901,47 @@ Công cụ mới: bộ vẽ vị trí cầu thủ từ snapshot ra PNG (dùng tr
 - Test: `test/match-wing-play.test.js`. Đo: `wide.js` (bóng bổng từ biên theo vùng, ai lấy, dẫn vào trong, góc hẹp, chuyền ngược) và batch 200 trận A/B.
 - Còn mở: tấn công khoảng trống sau lưng hậu vệ biên để xuống biên ngang (WG3 chưa đủ).
 
+## Phase 26 – Các vấn đề trong issue.md (2026-12-18)
+
+> Nguồn: `issue.md`. Mỗi việc làm theo quy trình cũ: đo để xác nhận nguyên nhân → ghi luật vào logic.md (mục 25 mới) → code → test → đo lại (A/B cùng bản mã). Mọi luật là tỉ lệ theo chỉ số (logic.md 0.2). Nguyên nhân ghi dưới đây là **dự đoán**, phải đo trước khi sửa.
+
+| # | Vấn đề (issue.md) | Nguyên nhân dự đoán | Hướng sửa | Đo / mục tiêu |
+|---|---|---|---|---|
+| 1 | Lấy bóng ở phần sân nhà chỉ phất bổng lên tiền đạo, tuyến giữa và tiền đạo ít phối hợp | Lúc vừa đoạt bóng, AI chấm điểm cao cho bóng dài (luật chuyển trạng thái, tính trực diện); tiền vệ không kịp tạo điểm nhận gần; luật bóng dài (26.4) chỉ so với chuyền ngắn khi có người trống | Khi đoạt bóng ở sân nhà: tiền vệ (connector, CAM giữa các tuyến) chủ động tạo điểm nhận; AI ưu tiên đưa bóng qua tuyến giữa bằng phối hợp; bóng dài chỉ khi phản công thật sự có lợi (sau lưng hàng thủ trống, tiền đạo một đối một) hoặc không có điểm nhận | Tỉ lệ bóng dài trong các lượt cầm bóng bắt đầu ở sân nhà; tỉ lệ lên tới 1/3 giữa và 1/3 cuối bằng phối hợp; giữ bóng; cú sút / lượt cầm bóng |
+| 2 | Skill sút bị dùng ngay khi có thể, phí sức mạnh | Luật SK1 (8.2) "đầy thanh là dùng ngay" áp cho cả cú sút cơ hội thấp | Skill sút chỉ dùng khi khả năng vào **có skill** đủ cao (ngưỡng theo khoảng cách, góc, hậu vệ che) và tình huống phù hợp; chưa đủ thì giữ thanh nộ chờ cơ hội. Vẫn giữ 2–3 lần / trận nhờ thanh nạp lại. Kiểm tra lại phần đã làm dở (tăng tỉ lệ vào skill sút, Mắt Chim Ưng chuyền cho người có thế sút đẹp nhất) | Số lần dùng / trận / người (2–3); tỉ lệ vào mỗi cú sút skill (mục tiêu 35–45 %); xG lúc dùng skill |
+| 3 | Cầu thủ di chuyển quá chậm khi tham gia tấn công / phòng ngự | Nhiều trạng thái di chuyển dùng tốc độ "chạy bộ"; chỉ một số trường hợp được chạy nước rút (movementUrgency) | Cầu thủ đang tham gia pha bóng (chạy chỗ nhận bóng, băng vào vòng cấm, hỗ trợ, áp sát, lùi về) chạy ở tốc độ cao; người ở xa pha bóng thì chạy vừa; tốc độ theo speed / acceleration / thể lực / workRate | Phân bố tốc độ tiền vệ, tiền đạo khi đội tấn công ở 1/3 cuối và khi phòng ngự; thời gian tới điểm hỗ trợ; thể lực cuối trận |
+| 4 | Bug: bóng lăn tới một chỗ rồi bị giật ngược về phía cầu thủ lao vào lấy | Khung nhận bóng gắn bóng vào chân người nhận khi người đó còn đứng sau điểm bóng tới (BF5 đã giảm với bóng bổng, còn ở bóng sệt) | Bóng luôn "sống": không bao giờ chạy ngược hướng của chính nó nếu không có người chạm; người nhận phải tới chỗ bóng (hoặc bóng lăn tiếp tới anh ta theo đúng hướng); web không nội suy bóng lùi | Tỉ lệ khung có bóng lùi > 1 m so với hướng đang lăn; đo cả bóng sệt và bóng bổng |
+| 5 | Phía trước trống vẫn chọn chuyền thay vì dẫn bóng lên | Điểm của phương án dẫn bóng không tăng đủ theo khoảng trống phía trước | Điểm dẫn bóng tăng theo khoảng trống phía trước (hành lang không có hậu vệ), mức tiến lên và người chạy kèm; chuyền chỉ thắng khi thật sự tốt hơn | Số lần dẫn bóng vào khoảng trống / trận; mét tiến lên mỗi lượt cầm bóng; mất bóng khi dẫn |
+| 6 | Tấn công biên: ít tiền vệ trung tâm (CM) tới gần để nhận bóng và phối hợp | Nhiệm vụ tiền vệ (connector) không dạt sang phía bóng khi bóng ở biên | Khi bóng ở biên: một CM dạt sang hành lang trong cùng phía, cách người cầm bóng 10–15 m (điểm nhận bên trong và bật tường), người thứ hai giữ thăng bằng; theo nhận thức tấn công | Số CM trong 15 m của người cầm bóng ở biên; số lần phối hợp ở biên; tạt và chuyền ngược |
+| 7 | Ít rê bóng qua người 1 đối 1, luôn chuyền (chỉ Loki có skill mới rê) | Điểm phương án rê bóng thấp, rủi ro mất bóng bị trừ nặng | Điểm rê bóng tăng theo chênh lệch rê bóng / tốc độ với hậu vệ, khoảng trống sau lưng hậu vệ, đà lao vào của hậu vệ (áp sát mạnh thì dễ vượt hơn), vùng sân (1/3 cuối rủi ro chấp nhận được) | Số pha rê qua người / đội / trận và tỉ lệ thành công (~45–55 %); ai rê (theo chỉ số) |
+| 8 | Sút hoặc chuyền bổng: thủ môn phá bóng khi trên UI bóng chưa chạm tới thủ môn | Điểm chạm (savePoint / điểm thủ môn bắt, đấm) và vị trí, thời điểm động tác của thủ môn không khớp với đường bóng vẽ trên web | Điểm chạm = vị trí tay thủ môn đúng lúc bóng tới; đường bóng tới điểm chạm đúng lúc thủ môn tới đó; bóng bật ra chỉ sau điểm chạm | Khoảng cách bóng – thủ môn tại thời điểm bật ra trên web (mục tiêu ≤ 1 m) |
+
+**Chia nhóm để chạy song song không giẫm nhau:**
+
+| Nhóm | Vấn đề | Vùng code chính |
+|---|---|---|
+| A – Lối chơi tập thể | 1, 6 | nhiệm vụ tiền vệ (`match-midfield.util.ts`), cấu trúc tấn công, luật triển khai 26, chọn bóng dài |
+| B – Người cầm bóng | 5, 7 | chấm điểm dẫn bóng / rê bóng trong `match-attacking-ai.util.ts` |
+| C – Tốc độ và skill | 3, 2 | tốc độ di chuyển (`match-movement.util.ts`, mức khẩn trương), luật dùng skill (8.2 SK1) |
+| D – Hiển thị bóng | 4, 8 | khung nhận bóng, điểm chạm thủ môn (engine) và nội suy bóng trên web |
+
+Còn mở từ trước (chưa nằm trong issue.md): tiền đạo cánh dẫn xuống biên ngang rồi tạt / chuyền ngược (Phase 25).
+
+### 26.B Dẫn bóng vào khoảng trống, rê qua người 1 đối 1 (issue 5, 7) – logic.md 25.35
+
+- `match-attacking-ai.util.ts`: `TAKE_ON_AI_BALANCE`; `hasOpenSpaceAhead`, `getOpenSpaceCarryBonus`, `getOpenSpaceSidePassPenalty` (DR1, trong `scoreTeamRules`, mã "DR1"); `createDribbleOption`: điểm đích sau lưng hậu vệ (DR2, `goesPast`), đà lao vào và người bọc (DR3, `getDefenderRushShare`, `isDefenderCovered`), `isOneVOne`; điểm rê 1 đối 1 và áp lực theo độ giỏi rê trong `scoreOption` (DR4).
+- `match-simulation.util.ts`: `TAKE_ON_PAST_RUN_UNITS`, tham số `takeOnTarget` của `getTacklePlayerTargets` (DR5); `uncontestedTakeOnTargets` trong khung rê bóng thường (DR6).
+- Test: `test/match-take-on.test.js` (5).
+- Đo: `takeon.js` (tình huống trước mặt trống / 1 đối 1, đường đi của pha rê), `side.js` (theo đội chủ / khách), batch 200 trận A/B bật / tắt.
+- Còn mở: rê 1 đối 1 ở 1/3 cuối (17 %, cần xem lại cách chấm chuyền ở đó cùng nhóm A); pha rê chọn khi hậu vệ còn xa (> 6 đơn vị) chưa thành tranh chấp ngay.
+
+### 26.C2 Tốc độ khi tham gia pha bóng (issue 3) – logic.md 25.36
+
+- `match-movement.util.ts`: `InvolvedPace`, trường `involvedPace` trên cầu thủ; MOVEMENT `involvedDriveShare`, `involvedArrivalRadius`, `involvedArrivalMomentum`, `involvedStaminaBase/Share`, `involvedTurnSmoothing`; `getPlayerMaxSpeed` (MS2, MS7a), `updatePlayerMovement` (MS3, MS7b–c).
+- `match-simulation.util.ts`: `INVOLVED_PACE_BALANCE`, `getInvolvedPace` (MS1–MS2), gán `involvedPace` trong `projectPlayers` sau mức khẩn trương.
+- Test: `test/match-involved-pace.test.js` (6). Sửa test do hành vi đổi: `match-restart` T1 (chỉ kiểm tra chen người ở khung chuẩn bị và quả ném gọn), `match-ball-flight` BF7 (kiểm tra mọi khung sau một bóng còn đà).
+- Đo: `speed26.js` (tốc độ theo vai trò / tình huống), batch 200 trận A/B bật / tắt.
+
 ---
 
 ## 8. Lộ trình đề xuất

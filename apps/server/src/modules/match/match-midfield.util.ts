@@ -54,6 +54,11 @@ export const MIDFIELD_BALANCE = Object.freeze({
   attackingMidfieldInside: 17,
   /** R14: depth of the edge of the box, where he waits for the cut-back or the rebound. */
   boxEdgeDepth: 19,
+  /** logic.md 25.34 WS2: a ball this far from the middle is on the flank... */
+  wideBallOffset: 24,
+  /** ...and the connector stands this far inside (≈ 9.5 m) and this far behind (≈ 3 m). */
+  wideConnectorInside: 14,
+  wideConnectorBehind: 3,
 });
 
 const HALF_SPACE_OFFSET = 19;
@@ -207,6 +212,14 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
     };
   }
   if (input.duty === "connector") {
+    // logic.md 25.34 WS2: a forward on the flank gets his connector in the
+    // ball-side half-space, about level, for the inside pass and the one-two.
+    if (isForwardCarrier && Math.abs(input.ball.x - 50) >= MIDFIELD_BALANCE.wideBallOffset) {
+      return {
+        x: input.ball.x + inward * MIDFIELD_BALANCE.wideConnectorInside,
+        y: ahead(-MIDFIELD_BALANCE.wideConnectorBehind),
+      };
+    }
     return isForwardCarrier
       ? { x: input.ball.x + inward * 8, y: ahead(-7) }
       : { x: lerp(input.ball.x, 50 + ballSide * HALF_SPACE_OFFSET, 0.6), y: ahead(12) };
@@ -281,6 +294,96 @@ export function findSupportPocket(input: {
     }
   }
   return best;
+}
+
+/** logic.md 25.34 BU1 / BU2: support the moment the team wins the ball. */
+export const RECOVERY_SUPPORT_BALANCE = Object.freeze({
+  /** Chance he reads the turnover this frame: base + share × awareness (0–1). */
+  readBase: 0.55,
+  readAwarenessShare: 0.4,
+  maxRead: 0.95,
+  /** The duty lasts this many ticks unless a carrier decision replaces it. */
+  holdTicks: 3,
+  /** BU2: the connector comes this share of his usual distance toward the ball... */
+  connectorShare: 0.65,
+  /** ...but stays at least this far (units, ≈ 10 m) so the short pass is a real option. */
+  minBallGapUnits: 12,
+});
+
+export type RecoverySupportPlan = {
+  playerId: number;
+  duty: MidfieldDuty;
+  target: MidfieldPoint;
+  /** N20: still far from his spot, so he sets off at full speed. */
+  urgent: boolean;
+};
+
+/**
+ * BU1 / BU2: the midfielders of the team that has just won the ball take their
+ * duties at once (connector short, anchor safe, advanced ahead) instead of
+ * waiting for the carrier's first decision. Each one reads the turnover with a
+ * chance from his attack awareness (0–1); `random` gives one roll per player.
+ */
+export function planRecoverySupport(input: {
+  side: MidfieldSide;
+  ball: MidfieldPoint;
+  carrierId: number;
+  carrierRole?: string;
+  players: Array<MidfieldPlayer & { awareness: number }>;
+  opponents: MidfieldPoint[];
+  random: (playerId: number) => number;
+}): RecoverySupportPlan[] {
+  const balance = RECOVERY_SUPPORT_BALANCE;
+  const duties = assignMidfieldDuties({
+    side: input.side,
+    ball: input.ball,
+    carrierId: input.carrierId,
+    players: input.players,
+  });
+  const plans: RecoverySupportPlan[] = [];
+  input.players.forEach((player) => {
+    const duty = duties.get(player.id);
+    // BU2: only the connector shows short; the others keep their transition
+    // run, so the counter keeps its forward options.
+    if (duty !== "connector") return;
+    const readChance = Math.min(
+      balance.maxRead,
+      balance.readBase + balance.readAwarenessShare * clamp(player.awareness, 0, 1),
+    );
+    if (input.random(player.id) >= readChance) return;
+    // BU2: he shows short, nearer than his build-up spot.
+    const base = getMidfieldBasePoint({
+      duty,
+      side: input.side,
+      ball: input.ball,
+      carrierRole: input.carrierRole,
+      player,
+    });
+    const pocket = findSupportPocket({
+      base: {
+        x: clamp(lerp(input.ball.x, base.x, balance.connectorShare), 8, 92),
+        y: clamp(lerp(input.ball.y, base.y, balance.connectorShare), 8, 92),
+      },
+      from: input.ball,
+      current: player.position,
+      opponents: input.opponents,
+    });
+    // Too close to the carrier is no outlet: push him back out along the same line.
+    const ballGap = distance(pocket, input.ball);
+    const push = ballGap > 0.01 ? Math.max(1, balance.minBallGapUnits / ballGap) : 1;
+    const target = {
+      x: clamp(input.ball.x + (pocket.x - input.ball.x) * push, 5, 95),
+      y: clamp(input.ball.y + (pocket.y - input.ball.y) * push, 6, 94),
+    };
+    const gap = Math.hypot((target.x - player.position.x) * 0.68, (target.y - player.position.y) * 1.05);
+    plans.push({
+      playerId: player.id,
+      duty,
+      target,
+      urgent: gap > MIDFIELD_BALANCE.connectorSprintMeters,
+    });
+  });
+  return plans;
 }
 
 /** How far the closest opponent is from the straight line between two points. */

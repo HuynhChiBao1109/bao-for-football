@@ -136,6 +136,12 @@ export const SKILL_CHARGE_RULES = Object.freeze({
   readyShotBonus: 50,
   readyDribbleBonus: 40,
   readyCrossBonus: 45,
+  /** SK11: a pass into a spot where a team-mate's charged shot skill is worth it (× completion). */
+  // Small on purpose: at 18 / 20 the extra carrying and holding in the final
+  // third left the striker beyond the line more often (Loki V1–V5 test 0.12 → 0.15).
+  readyFeedBonus: 8,
+  /** SK12: carrying into a spot where his own charged shot skill is worth it (× safety). */
+  readyCarryToShotBonus: 8,
   /** EE10: Eagle Eye charged, nobody placed: keeping the ball this close to goal (m). */
   readyEagleHoldBonus: 15,
   readyEagleHoldMeters: 45,
@@ -326,7 +332,12 @@ export const CRESCENT_SHOT_BALANCE = Object.freeze({
   errorShare: 0.6,
   openGoalExponent: 0.35,
   catchShare: 0.6,
-  goalBonus: 0.2,
+  // logic.md 8.2 SK8 (2026-12-18, was 0.2): it has no share of the common skill bonus.
+  goalBonus: 0.4,
+  /** SK8: the curler from the edge of the box keeps its full bonus to 28 m (others 20 m). */
+  rangeFullMeters: 48,
+  /** TV4: aimed this far inside the far post: the curve brings it back in (units). */
+  aimInsetUnits: 2.5,
   /** TV4: bulge of the curve, units: distance × share within [min, max]. */
   bulgeShare: 0.22,
   minBulge: 4.5,
@@ -334,6 +345,83 @@ export const CRESCENT_SHOT_BALANCE = Object.freeze({
   /** TV5: cut-inside lane value per unit of cutInsideBias above 1. */
   cutInsideBiasValue: 0.5,
 });
+
+/**
+ * logic.md 8.2 SK9: what the AI and the engine both read to decide whether a
+ * shot is worth the charged skill. Mirrors SK8 (match-simulation
+ * SHOT_SKILL_BALANCE, SHOT_CONVERSION_BALANCE): kept in step by a test.
+ */
+export const SKILL_SHOT_USE = Object.freeze({
+  /** The skill is used only when its shot goes in at least this often. */
+  minGoalChance: 0.25,
+  /** Share of skill shots on target (KS4 aim error × 0.5 / × 0.6; measured 0.84 / 0.95 / 0.80). */
+  onTargetShare: {
+    [EPlayerSkill.SHOOT_THUNDER]: 0.84,
+    [EPlayerSkill.KAISER_SHOT]: 0.9,
+    [EPlayerSkill.CRESCENT_SHOT]: 0.75,
+  } as Partial<Record<EPlayerSkill, number>>,
+  /** SK8 bonus per skill: share of the common bonus × its full value + its own. */
+  bonus: {
+    [EPlayerSkill.SHOOT_THUNDER]: 0.6 * 0.24 + 0.3,
+    [EPlayerSkill.KAISER_SHOT]: 0.6 * 0.22 + 0.18,
+    [EPlayerSkill.CRESCENT_SHOT]: CRESCENT_SHOT_BALANCE.goalBonus,
+  } as Partial<Record<EPlayerSkill, number>>,
+  /** KS2: share of a normal block chance left (the curler gets none). */
+  blockShare: {
+    [EPlayerSkill.SHOOT_THUNDER]: 0.4,
+    [EPlayerSkill.KAISER_SHOT]: 0.5,
+    [EPlayerSkill.CRESCENT_SHOT]: 1,
+  } as Partial<Record<EPlayerSkill, number>>,
+  blockPerCoverage: 1.4,
+  maxBlockChance: 0.75,
+  /** SK8 range factor: (fullMeters − distance) / fadeMeters within [min, 1]. */
+  rangeFullMeters: 40,
+  rangeFadeMeters: 20,
+  minRangeShare: 0.35,
+  /** KS5: typical share of the saves a frozen keeper lets in (Kaiser). */
+  kaiserFreezeShare: 0.17,
+});
+
+/** SK8: share of a skill shot's goal bonus kept at this distance. */
+export function getSkillShotRangeShare(distanceToGoal: number, skill?: EPlayerSkill | null): number {
+  const rules = SKILL_SHOT_USE;
+  const fullMeters =
+    skill === EPlayerSkill.CRESCENT_SHOT ? CRESCENT_SHOT_BALANCE.rangeFullMeters : rules.rangeFullMeters;
+  return Math.min(
+    1,
+    Math.max(rules.minRangeShare, (fullMeters - distanceToGoal) / rules.rangeFadeMeters),
+  );
+}
+
+/** SK9: the goal chance of this shot taken with the skill. */
+export function estimateSkillShotGoalChance(input: {
+  skill: EPlayerSkill;
+  /** xG of the same shot without the skill (the AI's). */
+  expectedGoal: number;
+  distanceToGoal: number;
+  /** Share of the goal the defenders cover, 0–1. */
+  coverage: number;
+}): number {
+  const rules = SKILL_SHOT_USE;
+  const bonus = rules.bonus[input.skill] ?? 0;
+  const block = Math.min(
+    rules.maxBlockChance,
+    Math.max(0, input.coverage) * rules.blockPerCoverage * (rules.blockShare[input.skill] ?? 1),
+  );
+  const onTarget = (rules.onTargetShare[input.skill] ?? 0.6) * (1 - block);
+  const rangeShare = getSkillShotRangeShare(input.distanceToGoal, input.skill);
+  const chance = Math.max(0, input.expectedGoal) + onTarget * rangeShare * bonus;
+  // KS5: Kaiser also freezes the keeper on part of the shots he would have
+  // saved; a long shot is an easy save, so this fades with range too.
+  return input.skill === EPlayerSkill.KAISER_SHOT
+    ? chance + onTarget * (1 - Math.min(1, chance)) * rules.kaiserFreezeShare * rangeShare
+    : chance;
+}
+
+/** SK9: use the charged shot skill on this shot, or keep the bar for a better one. */
+export function isSkillShotWorthIt(input: Parameters<typeof estimateSkillShotGoalChance>[0]): boolean {
+  return estimateSkillShotGoalChance(input) >= SKILL_SHOT_USE.minGoalChance;
+}
 
 /** TV1: is the shooter wide enough for the curler to make sense? */
 export function isCrescentShotSpot(input: { ballX: number; goalMeters: number }): boolean {

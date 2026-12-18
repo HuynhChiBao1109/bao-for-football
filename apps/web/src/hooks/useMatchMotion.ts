@@ -473,6 +473,131 @@ function isRunOnFlightSnapshot(snapshot: MatchSnapshot) {
   );
 }
 
+/** Engine event of a frame in which somebody takes the ball (EMatchEvent.DRIBBLE). */
+const RECEIVE_EVENT = 39;
+/** logic.md 25.37 LB4: the taker holds the ball at his feet only once he is this close. */
+const COLLECT_ATTACH_GAP_M = 1.3;
+/** LB6: the save dive reaches full stretch about this long after it starts (keeperDive*). */
+const KEEPER_DIVE_LEAD_MS = 250;
+
+/**
+ * logic.md 25.37 LB4: somebody takes a ball that was travelling or loose. The
+ * engine's path goes to where he meets it, then where his first touch sends it.
+ */
+function isCollectSnapshot(previous: MatchSnapshot | null, next: MatchSnapshot) {
+  const event = next.highlight?.event;
+  return (
+    previous != null &&
+    !previous.ball.ownerPlayerId &&
+    Boolean(next.ball.ownerPlayerId) &&
+    (event === RECEIVE_EVENT || event === INTERCEPTION_EVENT) &&
+    (next.ball.trajectory?.length ?? 0) >= 2
+  );
+}
+
+/**
+ * logic.md 25.37 LB6: in a frame where the ball meets a player and comes off
+ * him (a save, a block, a header or touch away), who meets it and at what
+ * share of the ball's progress. Null when the frame has no such contact.
+ */
+type ContactTiming = {
+  toucherId: string;
+  /** Share of the ball's progress at which it meets him. */
+  alpha: number;
+  /** Where it meets him; null: at the end of its path (a catch). */
+  point: { x: number; y: number } | null;
+  /** How far his body is from the ball there (m): hands for a keeper. */
+  bodyMeters: number;
+};
+
+/** LB5–LB7: body to ball at the contact: a parry at arm's length, a header or block close. */
+const CONTACT_BODY_METERS = { parry: 1, block: 0.5 };
+
+function getContactTiming(
+  next: MatchSnapshot,
+  ballPath: Array<{ x: number; y: number }> | null,
+  timedReboundPath: Array<{ x: number; y: number }> | null,
+): ContactTiming | null {
+  const event = next.highlight?.event;
+  if (timedReboundPath && next.highlight?.actorPlayerId != null) {
+    const index = findContactIndex(timedReboundPath);
+    if (index <= 0) return null;
+    return {
+      toucherId: String(next.highlight.actorPlayerId),
+      alpha: index / (timedReboundPath.length - 1),
+      point: timedReboundPath[index],
+      bodyMeters: CONTACT_BODY_METERS.block,
+    };
+  }
+  if (
+    ballPath &&
+    (event === GOALKEEPER_SAVE_EVENT || event === BLOCK_EVENT) &&
+    next.highlight?.secondaryPlayerId != null
+  ) {
+    // These paths are walked by distance (interpolatePathByDistance, unsmoothed).
+    const path = normalizeBallPath(ballPath);
+    const index = findContactIndex(path);
+    let total = 0;
+    let toContact = 0;
+    for (let step = 1; step < path.length; step += 1) {
+      const length = distance(path[step - 1], path[step]);
+      total += length;
+      if (index > 0 && step <= index) toContact += length;
+    }
+    const caught = Boolean(next.ball.ownerPlayerId);
+    return {
+      toucherId: String(next.highlight.secondaryPlayerId),
+      alpha: index > 0 && total > 0 && !caught ? toContact / total : 1,
+      // A catch ends in his hands where the engine put him (LB5).
+      point: caught || index <= 0 ? null : path[index],
+      bodyMeters:
+        event === GOALKEEPER_SAVE_EVENT ? CONTACT_BODY_METERS.parry : CONTACT_BODY_METERS.block,
+    };
+  }
+  return null;
+}
+
+/**
+ * LB6: the player who meets the ball gets to the contact exactly when the
+ * ball does (by the ball's clock), then stays where the engine put him; his
+ * save dive is timed to that moment.
+ */
+function withContactTiming(
+  players: MatchPitchPlayer[],
+  previousPlayers: MatchPitchPlayer[],
+  nextPlayers: MatchPitchPlayer[],
+  contact: ContactTiming,
+  ballAlpha: number,
+  presentationDurationMs: number,
+) {
+  const progress = Math.min(1, ballAlpha / Math.max(0.05, contact.alpha));
+  return players.map((player) => {
+    if (String(player.id) !== contact.toucherId) return player;
+    const from = findPlayerById(previousPlayers, player.id);
+    const to = findPlayerById(nextPlayers, player.id);
+    if (!from || !to) return player;
+    // Where he stands when the ball meets him: a body's length from it, on his
+    // side. A catch ends where the engine put him, ball in hands.
+    const point = contact.point;
+    const gap = point ? metresBetween(from, point) : 0;
+    const place = point
+      ? gap > contact.bodyMeters
+        ? {
+            x: lerp(point.x, from.x, contact.bodyMeters / gap),
+            y: lerp(point.y, from.y, contact.bodyMeters / gap),
+          }
+        : { x: from.x, y: from.y }
+      : { x: to.x, y: to.y };
+    return {
+      ...player,
+      // He stays there until the frame ends; the next frame starts from here.
+      x: lerp(from.x, place.x, progress),
+      y: lerp(from.y, place.y, progress),
+      diveDelayMs: Math.max(0, contact.alpha * presentationDurationMs - KEEPER_DIVE_LEAD_MS),
+    };
+  });
+}
+
 /** A pass that met an opponent and came off him (A3, A4, A6, P2, P4). */
 function isTimedReboundSnapshot(snapshot: MatchSnapshot) {
   return (
@@ -758,12 +883,20 @@ function interpolateSnapshot(
     isTimedReboundSnapshot(next) && next.ball.trajectory?.length
       ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
       : null;
+  // logic.md 25.37 LB4: taking the ball, it goes on to where he meets it, then
+  // where his first touch sends it, on the engine's clock: never back to him.
+  const collectPath =
+    isCollectSnapshot(previous, next) && next.ball.trajectory?.length
+      ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
+      : null;
   const ballPosition =
     passBallPosition ??
     tackleBallPosition ??
     (timedReboundPath
       ? interpolatePathByTime(timedReboundPath, easedBallAlpha)
-      : ballPath
+      : collectPath
+        ? interpolatePathByTime(collectPath, easedBallAlpha)
+        : ballPath
         ? interpolatePathByDistance(
             ballPath,
             easedBallAlpha,
@@ -813,12 +946,34 @@ function interpolateSnapshot(
     maximumPlayerDistance,
   );
   const skillDribblePath = ballPath && isSkillDribbleSnapshot(next) ? ballPath : null;
-  const homePlayers = skillDribblePath
+  const dribbledHomePlayers = skillDribblePath
     ? followSkillDribbleBall(linearHomePlayers, next, skillDribblePath, easedBallAlpha)
     : linearHomePlayers;
-  const awayPlayers = skillDribblePath
+  const dribbledAwayPlayers = skillDribblePath
     ? followSkillDribbleBall(linearAwayPlayers, next, skillDribblePath, easedBallAlpha)
     : linearAwayPlayers;
+  // logic.md 25.37 LB6: whoever meets the ball is there when it arrives.
+  const contact = getContactTiming(next, ballPath, timedReboundPath);
+  const homePlayers = contact
+    ? withContactTiming(
+        dribbledHomePlayers,
+        previous?.homePlayers ?? next.homePlayers,
+        next.homePlayers,
+        contact,
+        easedBallAlpha,
+        presentationDurationMs,
+      )
+    : dribbledHomePlayers;
+  const awayPlayers = contact
+    ? withContactTiming(
+        dribbledAwayPlayers,
+        previous?.awayPlayers ?? next.awayPlayers,
+        next.awayPlayers,
+        contact,
+        easedBallAlpha,
+        presentationDurationMs,
+      )
+    : dribbledAwayPlayers;
 
   return {
     ...next,
@@ -894,6 +1049,17 @@ function keepBallAtCarrierFeet(
     ? findPlayerById([...next.homePlayers, ...next.awayPlayers], ownerId)
     : null;
   const ballInHands = String(nextCarrier?.aiState ?? '').startsWith('KEEPER');
+
+  // logic.md 25.37 LB4: while he is still on his way to a ball he is taking, it
+  // keeps its own path; it is never pulled back to his feet.
+  if (
+    carrier &&
+    state.carrierId !== ownerId &&
+    isCollectSnapshot(previous, next) &&
+    metresBetween(carrier, frame.ball) > COLLECT_ATTACH_GAP_M
+  ) {
+    return frame;
+  }
 
   if (
     !carrier ||

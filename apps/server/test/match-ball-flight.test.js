@@ -227,6 +227,38 @@ test("BF15: players run for the whole flight of a lofted ball, 72 % of other fra
   );
 });
 
+const {
+  ROLLING_RECEIVE_BALANCE,
+  getGroundPassArrivalSpeed,
+  getRollingReceiveMeeting,
+} = require("../src/modules/match/match-ball-flight.util.ts");
+
+test("LB1–LB2: a rolling ball is met on its own line, never behind where it is", () => {
+  const ball = { x: 50, y: 50 };
+  const heading = { x: 0, y: -1 }; // running toward y = 0
+  const along = (point) => -(point.y - ball.y) * 1.05;
+  // Behind the ball (it rolls away from him): he chases it a little further on.
+  const chase = getRollingReceiveMeeting({ ball, heading, ballSpeed: 8, receiver: { x: 50, y: 52 }, receiverSpeed: 7 });
+  assert.ok(chase && along(chase.ball) >= 0, "never pulled back");
+  const direct = (2 * 1.05) / 7;
+  assert.ok(chase.runSeconds <= direct + ROLLING_RECEIVE_BALANCE.maxLateSeconds + 0.03);
+  // In front of it (it rolls toward him): they meet between, he hardly runs.
+  const toward = getRollingReceiveMeeting({ ball, heading, ballSpeed: 8, receiver: { x: 50, y: 47 }, receiverSpeed: 7 });
+  assert.ok(toward && along(toward.ball) > 0 && toward.ball.y > 47 - 1e-9);
+  assert.ok(toward.runSeconds < (3 * 1.05) / 7);
+  // A still ball: he goes to it.
+  const still = getRollingReceiveMeeting({ ball, heading: null, ballSpeed: 0, receiver: { x: 53, y: 50 }, receiverSpeed: 7 });
+  assert.deepEqual(still.ball, ball);
+  // Already at it, or out of one frame's reach: unchanged.
+  assert.equal(getRollingReceiveMeeting({ ball, heading, ballSpeed: 8, receiver: ball, receiverSpeed: 7 }), null);
+  assert.equal(getRollingReceiveMeeting({ ball, heading, ballSpeed: 8, receiver: { x: 50, y: 70 }, receiverSpeed: 7 }), null);
+});
+
+test("LB2: a longer ground pass still has more pace at its target", () => {
+  assert.ok(getGroundPassArrivalSpeed(30) > getGroundPassArrivalSpeed(10));
+  assert.ok(getGroundPassArrivalSpeed(5) >= 6 && getGroundPassArrivalSpeed(80) <= 12);
+});
+
 test("BF13: the aerial duel reads the same flight time as the pass frame", () => {
   const from = { x: 50, y: 90 };
   const landing = { x: 50, y: 52 };
@@ -279,20 +311,99 @@ test("BF5 in play: a received lofted pass is not pulled back to the receiver", (
   assert.ok(pulledBack / received <= 0.05, `${pulledBack}/${received} pulled back`);
 });
 
+test("LB1 in play: a ball being taken never goes back before he touches it", () => {
+  let taken = 0;
+  let pulledBack = 0;
+  for (const timeline of matches) {
+    for (let index = 1; index < timeline.length - 1; index += 1) {
+      const before = timeline[index];
+      const frame = timeline[index + 1];
+      if (before.ball.ownerPlayerId != null || frame.ball.ownerPlayerId == null) continue;
+      if (![39, 40].includes(frame.highlight.event)) continue;
+      const trajectory = frame.ball.trajectory ?? [];
+      if (trajectory.length < 2) continue;
+      const start = { x: before.ball.x, y: before.ball.y };
+      // Already at the ball: whatever it does next is his touch.
+      const taker = [...before.homePlayers, ...before.awayPlayers].find(
+        (player) => player.userPlayerId === frame.ball.ownerPlayerId,
+      );
+      if (!taker || meters(taker, start) <= 1) continue;
+      const previousPath = [
+        { x: before.ball.fromX ?? start.x, y: before.ball.fromY ?? start.y },
+        ...(before.ball.trajectory ?? []),
+      ];
+      const last = [...previousPath].reverse().find((point) => meters(point, start) > 0.05);
+      if (!last) continue;
+      const heading = { x: (start.x - last.x) * 0.68, y: (start.y - last.y) * 1.05 };
+      const headingLength = Math.hypot(heading.x, heading.y);
+      // The leg up to where he meets it: the path's turn, or all of it.
+      const path = [start, ...trajectory];
+      let meet = path.length - 1;
+      for (let step = 1; step < path.length - 1; step += 1) {
+        const inX = path[step].x - path[step - 1].x;
+        const inY = path[step].y - path[step - 1].y;
+        const outX = path[step + 1].x - path[step].x;
+        const outY = path[step + 1].y - path[step].y;
+        const lengths = Math.hypot(inX, inY) * Math.hypot(outX, outY);
+        if (lengths > 1e-9 && (inX * outX + inY * outY) / lengths < 0.85) {
+          meet = step;
+          break;
+        }
+      }
+      taken += 1;
+      const back = Math.max(
+        ...path.slice(0, meet + 1).map(
+          (point) =>
+            -(((point.x - start.x) * 0.68 * heading.x + (point.y - start.y) * 1.05 * heading.y) /
+              headingLength),
+        ),
+      );
+      if (back > 1) pulledBack += 1;
+    }
+  }
+  assert.ok(taken > 100, `${taken} balls taken`);
+  assert.ok(pulledBack / taken <= 0.03, `${pulledBack}/${taken} pulled back before the touch`);
+});
+
+test("LB5 in play: a keeper's catch is made with his hands at the ball", () => {
+  let catches = 0;
+  for (const timeline of matches) {
+    for (const frame of timeline) {
+      if (frame.highlight.event !== 38 || frame.ball.ownerPlayerId == null) continue;
+      const keeper = [...frame.homePlayers, ...frame.awayPlayers].find(
+        (player) => player.userPlayerId === frame.ball.ownerPlayerId,
+      );
+      const contact = frame.ball.trajectory?.[4];
+      if (!keeper || !contact) continue;
+      catches += 1;
+      assert.ok(meters(keeper, contact) <= 1.2, `frame ${frame.frameId}: ${meters(keeper, contact)} m`);
+    }
+  }
+  assert.ok(catches > 0, "some shots were caught");
+});
+
 test("BF7 in play: an unclaimed clearance or lofted ball keeps rolling while it has pace", () => {
   let rolls = 0;
   let deadWhileMoving = 0;
-  for (const timeline of matches) {
+  // logic.md 25.37 LB2: most loose balls are now met in the next frame, so the
+  // unclaimed rolls need a wider sample.
+  const more = [3, 4, 5].map((index) => {
+    const { home, away, simulationSeed } = createBatchMatchup({ matches: 200, seed: 20261216 }, index);
+    return replayMatch(createSimReplay({ home, away, simulationSeed })).timeline;
+  });
+  for (const timeline of [...matches, ...more]) {
     for (let index = 1; index < timeline.length; index += 1) {
       const frame = timeline[index];
-      const loose = frame.ball.loose;
-      if (frame.ball.ownerPlayerId != null || !loose || loose.rollSpeed == null) continue;
-      if (frame.highlight.event !== 42) continue;
-      rolls += 1;
       const previous = timeline[index - 1];
-      const moved = meters(previous.ball, frame.ball);
+      // logic.md 25.36: with players in the play sprinting, a rolling ball is
+      // often contested at once (not an event-42 roll any more), so the rule is
+      // checked on every frame that follows a ball still rolling with pace.
       const startSpeed = previous.ball.loose?.rollSpeed ?? 0;
-      if (startSpeed > 1.5 && moved < 0.1) deadWhileMoving += 1;
+      if (previous.ball.ownerPlayerId != null || startSpeed <= 1.5) continue;
+      if (frame.ball.ownerPlayerId != null || !frame.ball.loose || frame.matchStep !== "play") continue;
+      rolls += 1;
+      const moved = meters(previous.ball, frame.ball);
+      if (moved < 0.1) deadWhileMoving += 1;
     }
   }
   assert.ok(rolls > 0, "some balls ran loose");

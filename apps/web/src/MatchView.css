@@ -996,6 +996,8 @@
 .player-node--keeper-catch .player-circle {
   transform-origin: center;
   animation: keeperDiveCenter 0.58s cubic-bezier(0.18, 0.78, 0.2, 1) both;
+  /* logic.md 25.37 LB6: full stretch when the ball arrives. */
+  animation-delay: var(--keeper-dive-delay, 0ms);
 }
 
 .player-node--keeper-dive[data-dive-direction='left'] .player-circle,

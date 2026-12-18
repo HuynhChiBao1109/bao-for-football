@@ -454,7 +454,11 @@ test("T1 in a match: nobody crowds the thrower, and the ball goes to a near opti
     const spot = { x: snapshot.ball.x, y: snapshot.ball.y };
     const execution = timeline[index + 1];
     throws.push(execution);
-    [snapshot, execution].forEach((frame) =>
+    // logic.md 25.36: players in the play now sprint, so when the throw is
+    // contested they converge on the loose ball during the frame; the crowd
+    // rule is for the set-up and a clean throw (T1).
+    const frames = execution.highlight.outcome === "T1" ? [snapshot, execution] : [snapshot];
+    frames.forEach((frame) =>
       [frame.homePlayers, frame.awayPlayers].forEach((side) => {
         const close = side.filter(
           (player) => player.role !== "GK" && distance(player, spot) <= NEAR,

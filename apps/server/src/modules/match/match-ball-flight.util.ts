@@ -258,6 +258,72 @@ export function rollBall(input: {
   return { point: stepAlong(input.from, towards, roll.meters), speed: roll.speed };
 }
 
+/** logic.md 25.37 LB2: m/s a ground pass still has when it reaches its target. */
+export function getGroundPassArrivalSpeed(meters: number): number {
+  return clamp(5 + Math.max(0, meters) * 0.2, 6, 12);
+}
+
+export const ROLLING_RECEIVE_BALANCE = Object.freeze({
+  /** Closer than this (m) he is already at the ball. */
+  atBallMeters: 0.35,
+  /** He meets the ball at most this much later than his straight run to it (s). */
+  maxLateSeconds: 0.15,
+  /** Further than this run (s) one receive frame cannot show it: the race decides. */
+  reachSeconds: 0.95,
+  /** The receive frame lasts at least / at most (ms). */
+  minFrameMs: 400,
+  maxFrameMs: 1_000,
+  /** Body behind the ball when he takes it (m). */
+  bodyBehindBallMeters: 0.55,
+});
+
+/**
+ * logic.md 25.37 LB1–LB2: a rolling ball keeps its direction and slows; the
+ * taker runs to where he meets it. When he would meet it much later than his
+ * straight run, it runs on only that far (he stretches for it). Never behind
+ * the ball's own direction of travel.
+ */
+export function getRollingReceiveMeeting(input: {
+  ball: BallFlightPoint;
+  /** Pitch-unit direction the ball travels; null when it stands still. */
+  heading: BallFlightPoint | null;
+  /** m/s it still has. */
+  ballSpeed: number;
+  receiver: BallFlightPoint;
+  receiverSpeed: number;
+}): { ball: BallFlightPoint; runSeconds: number } | null {
+  const balance = ROLLING_RECEIVE_BALANCE;
+  const speed = Math.max(1, input.receiverSpeed);
+  const gap = metersBetween(input.receiver, input.ball);
+  if (gap < balance.atBallMeters) return null;
+  const direct = gap / speed;
+  if (direct > balance.reachSeconds) return null;
+  const heading = input.heading;
+  const ballAt = (seconds: number) =>
+    heading && input.ballSpeed > 0
+      ? rollBall({ from: input.ball, heading, speed: input.ballSpeed, seconds }).point
+      : input.ball;
+  const allowed = Math.min(balance.reachSeconds, direct + balance.maxLateSeconds);
+  // Earliest moment he can be where the ball is.
+  let meetSeconds = -1;
+  for (let seconds = 0; seconds <= balance.reachSeconds + 1e-9; seconds += 0.02) {
+    if (metersBetween(input.receiver, ballAt(seconds)) / speed <= seconds) {
+      meetSeconds = seconds;
+      break;
+    }
+  }
+  if (meetSeconds >= 0 && meetSeconds <= allowed) {
+    return { ball: ballAt(meetSeconds), runSeconds: meetSeconds };
+  }
+  // He stretches for it: it gets no further than he can reach in `allowed`.
+  let stopAt = 0;
+  for (let seconds = 0; seconds <= allowed + 1e-9; seconds += 0.02) {
+    if (metersBetween(input.receiver, ballAt(seconds)) / speed <= allowed) stopAt = seconds;
+  }
+  const point = ballAt(stopAt);
+  return { ball: point, runSeconds: metersBetween(input.receiver, point) / speed };
+}
+
 /** Sprint speed (m/s) from the 0–100 speed stat. */
 export function getSprintMetersPerSecond(speedStat: number): number {
   return 5.5 + clamp(speedStat, 0, 100) * 0.03;

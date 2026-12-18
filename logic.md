@@ -841,22 +841,26 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 
 | Mã | Luật |
 |---|---|
-| SK1 | **Có thể dùng là dùng ngay:** thanh đầy và tình huống hợp lệ thì AI chọn ngay hành động của skill, không còn thêm phép thử *có dùng hay không*, không bị việc đang làm dở (dẫn bóng đã cam kết, "dẫn thêm rồi sút", ngưỡng xG thấp) giữ lại. Tình huống hợp lệ: cú sút trong cửa sổ của skill · có hậu vệ trước mặt để vượt (rê) · bóng bổng từ biên (Arc Cross) · đường chuyền đưa đồng đội vào cơ hội (Eagle Eye). **Kết quả** (vào lưới, cứu, cướp, qua người…) vẫn là xác suất theo chỉ số |
+| SK1 | **Có thể dùng là dùng ngay** (2026-12-18: với skill sút chỉ khi cơ hội đủ tốt, SK9; với skill rê khi là pha 1 đối 1 có khoảng trống, SK10): thanh đầy và tình huống hợp lệ thì AI chọn ngay hành động của skill, không còn thêm phép thử *có dùng hay không*, không bị việc đang làm dở (dẫn bóng đã cam kết, "dẫn thêm rồi sút", ngưỡng xG thấp) giữ lại. Tình huống hợp lệ: cú sút trong cửa sổ của skill · có hậu vệ trước mặt để vượt (rê) · bóng bổng từ biên (Arc Cross) · đường chuyền đưa đồng đội vào cơ hội (Eagle Eye). **Kết quả** (vào lưới, cứu, cướp, qua người…) vẫn là xác suất theo chỉ số |
 | SK2 | **Nạp theo thời gian:** mỗi giây trình chiếu thật (theo độ dài từng khung; trước đây theo tick 0,4 s nên thanh nạp chậm hơn ~35 % so với ghi) cộng một lượng theo skill (bảng dưới) |
 | SK3 | **Nạp theo tham gia:** mỗi khung làm đúng việc của skill thì cộng thêm, và cộng theo sự kiện (bảng dưới) |
 | SK4 | **Hồi chiêu:** dùng xong thanh về −15 (hiển thị 0), phải nạp lại từ dưới 0: không thể dùng hai lần liền nhau |
 | SK5 | **Mục tiêu:** người giữ skill đá đủ trận 5 phút đúng vị trí dùng **ít nhất 2 lần/trận**, thuận lợi 3–4 lần |
-| SK6 | **AI biết thanh đã đầy** (khi chưa có tình huống SK1 thì vẫn ưu tiên tạo ra nó): cú sút trong cửa sổ +50 điểm · pha rê +40 · bóng bổng từ biên +45 · đường chuyền vào cơ hội +20; cầu thủ chạy cánh có skill sút đầy thì cắt vào trong nhiều hơn (+1,0 cho làn cắt vào) |
+| SK6 | **AI biết thanh đã đầy** (khi chưa có tình huống SK1 thì vẫn ưu tiên tạo ra nó): cú sút đạt SK9 +50 điểm · pha rê đạt SK10 +40 · bóng bổng từ biên +45 · Eagle Eye: EE7, EE10; cầu thủ chạy cánh có skill sút đầy thì cắt vào trong nhiều hơn (+1,0 cho làn cắt vào) |
 | SK7 | **Hiệu quả skill rê** giảm vì dùng 2–4 lần/trận: giá trị skill khi vượt người Magic 5 (7), Lightning 10 (14) |
-| SK8 | **Skill sút vào nhiều hơn (2026-12-17, yêu cầu "tăng cao tỉ lệ vào của skills shoot"):** mục tiêu ~35–45 % số cú sút skill thành bàn ở cự ly đẹp, Thunder mạnh nhất rồi Crescent / Kaiser. Cú sút skill trúng đích cộng khả năng vào: Thunder 0,30, Crescent 0,20, Kaiser 0,18; phần thưởng skill trong xG 0,6; trần Thunder 0,85, các skill khác 0,80; thủ môn đọc kém (mũ góc trống Thunder 0,25, Kaiser 0,35, Crescent 0,35); sai số ×0,5 (Crescent ×0,6). **Khoảng cách vẫn quan trọng:** phần cộng nhân (36 + 4 − khoảng cách)/20, giới hạn 0,35–1 (đủ trong ~20 m, còn 35 % từ 33 m trở ra). Iron Grip vẫn cản được (Thunder trừ 0,15, Kaiser 0,10 vào xác suất cứu) |
+| SK8 | **Skill sút vào nhiều hơn (2026-12-17, yêu cầu "tăng cao tỉ lệ vào của skills shoot"):** mục tiêu ~35–45 % số cú sút skill thành bàn ở cự ly đẹp, Thunder mạnh nhất rồi Crescent / Kaiser. Cú sút skill trúng đích cộng khả năng vào: Thunder 0,30, Crescent 0,40 (2026-12-18, trước 0,20: Crescent không có phần cộng chung nên yếu hơn hẳn; cú cứa lòng má ngoài từ rìa vòng cấm giữ đủ phần cộng tới 28 m, các skill khác tới 20 m), Kaiser 0,18; phần thưởng skill trong xG 0,6; trần Thunder 0,85, các skill khác 0,80; thủ môn đọc kém (mũ góc trống Thunder 0,25, Kaiser 0,35, Crescent 0,35); sai số ×0,5 (Crescent ×0,6). **Khoảng cách vẫn quan trọng:** phần cộng nhân (36 + 4 − khoảng cách)/20, giới hạn 0,35–1 (đủ trong ~20 m, còn 35 % từ 33 m trở ra). Iron Grip vẫn cản được (Thunder trừ 0,15, Kaiser 0,10 vào xác suất cứu) |
+| SK9 | **Skill sút dùng có chiến lược (2026-12-18, issue.md mục 2: "chỉ sử dụng khi có cơ hội tốt để ghi bàn… tỉ lệ vào không quá thấp"):** thanh đầy chưa phải lý do để sút. Trước mỗi cú sút trong cửa sổ của skill, AI và engine cùng ước lượng **khả năng vào có skill** G = xG cú sút thường + tỉ lệ trúng đích của skill (Thunder 0,84, Kaiser 0,90, Crescent 0,75, đo thật) × (1 − khả năng bị chặn) × hệ số cự ly SK8 × phần cộng của skill (Thunder 0,6 × 0,24 + 0,30 = 0,44, Kaiser 0,6 × 0,22 + 0,18 = 0,31 cộng phần thủ môn bị đóng băng KS5 (tỉ lệ trúng đích × (1 − khả năng bị chặn) × (1 − G) × 0,17 × hệ số cự ly: cú sút xa dễ cứu, thủ môn không bị đóng băng), Crescent 0,40 với hệ số cự ly đủ tới 28 m; khả năng bị chặn = độ che của hậu vệ × 1,4 × 0,4 / 0,5 / 1, tối đa 0,75). Chỉ khi **G ≥ 0,25** thì dùng skill (AI chọn ngay cú sút đó như SK1, cộng điểm SK6). G thấp hơn (sút xa, góc hẹp, bị che, thủ môn đứng tốt) thì **giữ thanh**: AI không bị ép sút, nếu vẫn tự chọn sút thì là cú sút thường và thanh vẫn đầy, chờ cơ hội sau (cắt vào trong, vào gần hơn, nhận bóng trong vòng cấm). G được hiệu chỉnh theo khả năng vào thật của engine (đo từng cú sút skill: khả năng trúng đích × khả năng vào khi trúng). Kết quả: không còn cú sút skill tuyệt vọng từ xa (> 28 m G chỉ còn ~0,10–0,18); mục tiêu 2–3 lần/trận nhờ nạp lại, 35–45 % thành bàn. Thay cho KS1 |
+| SK10 | **Skill rê dùng đúng lúc (2026-12-18):** AI chỉ ép pha rê có skill (SK1) và cộng điểm SK6 khi là **1 đối 1 có khoảng trống**: có hậu vệ trước mặt (duelOpportunity ≥ 0,5) và sau lưng anh ta không có hậu vệ thứ hai gần điểm vượt (≥ 5 đv). Bị kẹp hai người thì không ép, nhưng nếu AI vẫn tự chọn rê thì skill vẫn nổ như cũ (không chặn) |
+| SK11 | **Đồng đội tìm người có skill sút đầy (2026-12-18):** đường chuyền đưa một đồng đội đang đầy thanh skill sút tới điểm mà cú sút skill của anh ta đạt SK9 (G tính bằng xG cú sút của người nhận tại điểm nhận, ≤ 36 m, Crescent phải đúng hành lang / cánh) được +8 × khả năng tới chân (nhỏ có chủ ý: ở +18 / +20 cùng SK12, đội giữ / dẫn bóng ở 1/3 cuối nhiều hơn và tiền đạo đứng sau hàng thủ nhiều hơn, bài kiểm tra V1–V5 của Loki 0,12 → 0,15). Nhờ vậy cơ hội tốt đến với người có skill nhiều hơn thay vì anh ta tự sút xa |
+| SK12 | **Tự tạo cơ hội cho skill (2026-12-18):** người cầm bóng đầy thanh skill sút mà chưa có cú sút đạt SK9: pha dẫn bóng tới điểm mà cú sút skill của anh ta đạt SK9 (xG tại điểm đó tính như cú sút thường của anh ta, cùng độ che của hậu vệ; Crescent phải đúng hành lang / cánh) được +8 × (1 − rủi ro mất bóng khi dẫn) |
 
 | Skill | Nạp thời gian (/s) | Nạp tham gia (/khung) | Nạp theo sự kiện | Tình huống nổ |
 |---|---|---|---|---|
-| Thunder / Kaiser / Crescent | 2,2 × shootMult | +4 khi cầm bóng ở 1/3 cuối | +25 / 22 / 22 mỗi cú sút | cú sút ≤ 36 m, góc ≥ 0,15 (Crescent ≥ 0,05, từ hành lang / cánh), hậu vệ che ≤ 85 %; Crescent không cần người hướng thẳng khung thành (TV7) |
+| Thunder / Kaiser / Crescent | 2,2 × shootMult | +4 khi cầm bóng ở 1/3 cuối | +25 / 22 / 22 mỗi cú sút | cú sút ≤ 36 m, góc ≥ 0,15 (Crescent ≥ 0,05, từ hành lang / cánh), hậu vệ che ≤ 85 %, **và khả năng vào có skill ≥ 0,25 (SK9)**; Crescent không cần người hướng thẳng khung thành (TV7) |
 | Magic | 1,5 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | AI chọn rê qua người hoặc bị ép tranh chấp |
 | Lightning | 2,0 × dribbleMult | +3 khi cầm bóng | +15 mỗi pha rê / tranh chấp | như Magic, **thêm** (LD1): đang dẫn bóng mà có hậu vệ áp sát thì bứt tốc qua |
 | Tank Tackle | 0,8 | +0,5 khi áp sát người cầm bóng đối phương (≤ 6 đv) | +25 mỗi pha vào bóng | pha vào bóng (TT1) và khi đối phương nhận bóng ngay trước mặt (TT2, tới trong ≤ 0,8 s, luôn lao vào khi đầy) |
-| Eagle Eye | 1,3 | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | có người tấn công với cú sút một chạm đẹp (EE7, EE8): chuyền ngay cho người đẹp nhất với xác suất 0,60–0,90, người đó sút một chạm (EE3) |
+| Eagle Eye | 2,2 (mỗi lần dùng cần có người ở thế sút một chạm, EE8) | +2 khi cầm bóng ở nửa sân tấn công | +18 mỗi quyết định chuyền | có người tấn công với cú sút một chạm đẹp (EE7, EE8): chuyền ngay cho người đẹp nhất với xác suất 0,60–0,90, người đó sút một chạm (EE3, EE9); chưa có ai thì giữ bóng chờ (EE10) |
 | Iron Grip | 2,0 | +2 khi đối phương cầm bóng ở 1/3 sân nhà | +20 mỗi cú sút trúng đích phải đối mặt | **mọi** cú sút trúng đích; thêm (IG7) khi thủ môn lao ra bắt bóng bổng (bắt dính chắc chắn) hoặc lao ra trước tiền đạo |
 | Arc Cross | 2,0 | +3 khi cầm bóng ở biên nửa sân tấn công | +12 mỗi bóng bổng | bóng bổng từ biên (≥ 14 đv khỏi trục), người chuyền ≤ 75 m tới khung thành, bóng rơi ≤ 52 m trước khung thành; thêm (AC6) **phạt góc**: người có Arc Cross là người đá phạt góc của đội, quả treo có skill được +8 điểm trong tranh chấp |
 
@@ -877,6 +881,20 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 | Crescent | 0,4–0,75 | 1,1 (cầu thủ cánh trái giả lập thường) | Caio 2,4 (2 bàn) |
 
 **Cân bằng** (cùng đội hình giả lập, cả hai đội cộng lại): tắt skill 1,83 bàn/trận, 12,7 cú sút, 0,145 bàn/cú sút; bật skill 2,40 bàn/trận, 16,8 cú sút, 0,143 bàn/cú sút, 7,7 cứu thua. Số bàn tăng do nhiều cú sút hơn, không phải do mỗi cú sút dễ vào hơn; Iron Grip không làm thủ môn bất khả chiến bại (bị thủng 2–5 lần khi dùng). Còn mở: Crescent trên một cầu thủ chạy cánh trái bình thường chỉ ~1,1 lần/trận vì cầu thủ cánh ít khi có bóng trong 36 m (Caio với hồ sơ riêng đạt 2,4).
+
+**Kết quả đo SK9–SK12, EE3+/EE8–EE10 (2026-12-18, 12 trận mỗi lượt, cùng bản chụp code; "khả năng vào lúc dùng" = khả năng vào thật engine tính cho cú sút đó, chưa trừ Iron Grip):**
+
+| | Trước (dùng ngay khi đầy) | Sau (SK9–SK12) |
+|---|---|---|
+| Loki – Thunder (team 7) | 4,9 lần/trận, vào 47 %, khả năng vào lúc dùng 0,34, 23/58 cú dưới 0,25 | 3,8 lần, vào 41 %, 0,42, không cú nào dưới 0,15, không cú nào > 28 m |
+| Isagi – Kaiser (team 7) | 1,75 lần, vào 24 %, 0,22 | 1,5 lần, vào 33 % (các lượt 33–62 %) |
+| Caio – Crescent (team 7) | 1,8 lần, vào 14 %, 0,09, trung bình 27,7 m | 1,25 lần, vào 20 % lượt cuối (3 lượt: 12/35 = 34 %), 0,40; cú > 28 m đều trúng đích, 4 lần bị Iron Grip đối phương cứu |
+| Thunder (đội giả lập thường) | 3,4 lần, vào 24 %, 37 % số lần từ > 28 m | 1,9 lần, vào 61 % |
+| Kaiser / Crescent (đội thường, RW / LW) | 1,25 / 1,0 lần, vào 10 % / 8 % | 1,0 / 0,8 lần: hai vị trí này hầu như không có cơ hội tốt, trước đây chỉ có cú sút xa vô vọng |
+| Eagle Eye – Isagi (team 7) | 1,1 lần, 7/13 sút một chạm | 1,9 lần, **100 % tới tiền đạo** (ST / W / CAM, theo EE2), 18/22 sút một chạm ngay, 5 bàn |
+| Eagle Eye (đội thường) | 1,9 lần, 7/23 sút một chạm, 10 mất bóng | 2,1 lần, 22/25 sút một chạm |
+
+Cùng bản chụp, đội thường, cả hai đội: tắt skill 2,42 bàn/trận (10,5 cú sút); tắt SK9 (dùng ngay) 2,83 bàn, 15,75 cú sút, 0,180 bàn/cú; **SK9 bật 3,33 bàn, 13,6 cú sút, 0,245 bàn/cú**: ít cú sút skill hơn nhưng nhiều bàn hơn. Giới hạn còn lại: tần suất skill sút giờ do số cơ hội tốt quyết định, không do thanh nộ (thanh đầy chờ sẵn); người giữ skill ở cánh / tuyến hai có ~1 cơ hội đạt SK9 mỗi trận.
 
 ### 8.3 Hiệu ứng
 
@@ -903,10 +921,10 @@ Skill sút khó vào vì chịu đủ các luật mới: hậu vệ che góc (25
 
 | Mã | Luật |
 |---|---|
-| KS1 | Skill sút chỉ nổ khi cú sút đáng dùng: trong 30 m và xG của cú sút (chưa tính skill) ≥ 0.05. Nếu không thì sút thường và giữ nguyên charge |
+| KS1 | (Thay bằng SK9 ở 8.2.) Skill sút chỉ nổ khi cú sút đáng dùng: trong 30 m và xG của cú sút (chưa tính skill) ≥ 0.05. Nếu không thì sút thường và giữ nguyên charge |
 | KS2 | **Sút xuyên người:** khả năng bị hậu vệ chặn × 0.4 (Thunder) / × 0.5 (Kaiser) |
 | KS3 | **Thủ môn khó đọc:** ảnh hưởng của vị trí thủ môn (25.15) giảm mạnh: hệ số góc trống lấy mũ 0.25 (Thunder) / 0.3 (Kaiser) |
-| KS4 | **Chính xác:** sai số hướng sút × 0.5, nên phần lớn cú sút skill trúng đích |
+| KS4 | **Chính xác:** sai số hướng sút × 0.5, nên phần lớn cú sút skill trúng đích. (2026-12-18) Xác suất trúng đích engine dùng để "neo" khả năng vào cũng tính sai số nhỏ này; trước đó nó ghi ~0,67 trong khi cú sút skill trúng đích thật 0,84–0,95, nên Thunder / Kaiser vào 52–61 %, cao hơn mục tiêu |
 | KS5 | Mục tiêu: Thunder vào 35–45 %, Kaiser 40–50 % số lần dùng. Khi AI chọn sút, engine "neo" khả năng vào theo xG AI tính (xG đó không biết skill): Thunder được cộng thêm 0.3 vào khả năng vào khi trúng đích (trần 0.75); Kaiser cộng 0.12 và giữ cơ chế "đóng băng thủ môn" |
 | EE1 | **Eagle Eye chỉ nổ khi thấy một đường chuyền để tiền đạo sút ngay:** có đồng đội ST / W / CAM không việt vị mà tại điểm nhận (≤ 20 m trước khung thành) cú sút một chạm có xG ≥ 0.15 (đã tính hậu vệ che góc và thủ môn). Điểm nhận là chân người đó hoặc trước mặt 3 đv: anh ta phải tới bóng trước, không chuyền vào vùng thủ môn lao ra (cách vạch < 10 đv, hoặc thủ môn gần hơn) |
 | EE2 | Khi nổ, skill "nhìn thấy" đường chuyền đó và thay cho đường chuyền AI định chọn. Bóng tới đúng chỗ, không bị cắt, không chuyền hỏng |
@@ -914,7 +932,11 @@ Skill sút khó vào vì chịu đủ các luật mới: hậu vệ che góc (25
 | EE4 | Không có cơ hội như vậy thì skill không nổ và giữ nguyên charge |
 | EE5 | Mục tiêu: ≥ 70 % số lần dùng dẫn tới cú sút ngay sau đó |
 | EE7 | **Chuyền cho người có vị trí sút đẹp nhất (2026-12-17):** khi thanh đầy, mỗi lần cầm bóng engine tìm người tấn công (ST / W / CAM, không việt vị) có cú sút một chạm tốt nhất sau đường chuyền (xG một chạm cao nhất: góc, khoảng cách, khoảng trống trước hậu vệ, khả năng dứt điểm, thủ môn). Có người như vậy thì người cầm bóng chuyền ngay với xác suất 0,70 + 0,10 × (vision − 70)/30 + 0,05 × (attackAwareness − 70)/30 + 0,15 × (xG − 0,10)/0,30, giới hạn 0,60–0,90; không thì chờ nhịp sau (giữ thanh). Đường chuyền đi tới đúng người đó (EE2) và người nhận sút một chạm (EE3). EE6 (nâng cấp mọi đường chuyền vào cơ hội) bỏ, vì Eagle Eye luôn tìm đúng người đẹp nhất |
-| EE8 | Vùng tìm: điểm nhận ≤ 24 m trước khung thành (trước 20 m), xG một chạm ≥ 0,10 (trước 0,15), để có đủ cơ hội dùng ≥ 2 lần/trận |
+| EE8 | **Vùng tìm** (cập nhật 2026-12-18): điểm nhận ≤ 26 m trước khung thành (trước 20 m), xG một chạm ≥ 0,05 (trước 0,15). Điểm nhận: chân anh ta, trước mặt 3 đv, hoặc **vào khoảng trống sau lưng hàng thủ** 6 / 9 đv về phía khung thành (anh ta chạy tới trong lúc bóng bay, tối đa 10 đv). Hậu vệ phải xa điểm nhận hơn anh ta ít nhất 0,5 đv (EE9 quyết định pha tranh bóng). **Không bao giờ chuyền cho người việt vị:** skill chuyền ngay lập tức (không có nhịp lấy đà), nên việt vị xét đúng chỗ anh ta đứng lúc chuyền; người đã việt vị thì không được chọn |
+| EE9 | **Bóng rơi đúng đường chạy:** trong nhịp bóng bay, người nhận chạy thẳng tới điểm rơi (không lùi về đón bóng giữa đường như bóng sệt). Ở điểm rơi anh ta giữ quyền ưu tiên 0,6 s (bóng thường 0,2 s) và tới muộn tối đa 0,6 s vẫn nhận được: hậu vệ phải tới sớm hơn rõ ràng mới cắt được |
+| EE10 | **Chờ đúng lúc:** khi phép thử EE7 trượt, người cầm bóng **giữ bóng** nhịp này (giữ / dẫn), không chuyền đi chỗ khác, rồi xét lại nhịp sau. Thanh đầy mà chưa ai ở thế sút, bóng trong 45 m trước khung thành: giữ / dẫn bóng được +15 điểm để chờ một pha chạy |
+| EE3+ | (2026-12-18) Bóng Eagle Eye tới trong 26 m: người nhận **luôn sút một chạm** (AI chọn cú sút tốt nhất), kể cả khi hậu vệ đã kịp áp vào che khung thành trong lúc bóng bay (khả năng bị chặn của engine quyết định bóng có qua người hay không; skill sút xuyên người tốt hơn, KS2); không bị luật "khống chế bước một" của bóng bổng (LP3) vì cú sút chính là chạm bóng. Chỉ khi ngoài tầm sút tuyệt đối mới xử lý bình thường |
+
 
 **Thunder Shot:**
 - Luôn là POWER_SHOT, đường bóng thẳng.
@@ -1053,7 +1075,7 @@ Cầu thủ chạy cánh trái thuận chân trái: cắt vào trong nhưng khô
 | TV1 | **Khi nổ:** cú sút từ hành lang trong hoặc cánh (cách trục giữa ≥ 3 đơn vị), ≤ 30 m, góc sút ≥ 0,22; bóng cong vòng qua người nên che tới 75 % khung thành vẫn dùng được (KS1 cho skill khác là 60 %), đủ charge |
 | TV2 | **Nạp:** riêng 2.0/s × shootMult (Caio 2,0 → đầy sau ~25 s) + 22 mỗi cú sút |
 | TV3 | **Hiệu ứng:** luôn nhắm góc xa; sai số ×0,6; thủ môn đọc kém hơn (mũ góc trống 0,4); bắt dính ×0,6; cú sút trúng đích được cộng 0,05 khả năng vào. Vẫn là xác suất |
-| TV4 | **Quỹ đạo:** cong hình chữ D, phình ra phía ngoài cột xa rồi bẻ vào, độ phình = khoảng cách × 0,22 (4,5–7,5 đơn vị) |
+| TV4 | **Quỹ đạo:** cong hình chữ D, phình ra phía ngoài cột xa rồi bẻ vào, độ phình = khoảng cách × 0,22 (4,5–7,5 đơn vị). **Điểm nhắm** (2026-12-18): vì bóng bẻ vào trong, điểm nhắm lùi vào trong cột xa 2,5 đv trước khi tính sai số (trước đây nhắm sát cột 1–2 đv nên 7/11 cú cứa đi chệch ra ngoài cột xa, trúng đích 36 % so với ~58 % engine ghi nhận) |
 | TV5 | **AI:** xu hướng `cutInsideBias` cộng điểm cho làn cắt vào trong (+0,5 × (bias − 1)); Caio có bias 1,7 |
 | TV6 | **Khi skill đã đầy, AI biết:** làn cắt vào trong được +0,4 và cú sút từ vị trí dùng được Crescent được +16 điểm; Caio có shootBias 1,8 (vẫn so với chuyền / dẫn bóng như thường). Đo với đội người dùng: Caio chỉ sút ~0,94 lần/trận vì Loki, Isagi sút nhiều, nên trước đó skill chỉ nổ 0,38 lần/trận |
 
@@ -3193,6 +3215,169 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 | Batch: chuyền thành công; bị cắt bóng / trận; phạt góc / trận | 0,819; 33,8; 0,91 | 0,824; 32,9; 1,04 |
 
 **Chưa đạt:** WG3 chưa làm người chạy cánh xuống tới biên ngang nhiều hơn (hành lang biên phía trước hiếm khi trống — hậu vệ biên đối phương thường đứng chặn trước), nên chuyền ngược vẫn hiếm. Việc tiếp theo nếu cần: cho người dẫn bóng tấn công khoảng trống **sau lưng** hậu vệ biên (làn ngoài) khi anh ta đứng lệch vào trong, thay vì chỉ trừ điểm quả tạt sớm. WG6 chỉ giảm nhẹ sút góc hẹp vì điểm sút gần như bão hoà (xG 0,05 đã ≈ 92 điểm); ~10 % số cú sút từ góc hẹp vẫn nằm trong mức thường gặp.
+
+### 25.34 Triển khai sau khi đoạt bóng ở sân nhà, tiền vệ hỗ trợ tấn công biên
+
+> Đặc tả viết trước khi code (2026-12-18, issue.md mục 1 và 6, plan.md Phase 26 nhóm A). Đo 12 trận:
+> - **Đoạt bóng ở sân nhà** (~42 lần / trận, hai đội): ở khung đoạt bóng trung bình chỉ 0,71 tiền vệ trống trong 20 m, **49 %** lần không có ai; người gần nhất cách 14 m. Ngay khung đó các tiền vệ không có nhiệm vụ hỗ trợ nào (0,03 người / lần) vì nhiệm vụ chỉ được giao khi người cầm bóng ra quyết định, nên họ chạy theo điểm đội hình chung với nhãn "chạy thứ ba" (1,36 người / lần) — tức lao lên. Đường chuyền đầu tiên thường diễn ra ngay khung sau (54 %), khi tiền vệ đã chạy xa: 10,6 quả bóng dài / trận từ sân nhà (chọc khe 4,6, bóng dài 2,6, lob 2,3), 48 % trong số đó có tiền vệ trống gần đó, 35 % mất bóng. 30 % lượt cầm bóng có ít nhất một quả bóng dài; lên tới 1/3 cuối bằng phối hợp chỉ 22 %.
+> - **Tấn công biên** (người cầm bóng ở biên phần sân đối phương, 87 % là tiền đạo cánh): chỉ **33 %** khung có CM trong 15 m, CM gần nhất cách 17,8 m. Connector có điểm đích cách người cầm bóng 13 m nhưng bản thân còn cách điểm đích 12,6 m (cách người cầm bóng 21,7 m) dù 93 % thời gian đã chạy nước rút: điểm đích nằm **sau** người cầm bóng 7 đơn vị và được tính theo chỗ anh ta đang đứng, trong khi anh ta đang dẫn bóng lên.
+
+| Mã | Luật |
+|---|---|
+| BU1 | **Phản ứng ngay khi đoạt bóng:** ở khung đội mình vừa giành bóng, **connector** nhận nhiệm vụ ngay, không chờ quyết định đầu tiên của người cầm bóng. Anh ta kịp đọc tình huống với xác suất 0,55 + 0,4 × nhận thức tấn công (tối đa 0,95); chưa kịp thì nhịp đó vẫn chạy như cũ và nhận nhiệm vụ ở nhịp sau. Anchor và advanced **giữ đường chạy chuyển trạng thái** như cũ (bản thử cho cả ba người lùi lại làm tỉ lệ lên 1/3 cuối giảm 44 → 37 % vì không còn ai băng lên) |
+| BU2 | **Điểm nhận gần:** connector tới túi trống gần bóng: điểm của nhiệm vụ được kéo về phía bóng còn 65 % khoảng cách (điểm phát động 26.3 cách ~19 m, sau bước tìm túi trống có thể tới 26 m — quá xa cho một đường chuyền ngắn ngay sau khi đoạt bóng), rồi mới tìm túi trống có đường chuyền thoáng, và luôn cách bóng ít nhất 12 đơn vị (≈ 10 m): sát hơn thì không còn là một đường chuyền có ích. Chạy nước rút nếu còn cách điểm đó hơn 10 m (như N20) |
+| BU3 | **Bóng dài vẫn là một lựa chọn:** không cấm; AI tự so với các điểm nhận ngắn nay đã có mặt (luật 26.4 và chọc khe 25.31 giữ nguyên) |
+| WS1 | **Cấu trúc theo điểm sắp tới:** khi **tiền đạo (W, ST, CAM) dẫn bóng / rê bóng ở biên** (điểm dẫn tới cách trục giữa ≥ 20 đơn vị), vị trí các tiền vệ có nhiệm vụ (anchor, connector, advanced) tính theo điểm anh ta sẽ tới cuối nhịp, như khi chuyền đã tính theo điểm người nhận (N20, N22). Các vai còn lại (giữ độ rộng, phòng ngự dự phòng, chạy vào vòng cấm) giữ cấu trúc của chỗ bóng hiện tại. Bản đầu áp cho mọi lần dẫn bóng của mọi người làm hậu vệ dẫn bóng mất điểm chuyền ở tuyến giữa (connector bị kéo sát 4–5 m) và chọc khe thẳng cho tiền đạo nhiều hơn |
+| WS2 | **Connector của tiền đạo cánh:** khi tiền đạo cầm bóng ở biên (bóng cách trục giữa ≥ 24 đơn vị) ở phần sân đối phương, connector đứng ở hành lang trong cùng phía, cách ~10–14 m, ngang hoặc hơi sau bóng (không còn tụt sau 7 đơn vị) để có đường chuyền vào trong và bật tường; người tiền vệ thứ hai giữ thăng bằng như cũ |
+| WS3 | Mọi điểm đứng vẫn qua bước tìm túi trống (findSupportPocket) và giãn cách đồng đội; xác suất / chỉ số như các luật khác |
+
+**Mục tiêu:** đoạt bóng ở sân nhà: khung kế tiếp có ≥ 1 tiền vệ trống trong 20 m ở ≥ 65 % số lần; tỉ lệ lượt cầm bóng có bóng dài ≤ 24 %; lên 1/3 cuối bằng phối hợp ≥ 26 %, tổng lên 1/3 cuối không giảm. Tấn công biên: CM trong 15 m ≥ 50 % số khung, CM gần nhất ≤ 14 m, chuyền vào trong / bật tường tăng. Số bàn, chuyền thành công, đổi quyền kiểm soát không lệch quá ±10 %.
+
+**Kết quả** (A = commit fdd206b, B = A + BU1–WS3; cùng 16 trận cho các chỉ số lối chơi, batch 200 trận cho chỉ số tổng):
+
+| Chỉ số | A | B |
+|---|---|---|
+| Lượt cầm bóng (bắt đầu ở sân nhà) có bóng dài | 30 % | 27 % |
+| Lên phần sân đối phương bằng phối hợp / bằng bóng dài | 44 % / 25 % | 46 % / 22 % |
+| Lên 1/3 cuối bằng phối hợp / bằng bóng dài | 22 % / 22 % | 25 % / 18 % |
+| Ở đường chuyền đầu tiên có ≥ 1 tiền vệ trống trong 20 m | 49 % | 43 % |
+| Bóng ở biên: CM trong 15 m / CM ở hành lang trong cùng phía | 32 % / 37 % | 43 % / 51 % |
+| Bóng ở biên: CM gần nhất | 18,5 m | 16,6 m |
+| Bóng ở biên: tạt / trận; bật tường / trận | 1,69; 0,50 | 2,75; 0,56 |
+| Hậu vệ chọc thẳng cho tiền đạo (kịch bản test, 10 seed × 80 khung) | 2 | 1 |
+| Batch: bàn / trận; cú sút / đội | 2,22; 5,93 | 2,43; 6,06 |
+| Batch: chuyền thành công; việt vị / trận; tỉ lệ hoà | 0,824; 1,53; 0,28 | 0,825; 1,52; 0,32 |
+| Batch: quyết định có bóng trong vòng cấm / sát vòng cấm (mỗi trận) | 3,49 / 11,98 | 3,61 / 12,29 |
+
+**Chưa đạt:** mục tiêu "≥ 65 % có tiền vệ trống ở đường chuyền đầu tiên" — BU chỉ chạy trong khung đoạt bóng (~0,4 s, chạy được 2–3 m) và tiền vệ tiến về phía bóng, nơi đông đối phương, nên số người "trống" không tăng; phần lớn đường chuyền đầu tiên diễn ra ngay khung sau. CM trong 15 m đạt 43 % (mục tiêu 50 %). Tỉ lệ có bóng dài giảm 3 điểm (mục tiêu ≤ 24 %). Muốn phối hợp thay hẳn bóng dài cần thêm mẫu phối hợp ở tuyến giữa sau đường chuyền ngắn đầu tiên (người thứ ba băng lên, 26.10).
+
+### 25.35 Dẫn bóng vào khoảng trống và rê qua người 1 đối 1
+
+> Đặc tả viết trước khi code (2026-12-18). issue.md mục 5 và 7: "phía trước là khoảng trống mà vẫn chuyền thay vì dẫn lên"; "ít dribble qua người 1 vs 1, luôn chọn chuyền (chỉ Loki có skill mới qua người), nhất là khi đối phương áp sát". Đo 12 trận:
+> - **Có khoảng trống phía trước** (không ai trong 12 m phía trước, ±6 m ngang): giữa sân dẫn 74 %, chuyền lên 20 %, chuyền ngang / về 5 %; 1/3 cuối dẫn 71 %, chuyền ngang / về **13 %**; 1/3 sân nhà dẫn 52 %, chuyền lên 45 %.
+> - **1 đối 1** (đúng một hậu vệ trong 6 m, trước mặt hoặc ngang, không ai bọc sau lưng anh ta trong 8 m): giữa sân rê 13 %, **chuyền ngang / về 44 %**; 1/3 cuối rê 15 %, chuyền ngang / về 46 %. Theo kỹ thuật rê: < 72 rê 8 %, 72–84 rê 11 %, ≥ 85 rê 26 %.
+> - **Pha rê thường** 5,1 / đội / trận nhưng chỉ **17 % kết thúc ở phía khung thành của hậu vệ** (pha rê bằng skill: 94 %): điểm đích của pha rê thường là bước né ngang 5–7 đơn vị, nên kể cả thắng tranh chấp người rê vẫn đứng ngang hậu vệ — người xem không thấy "qua người". Khi bị áp sát, chuyền được cộng 22 điểm "thoát áp lực" còn rê bị trừ 13 × áp lực.
+
+| Mã | Luật |
+|---|---|
+| DR1 | **Khoảng trống phía trước thì dẫn tiếp:** hành lang phía trước trống (không ai trong 12 m, ±6 m ngang) ở giữa sân hoặc 1/3 cuối: pha dẫn bóng tiến lên (≥ 3 đơn vị) được cộng tới 6 điểm (× 0,6 + 0,4 × tốc độ / kỹ thuật rê), nên một đường chuyền thường phải hơn hẳn mới được chọn; chuyền ngang / về (điểm nhận tiến < 3 m) bị trừ tới 10 điểm (nhiều hơn khi khoảng trống dài, người dẫn bóng nhanh), trừ khi là phối hợp hoặc chuyền đổi cánh / phá tuyến rõ ràng; ở 1/3 sân nhà trừ ít (30 %) vì giữ bóng an toàn vẫn quan trọng |
+| DR2 | **Rê là để qua người:** khi hậu vệ đứng trước mặt (hoặc ngang) trong 8 đơn vị, điểm đích của pha rê ở **sau lưng anh ta**, lệch về bên có khoảng trống: 2–4 đơn vị phía khung thành của hậu vệ, sang ngang 2,2–3,4 đơn vị — xa hơn khi người rê có kỹ thuật rê và tăng tốc tốt. Hậu vệ đứng sau / bên cạnh thì giữ bước né cũ |
+| DR3 | **Khả năng qua người (AI ước lượng):** từ kỹ thuật rê của người rê so với thăng bằng / tốc độ / tăng tốc của hậu vệ như cũ, cộng thêm **đà lao vào của hậu vệ** (lao vào nhanh, mất thăng bằng → dễ qua hơn, tới +0,12) và **khoảng trống sau lưng anh ta** (không ai bọc trong 8 đơn vị → +0,06) |
+| DR4 | **Chọn rê trong 1 đối 1:** đúng một hậu vệ gần, không ai bọc: pha rê được cộng tới 20 điểm × khả năng qua người × hệ số vùng (sân nhà 0,2 / giữa 0,8 / 1/3 cuối 1,6) × độ giỏi rê (0 ở kỹ thuật rê 45, đủ ở 90), và ở giữa sân / 1/3 cuối **áp lực của chính người hậu vệ đó trừ ít hơn**: còn 1 − 0,7 × độ giỏi rê (người rê giỏi chỉ còn 30 %; đó là cuộc tranh chấp, không phải lý do để tránh); người rê kém gần như vẫn tránh. Ở 1/3 sân nhà áp lực vẫn trừ đủ. Có người bọc lót thì giữ như cũ |
+| DR5 | **Qua người là ở phía sau hậu vệ:** khi pha rê thắng (hậu vệ bị vượt qua theo mô hình tắc bóng 25.22), người rê chạy tới điểm đích DR2 (tối đa 6 đơn vị), nên kết thúc ở phía khung thành của hậu vệ; tranh chấp vẫn do mô hình tắc bóng quyết định như cũ |
+| DR6 | **Hậu vệ chưa thể tranh chấp:** rê vào một hậu vệ đang ở tầm tranh chấp (≤ 6 đơn vị) nhưng anh ta không vào bóng được trong khung hình này (người rê vừa thoát một pha tranh chấp và còn được bảo vệ khống chế bóng): pha rê do **cuộc so tài rê / tắc** quyết định (cùng công thức với pha rê thường, 0,28–0,79). Thắng → người rê đi qua như DR5, hậu vệ lỡ nhịp lao vào chỗ cũ; thua → hậu vệ chặn được hướng đi, người rê chỉ dẫn bóng như thường (không mất bóng vì không có pha tắc). Đo: khoảng 13 % pha rê thường rơi vào trường hợp này; thêm khoảng 45 % pha rê được chọn khi hậu vệ còn cách quá 6 đơn vị, tức là dẫn bóng thẳng vào người, để khung hình sau mới tranh chấp |
+
+**Mục tiêu:** pha rê thường kết thúc qua người (≥ 1 m phía khung thành của hậu vệ) từ 17 % lên ≥ 50 %; tỉ lệ rê trong 1 đối 1 ở giữa sân / 1/3 cuối từ 13–15 % lên 25–35 %, người rê giỏi rê nhiều hơn hẳn người rê kém; chuyền ngang / về khi trước mặt trống ở 1/3 cuối giảm rõ; thành công của pha rê (giữ được bóng và qua người) 45–55 %; đổi quyền kiểm soát / 100 đường chuyền không tăng quá 10 %.
+
+**Kết quả (A/B cùng bản mã, tắt / bật DR1–DR6; 16 trận đo tình huống, 200 trận batch):**
+
+| Chỉ số | Tắt | Bật |
+|---|---|---|
+| Pha rê thường / đội / trận (thêm pha rê skill: 2,0 → 1,8) | 3,75 | 6,31 |
+| Thành công trong tranh chấp (vượt qua + được phạt) / mọi pha có tranh chấp | 44 % | 51 % |
+| Thắng tranh chấp → kết thúc phía sau hậu vệ (≥ 1 m) | 55 % | 68 % |
+| Mọi pha rê thường kết thúc phía sau hậu vệ trong 2 khung hình | 18 % | 26 % |
+| Rê trong 1 đối 1: giữa sân / 1/3 cuối | 9 % / 14 % | 21 % / 17 % |
+| Rê trong 1 đối 1 theo kỹ thuật rê < 72 / 72–84 / ≥ 85 | 4 / 9 / 17 % | 6 / 19 / 24 % |
+| Trước mặt trống, giữa sân: dẫn / chuyền lên / ngang-về | 65 / 26 / 7 % | 70 / 24 / 5 % |
+| Trước mặt trống, 1/3 cuối: dẫn / ngang-về | 58 / 22 % | 64 / 20 % |
+| Đổi quyền kiểm soát / 100 đường chuyền; mét tiến lên / lượt | 36,1; 26,5 | 36,5; 27,4 |
+| Batch: bàn / trận; cú sút; trúng đích | 2,06; 10,8; 5,7 | 2,31; 11,5; 6,3 |
+| Batch: chuyền; tỉ lệ thành công; cắt bóng | 176; 79,9 %; 35,1 | 170; 80,1 %; 34,1 |
+| Batch: tắc bóng; phạm lỗi; thẻ đỏ | 9,4; 5,5; 0,045 | 11,1; 6,0; 0,085 |
+
+Bàn tăng đều hai phía (so từng cặp trận: chủ +0,10, khách +0,15). **Chưa đạt:** "qua người" tính trên mọi pha rê thường mới 26 % (mục tiêu ≥ 50 %): khoảng 45 % pha rê được chọn khi hậu vệ còn cách trên 6 đơn vị — đó là dẫn bóng thẳng vào người, tranh chấp đến ở khung hình sau, nên trong 2 khung hình ít khi đã ở sau lưng hậu vệ. Rê trong 1 đối 1 ở 1/3 cuối mới 17 % (mục tiêu 25–35 %): ở đó đường chuyền tốt nhất thường hơn pha rê 10–40 điểm (giá trị tạo cơ hội); muốn tăng nữa phải đụng vào cách chấm chuyền (nhóm A), chưa làm.
+
+### 25.36 Tốc độ khi tham gia pha bóng
+
+> Đặc tả viết trước khi code (2026-12-18, issue.md mục 3: "các cầu thủ di chuyển quá chậm khi tham gia tấn công… khi tấn công hay phòng thủ các cầu thủ tham gia phải giữ tốc độ cao"). Đo 12 trận (tốc độ hiển thị trên web, m/s, không tính người cầm bóng):
+
+| Nhóm | p50 | p90 |
+|---|---|---|
+| Tấn công: đang chạy chỗ (ATTACK_SPACE, RUN_ON_SHOULDER, THIRD_MAN_RUN, OVERLAP…) | 3,1 | 5,7 |
+| Tấn công: hỗ trợ trong 25 m quanh bóng | 3,0 | 5,2 |
+| Tấn công: ở xa pha bóng | 3,1 | 4,6 |
+| Phòng ngự: áp sát / tắc / cắt bóng | 2,9 | 5,6 |
+| Phòng ngự: bám người chạy | 2,4 | 4,6 |
+| Phòng ngự: lùi về | 2,3 | 5,4 |
+
+Người đang tham gia pha bóng **không nhanh hơn** người ở xa. Nguyên nhân:
+- 32–44 % số khung cầu thủ đang trong vùng phanh 6,2 đơn vị quanh điểm đích, mà điểm đích thường chỉ cách 7–10 đơn vị, nên gần như luôn đang phanh.
+- Tới điểm đích là vận tốc bị đặt về 0; nhịp sau lại tăng tốc từ đứng yên.
+- Người hỗ trợ gần bóng ở trạng thái PASS_SUPPORT (chạy bộ) 52 %, HOLD_LINE (đi bộ) 12 %; hậu vệ gần bóng HOLD_POSITION (đi bộ) 39 %.
+
+| Mã | Luật |
+|---|---|
+| MS1 | **Ai đang tham gia pha bóng:** bên tấn công: người đang chạy chỗ, người được chuyền tới, người có ý định chạy (RECEIVE, ONE_TWO_RETURN, THIRD_MAN_RUN, OVERLAP, UNDERLAP, BOX_RUN), và người trong 25 m quanh bóng; bên phòng ngự: người áp sát / tắc / cắt bóng, người bám người chạy, người đang chạy lùi về (nước rút về khung thành, hoặc đang ở trạng thái lùi về RECOVER_DEFENSE / RECOVER_SHAPE / RETREAT khi bóng đã vượt qua anh ta về phía khung thành nhà), và người trong 12 m quanh bóng (bản đầu 20 m: cả khối phòng ngự chạy nước rút vào vị trí, batch 200 trận mất 0,45 bàn mỗi trận). Không tính thủ môn, người cầm bóng (đã có CS1), tình huống bóng chết |
+| MS2 | **Chạy hết tốc lực hay chạy nhanh:** người tham gia pha bóng mỗi nhịp chạy hết tốc lực với xác suất 0,45 + 0,35 × ý chí (xu hướng defensiveWorkRate trong hồ sơ, quy về 0–1) + 0,35 × (thể lực hiện tại − 55)/45, giới hạn 0,30–0,97; còn lại chạy nhanh bằng 85 % tốc độ nước rút. Tốc độ vẫn nhân speed / thể lực như cũ, nên người mệt vừa ít chạy hết tốc lực vừa chậm hơn |
+| MS3 | **Không phanh sớm, không đứng khựng:** người tham gia pha bóng chỉ phanh trong 2,5 đơn vị quanh điểm đích (thay vì 6,2), và tới điểm đích thì giữ 50 % vận tốc sang nhịp sau thay vì dừng hẳn |
+| MS4 | Người ở xa pha bóng giữ như cũ: chạy bộ về vị trí nếu còn xa, đi bộ khi giữ đội hình |
+| MS5 | Người cầm bóng giữ CS1 (80–92 % tốc độ nước rút của chính mình), nên vẫn chậm hơn người chạy không bóng cùng tốc độ |
+| MS6 | Thể lực tụt theo quãng đường chạy như cũ (3.x, MATCH_LENGTH_FATIGUE_SCALE): chạy nhiều thì mệt nhanh hơn, và MS2 tự giảm việc chạy hết tốc lực |
+| MS7 | **Người tham gia pha bóng chạy thật:** (a) thể lực chỉ lấy đi vài phần trăm tốc độ tối đa: hệ số 0,85 + 0,17 × thể lực/100 (100 → 1,02, 70 → 0,97, 40 → 0,92), thay vì nhân thẳng thể lực/100 (70 → 0,72; người ở xa pha bóng giữ cách cũ); (b) tăng tốc dứt khoát hơn: mỗi nhịp khép 0,78 khoảng cách tới tốc độ mong muốn (thay vì 0,52); (c) đổi hướng nhẹ ít mất tốc độ (phanh theo bình phương mức rẽ), rẽ gắt vẫn phanh như cũ. Đo trước khi thêm MS7: người tham gia chỉ tăng ~10 % vì họ bắt đầu mỗi bước ở 4,6 đơn vị/s, kết thúc 5,3, không bao giờ chạm tốc độ tối đa 9 đơn vị/s |
+
+**Mục tiêu:** người đang chạy chỗ p50 ≥ 4,5 m/s, p90 ≥ 6,5; hỗ trợ, áp sát, bám người, lùi về nhanh hơn ít nhất 25 %; người tham gia nhanh hơn rõ rệt so với người ở xa (p50 gấp ≥ 1,4 lần); thể lực cuối trận ≥ 55; số bàn, cú sút, việt vị, đổi quyền kiểm soát không lệch quá ±20 %.
+
+**Kết quả (A/B trên cùng bản mã, chỉ bật / tắt MS1–MS7; tốc độ: 16 trận, p50 / p90 m/s):**
+
+| Nhóm | Tắt | Bật |
+|---|---|---|
+| Tấn công: đang chạy chỗ | 3,22 / 5,68 | 4,37 / 8,12 |
+| Tấn công: hỗ trợ trong 25 m | 2,94 / 5,19 | 3,74 / 7,08 |
+| Tấn công: ở xa pha bóng | 3,11 / 4,55 | 2,96 / 4,58 |
+| Phòng ngự: áp sát | 2,88 / 5,65 | 3,94 / 7,33 |
+| Phòng ngự: bám / kèm người | 2,43 / 4,73 | 2,82 / 6,56 |
+| Phòng ngự: lùi về | 2,32 / 5,42 | 2,79 / 7,48 |
+| Thể lực nghỉ giữa hiệp / cuối trận | 73,3 / 65,4 | 73,0 / 65,0 |
+
+| Batch 200 trận | Tắt | Bật (bán kính phòng ngự 20 m) | Bật (12 m, áp dụng) |
+|---|---|---|---|
+| Bàn / trận | 2,44 | 1,99 | 2,31 |
+| Cú sút / đội | 5,44 | 4,69 | 4,81 |
+| Việt vị / trận | 1,36 | 1,38 | 1,56 |
+| Tỉ lệ chuyền thành công | 0,818 | 0,796 | 0,799 |
+| Bị cắt bóng / trận | 31,4 | 36,0 | 35,5 |
+| Tắc bóng / trận | 10,2 | 11,3 | 12,1 |
+| Phạm lỗi / trận | 5,1 | 6,4 | 6,7 |
+| Tỉ lệ hoà | 0,315 | 0,305 | 0,30 |
+
+**Chưa đạt / cần biết:** người đang chạy chỗ p50 4,37 (mục tiêu 4,5); người hỗ trợ chỉ nhanh hơn người ở xa 1,26 lần (nhiều người hỗ trợ gần bóng đã đứng sẵn ở vị trí, chưa cần chạy); bám / kèm người +16 % (nhóm này gồm cả người kèm đứng yên). Hàng thủ áp sát và đón bóng lỏng nhanh hơn nên phạm lỗi (+31 %) và tắc bóng (+19 %) tăng, cú sút −12 %, bàn −5 %. Bóng lỏng giờ thường bị tranh ngay ở khung sau nên ít khung "lăn tự do" hơn (không có pha bóng đứng chết nào).
+
+### 25.37 Bóng luôn "sống": không giật lùi, chạm bóng đúng chỗ tay thủ môn
+
+> Đặc tả viết trước khi code (2026-12-18), issue.md mục 4 và 8. Lỗi thấy trên UI: (4) chuyền bóng, bóng lăn tới một chỗ rồi bị giật ngược về phía người đang lao vào lấy bóng; (8) sút hoặc chuyền bổng vào, thủ môn cản phá / đấm bóng khi trên màn hình bóng còn chưa chạm tới thủ môn. Đo 12 trận, mô phỏng đúng cách web vẽ:
+> - Nhận bóng sau đường chuyền sệt (91 lần/trận): **28 %** bóng bị giật lùi > 1 m so với hướng bóng đang đi; sau bóng tự do / bóng bật ra (30 lần/trận): **30 %**; sau bóng bổng (đã có BF5): 1,3 %.
+> - Nguyên nhân: (a) engine đặt bóng ở chân người nhận cuối khung, mà người nhận còn ở sau điểm bóng tới ~1,6 m; cú chạm đầu tiên có hướng (25.25) lại tính từ điểm bóng tới, trước khi người nhận chạm được bóng; (b) web gắn bóng vào người cầm bóng ngay từ đầu khung nhận (`keepBallAtCarrierFeet`), kéo bóng về khoảng cách 0,95 m quanh anh ta trong ~0,2 s.
+> - Thủ môn cản phá: lúc bóng đổi hướng trên web, bóng cách người thủ môn **3,5 m** (đẩy ra) và **2,3 m** (bắt dính); 96–100 % số lần cách hơn 1,5 m. Nguyên nhân: điểm đích của thủ môn cố ý chỉ đi 68–82 % quãng ngang tới điểm cản; trên web thủ môn chạy đều tới cuối khung, còn bóng tới điểm cản sớm hơn (đẩy ra: ~57 % khung).
+
+| Mã | Luật |
+|---|---|
+| LB1 | **Bóng không bao giờ đi lùi khi chưa có ai chạm.** Bóng đang lăn (chuyền sệt, chuyền bổng, bóng tự do, bóng bật ra) tiếp tục theo hướng của nó và chậm dần; người lấy bóng chạy tới chỗ gặp bóng. Bóng chỉ đổi hướng sau một cú chạm |
+| LB2 | **Chỗ gặp bóng:** như BF5, mở rộng cho mọi bóng đang lăn. Bóng sệt tới chân còn ~6–12 m/s (theo cự ly), bóng tự do dùng tốc độ lăn còn lại (BF7). Bóng chỉ chạy thêm tới chỗ người nhận còn kịp đón, không làm khung nhận bóng dài hơn đáng kể (người nhận tới chậm hơn đường chạy thẳng tối đa ~0,15 s) |
+| LB3 | **Cú chạm đầu tiên có hướng (25.25) tính từ chỗ gặp bóng**, không phải từ chỗ bóng tới: bóng tới người nhận trước, rồi mới đi theo hướng chạm. Tỉ lệ, hướng, độ dài chạm vẫn như F1–F4 |
+| LB4 | **Web:** ở khung nhận bóng, bóng đi theo đường của engine (tới chỗ gặp bóng rồi theo hướng chạm) theo đúng thời gian; chỉ khi người nhận đã tới sát bóng (≤ 1,3 m) mới bắt đầu giữ bóng ở chân anh ta |
+| LB5 | **Chạm bóng đúng chỗ tay thủ môn:** khi thủ môn cản phá hoặc bắt dính, điểm chạm là chỗ tay thủ môn; thủ môn bay người tới đó (thân người cách điểm chạm ~1 m khi đẩy ra, ~0,6 m khi bắt dính). Kết quả cản / bắt / vào lưới vẫn theo xác suất cũ, chỉ đổi chỗ thủ môn được vẽ |
+| LB6 | **Đúng lúc:** trên web bóng tới điểm chạm đúng lúc người chạm bóng (thủ môn, hậu vệ đánh đầu phá, người chặn cú sút) tới đó; bóng bật ra chỉ bắt đầu từ điểm chạm. Động tác bay người của thủ môn được hẹn giờ để khớp lúc bóng tới |
+| LB7 | **Hậu vệ đánh đầu phá / chạm bóng đang bay** (A3, A4, A6, AD5, AD7): người chạm bóng có mặt đúng ở điểm chạm, như LB5–LB6 |
+
+**Mục tiêu:** bóng bị giật lùi > 1 m khi chưa ai chạm dưới 2 % ở mọi loại nhận bóng; khoảng cách bóng–thủ môn lúc chạm ≤ 1,2 m (đẩy ra) và ≤ 0,8 m (bắt dính) trung bình, dưới 5 % số lần quá 1,5 m; số bàn, số lần cứu thua, cú sút mỗi trận không đổi ngoài dao động ngẫu nhiên; thời lượng khung nhận bóng trung bình tăng không quá 0,1 s.
+
+**Cách làm:** LB1–LB4 đổi engine (người lấy bóng được đặt đúng chỗ gặp bóng, cú chạm tính từ đó, chỗ gặp bóng luôn trong sân) và web (bóng ở khung nhận bóng đi theo đường của engine; chỉ giữ bóng ở chân khi người nhận đã tới sát). LB5–LB7 chủ yếu là trình chiếu: thủ môn bắt dính được đặt đúng chỗ tay (bóng đã chết trong tay nên không ảnh hưởng gì sau đó); thủ môn đẩy ra, hậu vệ đánh đầu hay chặn bóng vẫn giữ vị trí engine cũ (cuộc đua bóng bật ra không đổi), web vẽ họ tới chỗ chạm đúng lúc bóng tới rồi đứng đó, và động tác bay người được hẹn giờ theo lúc bóng tới.
+
+**Kết quả** (12 trận, cùng một bản mã, bật / tắt phần này, 2026-12-18) ✅:
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Nhận chuyền sệt: bóng giật lùi > 1 m trước khi chạm (web) | 22,2 % | 0,1 % |
+| Nhận bóng bổng | 0,6 % | 0,6 % |
+| Nhặt bóng tự do / bóng bật ra | 16,3 % | 0 % |
+| Thủ môn đẩy ra: bóng–thủ môn lúc chạm | 3,71 m (100 % > 1,5 m) | 1,00 m (0 %) |
+| Thủ môn bắt dính | 2,45 m (96 %) | 0,58 m (0 %) |
+| Thủ môn đấm bóng bổng | 4,61 m (100 %) | 0,50 m (0 %) |
+| Thủ môn ra bắt bóng bổng | 0,59 m | 0,60 m |
+| Mỗi trận: khung / cú sút / bàn / cứu thua | 489 / 11,6 / 2,50 / 3,58 | 462 / 12,3 / 2,83 / 3,67 |
+
+Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới bóng thay vì bóng tự về chân), nên ít hơn ~27 khung mỗi trận. Cú sút +6 %, bàn +13 % (trong dao động 12 trận, ±0,47 bàn): bóng không còn bị kéo lùi nên mỗi lần nhận giữ được 1–2 m tiến lên. So trên một bản mã cũ hơn, mức tăng cú sút lớn hơn (+25–35 %), nên người cân chỉnh cú sút nên đo lại.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

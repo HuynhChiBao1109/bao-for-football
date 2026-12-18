@@ -13,8 +13,12 @@ const {
   ARC_CROSS_BALANCE,
   CRESCENT_SHOT_BALANCE,
   EAGLE_EYE_PLAY,
+  estimateSkillShotGoalChance,
   getArcCrossSpreadShare,
   getEagleEyePlayChance,
+  getSkillShotRangeShare,
+  isSkillShotWorthIt,
+  SKILL_SHOT_USE,
   getCrescentCurve,
   getIronGripCatchChance,
   getIronGripRescueChance,
@@ -26,6 +30,11 @@ const {
   tryActivateSkill,
 } = require("../src/modules/match/match-skills.util.ts");
 const { sampleLoftedLanding } = require("../src/modules/match/match-lofted-pass.util.ts");
+const {
+  collectAttackingSituation,
+  generateAttackingOptions,
+  scoreAttackingOptions,
+} = require("../src/modules/match/match-attacking-ai.util.ts");
 const { resolveAerialDuel } = require("../src/modules/match/match-aerial-duel.util.ts");
 const { PlayerAiService } = require("../src/modules/player/player-ai.service.ts");
 const specialPlayers = require("../src/database/migrations/special_player.json").players;
@@ -275,4 +284,189 @@ test("EE7: a charged Eagle Eye is usually played at once, more so for better pas
   assert.ok(getEagleEyePlayChance({ vision: 99, attackAwareness: 99, expectedGoal: 0.9 }) <= EAGLE_EYE_PLAY.max);
   assert.ok(getEagleEyePlayChance({ vision: 30, attackAwareness: 30, expectedGoal: 0.1 }) >= EAGLE_EYE_PLAY.min);
   assert.ok(EAGLE_EYE_PLAY.max < 1 && EAGLE_EYE_PLAY.min >= 0.5);
+});
+
+// --- logic.md 8.2 SK9–SK12: strategic use of the skills (issue.md item 2) -----------
+
+const THUNDER = EPlayerSkill.SHOOT_THUNDER;
+const KAISER = EPlayerSkill.KAISER_SHOT;
+const CRESCENT = EPlayerSkill.CRESCENT_SHOT;
+
+test("SK9: a skill shot is worth it on a good chance, never on a hopeful long shot", () => {
+  for (const skill of [THUNDER, KAISER, CRESCENT]) {
+    const close = { skill, expectedGoal: 0.18, distanceToGoal: 14, coverage: 0 };
+    const far = { skill, expectedGoal: 0.02, distanceToGoal: 33, coverage: 0 };
+    assert.ok(isSkillShotWorthIt(close), `close ${skill}`);
+    assert.equal(isSkillShotWorthIt(far), false, `far ${skill}`);
+    // Closer, clearer, better-rated shots are better chances.
+    assert.ok(
+      estimateSkillShotGoalChance({ ...close, distanceToGoal: 30 }) <
+        estimateSkillShotGoalChance({ ...close, distanceToGoal: 18 }),
+    );
+    assert.ok(
+      estimateSkillShotGoalChance({ ...close, coverage: 0.6 }) < estimateSkillShotGoalChance(close),
+    );
+    assert.ok(
+      estimateSkillShotGoalChance({ ...close, expectedGoal: 0.05 }) < estimateSkillShotGoalChance(close),
+    );
+  }
+  // Thunder is the strongest from the same spot; the curler goes through bodies worst.
+  const spot = { expectedGoal: 0.08, distanceToGoal: 22, coverage: 0.3 };
+  assert.ok(
+    estimateSkillShotGoalChance({ ...spot, skill: THUNDER }) >
+      estimateSkillShotGoalChance({ ...spot, skill: CRESCENT }),
+  );
+  assert.ok(SKILL_SHOT_USE.minGoalChance >= 0.2 && SKILL_SHOT_USE.minGoalChance <= 0.3);
+});
+
+test("SK8 / SK9: Crescent keeps its full bonus to the edge of the box, the others fade from 20 m", () => {
+  assert.equal(getSkillShotRangeShare(27, CRESCENT), 1);
+  assert.ok(getSkillShotRangeShare(27, THUNDER) < 1);
+  assert.equal(getSkillShotRangeShare(18, THUNDER), 1);
+  assert.equal(getSkillShotRangeShare(60, THUNDER), SKILL_SHOT_USE.minRangeShare);
+});
+
+test("SK9: the estimate the AI and the engine share stays in step with the engine's SK8 balance", () => {
+  const {
+    SHOT_CONVERSION_BALANCE,
+    SHOT_SKILL_BALANCE,
+  } = require("../src/modules/match/match-simulation.util.ts");
+  const share = SHOT_CONVERSION_BALANCE.skillBonusShare;
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  // The engine's common bonus is at its cap for every real shooter: 0.24 / 0.22.
+  assert.ok(close(SKILL_SHOT_USE.bonus[THUNDER], share * 0.24 + SHOT_SKILL_BALANCE.thunderGoalBonus));
+  assert.ok(close(SKILL_SHOT_USE.bonus[KAISER], share * 0.22 + SHOT_SKILL_BALANCE.kaiserGoalBonus));
+  assert.ok(close(SKILL_SHOT_USE.bonus[CRESCENT], CRESCENT_SHOT_BALANCE.goalBonus));
+  assert.equal(SKILL_SHOT_USE.blockShare[THUNDER], SHOT_SKILL_BALANCE.thunderBlockShare);
+  assert.equal(SKILL_SHOT_USE.blockShare[KAISER], SHOT_SKILL_BALANCE.kaiserBlockShare);
+  assert.equal(SKILL_SHOT_USE.blockPerCoverage, SHOT_CONVERSION_BALANCE.blockPerCoverage);
+  assert.equal(SKILL_SHOT_USE.maxBlockChance, SHOT_CONVERSION_BALANCE.maxBlockChance);
+  assert.equal(SKILL_SHOT_USE.rangeFullMeters, SHOT_SKILL_BALANCE.maxMeters + 4);
+  assert.equal(SKILL_SHOT_USE.rangeFadeMeters, SHOT_SKILL_BALANCE.bonusRangeMeters);
+  assert.equal(SKILL_SHOT_USE.minRangeShare, SHOT_SKILL_BALANCE.minBonusRangeShare);
+});
+
+function aiPlayer(id, role, x, y, overrides = {}) {
+  return {
+    id,
+    teamId: overrides.teamId ?? 1,
+    role,
+    position: { x, y },
+    velocity: { x: 0, y: 0 },
+    preferredFoot: "right",
+    stamina: 0.9,
+    stats: {
+      lowPass: 78, loftedPass: 76, vision: 80, finish: 80, heading: 72, jumping: 72,
+      kickingPower: 78, balance: 76, dribbling: 77, acceleration: 78, speed: 78, stamina: 80,
+    },
+    ...(overrides.personality ? { personality: overrides.personality } : {}),
+  };
+}
+
+function aiSituation({ carrier, teammates = [], opponents, isSkillAssist = false }) {
+  return collectAttackingSituation({
+    carrier,
+    teammates: [carrier, ...teammates],
+    opponents: opponents ?? [
+      aiPlayer(20, "CB", 30, 30, { teamId: 2 }),
+      aiPlayer(21, "CB", 70, 30, { teamId: 2 }),
+      aiPlayer(22, "GK", 50, 5, { teamId: 2 }),
+    ],
+    ball: carrier.position,
+    side: "home",
+    tick: 40,
+    possessionTicks: 5,
+    latestEvent: null,
+    lastPassStyle: null,
+    tactics: { risk: 0.5, tempo: 0.6, directness: 0.6, compactness: 0.5, shootingPriority: 0.5 },
+    activeCombination: null,
+    actionMemory: null,
+    isSkillAssist,
+  });
+}
+
+const scoreOf = (context, predicate) =>
+  scoreAttackingOptions(context, generateAttackingOptions(context)).find(predicate)?.baseScore ?? null;
+
+test("SK6 / SK9: the charged-shot bonus goes only to a shot worth the skill", () => {
+  const charged = { shotSkillReady: true, readyShotSkill: THUNDER };
+  const shot = (option) => option.kind === "shoot";
+  // ~15 m, central and open: worth the Thunder.
+  const near = scoreOf(aiSituation({ carrier: aiPlayer(9, "ST", 50, 18, { personality: charged }) }), shot);
+  const nearPlain = scoreOf(aiSituation({ carrier: aiPlayer(9, "ST", 50, 18, { personality: {} }) }), shot);
+  assert.ok(near != null && nearPlain != null);
+  // The bonus, and S1 no longer trades the shot for "carry on, then shoot".
+  assert.ok(near - nearPlain >= SKILL_CHARGE_RULES.readyShotBonus - 1e-6, `${near} vs ${nearPlain}`);
+  // ~33 m: the bar is kept, the shot gets nothing extra (if it is on at all).
+  const far = scoreOf(aiSituation({ carrier: aiPlayer(9, "ST", 50, 35, { personality: charged }) }), shot);
+  const farPlain = scoreOf(aiSituation({ carrier: aiPlayer(9, "ST", 50, 35, { personality: {} }) }), shot);
+  assert.equal(far, farPlain);
+});
+
+test("SK10: a charged dribble skill gets its bonus only on a 1v1 with space", () => {
+  const charged = { dribbleSkillReady: true };
+  const dribble = (option) => option.kind === "dribble";
+  const keeper = aiPlayer(22, "GK", 50, 5, { teamId: 2 });
+  const marker = aiPlayer(20, "CB", 50, 40, { teamId: 2 });
+  const carrierAt = (personality) => aiPlayer(9, "ST", 50, 45, { personality });
+  const open = aiSituation({ carrier: carrierAt(charged), opponents: [marker, keeper] });
+  const target = generateAttackingOptions(open).find(dribble).target;
+  const cover = aiPlayer(21, "CB", target.x, target.y, { teamId: 2 });
+  const gain = (opponents) =>
+    scoreOf(aiSituation({ carrier: carrierAt(charged), opponents }), dribble) -
+    scoreOf(aiSituation({ carrier: carrierAt({}), opponents }), dribble);
+  assert.ok(Math.abs(gain([marker, keeper]) - SKILL_CHARGE_RULES.readyDribbleBonus) < 1e-6);
+  // A second defender waiting where he would go: no push to use the skill.
+  assert.equal(gain([marker, cover, keeper]), 0);
+});
+
+test("SK11: a pass that puts a charged shooter into his skill spot is preferred", () => {
+  const passer = aiPlayer(5, "CM", 50, 50, { personality: {} });
+  const toStriker = (option) => option.kind === "pass" && option.receiverId === 9;
+  const striker = (personality) => aiPlayer(9, "ST", 50, 20, { personality });
+  // A deep back line, so that the striker is onside.
+  const opponents = [
+    aiPlayer(20, "CB", 35, 14, { teamId: 2 }),
+    aiPlayer(21, "CB", 65, 14, { teamId: 2 }),
+    aiPlayer(22, "GK", 50, 5, { teamId: 2 }),
+  ];
+  const charged = scoreOf(
+    aiSituation({
+      carrier: passer,
+      teammates: [striker({ shotSkillReady: true, readyShotSkill: THUNDER })],
+      opponents,
+    }),
+    toStriker,
+  );
+  const plain = scoreOf(aiSituation({ carrier: passer, teammates: [striker({})], opponents }), toStriker);
+  assert.ok(charged != null && plain != null);
+  assert.ok(charged > plain, `${charged} vs ${plain}`);
+  assert.ok(charged - plain <= SKILL_CHARGE_RULES.readyFeedBonus + 1e-6);
+});
+
+test("SK12: with the skill charged he carries the ball toward a spot where it is worth it", () => {
+  const carry = (option) => option.kind === "carry_ball";
+  const charged = scoreOf(
+    aiSituation({ carrier: aiPlayer(9, "ST", 50, 26, { personality: { shotSkillReady: true, readyShotSkill: THUNDER } }) }),
+    carry,
+  );
+  const plain = scoreOf(aiSituation({ carrier: aiPlayer(9, "ST", 50, 26, { personality: {} }) }), carry);
+  assert.ok(charged != null && plain != null);
+  assert.ok(charged > plain && charged - plain <= SKILL_CHARGE_RULES.readyCarryToShotBonus + 1e-6);
+});
+
+test("EE3+: an Eagle Eye ball is struck first time even when defenders have closed the lane", () => {
+  const carrier = aiPlayer(9, "ST", 50, 20, { personality: {} });
+  const wall = [
+    aiPlayer(20, "CB", 47, 16, { teamId: 2 }),
+    aiPlayer(21, "CB", 50, 15, { teamId: 2 }),
+    aiPlayer(23, "CB", 53, 16, { teamId: 2 }),
+    aiPlayer(22, "GK", 50, 5, { teamId: 2 }),
+  ];
+  const hasShot = (isSkillAssist) =>
+    generateAttackingOptions(aiSituation({ carrier, opponents: wall, isSkillAssist })).some(
+      (option) => option.kind === "shoot",
+    );
+  assert.equal(hasShot(false), false);
+  assert.equal(hasShot(true), true);
 });

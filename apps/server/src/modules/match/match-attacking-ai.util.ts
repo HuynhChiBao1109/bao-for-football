@@ -9,7 +9,14 @@
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
-import { CRESCENT_SHOT_BALANCE, getEagleEyePlayChance, isCrescentShotSpot, SKILL_CHARGE_RULES } from "./match-skills.util";
+import {
+  CRESCENT_SHOT_BALANCE,
+  getEagleEyePlayChance,
+  isCrescentShotSpot,
+  isSkillShotWorthIt,
+  SKILL_CHARGE_RULES,
+} from "./match-skills.util";
+import type { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import {
   BUILD_UP_BALANCE,
   evaluateBoxCrowd,
@@ -130,6 +137,8 @@ export type AttackingAiPlayer = {
     crescentReady?: boolean;
     /** logic.md 8.2 SK6: which skill bars are full. */
     shotSkillReady?: boolean;
+    /** SK9: the charged shooting skill, to judge whether a shot is worth it. */
+    readyShotSkill?: EPlayerSkill | null;
     dribbleSkillReady?: boolean;
     arcCrossReady?: boolean;
     eagleEyeReady?: boolean;
@@ -317,6 +326,10 @@ export type DribbleOptionMetrics = {
   successProbability: number;
   escapeValue: number;
   roleDribbleBias: number;
+  /** logic.md 25.35 DR4: one defender close and nobody covering him. */
+  isOneVOne?: boolean;
+  /** DR2: the target is behind the defender (a real take-on, not a side-step). */
+  goesPast?: boolean;
 };
 
 export type PassOptionMetrics = {
@@ -1058,8 +1071,12 @@ export function scoreAttackingOptions(
   const carryToShoot = carryOption?.carry
     ? evaluateCarryToShoot(situation, carryOption.carry, carryOption.target)
     : 0;
-  // logic.md 8.2 SK1: a charged shooting skill is used now, not after another carry.
-  if (carryOption && carryToShoot > 0 && !situation.carrier.personality?.shotSkillReady) {
+  // logic.md 8.2 SK1 / SK9: a skill shot worth taking is taken now, not after another carry.
+  if (
+    carryOption &&
+    carryToShoot > 0 &&
+    !scored.some((option) => isSkillShotChance(situation, option))
+  ) {
     const shift = ATTACKING_AI_BALANCE.carryToShootGain * Math.min(1, carryToShoot * 1.6);
     const bestShot = Math.max(
       ...scored.filter((option) => option.kind === "shoot").map((option) => option.baseScore),
@@ -1099,10 +1116,10 @@ export function scoreAttackingOptions(
     if (option.kind === "shoot" && option.shot) {
       // Shots compete with passes and carries on the same utility scale
       // (scoreOption); only hopeless or out-of-range shots are rejected here.
-      // logic.md 8.2 SK1: a charged shooting skill is the chance, whatever the plain xG says.
+      // logic.md 8.2 SK1 / SK9: a skill shot worth taking is the chance, whatever the plain xG says.
       if (
         option.shot.expectedGoalValue < ATTACKING_AI_BALANCE.minimumShotXg &&
-        !situation.carrier.personality?.shotSkillReady
+        !isSkillShotChance(situation, option)
       ) {
         return { ...option, rejectedReason: "low expected goal value" };
       }
@@ -1183,6 +1200,11 @@ function scoreTeamRules(
       ? { adjustment: BUILD_UP_BALANCE.holdUpBonus, codes: ["H3"] }
       : none;
   }
+  // logic.md 25.35 DR1: open space ahead in midfield / the final third: carry on.
+  if (option.kind === "carry_ball") {
+    const bonus = getOpenSpaceCarryBonus(situation, option);
+    return bonus > 0 ? { adjustment: bonus, codes: ["DR1"] } : none;
+  }
   if (option.kind !== "pass" || !option.pass) return none;
 
   const pass = option.pass;
@@ -1194,6 +1216,9 @@ function scoreTeamRules(
     const penalty = getEarlyCrossPenalty(situation);
     if (penalty > 0) return { adjustment: -penalty, codes: ["WG3"] };
   }
+  // logic.md 25.35 DR1: open space ahead: carry on rather than play it square or back.
+  const openSpacePenalty = getOpenSpaceSidePassPenalty(situation, option, pass);
+  if (openSpacePenalty > 0) return { adjustment: -openSpacePenalty, codes: ["DR1"] };
   const others = outlets.filter((outlet) => outlet.receiverId !== option.receiverId);
   const passMeters = metersBetween(carrier.position, option.target);
   const completion = pass.deliveryChance ?? pass.completionProbability;
@@ -1301,34 +1326,14 @@ export function selectAttackingAction(
   });
   const ranked = eligible.length ? eligible : randomized;
   // logic.md 8.2 SK1: a charged skill is used at once when its situation is
-  // there: a shot inside the skill's window, or a defender in front to beat.
+  // there: a shot good enough for it (SK9), or a 1v1 with space (SK10).
   // Whether it then works stays a matter of chance and stats.
   const personality = situation.carrier.personality;
   const readySkillOption =
     // logic.md 8.3 EE3: an Eagle Eye ball near goal is hit first time.
     (situation.isSkillAssist ? randomized.find((option) => option.kind === "shoot") : null) ??
-    (personality?.shotSkillReady
-      ? randomized.find(
-          (option) =>
-            option.kind === "shoot" &&
-            option.shot != null &&
-            option.shot.distanceToGoal <= SKILL_READY_SHOT_METERS &&
-            option.shot.blockedShotPenalty <= SKILL_READY_MAX_COVER &&
-            (!personality.crescentReady ||
-              isCrescentShotSpot({
-                ballX: situation.carrier.position.x,
-                goalMeters: option.shot.distanceToGoal,
-              })),
-        )
-      : null) ??
-    (personality?.dribbleSkillReady
-      ? randomized.find(
-          (option) =>
-            option.kind === "dribble" &&
-            option.dribble != null &&
-            option.dribble.duelOpportunity >= SKILL_READY_MIN_DUEL,
-        )
-      : null) ??
+    randomized.find((option) => isSkillShotChance(situation, option)) ??
+    randomized.find((option) => isDribbleSkillMoment(situation, option)) ??
     (personality?.arcCrossReady
       ? randomized.find((option) => isArcCrossSituation(situation, option))
       : null) ??
@@ -1373,7 +1378,16 @@ export function createAttackingIntentions(
   // While the ball travels the team already moves for where it will be: the
   // connector starts toward the forward when the pass is played, not after he
   // has controlled it, and the passer takes up a new position (N20, N22).
-  const focus = receiver ? selected.target : situation.ball;
+  // logic.md 25.34 WS1: a carrier who runs with the ball is supported where he
+  // will be at the end of the frame, as a receiver is (N20, N22).
+  // Only for a forward running with the ball on the flank (issue.md 6): defenders'
+  // build-up keeps the structure of the current ball.
+  const carriesOn =
+    !receiver &&
+    (selected.kind === "carry_ball" || selected.kind === "dribble") &&
+    ["W", "ST", "AM"].includes(toMatchRole(situation.carrier.role)) &&
+    Math.abs(selected.target.x - 50) >= MIDFIELD_BALANCE.wideBallOffset - 4;
+  const focus = receiver || carriesOn ? selected.target : situation.ball;
   const focusRole = receiver?.role ?? situation.carrier.role;
   const structure = receiver
     ? evaluateAttackingStructure({
@@ -1393,9 +1407,33 @@ export function createAttackingIntentions(
         lastPasserId: situation.carrier.id,
       })
     : situation.attackingStructure;
-  const candidates: AttackingIntent[] = structure.assignments.map((assignment) =>
-    structureAssignmentToIntent(assignment, situation.tick),
-  );
+  // WS1 is limited to the midfield duties: width, rest defence and runners
+  // keep the structure of the current ball.
+  const carryDuties = carriesOn
+    ? new Map(
+        evaluateAttackingStructure({
+          side: situation.side,
+          ball: focus,
+          carrierId: situation.carrier.id,
+          carrierRole: focusRole,
+          players: situation.teammates,
+          opponents: situation.opponents,
+          pressure: situation.closePressure,
+          compactness: situation.tactics.compactness,
+          directness: situation.tactics.directness,
+          isTransition: situation.isTransition,
+          defensiveLine: situation.tactics.defensiveLine,
+          previousConnectorId: situation.previousConnectorId ?? null,
+          lastPasserId: situation.previousPasserId ?? null,
+        })
+          .assignments.filter((assignment) => assignment.duty)
+          .map((assignment) => [assignment.playerId, assignment]),
+      )
+    : null;
+  const candidates: AttackingIntent[] = structure.assignments.map((assignment) => {
+    const moved = assignment.duty ? carryDuties?.get(assignment.playerId) : undefined;
+    return structureAssignmentToIntent(moved ?? assignment, situation.tick);
+  });
   const upsert = (intent: AttackingIntent) => {
     const index = candidates.findIndex((candidate) => candidate.playerId === intent.playerId);
     if (index >= 0) candidates[index] = { ...candidates[index], ...intent };
@@ -1933,6 +1971,118 @@ function createCarryBallOption(situation: AttackingSituation): AttackingOption {
   };
 }
 
+/** logic.md 25.35: taking a man on. */
+export const TAKE_ON_AI_BALANCE = Object.freeze({
+  /** DR2: a defender this close (units), in front or level, is gone past. */
+  pastMaxDistance: 8,
+  /** DR2: how far aside and behind him the take-on ends (units), more with skill / pace. */
+  pastLateral: 2.2,
+  pastLateralSkill: 1.2,
+  pastDepth: 2,
+  pastDepthAcceleration: 2,
+  /** DR3: up to this much more chance against a defender rushing in. */
+  rushBonus: 0.12,
+  /** DR3: closing speed (units / s) from which he counts as rushing, and full at +4. */
+  rushFrom: 1.5,
+  rushRange: 4,
+  coverFreeBonus: 0.06,
+  /** DR3: a team-mate of his this close behind him covers him (units). */
+  coverRadius: 8,
+  /** DR4: opponents this close make it a 1 v 1 when only one is. */
+  oneVOneRadius: 6,
+  oneVOneBonus: 20,
+  /** DR4: the bonus grows with dribbling from this rating, full this much higher. */
+  oneVOneDribblingFrom: 45,
+  oneVOneDribblingRange: 45,
+  zoneShare: { launch: 0.2, progress: 0.8, finish: 1.6 } as Record<string, number>,
+  /** DR4: in a 1 v 1 the defender's own pressure counts this much against the take-on. */
+  oneVOnePressureShare: 0.3,
+  /** DR1: open corridor ahead (metres) and its half-width. */
+  openAheadMeters: 12,
+  openHalfWidthMeters: 6,
+  openSidePassPenalty: 10,
+  /** DR1: a pass gaining less than this (share of 38 units, ≈ 3 m) is square or back. */
+  openSideMaxProgression: 0.075,
+  /** DR1: a forward carry into the open corridor gains up to this, more for a quick, technical carrier. */
+  openCarryBonus: 6,
+  /** DR1: the carry must gain at least this much ground (units). */
+  openCarryMinProgress: 3,
+  /** DR1: in the own third safe circulation still matters. */
+  openLaunchShare: 0.3,
+});
+
+/** DR3: 0–1, how hard the defender is running at the carrier. */
+function getDefenderRushShare(situation: AttackingSituation, defender: AttackingAiPlayer): number {
+  const toCarrier = normalize(sub(situation.carrier.position, defender.position));
+  const closing = dot(defender.velocity, toCarrier);
+  return clamp01((closing - TAKE_ON_AI_BALANCE.rushFrom) / TAKE_ON_AI_BALANCE.rushRange);
+}
+
+/** DR3: another defender close behind him (on his own goal side) covers the take-on. */
+function isDefenderCovered(situation: AttackingSituation, defender: AttackingAiPlayer): boolean {
+  return situation.opponents.some(
+    (opponent) =>
+      opponent.id !== defender.id &&
+      normalizeRole(opponent.role) !== "GK" &&
+      (opponent.position.y - defender.position.y) * situation.direction > 0 &&
+      distance(opponent.position, defender.position) <= TAKE_ON_AI_BALANCE.coverRadius,
+  );
+}
+
+/** DR1: no outfield opponent in the corridor ahead of the carrier. */
+export function hasOpenSpaceAhead(situation: AttackingSituation): boolean {
+  const carrier = situation.carrier.position;
+  return !situation.opponents.some((opponent) => {
+    if (normalizeRole(opponent.role) === "GK") return false;
+    const ahead = (opponent.position.y - carrier.y) * situation.direction * 1.05;
+    const lateral = Math.abs(opponent.position.x - carrier.x) * 0.68;
+    return (
+      ahead > 0 &&
+      ahead <= TAKE_ON_AI_BALANCE.openAheadMeters &&
+      lateral <= TAKE_ON_AI_BALANCE.openHalfWidthMeters
+    );
+  });
+}
+
+/**
+ * DR1: a forward carry into an open corridor (midfield / final third) gains a
+ * few points, more for a quick, technical carrier, so a plain pass has to be
+ * clearly better than going on.
+ */
+export function getOpenSpaceCarryBonus(
+  situation: AttackingSituation,
+  option: AttackingOption,
+): number {
+  const balance = TAKE_ON_AI_BALANCE;
+  if (situation.possessionZone === "launch") return 0;
+  if (directionProgress(situation, option.target) < balance.openCarryMinProgress) return 0;
+  if (!hasOpenSpaceAhead(situation)) return 0;
+  const stats = situation.carrier.stats;
+  const quality = clamp01((stats.speed * 0.6 + stats.dribbling * 0.4) / 100);
+  return balance.openCarryBonus * (0.6 + 0.4 * quality);
+}
+
+/**
+ * DR1: points a square or backward pass loses when the corridor ahead is open,
+ * unless it is a combination or a clear line-breaking / switching ball. A quick
+ * carrier loses more (he would gain more by going); the own third much less.
+ */
+export function getOpenSpaceSidePassPenalty(
+  situation: AttackingSituation,
+  option: AttackingOption,
+  pass: NonNullable<AttackingOption["pass"]>,
+): number {
+  if (pass.progression >= TAKE_ON_AI_BALANCE.openSideMaxProgression) return 0;
+  if (option.passStyle === "one_two" || option.passStyle === "switch") return 0;
+  if (pass.lineBreakValue >= 0.35 || pass.switchPlayValue >= 0.55) return 0;
+  if (getCombinationBonus(situation, option) > 0) return 0;
+  if (!hasOpenSpaceAhead(situation)) return 0;
+  const balance = TAKE_ON_AI_BALANCE;
+  const zone = situation.possessionZone === "launch" ? balance.openLaunchShare : 1;
+  const pace = 0.7 + 0.3 * clamp01(situation.carrier.stats.speed / 100);
+  return balance.openSidePassPenalty * zone * pace;
+}
+
 function createDribbleOption(situation: AttackingSituation): AttackingOption {
   const closestOpponent = situation.opponents
     .filter((opponent) => normalizeRole(opponent.role) !== "GK")
@@ -1949,20 +2099,43 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
   const escapeSide =
     Math.sign(situation.carrier.position.x - opponentPosition.x) ||
     (situation.carrier.id % 2 === 0 ? 1 : -1);
-  const target = {
-    x: clamp(
-      situation.carrier.position.x + escapeSide * (5.2 + situation.tactics.riskTolerance * 2),
-      4,
-      96,
-    ),
-    y: clamp(
-      situation.carrier.position.y +
-        situation.direction * (4 + situation.tactics.carryDirectness * 4),
-      3,
-      97,
-    ),
-  };
+  const balance = TAKE_ON_AI_BALANCE;
   const playerQuality = getDribbleQuality(situation.carrier);
+  // logic.md 25.35 DR2: with the defender in front (or level) the take-on goes
+  // past him, into the space behind on the side with room.
+  const defenderInFront =
+    closestOpponent != null &&
+    duelDistance <= balance.pastMaxDistance &&
+    (opponentPosition.y - situation.carrier.position.y) * situation.direction >= -1;
+  const goesPast = defenderInFront;
+  const acceleration = clamp01(situation.carrier.stats.acceleration / 100);
+  const target = goesPast
+    ? {
+        x: clamp(
+          opponentPosition.x + escapeSide * (balance.pastLateral + balance.pastLateralSkill * playerQuality),
+          4,
+          96,
+        ),
+        y: clamp(
+          opponentPosition.y +
+            situation.direction * (balance.pastDepth + balance.pastDepthAcceleration * acceleration),
+          3,
+          97,
+        ),
+      }
+    : {
+        x: clamp(
+          situation.carrier.position.x + escapeSide * (5.2 + situation.tactics.riskTolerance * 2),
+          4,
+          96,
+        ),
+        y: clamp(
+          situation.carrier.position.y +
+            situation.direction * (4 + situation.tactics.carryDirectness * 4),
+          3,
+          97,
+        ),
+      };
   const defenderQuality = closestOpponent
     ? clamp01(
         (closestOpponent.stats.balance * 0.32 +
@@ -1971,9 +2144,23 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
           100,
       )
     : 0.5;
+  // DR3: a defender rushing in is off balance; nobody covering him leaves room behind.
+  const rushShare = closestOpponent ? getDefenderRushShare(situation, closestOpponent) : 0;
+  const coverFree = closestOpponent ? !isDefenderCovered(situation, closestOpponent) : true;
+  const nearCount = situation.opponents.filter(
+    (opponent) =>
+      normalizeRole(opponent.role) !== "GK" &&
+      distance(opponent.position, situation.carrier.position) <= balance.oneVOneRadius,
+  ).length;
+  const isOneVOne = defenderInFront && nearCount === 1 && coverFree;
   const duelOpportunity = clamp01(1 - Math.abs(duelDistance - 5.5) / 11);
   const successProbability = clamp01(
-    0.36 + playerQuality * 0.48 - defenderQuality * 0.24 - situation.pressure * 0.13,
+    0.36 +
+      playerQuality * 0.48 -
+      defenderQuality * 0.24 -
+      situation.pressure * 0.13 +
+      balance.rushBonus * rushShare +
+      (coverFree ? balance.coverFreeBonus : 0),
   );
   const escapeValue = clamp01(
     directionProgress(situation, target) / 10 +
@@ -1992,6 +2179,8 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
       successProbability,
       escapeValue,
       roleDribbleBias: getRoleDribbleBias(situation.carrier.role),
+      isOneVOne,
+      goesPast,
     },
   };
 }
@@ -2669,6 +2858,26 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         clamp01(((personality?.dribbleBias ?? 1) - 0.65) / 1.1) * 0.3 +
         (personality?.flair ?? 0) * 0.22,
     );
+    // logic.md 25.35 DR4: a real 1 v 1 is a chance to go past him: the closer
+    // to goal and the better the dribbler, the more it is worth; his own
+    // pressure is the duel itself, not a reason to avoid it.
+    const takeOn = TAKE_ON_AI_BALANCE;
+    const dribblerShare = clamp01(
+      (situation.carrier.stats.dribbling - takeOn.oneVOneDribblingFrom) /
+        takeOn.oneVOneDribblingRange,
+    );
+    const oneVOneBonus = dribble.isOneVOne
+      ? takeOn.oneVOneBonus *
+        dribble.successProbability *
+        (takeOn.zoneShare[situation.possessionZone] ?? 0.8) *
+        dribblerShare
+      : 0;
+    // In the own third a lost duel is too costly: there the pressure still
+    // counts in full; elsewhere it counts less the better he dribbles.
+    const pressureShare =
+      dribble.isOneVOne && situation.possessionZone !== "launch"
+        ? 1 - (1 - takeOn.oneVOnePressureShare) * dribblerShare
+        : 1;
     return withCurrentActionBonus(
       situation,
       option,
@@ -2679,8 +2888,9 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         dribble.roleDribbleBias * 8 +
         creativeConfidence * 10 +
         tactics.dribbleFrequency * 9 +
-        tactics.riskTolerance * 5 -
-        situation.pressure * 13 -
+        tactics.riskTolerance * 5 +
+        oneVOneBonus -
+        situation.pressure * 13 * pressureShare -
         option.executionError * 8,
     );
   }
@@ -2903,17 +3113,10 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
   const personality = situation.carrier.personality;
   if (!personality) return 0;
   if (option.kind === "shoot" && option.shot) {
-    // logic.md 8.2 SK6 / 8.5 TV6: a charged shooting skill from a spot where it can be used.
-    const skillReadyBonus = personality.crescentReady
-      ? isCrescentShotSpot({
-          ballX: situation.carrier.position.x,
-          goalMeters: option.shot.distanceToGoal,
-        })
-        ? SKILL_CHARGE_RULES.readyShotBonus
-        : 0
-      : personality.shotSkillReady && option.shot.distanceToGoal <= SKILL_READY_SHOT_METERS
-        ? SKILL_CHARGE_RULES.readyShotBonus
-        : 0;
+    // logic.md 8.2 SK6 / SK9 / 8.5 TV6: a charged shooting skill on a shot worth it.
+    const skillReadyBonus = isSkillShotChance(situation, option)
+      ? SKILL_CHARGE_RULES.readyShotBonus
+      : 0;
     return (
       ((personality.shootBias ?? 1) - 1) *
         ATTACKING_AI_BALANCE.personalShotWeight *
@@ -2921,27 +3124,29 @@ function getPersonalTasteTerm(situation: AttackingSituation, option: AttackingOp
       skillReadyBonus
     );
   }
-  // SK6: a charged dribble skill wants the take-on.
+  // SK6 / SK10: a charged dribble skill wants the 1v1 with space.
   if (option.kind === "dribble") {
-    return personality.dribbleSkillReady ? SKILL_CHARGE_RULES.readyDribbleBonus : 0;
+    return isDribbleSkillMoment(situation, option) ? SKILL_CHARGE_RULES.readyDribbleBonus : 0;
   }
   // logic.md 8.3 EE10: Eagle Eye charged and nobody placed yet: he keeps the
   // ball a moment in the attacking half for a forward's run.
   if (option.kind === "carry_ball" || option.kind === "hold" || option.kind === "wait") {
-    return personality.eagleEyeReady &&
+    const eagleEyeHoldBonus =
+      personality.eagleEyeReady &&
       !situation.eagleEyeTarget &&
       metersBetween(situation.carrier.position, situation.goal) <=
         SKILL_CHARGE_RULES.readyEagleHoldMeters
-      ? SKILL_CHARGE_RULES.readyEagleHoldBonus
-      : 0;
+        ? SKILL_CHARGE_RULES.readyEagleHoldBonus
+        : 0;
+    return eagleEyeHoldBonus + getCarryToSkillShotBonus(situation, option);
   }
   if (option.kind !== "pass") return 0;
   const targetGoalMeters = metersBetween(option.target, situation.goal);
   // SK6: Arc Cross wants a lofted ball in from wide (Eagle Eye: EE7 in selectAttackingAction).
   const skillPassBonus =
-    personality.arcCrossReady && isArcCrossSituation(situation, option)
+    (personality.arcCrossReady && isArcCrossSituation(situation, option)
       ? SKILL_CHARGE_RULES.readyCrossBonus
-      : 0;
+      : 0) + getSkillShooterFeedBonus(situation, option, targetGoalMeters);
   if (option.pass && isCombinationPassOption(situation, option)) {
     return ((personality.comboBias ?? 1) - 1) * ATTACKING_AI_BALANCE.personalComboWeight + skillPassBonus;
   }
@@ -2997,12 +3202,134 @@ function getEagleEyeReadyOption(
   return passes.find((option) => option.receiverId === target.receiverId) ?? passes[0] ?? null;
 }
 
+/**
+ * logic.md 8.2 SK9: a shot inside the charged skill's window whose goal chance
+ * with the skill is high enough (the engine applies the same test).
+ */
+function isSkillShotChance(situation: AttackingSituation, option: AttackingOption): boolean {
+  const personality = situation.carrier.personality;
+  const skill = personality?.readyShotSkill;
+  if (!skill || option.kind !== "shoot" || !option.shot) return false;
+  if (option.shot.distanceToGoal > SKILL_READY_SHOT_METERS) return false;
+  if (option.shot.blockedShotPenalty > SKILL_READY_MAX_COVER) return false;
+  if (
+    personality.crescentReady &&
+    !isCrescentShotSpot({ ballX: situation.carrier.position.x, goalMeters: option.shot.distanceToGoal })
+  ) {
+    return false;
+  }
+  return isSkillShotWorthIt({
+    skill,
+    expectedGoal: option.shot.expectedGoalValue,
+    distanceToGoal: option.shot.distanceToGoal,
+    coverage: option.shot.blockedShotPenalty,
+  });
+}
+
+/**
+ * logic.md 8.2 SK11: a pass that puts a team-mate whose shooting skill is
+ * charged where that skill shot would be worth it (SK9), by its completion.
+ */
+function getSkillShooterFeedBonus(
+  situation: AttackingSituation,
+  option: AttackingOption,
+  targetGoalMeters: number,
+): number {
+  if (!option.pass || targetGoalMeters > SKILL_READY_SHOT_METERS) return 0;
+  const receiver = situation.teammates.find((player) => player.id === option.receiverId);
+  const skill = receiver?.personality?.readyShotSkill;
+  if (!skill) return 0;
+  if (
+    receiver.personality?.crescentReady &&
+    !isCrescentShotSpot({ ballX: option.target.x, goalMeters: targetGoalMeters })
+  ) {
+    return 0;
+  }
+  const worthIt = isSkillShotWorthIt({
+    skill,
+    expectedGoal: option.pass.receiverShotXg,
+    distanceToGoal: targetGoalMeters,
+    coverage: 0,
+  });
+  return worthIt ? SKILL_CHARGE_RULES.readyFeedBonus * clamp01(option.pass.completionProbability) : 0;
+}
+
+/**
+ * logic.md 8.2 SK12: with a shooting skill charged and no shot worth it yet,
+ * he carries the ball to where his skill shot would be (SK9), by the safety
+ * of the carry.
+ */
+function getCarryToSkillShotBonus(situation: AttackingSituation, option: AttackingOption): number {
+  const personality = situation.carrier.personality;
+  const skill = personality?.readyShotSkill;
+  if (!skill || option.kind !== "carry_ball" || !option.carry) return 0;
+  const target = option.target;
+  const goalMeters = metersBetween(target, situation.goal);
+  if (goalMeters > SKILL_READY_SHOT_METERS) return 0;
+  if (personality.crescentReady && !isCrescentShotSpot({ ballX: target.x, goalMeters })) return 0;
+  const markerGap = Math.min(
+    99,
+    ...situation.opponents
+      .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+      .map((opponent) => distance(opponent.position, target)),
+  );
+  const lane = evaluateShotLaneFrom(situation, target);
+  const expectedGoal = estimateShotExpectedGoal({
+    distanceToGoal: goalMeters,
+    lateralMeters: Math.abs(target.x - situation.goal.x) * 0.68,
+    depthMeters: Math.abs(target.y - situation.goal.y) * 1.05,
+    sight: lane.sight,
+    pressure: clamp01(
+      (ATTACKING_AI_BALANCE.closePressureRadius - markerGap) / ATTACKING_AI_BALANCE.closePressureRadius,
+    ),
+    finishing: clamp01(
+      (situation.carrier.stats.finish * 0.62 +
+        getComposure(situation.carrier) * 0.22 +
+        getTechnique(situation.carrier) * 0.16) /
+        100,
+    ),
+    keeperExposure: 0.5,
+    footFit: 0.85,
+    style: "normal",
+  });
+  const worthIt = isSkillShotWorthIt({
+    skill,
+    expectedGoal,
+    distanceToGoal: goalMeters,
+    coverage: lane.risk,
+  });
+  return worthIt ? SKILL_CHARGE_RULES.readyCarryToShotBonus * clamp01(1 - option.carry.turnoverRisk) : 0;
+}
+
+/**
+ * logic.md 8.2 SK10: a charged dribble skill on a 1v1 with space: a defender
+ * in front to beat and no second one near the spot behind him.
+ */
+function isDribbleSkillMoment(situation: AttackingSituation, option: AttackingOption): boolean {
+  if (!situation.carrier.personality?.dribbleSkillReady) return false;
+  if (option.kind !== "dribble" || !option.dribble) return false;
+  if (option.dribble.duelOpportunity < SKILL_READY_MIN_DUEL) return false;
+  const outfield = situation.opponents
+    .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+    .sort(
+      (left, right) =>
+        distance(left.position, situation.carrier.position) -
+        distance(right.position, situation.carrier.position),
+    );
+  // The man to beat is the nearest; the next one must not be waiting behind him.
+  return outfield
+    .slice(1)
+    .every((opponent) => distance(opponent.position, option.target) >= SKILL_READY_DRIBBLE_SPACE);
+}
+
 /** logic.md 8.2 SK6: where a charged skill makes the option more attractive. */
 const SKILL_READY_SHOT_METERS = 36;
 /** SK1: the most of the goal defenders may cover for a skill shot (engine gate 0.85). */
 const SKILL_READY_MAX_COVER = 0.85;
 /** SK1: a defender close enough in front to make a take-on the situation. */
 const SKILL_READY_MIN_DUEL = 0.5;
+/** SK10: free space around the spot behind the defender (units). */
+const SKILL_READY_DRIBBLE_SPACE = 5;
 
 /** R6, R7, R9: the midfielder's taste in passes. */
 function getPassTendency(
@@ -3535,7 +3862,9 @@ function getAvailableShotStyles(situation: AttackingSituation): AttackingShotSty
     // Q1: the role range is a comfort range (scored in scoreOption); only the
     // absolute cap rules a shot out.
     goalDistance > ATTACKING_AI_BALANCE.shotMaximumDistance + 1.5 ||
-    lane.sight < 0.24 ||
+    // logic.md 8.3 EE3+: the Eagle Eye ball is struck first time even into
+    // bodies; the engine's block chance decides whether it gets through.
+    (lane.sight < 0.24 && !situation.isSkillAssist) ||
     // logic.md 8.5 TV7: the outside-of-the-foot curler needs no square body.
     (situation.bodyAlignment < (situation.carrier.personality?.crescentReady ? 0.08 : 0.3) &&
       !exceptionalFirstContact)

@@ -24,6 +24,17 @@ export const MOVEMENT = {
 
   arrivalRadius: 6.2,
   stopRadius: 0.5,
+  /** logic.md 25.36 MS2: "drive" pace as a share of the sprint. */
+  involvedDriveShare: 0.85,
+  /** MS3: a player in the play brakes only this close to his target… */
+  involvedArrivalRadius: 2.5,
+  /** …and keeps this share of his speed when he gets there. */
+  involvedArrivalMomentum: 0.5,
+  /** MS7: top-speed share from stamina in the play: base + share × stamina/100 (0.86–1.02). */
+  involvedStaminaBase: 0.85,
+  involvedStaminaShare: 0.17,
+  /** MS7: how much of the gap to the wanted speed he closes per step in the play. */
+  involvedTurnSmoothing: 0.78,
 
   sameTargetOffset: 4,
 
@@ -95,6 +106,8 @@ export type TacticalPhase =
 type AttackingBuildUpZone = "first_phase" | "progression" | "final_third";
 
 export type MovementUrgency = "jog" | "sprint";
+/** logic.md 25.36 MS2. */
+export type InvolvedPace = "sprint" | "drive";
 
 export type Player = {
   id: number;
@@ -116,6 +129,11 @@ export type Player = {
    * sprints back even while his state says "hold the line" (plan.md Phase 7).
    */
   movementUrgency?: MovementUrgency | null;
+  /**
+   * logic.md 25.36 MS1–MS3: he is in the play this frame: "sprint" = flat out,
+   * "drive" = 85 % of a sprint; he also brakes late and keeps his momentum.
+   */
+  involvedPace?: InvolvedPace | null;
   stats?: {
     speed?: number;
     acceleration?: number;
@@ -210,16 +228,25 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   const direction = distance > 0 ? scale(toTarget, 1 / distance) : { x: 0, y: 0 };
   const maxSpeed = getPlayerMaxSpeed(player) * safeSpeedMultiplier;
-  const arrivalScale = clamp(distance / MOVEMENT.arrivalRadius, 0.15, 1);
+  // logic.md 25.36 MS3: a player in the play brakes late.
+  const arrivalRadius = player.involvedPace
+    ? MOVEMENT.involvedArrivalRadius
+    : MOVEMENT.arrivalRadius;
+  const arrivalScale = clamp(distance / arrivalRadius, 0.15, 1);
   const currentSpeed = length(player.velocity);
   const currentDirection = currentSpeed > 0.05 ? scale(player.velocity, 1 / currentSpeed) : direction;
   const alignment = clamp(currentDirection.x * direction.x + currentDirection.y * direction.y, -1, 1);
   const turnSeverity = (1 - alignment) / 2;
   const turnSpeedScale = 1 - turnSeverity * 0.3;
-  const brakingShare = Math.min(0.68, MOVEMENT.braking * deltaTime * turnSeverity * 0.18);
+  // MS7: in the play a slight change of line costs less speed (sharp turns still do).
+  const turnBraking = player.involvedPace ? turnSeverity * turnSeverity * 2 : turnSeverity;
+  const brakingShare = Math.min(0.68, MOVEMENT.braking * deltaTime * turnBraking * 0.18);
   const steeredVelocity = scale(player.velocity, 1 - brakingShare);
   const desiredVelocity = scale(direction, maxSpeed * arrivalScale * turnSpeedScale);
-  const turnSmoothing = clamp(MOVEMENT.turnSmoothing - turnSeverity * 0.14, 0.32, 0.62);
+  // MS7: in the play he commits to the run: speed builds up quicker.
+  const turnSmoothing = player.involvedPace
+    ? clamp(MOVEMENT.involvedTurnSmoothing - turnSeverity * 0.14, 0.45, 0.82)
+    : clamp(MOVEMENT.turnSmoothing - turnSeverity * 0.14, 0.32, 0.62);
   const smoothedDesired = lerpVec(steeredVelocity, desiredVelocity, turnSmoothing);
   const steering = clampVector(
     sub(smoothedDesired, steeredVelocity),
@@ -231,7 +258,10 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   if (length(nextStep) >= distance) {
     player.position = target;
-    player.velocity = { x: 0, y: 0 };
+    // MS3: in the play he keeps part of his momentum instead of a dead stop.
+    player.velocity = player.involvedPace
+      ? scale(nextVelocity, MOVEMENT.involvedArrivalMomentum)
+      : { x: 0, y: 0 };
     return;
   }
 
@@ -1731,7 +1761,16 @@ function followBallCarrier(ball: Ball, owner: Player) {
 
 function getPlayerMaxSpeed(player: Player) {
   const statScale = clamp(Number(player.stats?.speed ?? 70) / 100, 0.78, 1.12);
-  const staminaScale = clamp(Number(player.stamina ?? 70) / 100, 0.72, 1.05);
+  // logic.md 25.36 MS7: in the play, fatigue costs a few per cent of top speed,
+  // not a third of it; away from the play the old gentle coasting stays.
+  const staminaScale = player.involvedPace
+    ? clamp(
+        MOVEMENT.involvedStaminaBase +
+          (MOVEMENT.involvedStaminaShare * clamp(Number(player.stamina ?? 70), 0, 100)) / 100,
+        0.86,
+        1.02,
+      )
+    : clamp(Number(player.stamina ?? 70) / 100, 0.72, 1.05);
   const stateSpeed =
     player.state === "PRESS_BALL" ||
     player.state === "RECEIVE_PASS" ||
@@ -1772,8 +1811,15 @@ function getPlayerMaxSpeed(player: Player) {
     return MOVEMENT.sprintSpeed * withBallShare * statScale * staminaScale;
   }
   const ballScale = player.hasBall ? MOVEMENT.playerWithBallSpeedMultiplier : 1;
+  // logic.md 25.36 MS2: in the play he runs flat out or close to it.
+  const involvedSpeed =
+    player.involvedPace === "sprint"
+      ? MOVEMENT.sprintSpeed
+      : player.involvedPace === "drive"
+        ? MOVEMENT.sprintSpeed * MOVEMENT.involvedDriveShare
+        : 0;
 
-  return Math.max(stateSpeed, urgentSpeed) * statScale * staminaScale * ballScale;
+  return Math.max(stateSpeed, urgentSpeed, involvedSpeed) * statScale * staminaScale * ballScale;
 }
 
 function getPlayerAcceleration(player: Player) {

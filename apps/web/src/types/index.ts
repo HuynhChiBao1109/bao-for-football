@@ -586,6 +586,8 @@ export type MatchPitchPlayer = {
   runTiming?: AttackingRunDecision | null;
   defensiveAssignment?: DefensiveAssignment | null;
   move?: PlayerMotion;
+  /** logic.md 25.37 LB6: presentation only: when his save dive starts (ms into the frame). */
+  diveDelayMs?: number;
 };
 
 export type MatchTeamSummary = {
