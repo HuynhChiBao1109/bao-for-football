@@ -9,4 +9,7 @@
 - các cầu thủ ít dribble qua người 1 vs 1 luôn lựa chọn chuyền banh (chỉ có Loki khi có skill là dribble qua người mới thực hiện) => cần cải thiện khả năng dribble qua người của các cầu thủ để tạo ra các cơ hội nguy hiểm hơn, đặc biệt là khi đối phương đang áp sát.
 - khi sút, chuyền bổng vào => thủ môn phá banh => theo UI trái banh còn chưa chạm thủ môn nhưng thực tế đã chạm => cần cải thiện tình huống này để tránh gây khó chịu cho người chơi.
 
-18-12-2026
+19-12-2026
+
+- đá phạt chuyền ngắn mà cầu thủ nhận không nhận được dù không gian đang thoáng
+- thêm logic và chỉ số chân thuận theo 5 cấp độ (tự đặt tên), thêm logic đưa banh sang chân thuận hoặc nghiêng người rồi mới sút bóng và khi dẫn banh
