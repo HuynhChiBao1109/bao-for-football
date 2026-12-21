@@ -61,7 +61,7 @@ test("match modules no longer carry their own role tables", () => {
   const dir = path.resolve(__dirname, "../src/modules/match");
   [
     "match-movement.util.ts",
-    "match-simulation.util.ts",
+    "match-geometry.util.ts",
     "match-defensive-ai.util.ts",
     "match-attacking-runs.util.ts",
     "match-attacking-structure.util.ts",

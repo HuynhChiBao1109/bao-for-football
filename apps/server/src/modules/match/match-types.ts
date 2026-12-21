@@ -1,0 +1,592 @@
+/**
+ * Shared match engine types: snapshot, lineup, render player, position state.
+ * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
+ */
+import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
+import type { PlayerAiProfile } from "src/modules/player/player-ai.types";
+import { ETeamFormation } from "src/modules/team/enums/team-formation.enum";
+import type { CoachPlayStyle, TeamMentality, TeamPlayStyle } from "src/modules/team/team-tactics";
+import type { PlayerStyleKey } from "../player/player-style.util";
+import { EMatchEvent } from "./enums";
+import type { LoftedDefencePlan } from "./match-aerial-duel.util";
+import type { StrikingFoot } from "./match-foot.util";
+import { TrajectoryPoint } from "./match-skills.util";
+import { PlayerAIState, TacticalPhase } from "./match-movement.util";
+import type { MatchOutcomeCode } from "./match-rebound.util";
+import { PlayerTackleState, TackleCard } from "./match-tackle.util";
+import type {
+  AttackingActionMemory,
+  AttackingDecision,
+  AttackingIntent,
+  AttackingPassStyle,
+  AttackingShotStyle,
+  AttackingTactics,
+} from "./match-attacking-ai.util";
+import type {
+  AttackingRunDecision,
+  AttackingRunTimingEvaluation,
+  OffsidePositionStatus,
+  RunTimingState as AttackingRunTimingState,
+} from "./match-attacking-runs.util";
+import type {
+  DefensiveAssignment,
+  DefensivePlan,
+  DefensiveTactics,
+} from "./match-defensive-ai.util";
+
+export type Side = "home" | "away";
+export type MatchStep =
+  | "first_half_start"
+  | "play"
+  | "goal_celebration"
+  | "half_time"
+  | "second_half_start"
+  | "full_time";
+export type PossessionTempoKind = "pass" | "hold" | "carry" | "reposition";
+export type PassStyle = AttackingPassStyle | "lob";
+export type MatchCombination = {
+  kind: "one_two" | "triangle";
+  step: 1 | 2;
+  initiatorPlayerId: number;
+  wallPlayerId: number;
+  thirdRunnerPlayerId: number | null;
+  expiresAtTick: number;
+};
+export type PassTargetIntent = "feet" | "through" | "lead";
+export type PassingPhase =
+  | "pressure_escape"
+  | "build_up"
+  | "combination"
+  | "transition"
+  | "chance_creation";
+export type RunTimingState =
+  | "STAY_ONSIDE"
+  | "CHECK_BACK_ONSIDE"
+  | "CURVED_RUN"
+  | "DELAY_RUN"
+  | "ATTACK_SPACE_BEHIND"
+  | "RUN_ON_SHOULDER"
+  | "DIAGONAL_RUN"
+  | "THIRD_MAN_RUN"
+  | "BACK_POST_RUN"
+  | "DROP_SHORT";
+export type OffsideLineInfo = {
+  secondLastDefenderY: number;
+  ballY: number;
+  effectiveOffsideLineY: number;
+  safeLineY: number;
+  direction: number;
+  defendingGoalY: number;
+};
+export type OffsideDebug = {
+  isOffsidePosition: boolean;
+  offsideLineY: number;
+  safeLineY: number;
+  distanceToOffsideLine: number;
+  runTimingState: RunTimingState;
+  isRequestingThroughBall: boolean;
+  isCheckingBack: boolean;
+  isLegalReceiver: boolean;
+  status?: OffsidePositionStatus;
+  predictedStatus?: OffsidePositionStatus;
+  predictedRunnerPosition?: TrajectoryPoint;
+  predictedOffsideLineY?: number;
+  runTarget?: TrajectoryPoint;
+  runPath?: TrajectoryPoint[];
+  timingState?: AttackingRunTimingState;
+  runSignals?: AttackingRunDecision["signals"];
+};
+export type OffsideSnapshot = {
+  passerId: number;
+  receiverId: number;
+  passStartTick: number;
+  ballStartPosition: TrajectoryPoint;
+  receiverPositionAtPass: TrajectoryPoint;
+  offsideLineAtPass: OffsideLineInfo;
+  wasReceiverOffsideAtPass: boolean;
+  involvedPlayers: number[];
+  passReleaseTimeSeconds?: number;
+  predictedBallPosition?: TrajectoryPoint;
+  predictedDefenderLineY?: number;
+};
+export type ShotType =
+  | "POWER_SHOT"
+  | "KAISER_SHOT"
+  | "PLACED_SHOT"
+  | "LOW_DRIVEN_SHOT"
+  | "CHIP_SHOT"
+  | "NEAR_POST_SHOT"
+  | "FAR_POST_SHOT"
+  | "FIRST_TIME_SHOT"
+  | "HEADER_SHOT"
+  | "DESPERATE_SHOT";
+export type ShotTrajectoryStyle = "straight" | "curve" | "chip";
+export type ShotTargetZone =
+  | "top-left corner"
+  | "top-right corner"
+  | "bottom-left corner"
+  | "bottom-right corner"
+  | "center-low"
+  | "center-high"
+  | "near post"
+  | "far post"
+  | "across-goal finish"
+  | "low driven shot"
+  | "high powerful shot";
+export type ShotHeightProfile = "low" | "mid" | "high" | "chip";
+export type ShotMetadata = {
+  shooterId: number;
+  shotType: ShotType;
+  targetZone: ShotTargetZone;
+  originalTarget: TrajectoryPoint;
+  finalTargetAfterError: TrajectoryPoint;
+  shotSpeed: number;
+  accuracy: number;
+  difficulty: number;
+  expectedGoalValue: number;
+  isOnTarget: boolean;
+  /** Probability the aim error kept this shot on target (plan.md Phase 7). */
+  onTargetProbability?: number;
+  isSaveable: boolean;
+  saveDifficulty: number;
+  missReason: string | null;
+  goalkeeperPosition: TrajectoryPoint;
+  goalkeeperReactionDifficulty: number;
+  goalkeeperAction: "none" | "dive" | "parry" | "catch";
+  goalkeeperTarget: TrajectoryPoint | null;
+  /** logic.md 25.38 WF1–WF3: the foot that struck it (headers: absent). */
+  strikingFoot?: StrikingFoot;
+  /** WF2: he took a touch onto his strong foot first. */
+  footShift?: boolean;
+};
+
+export type PlayerMoveIntent =
+  | "run"
+  | "press"
+  | "support"
+  | "pass_support"
+  | "attack_space"
+  | "anchor"
+  | "chase"
+  | "kickoff"
+  | "cover"
+  | "cover_space"
+  | "mark"
+  | "track"
+  | "recover"
+  | "overlap"
+  | "underlap"
+  | "cut_inside"
+  | "hold_width"
+  | "hold_depth"
+  | "hold_line";
+
+export type PlayerMotion = {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  intent: PlayerMoveIntent;
+  directionX: number;
+  directionY: number;
+  targetX: number;
+  targetY: number;
+};
+
+export type KeeperReactionAction = {
+  playerId: number;
+  state: Extract<PlayerAIState, "KEEPER_DIVE" | "KEEPER_CATCH" | "KEEPER_HOLD">;
+  target: TrajectoryPoint;
+  outcome: "dive" | "parry" | "catch" | "hold";
+  /** logic.md 25.37 LB5: his hands are at the contact: he ends exactly at `target`. */
+  exact?: boolean;
+};
+
+/** How the ball came to have no owner (logic.md 25.2). */
+export type LooseBallState = {
+  source: "pass" | "shot" | "tackle" | "clearance" | "touch";
+  /** Side that played it last on purpose. */
+  side: Side;
+  /** A misplaced pass not yet credited as completed or lost. */
+  passPending?: boolean;
+  /** logic.md 25.21 AD16: a lofted ball whose aerial duel is played where it drops. */
+  aerialDrop?: AerialDrop;
+  /** logic.md 25.23 BF6–BF7: m/s the ball still runs on with at the end of this frame. */
+  rollSpeed?: number;
+};
+
+/** AD16: what the receive frame needs to play the duel at the drop. */
+export type AerialDrop = {
+  /** AD13: the defender who went for it. */
+  goerId: number | null;
+  /** logic.md 8.5 AC4: logit added to the attacker's odds (Arc Cross). */
+  attackBonus: number;
+};
+
+/** What a lofted pass's landing hands back to the frame that plays it (25.21). */
+export type AerialOut = {
+  drop?: AerialDrop | null;
+  /** AD12–AD13: who reads the flight, who attacks the ball, who covers. */
+  defence?: LoftedDefencePlan | null;
+  flightSeconds?: number;
+};
+
+/** Pass statistics of a frame whose event does not tell the whole story. */
+export type PassCredit = { side: Side; attempted: number; completed: number };
+
+export type SetPiecePlayerTarget = {
+  target: TrajectoryPoint;
+  intent: PlayerMoveIntent;
+  aiState: PlayerAIState;
+  /** An open-play attacking intent, not a set piece: it moves with the usual urgency (N48). */
+  openPlay?: boolean;
+  /** N44: the carrier needs him now. */
+  urgent?: boolean;
+  /** logic.md 8.3 DS4: a skill move puts him exactly here at the end of the frame. */
+  exact?: boolean;
+  /**
+   * plan.md 2.6: a run made after the ball was played (box runs on a cross):
+   * offside was judged at the pass, so the onside discipline does not hold him.
+   */
+  afterRelease?: boolean;
+};
+
+export type MatchRestart = {
+  kind: "direct_free_kick" | "indirect_free_kick";
+  source: "foul" | "offside";
+  spot: TrajectoryPoint;
+  takerPlayerId: number;
+  wallPlayerIds: number[];
+  distanceToGoal: number;
+  quick: boolean;
+};
+
+export type CornerDeliveryResult = {
+  event: EMatchEvent;
+  label: string;
+  actor: InternalLineupPlayer;
+  secondaryPlayerId: number | null;
+  possession: Side;
+  target: TrajectoryPoint;
+  ballPath: TrajectoryPoint[];
+  nextOwner: InternalLineupPlayer;
+  isGoal: boolean;
+  keeperAction: KeeperReactionAction | null;
+  forceAttachBall?: boolean;
+  forceLooseBall?: boolean;
+  outcome?: MatchOutcomeCode;
+  loose?: LooseBallState;
+  durationMsOverride?: number;
+  payload: Record<string, unknown>;
+};
+
+/**
+ * logic.md 25.38: strong foot and weak-foot level. Kept out of `stats` so the
+ * numeric stat record stays ratings only (averages, OVR, generated strength).
+ */
+export type PlayerFeet = {
+  /** Missing = inferPreferredFoot (position / id). */
+  preferredFoot?: "left" | "right";
+  /** Level 1–5; missing = 3. */
+  weakFoot?: number;
+};
+
+export type SimulationRosterPlayer = {
+  userPlayerId: number;
+  playerId: number;
+  teamId: number;
+  name: string;
+  slug: string | null;
+  /** logic.md 6.5: the footballer behind the card; one version per XI. Optional (sim rosters). */
+  identityKey?: string | null;
+  aiProfile: PlayerAiProfile;
+  savedSlotId: string | null;
+  savedPosition: string | null;
+  savedX: number | null;
+  savedY: number | null;
+  positions: Array<{ position: string; effect: number }>;
+  skills: EPlayerSkill[];
+  skillSlugs: string[];
+  /** logic.md 25.38: optional; missing = the WF6 fallbacks. Not a rating, so not in stats. */
+  feet?: PlayerFeet;
+  /**
+   * logic.md 5.10: the card's player style (ST1 key, or null / missing = none).
+   * It only works at the positions of its list: the lineup slot decides (ST3).
+   */
+  playStyle?: string | null;
+  /** logic.md 5.0: lowPass / loftedPass replace pass / longPass; finish and heading replace shoot. */
+  stats: {
+    lowPass: number;
+    loftedPass: number;
+    vision: number;
+    finish: number;
+    heading: number;
+    /** Jump: who gets to a high ball first. */
+    jumping: number;
+    /** Power: how hard and how far the ball is struck. */
+    kickingPower: number;
+    /**
+     * logic.md 25.27: reading the game with / without the ball. Optional: when missing it
+     * is derived (resolveAttackAwareness / resolveDefenseAwareness).
+     */
+    attackAwareness?: number;
+    defenseAwareness?: number;
+    tackle: number;
+    balance: number;
+    dribbling: number;
+    acceleration: number;
+    speed: number;
+    stamina: number;
+    gkKeeping: number;
+    gkReflex: number;
+    gkDiving: number;
+    gkReach: number;
+  };
+};
+
+export type SimulationTeamInput = {
+  id: number;
+  name: string;
+  formation: ETeamFormation | null;
+  passRatio: number;
+  shotRatio: number;
+  pressure: number;
+  mentality?: TeamMentality;
+  defensiveWidth?: number;
+  defensiveDepth?: number;
+  buildUpPlay?: TeamPlayStyle;
+  chanceCreation?: TeamPlayStyle;
+  attackingWidth?: number;
+  playersInBox?: number;
+  corners?: number;
+  freeKicks?: number;
+  /** logic.md 7.7 PS1: the coach's play style; null / missing = none (plays as before). */
+  playStyle?: CoachPlayStyle | null;
+  players: SimulationRosterPlayer[];
+};
+
+export type MatchRenderPlayer = {
+  userPlayerId: number;
+  playerId: number;
+  teamId: number;
+  side: Side;
+  role: string;
+  displayRole: string;
+  name: string;
+  shortName: string;
+  slug: string | null;
+  aiProfile?: PlayerAiProfile;
+  stats?: SimulationRosterPlayer["stats"];
+  /** logic.md 25.38, carried frame to frame. */
+  feet?: PlayerFeet;
+  /**
+   * logic.md 5.10 PB1: the player style active at his slot and its strength
+   * (ST5), carried frame to frame. Missing = no style there.
+   */
+  playStyle?: PlayerStyleKey;
+  playStyleStrength?: number;
+  teamTactics?: AttackingTactics;
+  defensiveTactics?: DefensiveTactics;
+  skills?: EPlayerSkill[];
+  skillSlugs: string[];
+  skillCharges?: Array<{ skill: EPlayerSkill; charge: number }>;
+  x: number;
+  y: number;
+  homeX?: number;
+  homeY?: number;
+  vx?: number;
+  vy?: number;
+  targetX?: number;
+  targetY?: number;
+  aiState?: PlayerAIState;
+  stamina: number;
+  /** logic.md 25.36 MS2: his sprint burst or the recovery after it, carried to the next frame. */
+  sprintBurst?: SprintBurst | null;
+  card?: TackleCard;
+  tackleState?: PlayerTackleState;
+  activeSkill: EPlayerSkill | null;
+  hasBall: boolean;
+  move?: PlayerMotion;
+  offside?: OffsideDebug;
+  attackingIntent?: AttackingIntent | null;
+  runTiming?: AttackingRunDecision | null;
+  defensiveAssignment?: DefensiveAssignment | null;
+};
+
+export type MatchTeamSummary = {
+  shots: number;
+  shotsOnTarget: number;
+  passesAttempted: number;
+  passesCompleted: number;
+  possessionMs: number;
+  tackles: number;
+  fouls: number;
+  offsides: number;
+  corners: number;
+  saves: number;
+};
+
+export type MatchGoalScorer = {
+  playerId: number;
+  name: string;
+  side: Side;
+  goals: number;
+  minutes: number[];
+};
+
+export type MatchSummary = {
+  home: MatchTeamSummary;
+  away: MatchTeamSummary;
+  scorers: MatchGoalScorer[];
+};
+
+export type MatchSnapshot = {
+  /** Identifies one reset-to-full-time simulation run for a match. */
+  simulationRunId?: string;
+  frameId: number;
+  tick: number;
+  durationMs: number;
+  matchStep: MatchStep;
+  minute: number;
+  second: number;
+  displaySecond?: number;
+  clockLabel: string;
+  phase: "first_half" | "half_time" | "second_half" | "full_time";
+  homeScore: number;
+  awayScore: number;
+  possession: Side;
+  ball: {
+    x: number;
+    y: number;
+    fromX?: number;
+    fromY?: number;
+    ownerPlayerId: number | null;
+    speed: number;
+    trajectory?: TrajectoryPoint[];
+    skillTrajectory?: EPlayerSkill | null;
+    /** Decides every restart (logic.md 25.9). */
+    lastTouchSide?: Side;
+    /** Who played the last pass of this possession (N26). */
+    lastPasserId?: number | null;
+    /** logic.md 26.10: where that pass was played from, and whether it went straight back. */
+    lastPass?: { from: TrajectoryPoint; isReturn: boolean } | null;
+    loose?: LooseBallState | null;
+  };
+  homePlayers: MatchRenderPlayer[];
+  awayPlayers: MatchRenderPlayer[];
+  tactical?: {
+    phase: TacticalPhase;
+    possessionTicks: number;
+    attackingDecision?: {
+      actorPlayerId: number;
+      kind: AttackingDecision["selected"]["kind"];
+      passStyle?: AttackingPassStyle;
+      shotStyle?: AttackingShotStyle;
+      receiverId?: number;
+      utility: number;
+      executionError: number;
+      actionMemory: AttackingActionMemory;
+      scores: AttackingDecision["scoreLog"];
+      runTiming: AttackingRunTimingEvaluation;
+      attackingStructure: AttackingDecision["attackingStructure"];
+      debugLog: string[];
+    };
+    defensiveDecision?: {
+      side: Side;
+      phase: DefensivePlan["phase"];
+      primaryPresserId: number | null;
+      secondaryPresserIds: number[];
+      coverPlayerId: number | null;
+      pressTriggers: DefensivePlan["pressTriggers"];
+      threats: DefensivePlan["threats"];
+      assignments: DefensivePlan["assignments"];
+    };
+  };
+  matchStats?: MatchSummary;
+  restart?: MatchRestart | null;
+  highlight: {
+    event: EMatchEvent | null;
+    label: string;
+    teamSide: Side | null;
+    actorPlayerId: number | null;
+    secondaryPlayerId: number | null;
+    skill: EPlayerSkill | null;
+    skillSlug: string | null;
+    kickoffWhistle?: boolean;
+    /**
+     * logic.md 25.9 T10: the last part of a set-up frame (ms) in which everybody
+     * stands still; the referee whistles when it ends and the kick follows.
+     */
+    restartHoldMs?: number;
+    /** logic.md 25.9 T12: the taker's run-up at the start of the kick frame (ms). */
+    runUpMs?: number;
+    passStyle?: PassStyle;
+    combination?: MatchCombination | null;
+    /** Case id of logic.md section 25 when the event alone is ambiguous. */
+    outcome?: MatchOutcomeCode;
+  };
+};
+
+export type SimulationEventDraft = {
+  event: EMatchEvent;
+  minute: number;
+  teamId: number | null;
+  actorPlayerId: number | null;
+  secondaryPlayerId: number | null;
+  payload: Record<string, unknown> | null;
+};
+
+export type MatchNextTickResult = {
+  snapshot: MatchSnapshot;
+  event: SimulationEventDraft;
+};
+
+export type MatchKickoffLineups = {
+  homeLineup: MatchRenderPlayer[];
+  awayLineup: MatchRenderPlayer[];
+};
+
+export type FormationSlot = { slotId: string; role: string; label: string; x: number; y: number };
+export type InternalLineupPlayer = MatchRenderPlayer & {
+  anchors: { x: number; y: number };
+  raw: SimulationRosterPlayer;
+};
+export type PositionState = {
+  players: Map<
+    number,
+    {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      targetX: number;
+      targetY: number;
+      aiState: PlayerAIState;
+      /** logic.md 25.36 MS2. */
+      sprintBurst?: SprintBurst | null;
+    }
+  >;
+  ball: { x: number; y: number };
+  possession?: Side;
+  possessionTicks?: number;
+  tacticalPhase?: TacticalPhase;
+  matchStats?: MatchSummary;
+  /** Off-ball intentions published in the previous frame (plan.md Phase 7). */
+  /** Passer of the last pass of the running possession (N26). */
+  lastPasserId?: number | null;
+  /** logic.md 26.10: where that pass came from and whether it was a return. */
+  lastPass?: { from: TrajectoryPoint; isReturn: boolean } | null;
+  attackingIntents?: AttackingIntent[];
+  /** logic.md 25.9 T12: the last frame set up a kick; the taker waits behind the ball. */
+  restartRunUp?: { takerId: number; spot: TrajectoryPoint } | null;
+};
+
+/** logic.md 25.36 MS2: a sprint burst in progress, or the recovery after one. */
+export type SprintBurst = {
+  /** Seconds of movement already sprinted in this burst (0 = none running). */
+  used: number;
+  /** Length of this burst, seconds of movement. */
+  limit: number;
+  /** Seconds of recovery left before the next burst may start. */
+  recover: number;
+};
