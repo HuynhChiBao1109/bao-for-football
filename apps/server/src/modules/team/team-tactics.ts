@@ -15,8 +15,30 @@ export const TEAM_PLAY_STYLES = [
   "counter_attack",
 ] as const;
 
+/**
+ * logic.md 7.7 PS1: the coach's play style. Null (never picked) keeps the
+ * build-up / chance-creation selects of 7.1, so old teams play as before.
+ */
+export const COACH_PLAY_STYLES = [
+  "possession_game",
+  "quick_counter",
+  "long_ball_counter",
+  "out_wide",
+  "long_ball",
+  "overload",
+] as const;
+
+/**
+ * logic.md 7.7 PS10 / PS12: the style a new team starts with. Possession Game:
+ * the best record in the style matrix together with Long Ball, the most ball
+ * and the safest passing, so a new coach sees a readable game; any other style
+ * is one click away on the Tactics page.
+ */
+export const NEW_TEAM_PLAY_STYLE = "possession_game" as const;
+
 export type TeamMentality = (typeof TEAM_MENTALITIES)[number];
 export type TeamPlayStyle = (typeof TEAM_PLAY_STYLES)[number];
+export type CoachPlayStyle = (typeof COACH_PLAY_STYLES)[number];
 
 export type TeamTactics = {
   mentality: TeamMentality;
@@ -28,6 +50,8 @@ export type TeamTactics = {
   playersInBox: number;
   corners: number;
   freeKicks: number;
+  /** logic.md 7.7: null = no style picked (plays as before). */
+  playStyle: CoachPlayStyle | null;
 };
 
 export type TeamTacticsInput = Partial<Record<keyof TeamTactics, unknown>>;
@@ -42,7 +66,26 @@ export const DEFAULT_TEAM_TACTICS: TeamTactics = {
   playersInBox: 5,
   corners: 3,
   freeKicks: 3,
+  playStyle: null,
 };
+
+/**
+ * logic.md 7.7 PS2: a missing field keeps the current style, null / "" /
+ * "none" clears it, an unknown value keeps the current style.
+ */
+export function normalizeCoachPlayStyle(
+  value: unknown,
+  fallback: unknown = null,
+): CoachPlayStyle | null {
+  const known = (item: unknown): item is CoachPlayStyle =>
+    typeof item === "string" && (COACH_PLAY_STYLES as readonly string[]).includes(item);
+  const current = known(fallback) ? fallback : null;
+  if (value === undefined) return current;
+  if (value === null) return null;
+  const text = String(value).trim().toLowerCase();
+  if (text === "" || text === "none") return null;
+  return known(text) ? text : current;
+}
 
 function normalizeOption<T extends string>(
   value: unknown,
@@ -118,6 +161,7 @@ export function normalizeTeamTactics(
       normalizeLevel(fallback.freeKicks, DEFAULT_TEAM_TACTICS.freeKicks, 5),
       5,
     ),
+    playStyle: normalizeCoachPlayStyle(input?.playStyle, fallback.playStyle),
   };
 }
 

@@ -6,7 +6,7 @@ import { TeamFormationEntity } from "./team-formatition.entity";
 import { AbstractEntity } from "src/database/database.abjact";
 import { CampainEntity } from "src/modules/campain/entities/campain.entity";
 import { CampainMatchEntity } from "src/modules/campain/entities/campain-match.entity";
-import type { TeamMentality, TeamPlayStyle } from "../team-tactics";
+import type { CoachPlayStyle, TeamMentality, TeamPlayStyle } from "../team-tactics";
 
 @Entity("teams")
 export class TeamEntity extends AbstractEntity {
@@ -64,6 +64,10 @@ export class TeamEntity extends AbstractEntity {
 
   @Column({ name: "free_kicks", type: "tinyint", unsigned: true, default: 3 })
   freeKicks: number;
+
+  /** logic.md 7.7 PS1: the coach's play style; NULL = never picked (plays as before). */
+  @Column({ name: "play_style", type: "varchar", length: 32, nullable: true })
+  playStyle!: CoachPlayStyle | null;
 
   @Column({ name: "rank_point", type: "int", default: 0 })
   rankPoint: number;

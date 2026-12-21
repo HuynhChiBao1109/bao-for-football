@@ -1,0 +1,119 @@
+/* logic.md 7.7: the coach's play style cards (Tactics page, lineup, in-match drawer). */
+
+.play-style-picker__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.play-style-picker__clear {
+  flex: none;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid var(--rl-line);
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--rl-chalk);
+  font-size: 0.75rem;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.play-style-picker__clear:hover:not(:disabled) {
+  border-color: var(--rl-line-strong);
+  color: var(--rl-floodlight);
+}
+
+.play-style-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.play-style-picker--compact {
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+}
+
+.play-style-card {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--rl-line);
+  border-radius: var(--r-control);
+  background: var(--rl-locker);
+  color: var(--rl-floodlight);
+  text-align: left;
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+
+.play-style-card:hover:not(:disabled) {
+  border-color: var(--rl-line-strong);
+}
+
+.play-style-card:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.play-style-card[data-active='true'] {
+  border-color: var(--rl-line-red);
+  background: var(--rl-locker-2);
+  box-shadow: inset 3px 0 0 var(--rl-red);
+}
+
+.play-style-card__name {
+  display: grid;
+  gap: 1px;
+}
+
+.play-style-card__name strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.01em;
+}
+
+.play-style-card__name span {
+  color: var(--rl-chalk);
+  font-size: 0.6875rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.play-style-card__traits {
+  color: var(--rl-floodlight);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.play-style-card__notes {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+.play-style-card__notes div {
+  display: grid;
+  gap: 1px;
+}
+
+.play-style-card__notes dt {
+  color: var(--rl-chalk);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.play-style-card__notes dd {
+  margin: 0;
+  color: var(--rl-floodlight);
+  opacity: 0.86;
+}
+
+.play-style-card__notes div:last-child dt {
+  color: var(--rl-red-ink);
+}

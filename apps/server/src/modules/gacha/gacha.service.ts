@@ -37,6 +37,8 @@ export class GachaService implements GachaServiceInterface {
       name: "Unknown",
       imageUrl: "",
       season: "normal",
+      playStyle: null,
+      playStyleName: null,
     };
 
     const costDeducted = 360000;
@@ -77,6 +79,8 @@ export class GachaService implements GachaServiceInterface {
       playerId: selectedPlayer.id,
       playerName: selectedPlayer.name,
       playerImageUrl: selectedPlayer.imageUrl,
+      playStyle: selectedPlayer.playStyle,
+      playStyleName: selectedPlayer.playStyleName,
       costDeducted,
     };
   }

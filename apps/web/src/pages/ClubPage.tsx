@@ -37,6 +37,7 @@ import { ROUTES } from '../routes';
 import { GachaPage } from './GachaPage';
 import { ShopPage } from './ShopPage';
 import { PlayerDetailPopup } from './PlayerDetailPage';
+import { PlayerStyleBadge } from '../components/PlayerStyleBadge';
 import { DailyLoginPopup } from '../components/daily-login/DailyLoginPopup';
 import { useTutorialActive } from '../onboarding/tutorial/tutorialContext';
 import { emitTutorialSignal } from '../onboarding/tutorial/tutorialSignals';
@@ -1088,6 +1089,10 @@ function LineupPopup({ teamId }: { teamId: string }) {
                 <span>{slot.label}</span>
                 <strong>{card?.name ?? 'Trống'}</strong>
                 {card ? (
+                  // logic.md 5.10 ST3: greyed out when this slot's position has not his style.
+                  <PlayerStyleBadge style={card.playStyle} position={slot.role} compact />
+                ) : null}
+                {card ? (
                   <button
                     type="button"
                     className="club-lineup-slot__detail"
@@ -1153,6 +1158,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                 >
                   <span>{card.positions?.[0]?.position ?? 'ANY'}</span>
                   <strong>{card.name}</strong>
+                  <PlayerStyleBadge style={card.playStyle} position={selectedSlot.role} compact />
                   <small>
                     {clash ? (
                       <>Hàng chờ · đã chọn {clash.name}</>
@@ -1180,6 +1186,8 @@ const TRAINING_EVENTS: Array<{
   label: string;
   description: string;
   tone: 'cyan' | 'gold' | 'red';
+  /** logic.md 8.0 SP3: a skill drill needs a player who owns this skill. */
+  skill?: EPlayerSkill;
 }> = [
   { key: 'warmup', label: 'Khởi động', description: 'Tăng độ sẵn sàng', tone: 'cyan' },
   { key: 'sprint', label: 'Bứt tốc', description: 'Chạy tốc độ cao', tone: 'red' },
@@ -1187,10 +1195,10 @@ const TRAINING_EVENTS: Array<{
   { key: 'pass_through', label: 'Chọc khe', description: 'Chọc khe vào khoảng trống', tone: 'red' },
   { key: 'pass_lob', label: 'Chuyền bổng', description: 'Chuyền bóng qua tuyến', tone: 'gold' },
   { key: 'shooting', label: 'Dứt điểm', description: 'Dứt điểm liên tục', tone: 'gold' },
-  { key: 'skill', label: 'Skill', description: 'Kích hoạt skill', tone: 'red' },
-  { key: 'dribble_magic', label: 'Magic 1v1', description: 'Rê bóng qua người', tone: 'red' },
-  { key: 'dribble_lightning', label: 'Lightning 1vN', description: 'Rê bóng sấm sét', tone: 'red' },
-  { key: 'tank_tackle', label: 'Tank Tackle', description: 'Húc và cướp bóng', tone: 'gold' },
+  { key: 'skill', label: 'Skill', description: 'Kích hoạt skill', tone: 'red', skill: EPlayerSkill.SHOOT_THUNDER },
+  { key: 'dribble_magic', label: 'Magic 1v1', description: 'Rê bóng qua người', tone: 'red', skill: EPlayerSkill.DRIBBLE_MAGIC },
+  { key: 'dribble_lightning', label: 'Lightning 1vN', description: 'Rê bóng sấm sét', tone: 'red', skill: EPlayerSkill.LIGHTNING_DRIBBLE },
+  { key: 'tank_tackle', label: 'Tank Tackle', description: 'Húc và cướp bóng', tone: 'gold', skill: EPlayerSkill.TANK_TACKLE },
   { key: 'free_kick_pass', label: 'Đá phạt: chuyền', description: 'Đá phạt chuyền ngắn', tone: 'cyan' },
   { key: 'free_kick_through', label: 'Đá phạt: chọc khe', description: 'Đá phạt chọc khe', tone: 'red' },
   { key: 'free_kick_lob', label: 'Đá phạt: treo', description: 'Đá phạt treo bóng', tone: 'gold' },
@@ -1474,19 +1482,26 @@ function TrainingPopup() {
           </div>
 
           <div className="club-training-actions">
-            {TRAINING_EVENTS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                data-tone={item.tone}
-                data-active={activeEvent === item.key}
-                onClick={() => triggerEvent(item.key)}
-                disabled={triggerTrainingEvent.isPending}
-              >
-                <strong>{item.label}</strong>
-                <span>{item.description}</span>
-              </button>
-            ))}
+            {TRAINING_EVENTS.map((item) => {
+              const locked =
+                item.skill != null &&
+                !selectedPlayer?.skills?.some((skill) => Number(skill.id) === item.skill);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-tone={item.tone}
+                  data-active={activeEvent === item.key}
+                  data-locked={locked}
+                  title={locked ? `Chỉ cầu thủ special có ${skillName(item.skill!)}` : undefined}
+                  onClick={() => triggerEvent(item.key)}
+                  disabled={triggerTrainingEvent.isPending || locked}
+                >
+                  <strong>{item.label}</strong>
+                  <span>{locked ? `Cần skill ${skillName(item.skill!)}` : item.description}</span>
+                </button>
+              );
+            })}
           </div>
 
           <button type="button" className="club-training-panel__auto" onClick={autoSpread}>
@@ -1832,7 +1847,11 @@ function positionFit(card: UserPlayerCard, role: string) {
   const broadMatch = positions.some((item) => {
     if (target === 'CB') return item.position?.includes('CB');
     if (target === 'CM') return item.position?.includes('CM') || item.position?.includes('DM');
-    if (target === 'ST') return item.position?.includes('ST') || item.position?.includes('CF');
+    if (target === 'ST')
+      return item.position?.includes('ST') || item.position?.includes('CF') || item.position === 'SS';
+    // logic.md 5.10 ST7: a second striker is close to a striker or a CAM.
+    if (target === 'SS')
+      return ['SS', 'ST', 'CF', 'CAM'].some((code) => item.position?.includes(code));
     return item.position?.includes(target);
   });
   return broadMatch ? 0.88 : 0.62;

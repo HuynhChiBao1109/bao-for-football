@@ -14,6 +14,7 @@ import { StatBar, StatusBadge } from '../components/redlock/RedLockUI';
 import { MinusIcon, PlusIcon } from '../components/icons';
 import type { UserPlayerCard } from '../types';
 import { PlayerDetailPopup } from './PlayerDetailPage';
+import { PlayerStyleBadge } from '../components/PlayerStyleBadge';
 
 function resolveMediaUrl(value: string | undefined | null): string {
   const source = String(value || '').trim();
@@ -192,6 +193,11 @@ export function PlayersPage() {
                           />
                           <div>
                             <p>{card.name}</p>
+                            <PlayerStyleBadge
+                              style={card.playStyle}
+                              position={card.positions?.[0]?.position}
+                              compact
+                            />
                             <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
                               <img
                                 src={resolveClubImage({
@@ -271,10 +277,14 @@ export function PlayersPage() {
                   <p className="text-sm text-slate-400">
                     Cấp {selectedCard.level} · {selectedCard.currentPoints} điểm
                   </p>
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
                     <StatusBadge tone="red">
                       {selectedCard.positions?.[0]?.position ?? 'Cầu thủ'}
                     </StatusBadge>
+                    <PlayerStyleBadge
+                      style={selectedCard.playStyle}
+                      position={selectedCard.positions?.[0]?.position}
+                    />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-300">
                     <div className="flex items-center gap-2">

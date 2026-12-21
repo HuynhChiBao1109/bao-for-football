@@ -54,6 +54,7 @@ test("tactics normalization clamps every level and rejects unknown select values
     playersInBox: 1,
     corners: 5,
     freeKicks: 2,
+    playStyle: null,
   });
 });
 

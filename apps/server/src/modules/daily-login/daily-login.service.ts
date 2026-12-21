@@ -10,6 +10,7 @@ import { AuthUser } from "../auth/types";
 import { PlayerEntity, PlayerSkillEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { TeamEntity } from "../team/entities/team.entity";
+import { getTemplatePlayStyleFields } from "../player/player-template-style";
 import {
   DAILY_LOGIN_REWARDS,
   DAILY_LOGIN_TIME_ZONE,
@@ -218,5 +219,7 @@ function toPlayerReward(player: PlayerEntity | undefined, fallbackName: string) 
     name: player?.name ?? fallbackName,
     slug: player?.slug ?? null,
     position: player?.positions?.[0]?.position ?? "CF",
+    // logic.md 5.10 ST8: the reward card's player style.
+    ...(player ? getTemplatePlayStyleFields(player) : { playStyle: null, playStyleName: null }),
   };
 }

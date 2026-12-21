@@ -1,7 +1,10 @@
 import { BookIcon, CheckIcon, CloseIcon } from '../icons';
 import { formatMoney, trainingCardName } from '../../hooks/useGameModes';
 import type { CampaignCompletion } from '../../types';
+import { skillImage, skillName } from '../../enums/skill';
+import { storyPositionLabel } from '../../lib/story';
 import { StoryTranscript } from './StoryDialogue';
+import { PlayerStyleBadge } from '../PlayerStyleBadge';
 import './modes.css';
 
 /**
@@ -23,8 +26,9 @@ export function StageResultExtras({
   const checks = completion.objectiveChecks ?? [];
   const bonus = Number(completion.bonusGranted ?? 0);
   const item = completion.itemGranted ?? null;
+  const player = completion.playerGranted ?? null;
   const storySteps = completion.storySteps ?? [];
-  if (!checks.length && !completion.storyText && !storySteps.length && !bonus && !item) return null;
+  if (!checks.length && !completion.storyText && !storySteps.length && !bonus && !item && !player) return null;
 
   return (
     <div className="mode-result">
@@ -70,6 +74,20 @@ export function StageResultExtras({
         <div className="match-result-panel__reward">
           <span>Nhận vào túi đồ</span>
           <strong className="mode-result__item">{trainingCardName(item)}</strong>
+        </div>
+      ) : null}
+      {player ? (
+        <div className="match-result-panel__reward mode-result__player">
+          <span>Cầu thủ mới gia nhập</span>
+          <strong className="mode-result__item">
+            <img src={skillImage(player.skills[0])} alt={skillName(player.skills[0]) ?? ''} />
+            {player.name}
+            {player.position ? ` · ${storyPositionLabel(player.position)}` : ''}
+          </strong>
+          <PlayerStyleBadge style={player.playStyle} />
+          {player.duplicate ? (
+            <small>Đã có một phiên bản của {player.name}: bản mới vào danh sách chờ.</small>
+          ) : null}
         </div>
       ) : null}
     </div>

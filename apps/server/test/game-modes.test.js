@@ -76,7 +76,8 @@ test("T4: strength rises inside a country and from one country to the next; the 
     assert.ok(boss.strength <= TOUR_BALANCE.maxStrength);
     assert.ok(specs[0].strength > previousFirst, `${country.slug} starts weaker than the country before`);
     previousFirst = specs[0].strength;
-    assert.ok(boss.skillRate > specs[0].skillRate, "the boss has more skills");
+    // logic.md 8.0 SP1: no generated player has a skill, the boss is only stronger.
+    assert.ok(specs.every((spec) => !("skillRate" in spec)), "no skill rate on tour teams");
   }
   assert.equal(getTourTeamSpecs("vietnam")[0].strength, 56);
 });
@@ -101,7 +102,7 @@ test("T5: a generated roster is deterministic, in the reserved id range and arou
     generatedTeamId: 12,
     teamId: 900,
     seed: spec.seed,
-    spec: { strength: spec.strength, skillRate: spec.skillRate, countrySlug: "germany", formation: null, stars: [] },
+    spec: { strength: spec.strength, countrySlug: "germany", formation: null, stars: [] },
   };
   const template = buildGeneratedTeamTemplate({ seed: spec.seed, spec: input.spec });
   const roster = generateTeamRoster({ ...input, formation: template.formation });
@@ -431,7 +432,7 @@ test("S5: every objective must be met", () => {
  */
 function fakeRepository({ mode, stages, chapterKey = null, events = [] }) {
   const campaign = { id: 1, teamId: 10, level: 1, mode, chapterKey, countryId: 166, team: { userId: 5 } };
-  const state = { campaign, budget: 0, items: {}, completions: [] };
+  const state = { campaign, budget: 0, items: {}, completions: [], players: [] };
   const stageRows = stages.map((stage, index) => ({
     id: 100 + index,
     level: index + 1,
@@ -464,7 +465,12 @@ function fakeRepository({ mode, stages, chapterKey = null, events = [] }) {
       campaign.level = data.nextLevel;
       state.budget += Number(data.reward ?? 0) + Number(data.bonusReward ?? 0);
       if (data.itemCode && data.userId) state.items[data.itemCode] = (state.items[data.itemCode] ?? 0) + 1;
-      return { progressUpdated: true };
+      let playerGranted = null;
+      if (data.rewardPlayerName && data.userId) {
+        state.players.push(data.rewardPlayerName);
+        playerGranted = { userPlayerId: 900 + state.players.length, name: data.rewardPlayerName, duplicate: false };
+      }
+      return { progressUpdated: true, playerGranted };
     },
   };
 }
@@ -616,7 +622,7 @@ test("rewards once: completeCampaignMatch pays money and the card only when the 
   const repository = new MatchRepository({}, campainMatchRepository, {}, {}, {}, {}, {}, {}, {}, {});
   const input = { campaignId: 1, teamId: 10, nextLevel: 6, reward: 3_000_000, bonusReward: 2_000_000, itemCode: "training_card_s", userId: 5 };
 
-  assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: true });
+  assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: true, playerGranted: null });
   assert.equal(queries.length, 3);
   assert.deepEqual(queries[1].params, [5_000_000, 10]);
   assert.match(queries[2].sql, /INSERT INTO user_items/);
@@ -624,8 +630,183 @@ test("rewards once: completeCampaignMatch pays money and the card only when the 
 
   queries.length = 0;
   affectedRows = 0;
-  assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: false });
+  assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: false, playerGranted: null });
   assert.equal(queries.length, 1, "only the guarded level update runs");
+});
+
+// --- S13: a story stage that gives a special player (cau_thu) ---------------
+
+const { grantStoryPlayer } = src("modules/match/match.repository.ts");
+const { EPlayerSkill: S13_SKILL } = src("modules/player/enum/player-skill.enum.ts");
+const { findMissingRewardPlayers, toRewardPlayerView } = src("modules/campain/game-modes.service.ts");
+
+/** A fake EntityManager: players by name / id, owned copies, saved rows. */
+function fakePlayerManager({ templates, owned = [] }) {
+  const saved = { userPlayers: [], skills: [] };
+  const entityName = (entity) => entity.name;
+  return {
+    saved,
+    async findOne(entity, options) {
+      assert.equal(entityName(entity), "PlayerEntity");
+      return templates.find((item) => item.name === options.where.name) ?? null;
+    },
+    async find(entity, options) {
+      if (entityName(entity) === "UserPlayerEntity") {
+        return owned.filter((item) => item.userId === options.where.userId);
+      }
+      const ids = options.where.id._value ?? options.where.id.value;
+      return templates.filter((item) => ids.includes(item.id));
+    },
+    create(entity, data) {
+      return { ...data };
+    },
+    async save(entity, data) {
+      if (entityName(entity) === "UserPlayerEntity") {
+        const row = { ...data, id: 700 + saved.userPlayers.length };
+        saved.userPlayers.push(row);
+        return row;
+      }
+      saved.skills.push(...data);
+      return data;
+    },
+  };
+}
+
+const TIAGO = {
+  id: 71,
+  name: "Tiago Marlen",
+  identityKey: null,
+  positions: [{ position: "RB", rating: 1 }, { position: "RM", rating: 0.92 }],
+  skills: [{ skill: S13_SKILL.ARC_CROSS, slug: "arc-cross" }],
+};
+
+test("S13: cau_thu names the reward player; an empty value only warns", () => {
+  const parsed = parseStory(
+    [
+      "# Chương 1: Thử",
+      "## Màn 1: Ký hợp đồng",
+      "```man",
+      "doi_thu: tu_sinh",
+      "cau_thu: Tiago Marlen",
+      "```",
+      "## Màn 2: Trống",
+      "```man",
+      "doi_thu: tu_sinh",
+      "cau_thu:",
+      "```",
+    ].join("\n"),
+  );
+  const [first, second] = parsed.chapters[0].stages;
+  assert.equal(first.rewardPlayer, "Tiago Marlen");
+  assert.equal(second.rewardPlayer, null);
+  assert.ok(parsed.issues.some((issue) => issue.level === "warning" && /cau_thu để trống/.test(issue.message)));
+  assert.deepEqual(parsed.issues.filter((issue) => issue.level === "error"), []);
+});
+
+test("S13: an unknown reward player is a warning, the stage stays playable", () => {
+  const { chapters } = parseStory(
+    ["# Chương 1: Thử", "## Màn 1: Ai vậy", "```man", "doi_thu: tu_sinh", "cau_thu: Không Có Ai", "```"].join("\n"),
+  );
+  const missing = findMissingRewardPlayers(chapters, new Map());
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].level, "warning");
+  assert.match(missing[0].message, /Không Có Ai/);
+  assert.equal(chapters[0].stages.length, 1, "the stage is still in the chapter");
+  assert.deepEqual(findMissingRewardPlayers(chapters, new Map([["Không Có Ai", {}]])), []);
+
+  const view = toRewardPlayerView("Tiago Marlen", { ...TIAGO, finish: 60, speed: 80 });
+  assert.equal(view.available, true);
+  assert.equal(view.position, "RB");
+  assert.equal(view.skill, S13_SKILL.ARC_CROSS);
+  assert.equal(toRewardPlayerView("Không Có Ai", undefined).available, false);
+});
+
+test("S13: the reward player is a gacha-style copy; a second version is kept as a duplicate", async () => {
+  const fresh = fakePlayerManager({ templates: [TIAGO] });
+  const grant = await grantStoryPlayer(fresh, 5, "Tiago Marlen");
+  assert.equal(grant.playerId, 71);
+  assert.equal(grant.position, "RB");
+  assert.deepEqual(grant.skills, [S13_SKILL.ARC_CROSS]);
+  assert.deepEqual(grant.skillSlugs, ["arc-cross"]);
+  assert.equal(grant.duplicate, false);
+  assert.equal(fresh.saved.userPlayers.length, 1);
+  assert.equal(fresh.saved.userPlayers[0].userId, 5);
+  assert.equal(fresh.saved.userPlayers[0].exp, 0);
+  assert.deepEqual(fresh.saved.userPlayers[0].positions, TIAGO.positions);
+  assert.deepEqual(fresh.saved.skills, [{ userPlayerId: grant.userPlayerId, skill: S13_SKILL.ARC_CROSS }]);
+
+  // Already owns a version of Tiago: the copy is still added (never blocks),
+  // the one-version rule keeps it on the waiting list.
+  const legend = { id: 171, name: "Tiago Marlen Legend", identityKey: null, positions: TIAGO.positions, skills: [] };
+  const owner = fakePlayerManager({ templates: [TIAGO, legend], owned: [{ id: 1, userId: 5, playerId: 171 }] });
+  const again = await grantStoryPlayer(owner, 5, "Tiago Marlen");
+  assert.equal(again.duplicate, true);
+  assert.equal(owner.saved.userPlayers.length, 1);
+
+  // Unknown name: nothing is saved.
+  const nobody = fakePlayerManager({ templates: [TIAGO] });
+  assert.equal(await grantStoryPlayer(nobody, 5, "Không Có Ai"), null);
+  assert.equal(nobody.saved.userPlayers.length, 0);
+});
+
+test("S13: completeCampaignMatch grants the player only when the level rises", async () => {
+  let affectedRows = 1;
+  const playerManager = fakePlayerManager({ templates: [TIAGO] });
+  const manager = {
+    ...playerManager,
+    async query(sql) {
+      return sql.startsWith("UPDATE campains") ? { affectedRows } : { affectedRows: 1 };
+    },
+  };
+  const campainMatchRepository = { manager: { transaction: (work) => work(manager) } };
+  const repository = new MatchRepository({}, campainMatchRepository, {}, {}, {}, {}, {}, {}, {}, {});
+  const input = { campaignId: 1, teamId: 10, nextLevel: 11, reward: 0, rewardPlayerName: "Tiago Marlen", userId: 5 };
+
+  const first = await repository.completeCampaignMatch(input);
+  assert.equal(first.progressUpdated, true);
+  assert.equal(first.playerGranted.name, "Tiago Marlen");
+  affectedRows = 0;
+  assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: false, playerGranted: null });
+  assert.equal(playerManager.saved.userPlayers.length, 1, "one copy for one first clear");
+});
+
+test("S13: clearing the stage reports the player once; a replay gives nothing", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "story-"));
+  const file = path.join(dir, "story.md");
+  fs.writeFileSync(
+    file,
+    ["# Chương 1: Thử", "## Màn 1: Ký hợp đồng", "```man", "doi_thu: tu_sinh", "cau_thu: Tiago Marlen", "```"].join("\n"),
+  );
+  const previous = process.env.STORY_FILE;
+  process.env.STORY_FILE = file;
+  resetStoryCatalogueCache();
+  try {
+    const chapter = loadStoryCatalogue().chapters[0];
+    const repository = fakeRepository({
+      mode: "story",
+      chapterKey: chapter.key,
+      stages: chapter.stages.map((stage) => ({ stageKey: `story:${stage.key}`, reward: stage.reward })),
+    });
+    const service = new MatchService(repository, {}, {}, {});
+    repository.setMatch(0, { homeScore: 0, awayScore: 1 });
+    const lost = await service.completeCampaignProgress(500);
+    assert.equal(lost.playerGranted, null);
+    assert.deepEqual(repository.state.players, []);
+
+    repository.setMatch(0, { homeScore: 2, awayScore: 1 });
+    const won = await service.completeCampaignProgress(500);
+    assert.equal(won.stageCleared, true);
+    assert.equal(won.playerGranted.name, "Tiago Marlen");
+    assert.equal(won.campaignCompleted, true);
+    const replay = await service.completeCampaignProgress(500);
+    assert.equal(replay.playerGranted, null);
+    assert.deepEqual(repository.state.players, ["Tiago Marlen"]);
+  } finally {
+    if (previous === undefined) delete process.env.STORY_FILE;
+    else process.env.STORY_FILE = previous;
+    resetStoryCatalogueCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // --- S10–S12: visual-novel steps and story stars (plan.md Phase 29) ---------
@@ -757,7 +938,7 @@ test("S10: bad ```sao blocks are reported; skill problems only warn, a third blo
 });
 
 test("S10: the star takes the slot of his position, with his stats and skill, the same every match", () => {
-  const spec = { strength: 52, skillRate: 0.2, countrySlug: "vietnam", formation: null, stars: [] };
+  const spec = { strength: 52, countrySlug: "vietnam", formation: null, stars: [] };
   const roster = generateTeamRoster({ generatedTeamId: 3, teamId: 9, seed: 77, spec, formation: ETeamFormation.F433 });
   const star = { name: "Y Thơ Niê", position: "ST", strength: 70, skill: EPlayerSkill.LIGHTNING_DRIBBLE, skillSlug: "lightning-dribble", intro: "" };
   const place = () => placeCustomStars({ roster, stars: [star], seed: 77, teamId: 9, formation: ETeamFormation.F433 });

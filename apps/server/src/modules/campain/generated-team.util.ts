@@ -38,6 +38,14 @@ export function isGeneratedPlayerId(userPlayerId: number) {
   return userPlayerId >= TOUR_BALANCE.generatedPlayerIdBase;
 }
 
+/**
+ * logic.md 8.0 SP1: a skill belongs to a special player only. Generated players
+ * are ordinary players, so they never get one; specs saved before 2026-12-21
+ * still carry a `skillRate` (0.1–0.35), which is ignored. Stars keep their own
+ * skill.
+ */
+const GENERATED_PLAYER_SKILL_RATE = 0;
+
 /** Formation and tactics of a generated team, stored on its `teams` row. */
 export function buildGeneratedTeamTemplate(input: {
   seed: number;
@@ -49,7 +57,7 @@ export function buildGeneratedTeamTemplate(input: {
     seed: input.seed,
     formation: parseFormationLabel(input.spec.formation) ?? undefined,
     level: input.spec.strength,
-    skillRate: input.spec.skillRate,
+    skillRate: GENERATED_PLAYER_SKILL_RATE,
   });
 }
 
@@ -70,7 +78,7 @@ export function generateTeamRoster(input: {
     seed: input.seed,
     formation: input.formation,
     level: input.spec.strength,
-    skillRate: input.spec.skillRate,
+    skillRate: GENERATED_PLAYER_SKILL_RATE,
   });
   const names = generatePlayerNames(input.seed, input.spec.countrySlug, team.players.length);
   return team.players.map((player, index) => ({ ...player, name: names[index] }));

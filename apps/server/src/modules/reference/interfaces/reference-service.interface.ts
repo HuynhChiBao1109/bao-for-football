@@ -12,5 +12,7 @@ export interface IReferenceService {
 
   getListCountry(): Promise<CountryEntity[]>;
 
-  getPlayersByClub(clubId: number): Promise<Array<PlayerEntity & { overall: number }>>;
+  getPlayersByClub(
+    clubId: number,
+  ): Promise<Array<PlayerEntity & { overall: number; playStyleName: string | null }>>;
 }

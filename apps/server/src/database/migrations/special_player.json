@@ -25,6 +25,7 @@
       "preferredFoot": "right",
       "weakFoot": 4,
       "age": 18,
+      "playStyle": "goal_poacher",
       "positions": [
         {
           "position": "CF",
@@ -77,6 +78,7 @@
       "preferredFoot": "right",
       "weakFoot": 5,
       "age": 17,
+      "playStyle": "hole_player",
       "positions": [
         {
           "position": "CAM",
@@ -125,6 +127,7 @@
       "gkReflex": 96,
       "gkDiving": 93,
       "gkReach": 92,
+      "playStyle": "defensive_goalkeeper",
       "positions": [
         {
           "position": "GK",
@@ -165,6 +168,7 @@
       "preferredFoot": "left",
       "weakFoot": 3,
       "age": 27,
+      "playStyle": "destroyer",
       "positions": [
         {
           "position": "CB",
@@ -209,6 +213,7 @@
       "preferredFoot": "right",
       "weakFoot": 4,
       "age": 24,
+      "playStyle": "offensive_fullback",
       "positions": [
         {
           "position": "RB",
@@ -257,6 +262,7 @@
       "preferredFoot": "left",
       "weakFoot": 4,
       "age": 22,
+      "playStyle": "prolific_winger",
       "positions": [
         {
           "position": "LW",

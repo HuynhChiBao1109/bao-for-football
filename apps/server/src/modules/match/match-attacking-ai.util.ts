@@ -72,7 +72,8 @@ import {
   evaluateAttackingStructure,
   getAttackingTargetZone,
 } from "./match-attacking-structure.util";
-import type { TeamPlayStyle } from "../team/team-tactics";
+import type { CoachPlayStyle, TeamPlayStyle } from "../team/team-tactics";
+import { PLAY_STYLE_BALANCE, styleQuality } from "./match-play-style.util";
 
 export type AttackingPoint = { x: number; y: number };
 export type AttackingSide = "home" | "away";
@@ -166,6 +167,8 @@ export type AttackingTactics = {
   freeKickCommitment?: number;
   buildUpStyle?: TeamPlayStyle;
   chanceCreationStyle?: TeamPlayStyle;
+  /** logic.md 7.7: the coach's play style; missing = none. */
+  playStyle?: CoachPlayStyle;
 };
 
 export type AttackingPassStyle =
@@ -550,6 +553,8 @@ export function normalizeAttackingTactics(
     width: clamp01(tactics.width ?? 0.5),
     playersInBox: clamp01(tactics.playersInBox ?? 0.5),
     defensiveLine: clamp01(tactics.defensiveLine ?? 0.5),
+    // logic.md 7.7: kept only when set, so a team without a style is unchanged.
+    ...(tactics.playStyle ? { playStyle: tactics.playStyle } : {}),
   };
 }
 
@@ -1047,7 +1052,15 @@ export function scoreAttackingOptions(
 ): AttackingOption[] {
   const outlets = collectShortOutlets(situation, options);
   const scored = options.map((option) => {
-    const teamRules = scoreTeamRules(situation, option, outlets);
+    const buildUpRules = scoreTeamRules(situation, option, outlets);
+    // logic.md 7.7 PS7: the coach's style adds its points on top (none without a style).
+    const styleRules = scorePlayStyleRules(situation, option);
+    const teamRules = styleRules.codes.length
+      ? {
+          adjustment: buildUpRules.adjustment + styleRules.adjustment,
+          codes: [...buildUpRules.codes, ...styleRules.codes],
+        }
+      : buildUpRules;
     return {
       ...option,
       pass:
@@ -1115,6 +1128,10 @@ export function scoreAttackingOptions(
     0,
   );
 
+  const styleDirectPass = getStyleDirectPassTuning(situation);
+  const directPassAdvantage = styleDirectPass
+    ? ATTACKING_AI_BALANCE.directPassRequiredAdvantage + styleDirectPass.advantageShift
+    : ATTACKING_AI_BALANCE.directPassRequiredAdvantage;
   return scored.map((option) => {
     if (option.kind === "shoot" && option.shot) {
       // Shots compete with passes and carries on the same utility scale
@@ -1135,8 +1152,7 @@ export function scoreAttackingOptions(
       option.pass?.directPass &&
       !option.pass.directPassAllowed &&
       bestShortBuildUpScore > 0 &&
-      option.baseScore <
-        bestShortBuildUpScore + ATTACKING_AI_BALANCE.directPassRequiredAdvantage
+      option.baseScore < bestShortBuildUpScore + directPassAdvantage
     ) {
       return {
         ...option,
@@ -1223,6 +1239,8 @@ function scoreTeamRules(
   const openSpacePenalty = getOpenSpaceSidePassPenalty(situation, option, pass);
   if (openSpacePenalty > 0) return { adjustment: -openSpacePenalty, codes: ["DR1"] };
   const others = outlets.filter((outlet) => outlet.receiverId !== option.receiverId);
+  // logic.md 7.7 PS7: a long-ball style keeps only part of the U8 penalty.
+  const styleDirectPass = getStyleDirectPassTuning(situation);
   const passMeters = metersBetween(carrier.position, option.target);
   const completion = pass.deliveryChance ?? pass.completionProbability;
   const verdict = evaluateBuildUpPass({
@@ -1240,11 +1258,14 @@ function scoreTeamRules(
     targetOffCentre: Math.abs(option.target.x - 50),
     closePressure: situation.closePressure,
     directness: situation.tactics.directness,
-    prefersPossession: situation.tactics.buildUpStyle === "short_passing",
+    prefersPossession:
+      situation.tactics.buildUpStyle === "short_passing" ||
+      situation.tactics.playStyle === "possession_game",
     hasTimedRun:
       option.runTiming?.state === "TriggerRun" && option.runTiming.predictedOffsideRisk <= 0.42,
     bestShortCompletion: bestOf(others),
     bestMidfieldCompletion: bestOf(others.filter((outlet) => outlet.isMidfielder)),
+    ...(styleDirectPass ? { longBallPenaltyScale: styleDirectPass.longBallPenaltyScale } : {}),
   });
   const recycle = getRecycleBonus({
     crowd: situation.boxCrowd,
@@ -1274,6 +1295,222 @@ function scoreTeamRules(
       ...(delivery > 0 ? ["K3"] : []),
     ],
   };
+}
+
+/**
+ * logic.md 7.7 PS7: how a long-ball style softens the direct-pass gate of
+ * logic.md 26 (null: no style, or not the moment for it).
+ */
+function getStyleDirectPassTuning(
+  situation: AttackingSituation,
+): { penaltyScale: number; advantageShift: number; longBallPenaltyScale: number } | null {
+  const style = situation.tactics.playStyle;
+  if (!style) return null;
+  const tuning = PLAY_STYLE_BALANCE.directPass[style];
+  if (!tuning) return null;
+  if (style === "long_ball_counter") {
+    const ownGoalY = situation.direction < 0 ? 96 : 4;
+    const deep = Math.abs(situation.ball.y - ownGoalY) <= PLAY_STYLE_BALANCE.highRegainDepth;
+    if (!situation.isTransition || !deep) return null;
+  }
+  return tuning;
+}
+
+/**
+ * logic.md 7.7 PS6–PS7: what the coach's play style is worth for this option,
+ * in points of the 0–100 scale. Every term is scaled by the stats of the
+ * players involved (Q = 55 → 0 … 95 → 1), so the style is a taste, not an
+ * order; without a style nothing is added.
+ */
+function scorePlayStyleRules(
+  situation: AttackingSituation,
+  option: AttackingOption,
+): { adjustment: number; codes: string[] } {
+  const none = { adjustment: 0, codes: [] as string[] };
+  const style = situation.tactics.playStyle;
+  if (!style) return none;
+  const balance = PLAY_STYLE_BALANCE;
+  const carrier = situation.carrier;
+  const forwardMeters = (option.target.y - carrier.position.y) * situation.direction * 1.05;
+  const ownGoalY = situation.direction < 0 ? 96 : 4;
+  const ballDepth = Math.abs(situation.ball.y - ownGoalY);
+  const regain = situation.isTransition
+    ? ballDepth > balance.highRegainDepth
+      ? "high"
+      : "deep"
+    : null;
+  const pace = (player: AttackingAiPlayer) =>
+    styleQuality(player.stats.speed * 0.5 + player.stats.acceleration * 0.5);
+  const shortPassing = (player: AttackingAiPlayer) =>
+    styleQuality(player.stats.lowPass * 0.6 + player.stats.vision * 0.4);
+  const longPassing = (player: AttackingAiPlayer) =>
+    styleQuality(player.stats.loftedPass * 0.6 + player.stats.vision * 0.4);
+  const result = (points: number, code: string) =>
+    points === 0 ? none : { adjustment: Number(points.toFixed(2)), codes: [code] };
+
+  if (option.kind === "carry_ball") {
+    // QC1: right after winning the ball, run at them.
+    if (style === "quick_counter" && regain && forwardMeters >= balance.forwardMeters) {
+      const points = (balance.counterBase + balance.counterPace * pace(carrier)) *
+        (regain === "high" ? 1 : balance.counterDeepShare);
+      return result(points, "QC1");
+    }
+    return none;
+  }
+  if (option.kind !== "pass" || !option.pass) return none;
+
+  const pass = option.pass;
+  const receiver = situation.teammates.find((player) => player.id === option.receiverId);
+  if (!receiver) return none;
+  const passStyle = option.passStyle ?? "short";
+  const lofted = isLoftedPassStyle(passStyle) && passStyle !== "cross";
+  const meters = metersBetween(carrier.position, option.target);
+  const completion = pass.deliveryChance ?? pass.completionProbability;
+  const receiverRole = toMatchRole(receiver.role);
+  const zone = situation.possessionZone;
+
+  switch (style) {
+    case "possession_game": {
+      if (lofted && meters >= balance.possessionLongMeters) {
+        return result(-balance.possessionLongPenalty, "PG4");
+      }
+      if (
+        forwardMeters >= balance.forwardMeters &&
+        completion < balance.possessionForcedCompletion &&
+        (pass.expectedChanceXg ?? 0) < balance.possessionForcedChanceXg
+      ) {
+        return result(-balance.possessionForcedPenalty * (1 - completion), "PG3");
+      }
+      if (
+        !lofted &&
+        forwardMeters <= balance.possessionKeepForwardMeters &&
+        completion >= balance.possessionKeepCompletion &&
+        situation.closePressure >= balance.possessionKeepPressure
+      ) {
+        return result(balance.possessionKeepBonus, "PG2");
+      }
+      if (
+        !isLoftedPassStyle(passStyle) &&
+        meters <= balance.possessionShortMeters &&
+        completion >= balance.possessionShortCompletion &&
+        (pass.receiverGap ?? 99) >= balance.possessionReceiverGap
+      ) {
+        return result(
+          balance.possessionShortBase + balance.possessionShortSkill * shortPassing(carrier),
+          "PG1",
+        );
+      }
+      return none;
+    }
+    case "quick_counter": {
+      if (!regain || forwardMeters < balance.forwardMeters) return none;
+      const points = (balance.counterBase + balance.counterPace * pace(receiver)) *
+        (regain === "high" ? 1 : balance.counterDeepShare);
+      return result(points, "QC1");
+    }
+    case "long_ball_counter": {
+      if (regain !== "deep" || forwardMeters < balance.longCounterForwardMeters) return none;
+      if (!["ST", "W", "AM"].includes(receiverRole)) return none;
+      const isBehind = passStyle === "through" || passStyle === "lob" || lofted;
+      const isFree =
+        (pass.receiverGap ?? 0) >= balance.longCounterReceiverGap ||
+        option.runTiming?.state === "TriggerRun";
+      if (!isBehind || !isFree) return none;
+      const points = (balance.longCounterBase + balance.longCounterPace * pace(receiver)) *
+        (0.5 + 0.5 * longPassing(carrier));
+      return result(points, "LC1");
+    }
+    case "out_wide": {
+      if (passStyle === "cross") {
+        if (Math.abs(carrier.position.x - 50) < balance.wideCrosserOffCentre) return none;
+        const header = situation.teammates
+          .filter(
+            (player) =>
+              player.id !== carrier.id &&
+              Math.abs(player.position.y - situation.goal.y) <= BUILD_UP_BALANCE.boxDepth + 3 &&
+              Math.abs(player.position.x - 50) <= BUILD_UP_BALANCE.boxHalfWidth,
+          )
+          .reduce((best, player) => Math.max(best, getHeading(player)), 0);
+        const points = (balance.crossBase + balance.crossSkill * styleQuality(carrier.stats.loftedPass)) *
+          (0.6 + 0.4 * styleQuality(header || 55));
+        return result(points, "OW2");
+      }
+      if (zone === "launch") return none;
+      if (Math.abs(option.target.x - 50) >= balance.wideTargetOffCentre) {
+        const points = balance.wideBase +
+          balance.wideSkill * styleQuality(receiver.stats.dribbling * 0.5 + receiver.stats.speed * 0.5);
+        return result(points, "OW1");
+      }
+      if (
+        zone === "finish" &&
+        !isLoftedPassStyle(passStyle) &&
+        Math.abs(option.target.x - 50) < balance.centralOffCentre &&
+        (pass.expectedChanceXg ?? 0) < balance.possessionForcedChanceXg
+      ) {
+        return result(-balance.centralPenalty, "OW3");
+      }
+      return none;
+    }
+    case "long_ball": {
+      if (zone === "finish") return none;
+      if (
+        (lofted || passStyle === "through") &&
+        meters >= balance.longBallMeters &&
+        forwardMeters >= balance.longBallForwardMeters &&
+        (receiverRole === "ST" || receiverRole === "W" || receiverRole === "AM")
+      ) {
+        const aerial = styleQuality(
+          getHeading(receiver) * 0.45 +
+            (receiver.stats.jumping ?? getHeading(receiver)) * 0.35 +
+            receiver.stats.balance * 0.2,
+        );
+        const points = (balance.longBallBase + balance.longBallAerial * aerial) *
+          (0.6 + 0.4 * styleQuality(carrier.stats.loftedPass));
+        return result(points, "LB1");
+      }
+      // LB2: no short build-up through the back and midfield in the own third.
+      if (
+        zone === "launch" &&
+        !isLoftedPassStyle(passStyle) &&
+        meters <= balance.longBallShortMeters &&
+        ["GK", "CB", "FB", "DM", "CM"].includes(receiverRole)
+      ) {
+        return result(
+          situation.closePressure >= balance.longBallShortPressure
+            ? -balance.longBallShortPressedPenalty
+            : -balance.longBallShortPenalty,
+          "LB2",
+        );
+      }
+      return none;
+    }
+    case "overload": {
+      // OV2: the ball side is crowded with team-mates: switch to the isolated far winger.
+      const farSide = Math.sign(option.target.x - 50) !== Math.sign(carrier.position.x - 50);
+      if (farSide && receiverRole === "W" && (pass.receiverGap ?? 0) >= balance.isolateReceiverGap) {
+        const crowd = situation.teammates.filter(
+          (player) =>
+            player.id !== carrier.id &&
+            Math.abs(player.position.x - carrier.position.x) <= balance.isolateCrowdUnits &&
+            Math.abs(player.position.y - carrier.position.y) <= balance.isolateCrowdUnits,
+        ).length;
+        if (crowd >= balance.isolateMinCrowd) {
+          const points = (balance.isolateBase +
+            balance.isolateSkill * styleQuality(receiver.stats.dribbling * 0.5 + receiver.stats.speed * 0.5)) *
+            (0.6 + 0.4 * longPassing(carrier));
+          return result(points, "OV2");
+        }
+      }
+      if (isLoftedPassStyle(passStyle) || meters > balance.overloadShortMeters) return none;
+      if (Math.abs(option.target.x - carrier.position.x) > balance.overloadLateralUnits) return none;
+      const points = balance.overloadBase +
+        balance.overloadSkill * shortPassing(carrier) +
+        (passStyle === "one_two" ? balance.overloadOneTwo : 0);
+      return result(points, "OV1");
+    }
+    default:
+      return none;
+  }
 }
 
 /**
@@ -2538,9 +2775,12 @@ function createPassOption(
       highOppositionLine &&
       dangerousTimedRun &&
       (!safeMidfieldOutlet || situation.tactics.directness >= 0.7));
+  const styleDirectPass = getStyleDirectPassTuning(situation);
   const directPassPenalty = directPass && !directPassAllowed
     ? ATTACKING_AI_BALANCE.directPassPenalty *
-      (1.12 - situation.tactics.directness * 0.45 + (safeMidfieldOutlet ? 0.35 : 0))
+      (1.12 - situation.tactics.directness * 0.45 + (safeMidfieldOutlet ? 0.35 : 0)) *
+      // logic.md 7.7 PS7: long-ball styles soften the gate (1 without a style).
+      (styleDirectPass ? styleDirectPass.penaltyScale : 1)
     : directPass
       ? 4 * (1 - situation.tactics.directness)
       : 0;

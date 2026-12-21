@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useGachaRoll, useGachaBanners, useGachaProgress } from '../hooks/useGacha';
 import { useSession } from '../hooks/useSession';
 import { Banner } from '../components/feedback';
+import { PlayerStyleBadge } from '../components/PlayerStyleBadge';
 import { API_BASE_URL } from '../lib/apiClient';
 import { DEFAULT_PLAYER_AVATAR } from '../lib/referenceImage';
 import { GachaBannerStatus } from '../enums/gacha';
@@ -164,6 +165,7 @@ export function GachaPage() {
                           <p className="text-sm font-semibold text-white truncate">
                             {result.playerName}
                           </p>
+                          <PlayerStyleBadge style={result.playStyle} />
                           <p className="text-xs text-slate-400 mt-1">ID: {result.playerId}</p>
                         </div>
 

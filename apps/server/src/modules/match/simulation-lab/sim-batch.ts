@@ -1,4 +1,6 @@
+import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../../team/team-tactics";
 import { computeMatchMetrics, SimMatchMetrics } from "./sim-metrics";
+import { computeStyleSideMetrics, type SimStyleSideMetrics } from "./sim-style-metrics";
 import { createSimRandom, createSimTactics, createSimTeam, SIM_FORMATIONS } from "./sim-roster";
 import { createSimReplay, replayMatch } from "./sim-runner";
 
@@ -7,6 +9,24 @@ export type SimBatchConfig = {
   matches: number;
   /** Batch seed: the same seed always produces the same matchups and results. */
   seed: number;
+  /**
+   * Share of outfield players with a skill (createSimTeam default 0.45 when
+   * left out). logic.md 8.0 SP1: in real matches only special players have a
+   * skill, so 0 measures two teams of ordinary players.
+   */
+  skillRate?: number;
+  /**
+   * logic.md 7.7 PS11: coach play styles of [home, away]. Each is a style,
+   * "none" (no style, as before) or "mix" (the six styles spread over the
+   * batch). Left out: no style at all, the batch is unchanged.
+   */
+  styles?: [string, string];
+  /**
+   * logic.md 7.7 PS11: every ordered pair of styles (6 × 6, mirrors included)
+   * plays this many matches at equal strength with default tactics; the
+   * batch has 36 × N matches.
+   */
+  styleMatrix?: number;
 };
 
 export type SimMatchupSummary = {
@@ -17,6 +37,8 @@ export type SimMatchupSummary = {
   homeLevel: number;
   awayLevel: number;
   tacticsVariety: "default" | "random";
+  homeStyle?: CoachPlayStyle | null;
+  awayStyle?: CoachPlayStyle | null;
 };
 
 export type SimMatchRecord = {
@@ -25,7 +47,34 @@ export type SimMatchRecord = {
   /** Hash of the final frame, a cheap fingerprint for the whole match. */
   finalFrameHash: string;
   metrics: SimMatchMetrics;
+  /** Only when the batch plays styles (logic.md 7.7 PS11). */
+  styleMetrics?: Record<"home" | "away", SimStyleSideMetrics>;
 };
+
+/** The styles of matchup `index`, or null for a batch without styles. */
+export function getBatchStyles(
+  config: SimBatchConfig,
+  index: number,
+): { home: CoachPlayStyle | null; away: CoachPlayStyle | null } | null {
+  const count = COACH_PLAY_STYLES.length;
+  if (config.styleMatrix && config.styleMatrix > 0) {
+    const cell = Math.floor(index / config.styleMatrix) % (count * count);
+    return {
+      home: COACH_PLAY_STYLES[Math.floor(cell / count)],
+      away: COACH_PLAY_STYLES[cell % count],
+    };
+  }
+  if (!config.styles) return null;
+  const pick = (value: string, offset: number): CoachPlayStyle | null => {
+    if (value === "mix") {
+      // Home walks the list, away is shifted by a growing step: every pair shows up.
+      const step = offset ? 1 + (Math.floor(index / count) % (count - 1)) : 0;
+      return COACH_PLAY_STYLES[(index + step) % count];
+    }
+    return (COACH_PLAY_STYLES as readonly string[]).includes(value) ? (value as CoachPlayStyle) : null;
+  };
+  return { home: pick(config.styles[0], 0), away: pick(config.styles[1], 1) };
+}
 
 /**
  * Builds matchup `index` of a batch. Formations rotate so every pairing shows
@@ -39,7 +88,12 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
   const awayFormation =
     SIM_FORMATIONS[(index + Math.floor(index / SIM_FORMATIONS.length) + 1) % SIM_FORMATIONS.length];
   const homeLevel = Math.round(68 + random() * 14);
-  const awayLevel = Math.round(68 + random() * 14);
+  const drawnAwayLevel = Math.round(68 + random() * 14);
+  const styles = getBatchStyles(config, index);
+  const isMatrix = Boolean(config.styleMatrix && config.styleMatrix > 0);
+  // The style matrix compares styles, not squads: equal strength, default tactics.
+  const awayLevel = isMatrix ? homeLevel : drawnAwayLevel;
+  const variety: "default" | "random" = isMatrix ? "default" : tacticsVariety;
   const homeSeed = Math.floor(random() * 2 ** 31);
   const awaySeed = Math.floor(random() * 2 ** 31);
   const simulationSeed = Math.floor(random() * 2 ** 31);
@@ -50,7 +104,8 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     seed: homeSeed,
     formation: homeFormation,
     level: homeLevel,
-    tactics: createSimTactics(createSimRandom(homeSeed + 13), tacticsVariety),
+    tactics: createSimTactics(createSimRandom(homeSeed + 13), variety),
+    skillRate: config.skillRate,
   });
   const away = createSimTeam({
     teamId: 2,
@@ -58,8 +113,13 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     seed: awaySeed,
     formation: awayFormation,
     level: awayLevel,
-    tactics: createSimTactics(createSimRandom(awaySeed + 13), tacticsVariety),
+    tactics: createSimTactics(createSimRandom(awaySeed + 13), variety),
+    skillRate: config.skillRate,
   });
+  if (styles) {
+    home.playStyle = styles.home;
+    away.playStyle = styles.away;
+  }
 
   const summary: SimMatchupSummary = {
     index,
@@ -68,7 +128,8 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     awayFormation,
     homeLevel,
     awayLevel,
-    tacticsVariety,
+    tacticsVariety: variety,
+    ...(styles ? { homeStyle: styles.home, awayStyle: styles.away } : {}),
   };
   return { home, away, simulationSeed, summary };
 }
@@ -87,5 +148,6 @@ export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRe
     finished: result.finished,
     finalFrameHash: result.frameHashes.at(-1) ?? "",
     metrics: computeMatchMetrics(result.timeline),
+    ...(getBatchStyles(config, index) ? { styleMetrics: computeStyleSideMetrics(result.timeline) } : {}),
   };
 }

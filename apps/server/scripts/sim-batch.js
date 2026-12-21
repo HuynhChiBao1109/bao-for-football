@@ -16,6 +16,12 @@
  *   --save-baseline    write this run as the new baseline (to --compare path)
  *   --tolerance T      relative change that flags a metric (default 0.15)
  *   --fail-on-diff     exit with code 1 when a metric exceeds the tolerance
+ *   --skill-rate R     share of outfield players with a skill (default 0.45);
+ *                      0 = only ordinary players, as in real matches (logic.md 8.0)
+ *   --styles A,B       coach play styles of home and away (logic.md 7.7): a style,
+ *                      "none" or "mix" (the six styles spread over the batch)
+ *   --style-matrix N   every ordered pair of the six styles plays N matches at
+ *                      equal strength (36 × N matches; --matches is ignored)
  */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -29,6 +35,7 @@ require("ts-node").register({ transpileOnly: true, project: path.join(ROOT, "tsc
 
 const LAB = path.join(ROOT, "src/modules/match/simulation-lab");
 const { runBatchMatch } = require(path.join(LAB, "sim-batch.ts"));
+const { buildStyleReport } = require(path.join(LAB, "sim-style-report.ts"));
 const { aggregateMetrics, checkTargets, compareToBaseline } = require(
   path.join(LAB, "sim-metrics.ts"),
 );
@@ -59,12 +66,26 @@ function parseArgs(argv) {
     else if (key === "--save-baseline") args.saveBaseline = true;
     else if (key === "--tolerance") args.tolerance = Number(next());
     else if (key === "--fail-on-diff") args.failOnDiff = true;
+    else if (key === "--skill-rate") args.skillRate = Number(next());
+    else if (key === "--styles") args.styles = String(next()).split(",").map((item) => item.trim());
+    else if (key === "--style-matrix") args.styleMatrix = Number(next());
     else if (key === "--worker") args.worker = true;
     else throw new Error(`Unknown option ${key}`);
   }
   if (!Number.isInteger(args.matches) || args.matches < 1)
     throw new Error("--matches must be >= 1");
   if (!Number.isFinite(args.seed)) throw new Error("--seed must be a number");
+  if (args.skillRate !== undefined && !(args.skillRate >= 0 && args.skillRate <= 1))
+    throw new Error("--skill-rate must be between 0 and 1");
+  if (args.styles) {
+    if (args.styles.length === 1) args.styles.push(args.styles[0]);
+    if (args.styles.length !== 2) throw new Error("--styles takes two values: home,away");
+  }
+  if (args.styleMatrix !== undefined) {
+    if (!Number.isInteger(args.styleMatrix) || args.styleMatrix < 1)
+      throw new Error("--style-matrix must be >= 1");
+    args.matches = 36 * args.styleMatrix;
+  }
   return args;
 }
 
@@ -208,24 +229,28 @@ function printReport(report, diffs, baseline) {
   );
 
   if (baseline) {
-    const sameHashes =
+    const sameConfig =
       baseline.config?.seed === report.config.seed &&
       baseline.config?.matches === report.config.matches &&
+      baseline.config?.skillRate === report.config.skillRate &&
+      JSON.stringify(baseline.config?.styles ?? null) === JSON.stringify(report.config.styles ?? null) &&
+      (baseline.config?.styleMatrix ?? null) === (report.config.styleMatrix ?? null);
+    const sameHashes =
+      sameConfig &&
       JSON.stringify(baseline.finalFrameHashes) === JSON.stringify(report.finalFrameHashes);
     console.log(
       `-- So với baseline (commit ${baseline.gitCommit ?? "?"}, ${baseline.createdAt}) --`,
     );
-    if (
-      baseline.config?.seed === report.config.seed &&
-      baseline.config?.matches === report.config.matches
-    ) {
+    if (sameConfig) {
       console.log(
         sameHashes
           ? "Hash mọi trận GIỐNG HỆT baseline (không đổi hành vi)."
           : "Hash trận KHÁC baseline (hành vi engine đã thay đổi).",
       );
     } else {
-      console.log("Cấu hình (seed / số trận) khác baseline: chỉ so được chỉ số, không so hash.");
+      console.log(
+        "Cấu hình (seed / số trận / skill-rate / lối chơi) khác baseline: chỉ so được chỉ số, không so hash.",
+      );
     }
     const exceeded = diffs.filter((d) => d.exceeded);
     if (!exceeded.length) {
@@ -243,11 +268,54 @@ function printReport(report, diffs, baseline) {
   }
 }
 
+function printStyleReport(styleReport) {
+  console.log("\n-- Lối chơi HLV (logic.md 7.7): chỉ số đặc trưng / đội / trận --");
+  console.table(
+    styleReport.rows.map((row) => ({
+      style: row.style,
+      n: row.teamMatches,
+      "điểm%": fmt(row.winShare),
+      bàn: fmt(row.goals),
+      thủng: fmt(row.goalsAgainst),
+      sút: fmt(row.shots),
+      "giữ bóng": fmt(row.possession),
+      "chuyền%": fmt(row.passCompletion),
+      "bóng dài%": fmt(row.longBallShare),
+      tạt: fmt(row.crosses),
+      "hàng thủ m": fmt(row.defensiveLineM),
+      "dâng m": fmt(row.highLineM),
+      "đoạt cao": fmt(row.highRegains),
+      "đoạt→sút": fmt(row.regainShots),
+      "đoạt→sút s": fmt(row.regainToShotSeconds),
+      "đoạt→sút ch": fmt(row.regainToShotPasses),
+      "phía bóng": fmt(row.ballSidePlayers),
+      "rộng m": fmt(row.widthM),
+    })),
+  );
+  const styles = Object.keys(styleReport.matrix);
+  if (styles.some((style) => Object.keys(styleReport.matrix[style]).length)) {
+    console.log("-- Ma trận: điểm của hàng gặp cột (thắng 1, hoà 0,5) --");
+    console.table(
+      Object.fromEntries(
+        styles.map((a) => [
+          a,
+          Object.fromEntries(
+            styles.map((b) => [b, styleReport.matrix[a][b] ? fmt(styleReport.matrix[a][b].share) : "-"]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.worker) return runWorker();
 
   const config = { matches: args.matches, seed: args.seed };
+  if (args.skillRate !== undefined) config.skillRate = args.skillRate;
+  if (args.styles) config.styles = args.styles;
+  if (args.styleMatrix) config.styleMatrix = args.styleMatrix;
   const startedAt = Date.now();
   process.stderr.write(
     `Chạy ${config.matches} trận với ${Math.min(args.workers, config.matches)} worker...\n`,
@@ -267,6 +335,7 @@ async function main() {
     aggregate,
     targets: checkTargets(aggregate),
     finalFrameHashes: records.map((record) => record.finalFrameHash),
+    ...(config.styles || config.styleMatrix ? { styleReport: buildStyleReport(records) } : {}),
     matches: records.map((record) => ({
       ...record.matchup,
       finished: record.finished,
@@ -289,6 +358,7 @@ async function main() {
   }
 
   printReport(report, diffs, baseline);
+  if (report.styleReport) printStyleReport(report.styleReport);
   console.log(`\nBáo cáo: ${out} (${report.durationSeconds}s)`);
 
   if (args.saveBaseline) {

@@ -10,9 +10,10 @@ import {
   useStory,
 } from '../../hooks/useGameModes';
 import { TacticsPopup } from '../../pages/TacticsPage';
+import { PlayerStyleBadge } from '../PlayerStyleBadge';
 import { skillImage, skillName } from '../../enums/skill';
 import { storyPositionLabel } from '../../lib/story';
-import type { StageStatus, StoryChapterView, StoryStageView } from '../../types';
+import type { StageStatus, StoryChapterView, StoryRewardPlayer, StoryStageView } from '../../types';
 import { ModeStat } from './ModeParts';
 import { StoryDialogue, StoryTranscript } from './StoryDialogue';
 import './modes.css';
@@ -116,7 +117,7 @@ export function StoryPopup({ teamId }: { teamId: number }) {
           <summary>
             story.md có {issues.filter((item) => item.level === 'error').length} lỗi,{' '}
             {issues.filter((item) => item.level === 'warning').length} cảnh báo. Màn bị lỗi được bỏ
-            qua.
+            qua; màn chỉ có cảnh báo vẫn chơi được.
           </summary>
           <ul>
             {issues.map((item, index) => (
@@ -207,6 +208,11 @@ export function StoryPopup({ teamId }: { teamId: number }) {
                       <span className="mode-step__index">Màn {item.index + 1}</span>
                       <strong>{item.title}</strong>
                       <small>{STATUS_LABEL[status]}</small>
+                      {item.rewardPlayer ? (
+                        <span className="mode-step__player" title={`Phần thưởng: ${item.rewardPlayer.name}`}>
+                          + {item.rewardPlayer.name}
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                 );
@@ -335,6 +341,7 @@ function StoryStageDetail({
           <strong data-tone="gold">+{formatMoney(stage.reward)}</strong>
           {stage.card ? <small>{trainingCardName(stage.card)}</small> : null}
         </div>
+        {stage.rewardPlayer ? <StoryRewardPlayerBlock player={stage.rewardPlayer} status={status} /> : null}
         {played ? (
           <p className="mode-stage__score">
             Trận gần nhất {stage.match?.homeScore ?? 0} : {stage.match?.awayScore ?? 0}
@@ -362,6 +369,33 @@ function StoryStageDetail({
         ) : null}
       </aside>
     </article>
+  );
+}
+
+/** logic.md 1.8 S13: the special player who joins on the first clear. */
+function StoryRewardPlayerBlock({ player, status }: { player: StoryRewardPlayer; status: StageStatus }) {
+  const position = storyPositionLabel(player.position);
+  const skill = skillName(player.skill);
+  return (
+    <div className="mode-story__block mode-story__player" data-available={player.available}>
+      <span>Phần thưởng: cầu thủ đặc biệt</span>
+      <div className="mode-story__player-row">
+        <img src={skillImage(player.skill)} alt={skill ?? ''} />
+        <strong>{player.name}</strong>
+        {player.rating ? <small>{player.rating}</small> : null}
+      </div>
+      <small>
+        {[position, skill].filter(Boolean).join(' · ') || 'Cầu thủ đặc biệt'}
+      </small>
+      <PlayerStyleBadge style={player.playStyle} />
+      <small>
+        {!player.available
+          ? 'Chưa có cầu thủ này trong dữ liệu game.'
+          : status === 'cleared'
+            ? 'Đã gia nhập đội.'
+            : 'Gia nhập đội khi đạt mục tiêu lần đầu.'}
+      </small>
+    </div>
   );
 }
 

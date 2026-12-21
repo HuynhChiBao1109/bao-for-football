@@ -75,6 +75,9 @@ export type ClubPlayerPreview = {
   age?: number | null;
   /** logic.md 5.8: position OVR from the server, the same one levels raise by 10. */
   overall?: number;
+  /** logic.md 5.10: player style key (null = No style) and its "Việt · English" name. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
   positions?: Array<{
     position: string;
     rating?: number;
@@ -103,6 +106,12 @@ export type UserPlayerCard = {
   weakFootName?: string;
   /** logic.md 5.0: display only. */
   age?: number;
+  /**
+   * logic.md 5.10: the card's player style (null = No style) and its
+   * "Việt · English" name; it only works at the positions of its list (ST3).
+   */
+  playStyle?: string | null;
+  playStyleName?: string | null;
   level: number;
   /** logic.md 5.8: 30. */
   maxLevel?: number;
@@ -205,6 +214,15 @@ export type TacticsPlayStyle =
   | 'balanced'
   | 'counter_attack';
 
+/** logic.md 7.7: the coach's play style; null = never picked (plays as before). */
+export type CoachPlayStyle =
+  | 'possession_game'
+  | 'quick_counter'
+  | 'long_ball_counter'
+  | 'out_wide'
+  | 'long_ball'
+  | 'overload';
+
 export type Tactics = {
   formation: string;
   passRatio: number;
@@ -219,6 +237,7 @@ export type Tactics = {
   playersInBox: number;
   corners: number;
   freeKicks: number;
+  playStyle: CoachPlayStyle | null;
   mode: string;
   lineup?: Array<{
     slotId: string;
@@ -850,6 +869,23 @@ export type CampaignCompletion = {
   storySteps?: StoryStep[] | null;
   bonusGranted?: number;
   itemGranted?: string | null;
+  /** 1.8 S13: the special player who joined the club on this first clear. */
+  playerGranted?: StoryPlayerGrant | null;
+};
+
+/** logic.md 1.8 S13: a special player given by a story stage. */
+export type StoryPlayerGrant = {
+  userPlayerId: number;
+  playerId: number;
+  name: string;
+  position: string | null;
+  skills: number[];
+  skillSlugs: string[];
+  /** logic.md 5.10: his player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  /** Already owned a version of him: the new copy waits outside the squad (6.5). */
+  duplicate: boolean;
 };
 
 // ─── Game modes: tour (logic.md 1.7) and story (1.8) ─────────────────────────
@@ -920,6 +956,20 @@ export type StoryStarCard = {
   source: 'story' | 'player';
 };
 
+/** logic.md 1.8 S13: the reward player shown on a stage. */
+export type StoryRewardPlayer = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  /** logic.md 5.10: his player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  /** False when story.md names a player the game does not have. */
+  available: boolean;
+};
+
 export type StoryStageView = {
   stageKey: string;
   index: number;
@@ -934,6 +984,8 @@ export type StoryStageView = {
   objective: string[];
   reward: number;
   card: string | null;
+  /** S13: the special player of the first clear (stage 10 of each chapter). */
+  rewardPlayer?: StoryRewardPlayer | null;
   opponent: {
     name: string;
     strength: number;
@@ -1011,6 +1063,9 @@ export type GachaResult = {
   playerId: number;
   playerName: string;
   playerImageUrl: string;
+  /** logic.md 5.10: the pulled card's player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
   costDeducted: number;
 };
 

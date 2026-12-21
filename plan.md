@@ -1019,6 +1019,68 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - ✅ Web: `TeamSetupPage` thành trình 3 bước (`onboarding/crests.ts`, `teamSetup.css`, 12 huy hiệu `public/crests/*.svg`); `{hlv}` trong `lib/story.ts` và `StoryDialogue` (lấy tên HLV từ phiên đăng nhập); lời dẫn truyện `PROLOGUE_SCRIPT`; hướng dẫn `onboarding/tutorial/` (`tutorialSteps.ts` bảng 36 bước, `tutorialMachine.ts`, `TutorialProvider.tsx` lớp tối + ô sáng + bong bóng, `tutorialProgress.ts`, `tutorialSignals.ts`, `tutorial.css`). Đánh dấu `data-tutorial` trong sảnh CLB, Story, bảng đội hình trước trận, màn trận, điểm danh, Đội hình, chi tiết cầu thủ; màn trận giữ giao bóng khi hướng dẫn đang giải thích; sảnh không tự mở điểm danh khi hướng dẫn chạy.
 - Còn để ngỏ: tiến độ hướng dẫn chỉ lưu ở trình duyệt; bảng chi tiết cầu thủ chưa có mục skill riêng (hướng dẫn nói về skill ở bước chỉ số).
 
+## Phase 32 – Trận 4 phút, Story 5 chương × 10 màn và thưởng cầu thủ special (2026-12-21)
+
+> Yêu cầu: "rút thời gian tổng trận đấu từ 5phut còn 4phut"; "5 chương story mỗi chương có 10 chap => sau chap 10 của mỗi chương nhận cầu thủ special lần lượt"; "câu chuyện là 1 nhân viên văn phòng từ bỏ công việc => trở thành hlv bóng đá => … quan trọng người chơi là hlv bóng đá không phải cầu thủ". Đặc tả: logic.md mục thời gian trận, 1.8 S13.
+
+- ✅ `MATCH_ACTIVE_DURATION_MS` 300 000 → **240 000** (`match-flow.util.ts`); nửa hiệp 120 s, hệ số thể lực tự tính lại ×1,5. Baseline mới (`sim:baseline`): 2,04 bàn, 4,7 cú sút / đội, trình chiếu ~4,8 phút.
+- ✅ `story.md` viết lại: 5 chương × 10 màn (khoá `c1-m01` … `c5-m10`), sức mạnh 40 → 92; {hlv} chỉ là HLV và nhà tuyển trạch. Màn 9 có cầu thủ special làm ngôi sao đối thủ (`ngoi_sao`), các màn khác một ngôi sao ```sao.
+- ✅ Thưởng `cau_thu:` (S13): lần đầu qua màn nhận bản sao như gacha (Ch1 Tiago Marlen, Ch2 Dario Brask, Ch3 Oren Kastell, Ch4 Caio Venturim, Ch5 Isagi Yoichi), trong cùng giao dịch với tiền và thẻ; đã có phiên bản khác thì vào hàng chờ; tên lạ chỉ cảnh báo. UI: khối "Phần thưởng: cầu thủ đặc biệt", nhãn "+ tên" trong danh sách màn, dòng "Cầu thủ mới gia nhập" ở màn kết quả. Test: `game-modes`, `team-name`, `match-repository`.
+- Còn để ngỏ: chưa xem trên trình duyệt; Isagi trùng quà điểm danh ngày 7 (bản thứ hai vào hàng chờ); tài khoản cũ đã qua chương 1 cũ thấy các màn mới dưới mức đã lưu là đã qua, không nhận thưởng lần đầu của chúng.
+
+## Phase 33 – Chỉ cầu thủ special có skill (2026-12-21)
+
+> Yêu cầu: "các cầu thủ bình thường không 1 cầu thủ nào được có skill. skill chỉ có special player mới có". Đặc tả: logic.md 8.0 (SP1–SP4), 1.7 T5.
+
+- ✅ Kiểm tra DB: chỉ 6 thẻ special có skill (thẻ gốc và thẻ người chơi), không thẻ người chơi nào có skill ngoài thẻ gốc.
+- ✅ Đội sinh tự động (du đấu / story): tỉ lệ skill 0 (`generated-team.util.ts`), bỏ qua `skillRate` còn lưu trong spec đội cũ; bỏ `ordinarySkillRate` / `bossSkillRate` / `STORY_SKILL_RATE` và trường `skillRate` của `GeneratedTeamSpec`. Ngôi sao story giữ skill.
+- ✅ Phòng tập: Skill / Magic 1v1 / Lightning 1vN / Tank Tackle chỉ cho người sở hữu đúng skill (`TRAINING_SKILL_EVENTS`, lỗi 400; nút mờ "Cần skill …" ở web). Câu hướng dẫn về thanh nộ sửa theo.
+- ✅ `sim:batch --skill-rate R` (mặc định 0,45 như cũ, hash baseline không đổi). Đo 200 trận không skill: **1,62 bàn** (có skill 2,04), 4,2 cú sút / đội.
+- Test: `node --test test/special-only-skills.test.js` (4 test).
+- Còn để ngỏ: số bàn trận giữa cầu thủ thường thấp hơn mục tiêu 2,2–3,2 (chờ người dùng quyết định cân lại).
+
+## Phase 34 – Lối chơi HLV: 6 lối chơi của đội (2026-12-21)
+
+> Yêu cầu: "có 6 style huấn luyện viên và 5 như trên ảnh và thêm overload" (Possession Game, Quick Counter, Long Ball Counter, Out Wide, Long Ball, Overload). Đặc tả: logic.md 7.7 (PS1–PS12).
+
+- ✅ Trường `playStyle` (`COACH_PLAY_STYLES`, `normalizeCoachPlayStyle` trong `team-tactics.ts`), cột `teams.play_style` VARCHAR(32) NULL, migration `1788268800000-AddTeamPlayStyle` (**đã chạy** trên DB local). NULL = đá như cũ. Lưu qua `POST /api/v1/tactics`, đổi trong trận qua lệnh `tactics`, `GET` trả về. Đội mới (`createStarterTeam`) bắt đầu với `possession_game` (`NEW_TEAM_PLAY_STYLE`).
+- ✅ Engine (`match-play-style.util.ts`):
+  - `COACH_STYLE_TUNING`: profile và độ lệch, áp trong `getSimulationTeamAttackingTactics` / `getSimulationTeamDefensiveTactics`.
+  - `PLAY_STYLE_BALANCE`: điểm PS7 và dời vị trí PS8.
+  - `applyPlayStyleShape`: gọi trong vòng di chuyển ngay sau `applyAttackingWidth`.
+  - Trong `match-attacking-ai.util.ts`: `scorePlayStyleRules` (gộp vào luật mục 26 trong `scoreAttackingOptions`) và `getStyleDirectPassTuning` (nới cổng chuyền thẳng và phạt U8 qua `longBallPenaltyScale` của `evaluateBuildUpPass`).
+  - `AttackingTactics.playStyle` chỉ có khi đã chọn, nên đội không chọn có hash trận không đổi.
+- ✅ Web: thẻ "Lối chơi HLV" trong `TacticsControls` (trang Chiến thuật, bảng đội hình trước trận, ngăn chiến thuật trong trận). Mỗi thẻ có đặc trưng, điểm mạnh, điểm yếu, và nút "Bỏ chọn". Khi đã chọn thì ẩn hai ô "Xây dựng lối chơi" / "Tạo cơ hội".
+- ✅ Đo:
+  - `sim:batch --styles A,B` (style / `none` / `mix`) và `--style-matrix N`, với báo cáo đặc trưng theo lối chơi và ma trận thắng (`sim-style-metrics.ts`, `sim-style-report.ts`).
+  - Ma trận 360 trận: mọi lối chơi nhận ra được ở chỉ số đặc trưng; mọi cặp 0,35–0,65; điểm từng lối chơi 0,467–0,550.
+  - Batch thường không lối chơi: hash giống hệt baseline. Có lối chơi (`mix`): 2,09 bàn (hôm nay 2,04).
+- Test: `node --test test/match-play-style.test.js` (13 test); `match-tactics.test.js` và `team-name.test.js` cập nhật theo.
+- Còn để ngỏ:
+  - Đội sinh tự động (du đấu / story) chưa có lối chơi: cần gán theo seed trong `campain.respository.ts` (`ensureGeneratedTeam`) / `generated-team.util.ts`.
+  - Điểm yếu "Possession khó xuyên phá khối lùi sâu" chưa hiện trong kết quả (0,50).
+  - Overload thấp nhất trong batch thường (0,425).
+  - Thẻ đỏ tăng 0,04 → 0,075 khi có lối chơi pressing cao.
+
+## Phase 35 – Style cầu thủ theo vị trí và vị trí SS (2026-12-21)
+
+> Yêu cầu: "thêm style cho mỗi cầu thủ theo vị trí (thêm vào db, UI mỗi cầu thủ có 1 style cụ thể)", danh sách style theo vị trí kèm No style, "Thêm vị trí SS", "hãy viết md cụ thể ra cho từng style và tiến hành update". Sau đó thêm hai style thủ môn. Đặc tả: logic.md 5.10 (ST1–ST8). Khác lối chơi HLV (7.7, Phase 34).
+
+**Phase A – dữ liệu, seed, SS, giao diện (✅)**
+- ✅ Spec từng style (đặc trưng, điểm mạnh, điểm yếu, hợp với, chỉ số, hiệu ứng dự kiến cho phase B): 20 style trong 10 nhóm vị trí, cộng No style.
+- ✅ `players.play_style` (VARCHAR 32, NULL được), migration `1788355200000-AddPlayerPlayStyle` (đã chạy). `player-style.util.ts`: bảng style, nhóm vị trí (gồm mã cũ FB / DM / CF / AM), style chỉ hoạt động đúng vị trí (ST3), điểm hợp, mức điển hình theo vị trí, bốc thăm theo danh tính (ST4), độ mạnh (ST5), nhãn. `player-template-style.ts` đọc giá trị lưu, NULL thì suy ra.
+- ✅ Seed (`migrate.js`): bản sao luật (có test đối chiếu), `syncPlayerPlayStyles` (JSON thắng, giá trị đang lưu giữ nguyên, còn lại suy ra), SS phụ cho ST / CAM hợp, `syncOwnedSecondStrikerPositions`. `special_player.json`: Loki Tiền đạo cắm, Isagi Băng khoảng trống, Oren Thủ môn giữ khung, Dario Máy quét, Tiago Hậu vệ biên tấn công, Caio Tiền đạo cánh săn bàn. Seed đã chạy (2026-12-21, sao lưu trước ở scratchpad `db-backup-before-playstyle-seed.json`): 72 thẻ có style, 4 thẻ gốc và 7 thẻ người chơi được thêm SS.
+- ✅ API: `playStyle` + `playStyleName` ở `/players`, cầu thủ theo CLB, kết quả gacha, thưởng điểm danh, thưởng story (khối màn và `playerGranted`).
+- ✅ Web: `lib/playerStyle.ts` (bảng, nhãn, đặc tả), `PlayerStyleBadge` / `PlayerStyleDetail`. Huy hiệu ở bảng xếp đội hình (mờ khi ô không có style đó), danh sách chọn cầu thủ (theo vị trí đang chọn), trang Cầu thủ, kết quả gacha, điểm danh, phần thưởng story. Khối style ở hồ sơ cầu thủ. Trang đội hình tính SS ↔ ST / CF / CAM là gần đúng (0,88).
+- Test: `node --test test/player-style.test.js` (13 test).
+
+**Phase B – hành vi trong engine (chưa làm)**
+- Đọc style đang hoạt động theo vị trí ô (ST3) vào cầu thủ trong trận (thẻ của người chơi, đội sinh tự động suy ra từ chỉ số, đội mô phỏng).
+- Áp hệ số của từng style (cột "Hiệu ứng dự kiến", độ mạnh ST5) vào AI profile và các cơ chế sẵn có: chạy chỗ / vào vòng cấm, dẫn biên, triển khai, nhiệm vụ tiền vệ, chồng biên, thủ môn quét bóng (G5) / khép góc (G6). Neo SS sâu hơn ST.
+- Đo: mỗi style có chỉ số đặc trưng nhận ra được (A/B cùng seed), batch thường không lệch mục tiêu.
+- Trang Chiến thuật (TacticsPage) chưa có huy hiệu style và vị trí SS (để sau Phase 34, đang có người sửa).
+- ✅ Người dùng chốt danh sách (2026-12-21): LM / RM giữ nguyên; SS = Hole Player, Creative Playmaker, Dummy Runner, Deep-Lying Forward (bỏ Goal Poacher); CDM = Destroyer, Anchor Man, Orchestrator (mức điển hình 79,1). Đã sửa cả ba bản (server, seed, web), test và logic.md 5.10; bốc lại style cho 6 CDM thường (sao lưu `db-backup-before-cdm-restyle.json` trong scratchpad): 2 Destroyer, 3 Anchor Man, 1 Orchestrator (Eclipse Minato).
+
 ---
 
 ## 8. Lộ trình đề xuất
@@ -1063,7 +1125,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 | 5 | Tạm dừng trận | **Không cho tạm dừng.** Mọi can thiệp đều diễn ra khi trận đang chạy | 0.1, 2.1, 9 |
 | 6 | Tỉ lệ thời gian | **Giữ 4 s thật / 1 phút trận** (360 s hoạt động / 90', khoảng 591 frame). Cập nhật 2026-12-17: **300 s / 90'** theo yêu cầu người dùng. Tách "thời gian trận" khỏi "tốc độ phát". Chỉ thêm x2 cho trận không có người đối diện (chi tiết ở dưới) | 2.7 |
 | 7 | Chế độ bắt buộc có đội thắng | **Chỉ cup / vòng loại trực tiếp.** Các chế độ khác để mặc định cho phép hoà, xem lại khi chế độ simulation hoàn thiện | 2.8 |
-| 8 | Phong cách HLV cho đội PvP | **Chưa làm.** Đội PvP async dùng AI HLV mặc định. Bổ sung style HLV ở bản cập nhật sau | 6.1 |
+| 8 | Phong cách HLV cho đội PvP | **Chưa làm.** Đội PvP async dùng AI HLV mặc định. Bổ sung style HLV ở bản cập nhật sau. Cập nhật 2026-12-21: đã có lối chơi HLV (Phase 34, logic.md 7.7); mọi trận dùng lối chơi đã lưu của từng đội, nên đội PvP async đá theo lối chơi chủ đội đã chọn | 6.1 |
 
 ### Vì sao giữ 4 s / phút (khuyến nghị)
 1. **Không phải cân bằng lại.** Mọi hằng số hiện tại (tốc độ chạy, thể lực, charge skill, nhịp chuyền) đều được chỉnh theo 360 s hoạt động / 90'. Đổi tỉ lệ sẽ phải chỉnh lại gần như toàn bộ engine.

@@ -1,5 +1,6 @@
 import { useClaimDailyLogin, type DailyLoginStatus } from '../../hooks/useDailyLogin';
 import { CheckIcon, CoinIcon, GiftIcon, LockIcon } from '../icons';
+import { PlayerStyleBadge } from '../PlayerStyleBadge';
 import './DailyLoginPopup.css';
 
 type DailyLoginPopupProps = {
@@ -98,6 +99,9 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
                 : reward.player?.name ?? reward.label}
             </strong>
             <small>{reward.type === 'money' ? 'Tiền thưởng' : 'Cầu thủ huyền thoại'}</small>
+            {reward.type === 'player' ? (
+              <PlayerStyleBadge style={reward.player?.playStyle} compact />
+            ) : null}
             {reward.day === 1 && reward.state === 'claimed' ? (
               // logic.md 1.9 TU2: the tour waits for day 1 (Loki) to be claimed.
               <span hidden data-tutorial="daily-day1-claimed" />

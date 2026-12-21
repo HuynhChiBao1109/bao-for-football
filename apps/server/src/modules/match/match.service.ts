@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { IMatchService } from "./interfaces/match-service.interface";
-import { MatchRepository } from "./match.repository";
+import { MatchRepository, type StoryPlayerGrant } from "./match.repository";
 import { MatchEntity } from "./entities/match.entity";
 import { AuthUser } from "../auth/types";
 import { EMatchStatus } from "./enums";
@@ -182,6 +182,8 @@ type CampaignCompletionResult = {
   bonusGranted?: number;
   /** Training card added to the inventory (tour country / story stage). */
   itemGranted?: string | null;
+  /** Story (1.8 S13): the special player who joined the club on this first clear. */
+  playerGranted?: StoryPlayerGrant | null;
 };
 
 /** logic.md 5.8: what one player got from a finished match (result screen). */
@@ -1239,6 +1241,7 @@ export class MatchService implements IMatchService {
       storySteps: storyStage ? (stageCleared ? storyStage.winSteps : storyStage.loseSteps) : null,
       bonusGranted: 0,
       itemGranted: null as string | null,
+      playerGranted: null as StoryPlayerGrant | null,
     };
 
     if (!stageCleared) {
@@ -1281,6 +1284,7 @@ export class MatchService implements IMatchService {
       reward: Number(campaignMatch.matchReward ?? 0),
       bonusReward: extras.bonusReward,
       itemCode: extras.itemCode,
+      rewardPlayerName: extras.rewardPlayerName,
       userId: match.homeTeam?.userId ?? null,
     });
 
@@ -1294,6 +1298,7 @@ export class MatchService implements IMatchService {
       ...modeFields,
       bonusGranted: completion.progressUpdated ? extras.bonusReward : 0,
       itemGranted: completion.progressUpdated ? extras.itemCode : null,
+      playerGranted: completion.progressUpdated ? (completion.playerGranted ?? null) : null,
     };
   }
 
@@ -1335,13 +1340,14 @@ export class MatchService implements IMatchService {
 
   /**
    * logic.md 1.7 T6: finishing a tour country pays a bonus and a training
-   * card with its last stage; 1.8 S7: a story stage may give a card.
+   * card with its last stage; 1.8 S7: a story stage may give a card, and
+   * S13 a special player.
    */
   private getStageCompletionExtras(
     campaign: Pick<CampainEntity, "mode" | "countryId" | "chapterKey">,
     campaignMatch: Pick<CampainMatchEntity, "stageKey">,
     isLastStage: boolean,
-  ): { bonusReward: number; itemCode: string | null } {
+  ): { bonusReward: number; itemCode: string | null; rewardPlayerName: string | null } {
     if (campaign.mode === "tour" && isLastStage) {
       const slug = String(campaignMatch.stageKey ?? "").split(":")[1] ?? "";
       const countryIndex = getTourCountryIndex(slug);
@@ -1349,14 +1355,15 @@ export class MatchService implements IMatchService {
         return {
           bonusReward: getTourCountryBonus(countryIndex),
           itemCode: getTourCountryCard(countryIndex),
+          rewardPlayerName: null,
         };
       }
     }
     if (campaign.mode === "story") {
       const stage = findStoryStage(campaign.chapterKey, campaignMatch.stageKey);
-      return { bonusReward: 0, itemCode: stage?.card ?? null };
+      return { bonusReward: 0, itemCode: stage?.card ?? null, rewardPlayerName: stage?.rewardPlayer ?? null };
     }
-    return { bonusReward: 0, itemCode: null };
+    return { bonusReward: 0, itemCode: null, rewardPlayerName: null };
   }
 
   private async completePreviousCampaignProgress(campaignId: number, targetLevel: number) {
@@ -1395,7 +1402,8 @@ export class MatchService implements IMatchService {
         continue;
       }
 
-      // An earlier stage is never the last one, so only a story card can come with it.
+      // An earlier stage is never the last one, so only story rewards (card,
+      // player) can come with it.
       const extras = this.getStageCompletionExtras(campaign, campaignMatch, false);
       await this.repository.completeCampaignMatch({
         campaignId: campaign.id,
@@ -1404,6 +1412,7 @@ export class MatchService implements IMatchService {
         reward: Number(campaignMatch.matchReward ?? 0),
         bonusReward: extras.bonusReward,
         itemCode: extras.itemCode,
+        rewardPlayerName: extras.rewardPlayerName,
         userId: Number(campaign.team?.userId ?? 0) || null,
       });
       unlockedLevel = nextLevel;
@@ -1530,6 +1539,8 @@ export class MatchService implements IMatchService {
         playersInBox: homeTeam.playersInBox,
         corners: homeTeam.corners,
         freeKicks: homeTeam.freeKicks,
+        // logic.md 7.7 PS1: null = no style (plays as before).
+        playStyle: homeTeam.playStyle ?? null,
         players: homePlayers,
       },
       {
@@ -1548,6 +1559,7 @@ export class MatchService implements IMatchService {
         playersInBox: awayTeam.playersInBox,
         corners: awayTeam.corners,
         freeKicks: awayTeam.freeKicks,
+        playStyle: awayTeam.playStyle ?? null,
         players: awayPlayers,
       },
     );
@@ -1566,7 +1578,6 @@ export class MatchService implements IMatchService {
     }
     const spec: GeneratedTeamSpec = generated.spec ?? {
       strength: Number(generated.strength),
-      skillRate: 0.1,
       countrySlug: null,
       formation: null,
       stars: [],

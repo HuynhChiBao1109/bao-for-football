@@ -14,6 +14,9 @@ export type DailyLoginReward = {
     name: string;
     slug: string | null;
     position: string;
+    /** logic.md 5.10: the reward card's player style. */
+    playStyle?: string | null;
+    playStyleName?: string | null;
   };
   state: DailyLoginRewardState;
 };

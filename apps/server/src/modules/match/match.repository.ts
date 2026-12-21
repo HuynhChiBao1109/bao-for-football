@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
 import { InjectRepository } from "@nestjs/typeorm";
 import { MatchEntity } from "./entities/match.entity";
 import { CampainMatchEntity } from "../campain/entities/campain-match.entity";
@@ -13,6 +13,88 @@ import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { EMatchStatus } from "./enums";
 import type { TeamTactics } from "../team/team-tactics";
+import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { resolveIdentityKey } from "../player/player-identity.util";
+import { getTemplatePlayStyleFields } from "../player/player-template-style";
+import type { PlayerStyleKey } from "../player/player-style.util";
+
+/** logic.md 1.8 S13: the special player a story stage gave on its first clear. */
+export type StoryPlayerGrant = {
+  userPlayerId: number;
+  playerId: number;
+  name: string;
+  position: string | null;
+  skills: number[];
+  skillSlugs: string[];
+  /** logic.md 5.10 ST8: his player style (null = No style). */
+  playStyle: PlayerStyleKey | null;
+  playStyleName: string | null;
+  /**
+   * The user already owned a version of this footballer: the new copy is
+   * kept, and the one-version rule (logic.md 6.5) puts it on the waiting list.
+   */
+  duplicate: boolean;
+};
+
+/**
+ * S13: the same copy a gacha pull makes (template positions and skills, no
+ * EXP). A missing name grants nothing (the Story popup already warns).
+ */
+export async function grantStoryPlayer(
+  manager: Pick<EntityManager, "findOne" | "find" | "create" | "save">,
+  userId: number,
+  name: string,
+): Promise<StoryPlayerGrant | null> {
+  const player = await manager.findOne(PlayerEntity, {
+    where: { name },
+    relations: { skills: true },
+    order: { id: "ASC" },
+  });
+  if (!player) return null;
+
+  const owned = await manager.find(UserPlayerEntity, { where: { userId }, select: { id: true, playerId: true } });
+  const ownedPlayerIds = [...new Set(owned.map((item) => Number(item.playerId)))];
+  const ownedTemplates = ownedPlayerIds.length
+    ? await manager.find(PlayerEntity, {
+        where: { id: In(ownedPlayerIds) },
+        select: { id: true, name: true, identityKey: true },
+      })
+    : [];
+  const identity = resolveIdentityKey(player);
+  const duplicate = ownedTemplates.some((template) => resolveIdentityKey(template) === identity);
+
+  const userPlayer = await manager.save(
+    UserPlayerEntity,
+    manager.create(UserPlayerEntity, {
+      userId,
+      playerId: player.id,
+      exp: 0,
+      bonusAttack: 0,
+      bonusDefense: 0,
+      bonusAgility: 0,
+      bonusPass: 0,
+      bonusGoalkeeping: 0,
+      positions: player.positions ?? [],
+    }),
+  );
+  const skills = [...new Set((player.skills ?? []).map((skill) => Number(skill.skill)))];
+  if (skills.length) {
+    await manager.save(
+      UserPlayerSkillEntity,
+      skills.map((skill) => manager.create(UserPlayerSkillEntity, { userPlayerId: userPlayer.id, skill })),
+    );
+  }
+  return {
+    userPlayerId: Number(userPlayer.id),
+    playerId: Number(player.id),
+    name: player.name,
+    position: player.positions?.[0]?.position ? String(player.positions[0].position) : null,
+    skills,
+    skillSlugs: skills.map((skill) => getPlayerSkillSlug(skill)),
+    ...getTemplatePlayStyleFields(player),
+    duplicate,
+  };
+}
 
 @Injectable()
 export class MatchRepository {
@@ -254,8 +336,10 @@ export class MatchRepository {
     bonusReward?: number;
     /** logic.md 1.7 T6 / 1.8 S7: a training card for the owner's inventory. */
     itemCode?: string | null;
+    /** logic.md 1.8 S13: a template player (players.name) who joins the owner's club. */
+    rewardPlayerName?: string | null;
     userId?: number | null;
-  }): Promise<{ progressUpdated: boolean }> {
+  }): Promise<{ progressUpdated: boolean; playerGranted: StoryPlayerGrant | null }> {
     return this.campainMatchRepository.manager.transaction(async (manager) => {
       const progressResult = await manager.query(
         "UPDATE campains SET level = GREATEST(level, ?) WHERE id = ? AND level < ?",
@@ -277,8 +361,12 @@ export class MatchRepository {
           [data.userId, data.itemCode],
         );
       }
+      const playerGranted =
+        progressUpdated && data.rewardPlayerName && data.userId
+          ? await grantStoryPlayer(manager, Number(data.userId), data.rewardPlayerName)
+          : null;
 
-      return { progressUpdated };
+      return { progressUpdated, playerGranted };
     });
   }
 

@@ -16,6 +16,7 @@ import {
   resolveWeakFoot,
 } from "../player/player-stats.util";
 import { computeOvr } from "../player/player-progress.util";
+import { getTemplatePlayStyleFields } from "../player/player-template-style";
 
 @Injectable()
 export class ReferenceService implements IReferenceService {
@@ -41,10 +42,15 @@ export class ReferenceService implements IReferenceService {
     return this.repository.getClubById(clubId);
   }
 
-  async getPlayersByClub(clubId: number): Promise<Array<PlayerEntity & { overall: number }>> {
+  async getPlayersByClub(
+    clubId: number,
+  ): Promise<Array<PlayerEntity & { overall: number; playStyleName: string | null }>> {
     const players = await this.repository.getPlayersByClub(clubId);
     // Response only (never saved): older rows have NULL in these columns.
     return players.map((player) => {
+      // logic.md 5.10 ST4: stored style, or derived while NULL ("none" → null).
+      const style = getTemplatePlayStyleFields(player);
+      player.playStyle = style.playStyle;
       player.heading = resolveHeading(player);
       player.jumping = resolveJumping(player);
       player.kickingPower = resolveKickingPower(player);
@@ -57,6 +63,7 @@ export class ReferenceService implements IReferenceService {
       // logic.md 5.8: the same position OVR the club page shows and levels raise by 10.
       return Object.assign(player, {
         overall: Math.round(computeOvr(player, player.positions?.[0]?.position)),
+        playStyleName: style.playStyleName,
       });
     });
   }

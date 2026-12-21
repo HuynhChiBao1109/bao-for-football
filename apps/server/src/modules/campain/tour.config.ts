@@ -140,9 +140,6 @@ export const TOUR_BALANCE = Object.freeze({
   /** The last team (boss) is base + this. */
   bossLift: 9,
   maxStrength: 95,
-  /** T5: share of players with a skill. */
-  ordinarySkillRate: 0.1,
-  bossSkillRate: 0.35,
   /** T6: win reward = (rewardBase + rewardPerCountry × k) million × (1 + rewardPerTeam × j). */
   rewardBase: 0.8,
   rewardPerCountry: 0.45,
@@ -218,7 +215,6 @@ export type TourTeamSpec = {
   reward: number;
   isBoss: boolean;
   seed: number;
-  skillRate: number;
 };
 
 /** T1, T4–T6: the teams of one country, the same for every user. */
@@ -242,7 +238,6 @@ export function getTourTeamSpecs(slug: string): TourTeamSpec[] {
       reward: getTourTeamReward(countryIndex, teamIndex, country.teamCount),
       isBoss,
       seed,
-      skillRate: isBoss ? TOUR_BALANCE.bossSkillRate : TOUR_BALANCE.ordinarySkillRate,
     };
   });
 }

@@ -40,10 +40,12 @@ import {
 import { ETeamFormation } from "src/modules/team/enums/team-formation.enum";
 import {
   normalizeTeamTactics,
+  type CoachPlayStyle,
   type TeamMentality,
   type TeamPlayStyle,
   type TeamTactics,
 } from "src/modules/team/team-tactics";
+import { applyPlayStyleShape, COACH_STYLE_TUNING } from "./match-play-style.util";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import {
@@ -630,6 +632,8 @@ export type SimulationTeamInput = {
   playersInBox?: number;
   corners?: number;
   freeKicks?: number;
+  /** logic.md 7.7 PS1: the coach's play style; null / missing = none (plays as before). */
+  playStyle?: CoachPlayStyle | null;
   players: SimulationRosterPlayer[];
 };
 
@@ -4722,7 +4726,9 @@ function resolveClearanceAction(input: {
     bestOutlet: decision.bestOutlet,
     isFirstTouchAfterScramble: input.isFirstTouchAfterScramble,
     isKeeper: normalizeRole(actor.role) === "GK",
-    prefersPossession: decision.situation.tactics.buildUpStyle === "short_passing",
+    prefersPossession:
+      decision.situation.tactics.buildUpStyle === "short_passing" ||
+      decision.situation.tactics.playStyle === "possession_game",
     minute: input.minute,
     lead: input.lead,
   });
@@ -16743,6 +16749,24 @@ function projectPlayers(input: {
       !isInPenaltyArea(target, player.side)
     ) {
       target = applyAttackingWidth(target, player.role, player.teamTactics?.width);
+      // logic.md 7.7 PS8: the coach's style moves the same players (none without a style).
+      const playStyle = player.teamTactics?.playStyle;
+      if (playStyle) {
+        const direction = attackDirection(player.side);
+        const forwardLineY = input.teammateLineup.reduce(
+          (best, mate) => (direction < 0 ? Math.min(best, mate.y) : Math.max(best, mate.y)),
+          direction < 0 ? 100 : 0,
+        );
+        target = applyPlayStyleShape({
+          style: playStyle,
+          target,
+          role: toMatchRole(player.role),
+          side: player.side,
+          ball: input.ball,
+          attackAwareness: player.raw.stats.attackAwareness,
+          forwardLineY,
+        });
+      }
     }
     if (
       checksOnside &&
@@ -18107,14 +18131,21 @@ export function getSimulationTeamAttackingTactics(
   team: Omit<SimulationTeamInput, "id" | "name" | "formation" | "players">,
 ): AttackingTactics {
   const configured = normalizeTeamTactics(team);
-  const pass = clamp(Number(team.passRatio ?? 50) / 100, 0, 1);
+  // logic.md 7.7 PS3–PS4: a coach's style replaces the two style selects and
+  // shifts the sliders; without one everything below is as before.
+  const style = configured.playStyle ? COACH_STYLE_TUNING[configured.playStyle] : null;
+  const pass = clamp(Number(style ? style.passRatio : (team.passRatio ?? 50)) / 100, 0, 1);
   const shot = clamp(Number(team.shotRatio ?? 50) / 100, 0, 1);
   const pressure = clamp(Number(team.pressure ?? 50) / 100, 0, 1);
   const mentality = getMentalityAttackBias(configured.mentality);
-  const width = levelToRatio(configured.attackingWidth, 10);
-  const playersInBox = levelToRatio(configured.playersInBox, 10);
-  const buildUpProfile = getPlayStyleProfile(configured.buildUpPlay);
-  const chanceProfile = getPlayStyleProfile(configured.chanceCreation);
+  const width = style
+    ? clamp(levelToRatio(configured.attackingWidth, 10) + style.attack.width, 0, 1)
+    : levelToRatio(configured.attackingWidth, 10);
+  const playersInBox = style
+    ? clamp(levelToRatio(configured.playersInBox, 10) + style.attack.box, 0, 1)
+    : levelToRatio(configured.playersInBox, 10);
+  const buildUpProfile = style ? style.buildUp : getPlayStyleProfile(configured.buildUpPlay);
+  const chanceProfile = style ? style.chance : getPlayStyleProfile(configured.chanceCreation);
 
   return {
     risk: clamp(
@@ -18163,6 +18194,8 @@ export function getSimulationTeamAttackingTactics(
     freeKickCommitment: levelToRatio(configured.freeKicks, 5),
     buildUpStyle: configured.buildUpPlay,
     chanceCreationStyle: configured.chanceCreation,
+    // Only when set: a null style adds no key, so old snapshots hash the same.
+    ...(configured.playStyle ? { playStyle: configured.playStyle } : {}),
   };
 }
 
@@ -18176,13 +18209,28 @@ export function getSimulationTeamDefensiveTactics(
   const counterAttack = configured.buildUpPlay === "counter_attack" ? 1 : 0;
   const highLine = configured.mentality === "high_line" ? 1 : 0;
 
-  return {
+  const tactics: DefensiveTactics = {
     defensiveLine: clamp(0.14 + depth * 0.65 + mentality * 0.12 + highLine * 0.2, 0, 1),
     pressingIntensity: clamp(0.22 + depth * 0.48 + mentality * 0.22 + highLine * 0.12, 0, 1),
     compactness: clamp(0.84 - width * 0.46 - mentality * 0.06, 0, 1),
     markingStyle: depth >= 0.75 ? "man" : depth <= 0.3 ? "zonal" : "hybrid",
     riskTolerance: clamp(0.26 + depth * 0.38 + mentality * 0.28 + highLine * 0.08, 0, 1),
     counterPress: clamp(0.2 + depth * 0.42 + mentality * 0.28 - counterAttack * 0.18, 0, 1),
+  };
+  if (!configured.playStyle) return tactics;
+  // logic.md 7.7 PS4 / PS9: the style's defensive biases; the build-up select
+  // no longer applies, so its counter-attack discount is taken back out.
+  const bias = COACH_STYLE_TUNING[configured.playStyle].defence;
+  return {
+    ...tactics,
+    defensiveLine: clamp(tactics.defensiveLine + bias.line, 0, 1),
+    pressingIntensity: clamp(tactics.pressingIntensity + bias.press, 0, 1),
+    compactness: clamp(tactics.compactness + bias.compactness, 0, 1),
+    counterPress: clamp(
+      0.2 + depth * 0.42 + mentality * 0.28 + bias.counterPress,
+      0,
+      1,
+    ),
   };
 }
 

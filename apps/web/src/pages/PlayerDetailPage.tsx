@@ -12,6 +12,7 @@ import {
   resolveCountryImage,
 } from '../lib/referenceImage';
 import { preferredFootLabel, weakFootLabel } from '../lib/playerFoot';
+import { PlayerStyleBadge, PlayerStyleDetail } from '../components/PlayerStyleBadge';
 import type { UserPlayerCard } from '../types';
 import type { StatKey } from '../lib/constants';
 
@@ -296,9 +297,12 @@ export function PlayerDetailSheet({
             <strong>{total}</strong>
             <b>{rank(total)}</b>
           </div>
+          <PlayerStyleBadge style={card.playStyle} position={primaryPosition} showEmpty />
           <PlayerLevelBar card={card} />
           <TrainingCardPanel card={card} />
           <PlayerFootMeta card={card} />
+          {/* logic.md 5.10 ST8: style, what it does and where it works. */}
+          <PlayerStyleDetail style={card.playStyle} position={primaryPosition} />
           <div className="redlock-detail-meta">
             <img
               src={resolveClubImage({

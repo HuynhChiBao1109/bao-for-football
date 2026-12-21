@@ -388,6 +388,8 @@ function normalizePlayer(item, leagueCountryName) {
     // logic.md 6.5: versions of one footballer ("Isagi Yoichi Legend") set it to the
     // same key; empty = derived from the name.
     identityKey: String(item?.identityKey || "").trim().toLowerCase() || null,
+    // logic.md 5.10 ST4: an explicit style (or "none") wins; empty = derived.
+    playStyle: normalizeStoredPlayStyle(item?.playStyle),
   };
 }
 
@@ -426,6 +428,212 @@ function deriveIdentityKey(name) {
   return words.join("-");
 }
 
+// ─── logic.md 5.10: player styles ───────────────────────────────────────────
+// Keep in step with src/modules/player/player-style.util.ts (the server reads the
+// stored value through it and derives the same style while it is NULL);
+// test/player-style.test.js compares the two.
+
+const PLAY_STYLE_NONE = "none";
+
+const PLAY_STYLES_BY_GROUP = {
+  GK: ["offensive_goalkeeper", "defensive_goalkeeper"],
+  CB: ["build_up", "destroyer"],
+  FB: ["offensive_fullback", "defensive_fullback", "fullback_finisher"],
+  DM: ["destroyer", "anchor_man", "orchestrator"],
+  CM: ["box_to_box", "orchestrator"],
+  AM: ["hole_player", "creative_playmaker"],
+  W: ["prolific_winger", "roaming_flank", "creative_playmaker", "cross_specialist"],
+  WM: ["roaming_flank", "cross_specialist", "creative_playmaker", "hole_player"],
+  ST: ["goal_poacher", "target_man", "fox_in_the_box", "dummy_runner", "deep_lying_forward"],
+  SS: ["hole_player", "creative_playmaker", "dummy_runner", "deep_lying_forward"],
+};
+
+const PLAY_STYLE_KEYS = new Set(Object.values(PLAY_STYLES_BY_GROUP).flat());
+
+const PLAY_STYLE_POSITION_GROUPS = {
+  GK: "GK",
+  CB: "CB", LCB: "CB", RCB: "CB", SW: "CB",
+  LB: "FB", RB: "FB", LWB: "FB", RWB: "FB", WB: "FB", FB: "FB",
+  CDM: "DM", DM: "DM", LDM: "DM", RDM: "DM", DMF: "DM",
+  CM: "CM", LCM: "CM", RCM: "CM", CMF: "CM",
+  CAM: "AM", AM: "AM", LAM: "AM", RAM: "AM", AMF: "AM",
+  LW: "W", RW: "W", W: "W", LWF: "W", RWF: "W",
+  LM: "WM", RM: "WM", LMF: "WM", RMF: "WM",
+  ST: "ST", CF: "ST", LST: "ST", RST: "ST", FW: "ST", LF: "ST", RF: "ST", ST2: "ST",
+  SS: "SS",
+};
+
+// ST5: stats (camelCase engine names) and weights; height goes through heightFactor.
+const PLAY_STYLE_FIT = {
+  goal_poacher: { speed: 0.3, acceleration: 0.25, finish: 0.3, attackAwareness: 0.15 },
+  target_man: { heading: 0.3, jumping: 0.2, balance: 0.25, finish: 0.1, height: 0.15 },
+  fox_in_the_box: { finish: 0.45, attackAwareness: 0.35, balance: 0.1, heading: 0.1 },
+  dummy_runner: { stamina: 0.3, speed: 0.2, acceleration: 0.15, attackAwareness: 0.25, vision: 0.1 },
+  deep_lying_forward: { lowPass: 0.3, vision: 0.3, balance: 0.2, dribbling: 0.2 },
+  hole_player: { attackAwareness: 0.3, stamina: 0.25, finish: 0.2, acceleration: 0.15, dribbling: 0.1 },
+  creative_playmaker: { vision: 0.3, dribbling: 0.3, lowPass: 0.25, balance: 0.15 },
+  box_to_box: { stamina: 0.4, tackle: 0.2, speed: 0.15, lowPass: 0.15, defenseAwareness: 0.1 },
+  orchestrator: { lowPass: 0.35, vision: 0.35, loftedPass: 0.2, balance: 0.1 },
+  destroyer: { tackle: 0.35, defenseAwareness: 0.2, stamina: 0.2, balance: 0.15, acceleration: 0.1 },
+  anchor_man: { defenseAwareness: 0.4, tackle: 0.3, balance: 0.2, heading: 0.1 },
+  prolific_winger: { speed: 0.25, acceleration: 0.2, dribbling: 0.25, finish: 0.3 },
+  roaming_flank: { vision: 0.3, lowPass: 0.25, dribbling: 0.25, attackAwareness: 0.2 },
+  cross_specialist: { loftedPass: 0.5, speed: 0.2, stamina: 0.15, acceleration: 0.15 },
+  offensive_fullback: { stamina: 0.3, speed: 0.25, loftedPass: 0.25, acceleration: 0.2 },
+  defensive_fullback: { tackle: 0.35, defenseAwareness: 0.35, balance: 0.15, heading: 0.15 },
+  fullback_finisher: { finish: 0.3, dribbling: 0.25, attackAwareness: 0.25, acceleration: 0.2 },
+  build_up: { lowPass: 0.35, vision: 0.25, loftedPass: 0.2, balance: 0.1, defenseAwareness: 0.1 },
+  offensive_goalkeeper: { speed: 0.25, acceleration: 0.25, gkReach: 0.25, defenseAwareness: 0.25 },
+  defensive_goalkeeper: { gkReflex: 0.4, gkDiving: 0.3, gkKeeping: 0.3 },
+};
+
+// ST4: typical fit per position (league.json mean, 2026-12-21); WM / SS borrow W, AM, ST.
+const PLAY_STYLE_FIT_BASELINE = {
+  GK: { offensive_goalkeeper: 60.5, defensive_goalkeeper: 84.1 },
+  CB: { build_up: 69.5, destroyer: 79.9 },
+  FB: { offensive_fullback: 79.0, defensive_fullback: 72.1, fullback_finisher: 62.7 },
+  DM: { destroyer: 79.5, anchor_man: 77.3, orchestrator: 79.1 },
+  CM: { box_to_box: 78.9, orchestrator: 82.9 },
+  AM: { hole_player: 83.1, creative_playmaker: 87.8 },
+  W: { prolific_winger: 89.3, roaming_flank: 85.3, creative_playmaker: 84.9, cross_specialist: 82.7 },
+  WM: { roaming_flank: 85.3, cross_specialist: 82.7, creative_playmaker: 84.9, hole_player: 83.1 },
+  ST: { goal_poacher: 91.7, target_man: 80.2, fox_in_the_box: 88.4, dummy_runner: 85.1, deep_lying_forward: 78.7 },
+  SS: { hole_player: 83.1, creative_playmaker: 87.8, dummy_runner: 85.1, deep_lying_forward: 78.7 },
+};
+
+const PLAY_STYLE_DRAW_TEMPERATURE = 2.5;
+const PLAY_STYLE_MISSING_STAT = 70;
+
+// ST1: a key, "none", or null when missing / unknown.
+function normalizeStoredPlayStyle(value) {
+  const text = String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  if (!text) return null;
+  if (text === PLAY_STYLE_NONE || text === "no_style") return PLAY_STYLE_NONE;
+  return PLAY_STYLE_KEYS.has(text) ? text : null;
+}
+
+function getPlayStylesForPosition(position) {
+  const group = PLAY_STYLE_POSITION_GROUPS[String(position ?? "").trim().toUpperCase()];
+  return group ? PLAY_STYLES_BY_GROUP[group] : [];
+}
+
+// FNV-1a over the UTF-16 code units, as 0..1 (same as playerStyleHash01).
+function playStyleHash01(text) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return (hash >>> 0) / 0x100000000;
+}
+
+function getPlayStyleFit(style, stats) {
+  let sum = 0;
+  let total = 0;
+  for (const [key, weight] of Object.entries(PLAY_STYLE_FIT[style])) {
+    const raw = key === "height" ? heightFactor(stats.height) : Number(stats[key]);
+    sum += (Number.isFinite(raw) ? raw : PLAY_STYLE_MISSING_STAT) * weight;
+    total += weight;
+  }
+  return total > 0 ? sum / total : PLAY_STYLE_MISSING_STAT;
+}
+
+function getPlayStylePrimaryPosition(positions) {
+  let best = null;
+  for (const item of Array.isArray(positions) ? positions : []) {
+    const position = String(item?.position ?? "").trim();
+    if (!position) continue;
+    const rating = Number.isFinite(Number(item?.rating)) ? Number(item.rating) : 1;
+    if (!best || rating > best.rating) best = { position, rating };
+  }
+  return best?.position ?? null;
+}
+
+// ST4 (2): a draw over the main position's list, weighted by fit, seeded by identity.
+// `player` uses camelCase stats plus identityKey and positions.
+function derivePlayStyle(player) {
+  const group =
+    PLAY_STYLE_POSITION_GROUPS[String(getPlayStylePrimaryPosition(player.positions) ?? "").trim().toUpperCase()];
+  if (!group) return null;
+  const options = PLAY_STYLES_BY_GROUP[group];
+  const baseline = PLAY_STYLE_FIT_BASELINE[group];
+  const fits = options.map((style) => getPlayStyleFit(style, player) - Number(baseline[style] ?? 0));
+  const best = Math.max(...fits);
+  const weights = fits.map((fit) => Math.exp((fit - best) / PLAY_STYLE_DRAW_TEMPERATURE));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let roll = playStyleHash01(`${player.identityKey}:play-style`) * total;
+  for (let index = 0; index < options.length; index += 1) {
+    roll -= weights[index];
+    if (roll < 0) return options[index];
+  }
+  return options[options.length - 1];
+}
+
+// A players row (snake_case) as the camelCase source derivePlayStyle reads.
+function toPlayStyleSource(row) {
+  const finish = Number(row.finish);
+  const balance = Number(row.balance);
+  const acceleration = Number(row.acceleration);
+  const vision = Number(row.vision);
+  const tackle = Number(row.tackle);
+  const dribbling = Number(row.dribbling);
+  const height = row.height;
+  return {
+    identityKey: String(row.identity_key || "").trim().toLowerCase() || deriveIdentityKey(row.name),
+    positions: normalizeJsonValue(row.positions) ?? [],
+    height,
+    finish,
+    heading: row.heading ?? deriveHeading({ finish, balance, height }),
+    jumping: row.jumping ?? deriveJumping({ acceleration, balance, height }),
+    lowPass: Number(row.low_pass),
+    loftedPass: Number(row.lofted_pass),
+    vision,
+    tackle,
+    balance,
+    dribbling,
+    acceleration,
+    speed: Number(row.speed),
+    stamina: Number(row.stamina),
+    attackAwareness:
+      row.attack_awareness ?? deriveAttackAwareness({ vision, finish, dribbling, acceleration }),
+    defenseAwareness: row.defense_awareness ?? deriveDefenseAwareness({ tackle, vision, balance }),
+    gkKeeping: Number(row.gk_keeping),
+    gkReflex: Number(row.gk_reflex),
+    gkDiving: Number(row.gk_diving),
+    gkReach: Number(row.gk_reach),
+  };
+}
+
+// ST7: ST / CAM players who suit a second striker get SS as a secondary position.
+const SECOND_STRIKER_SOURCE_GROUPS = new Set(["ST", "AM"]);
+
+function withSecondStrikerPosition(player) {
+  const positions = Array.isArray(player.positions) ? player.positions : [];
+  if (!positions.length || positions.some((item) => String(item.position).toUpperCase() === "SS")) {
+    return player;
+  }
+  const group =
+    PLAY_STYLE_POSITION_GROUPS[String(getPlayStylePrimaryPosition(positions) ?? "").toUpperCase()];
+  if (!SECOND_STRIKER_SOURCE_GROUPS.has(group)) return player;
+  const fit =
+    Number(player.vision) * 0.3 +
+    Number(player.dribbling) * 0.3 +
+    Number(player.finish) * 0.25 +
+    Number(player.attack_awareness) * 0.15;
+  const chance = Math.min(0.75, Math.max(0, (fit - 82) / 12));
+  const identityKey = player.identityKey || deriveIdentityKey(player.name);
+  if (!(playStyleHash01(`${identityKey}:second-striker`) < chance)) return player;
+  const rating = Math.round((0.9 + 0.07 * Math.min(1, Math.max(0, (fit - 80) / 15))) * 100) / 100;
+  return {
+    ...player,
+    positions: [...positions, { position: "SS", rating }],
+    secondStrikerAdded: { position: "SS", rating },
+  };
+}
+
 function normalizeLeague(item) {
   const name = String(item?.name || "").trim();
   const imgUrl = item?.logo ? String(item.logo).trim() : null;
@@ -448,7 +656,9 @@ function normalizeLeague(item) {
           const players = flattenPlayers(club?.players)
             .map((player) => normalizePlayer(player, countryName))
             .filter(Boolean)
-            .map((player) => ({ ...player, skills: [] }));
+            .map((player) => ({ ...player, skills: [] }))
+            // logic.md 5.10 ST7: SS as a secondary position for suitable ST / CAM.
+            .map(withSecondStrikerPosition);
           validateClubRoster(players, clubName);
 
           return {
@@ -581,6 +791,92 @@ async function syncPlayerIdentityKeys(connection, leagues, specialPlayers) {
       await connection.execute("UPDATE players SET identity_key = ? WHERE id = ?", [wanted, row.id]);
       updated += 1;
     }
+  }
+  return { updated };
+}
+
+// logic.md 5.10 ST1: the column of the AddPlayerPlayStyle migration, for a database
+// that has not run it yet (VARCHAR, never ENUM).
+async function ensurePlayStyleColumn(connection) {
+  const [rows] = await connection.execute(
+    "SELECT COUNT(*) AS n FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'players' AND COLUMN_NAME = 'play_style'",
+  );
+  if (Number(rows[0]?.n ?? 0) === 0) {
+    await connection.execute("ALTER TABLE players ADD COLUMN play_style VARCHAR(32) NULL");
+  }
+}
+
+// logic.md 5.10 ST4 (3): a style in the JSON (or "none") wins; otherwise a valid
+// style already in the database (set by an admin, or an earlier seed) is kept;
+// otherwise it is derived from the stored stats. Runs after the identity keys.
+async function syncPlayerPlayStyles(connection, leagues, specialPlayers) {
+  const explicit = new Map();
+  const remember = (player) => {
+    if (player?.playStyle) {
+      explicit.set(`${normalizeKey(player.name)}|${String(player.season)}`, player.playStyle);
+    }
+  };
+  leagues.forEach((league) => league.clubs.forEach((club) => club.players.forEach(remember)));
+  specialPlayers.forEach(remember);
+
+  const [rows] = await connection.execute(
+    "SELECT id, name, season, identity_key, play_style, positions, height, low_pass, lofted_pass, vision, finish, heading, jumping, attack_awareness, defense_awareness, tackle, balance, dribbling, acceleration, speed, stamina, gk_keeping, gk_reflex, gk_diving, gk_reach FROM players",
+  );
+  const counts = {};
+  let updated = 0;
+  for (const row of rows) {
+    const wanted =
+      explicit.get(`${normalizeKey(row.name)}|${String(row.season)}`) ??
+      normalizeStoredPlayStyle(row.play_style) ??
+      derivePlayStyle(toPlayStyleSource(row));
+    counts[wanted ?? "no style"] = (counts[wanted ?? "no style"] ?? 0) + 1;
+    if ((wanted ?? null) !== (row.play_style ?? null)) {
+      await connection.execute("UPDATE players SET play_style = ? WHERE id = ?", [wanted, row.id]);
+      updated += 1;
+    }
+  }
+  return { updated, counts };
+}
+
+// logic.md 5.10 ST7: owned copies of a player who got SS from the seed get it too
+// (added only, nothing removed). user_players keep their own positions copy.
+async function syncOwnedSecondStrikerPositions(connection, leagues) {
+  const added = new Map();
+  leagues.forEach((league) =>
+    league.clubs.forEach((club) =>
+      club.players.forEach((player) => {
+        if (player.secondStrikerAdded) {
+          added.set(`${normalizeKey(player.name)}|${String(player.season)}`, player.secondStrikerAdded);
+        }
+      }),
+    ),
+  );
+  if (!added.size) return { updated: 0 };
+
+  const [playerRows] = await connection.execute("SELECT id, name, season FROM players");
+  const entryByPlayerId = new Map();
+  for (const row of playerRows) {
+    const entry = added.get(`${normalizeKey(row.name)}|${String(row.season)}`);
+    if (entry) entryByPlayerId.set(String(row.id), entry);
+  }
+  if (!entryByPlayerId.size) return { updated: 0 };
+
+  const ids = [...entryByPlayerId.keys()];
+  const [owned] = await connection.execute(
+    `SELECT id, player_id, positions FROM user_players WHERE player_id IN (${ids.map(() => "?").join(", ")})`,
+    ids,
+  );
+  let updated = 0;
+  for (const row of owned) {
+    const positions = normalizeJsonValue(row.positions);
+    const list = Array.isArray(positions) ? positions : [];
+    if (list.some((item) => String(item?.position ?? "").toUpperCase() === "SS")) continue;
+    const entry = entryByPlayerId.get(String(row.player_id));
+    await connection.execute("UPDATE user_players SET positions = ? WHERE id = ?", [
+      JSON.stringify([...list, entry]),
+      row.id,
+    ]);
+    updated += 1;
   }
   return { updated };
 }
@@ -1672,6 +1968,7 @@ async function runMigration() {
     await ensureSkillEnums(connection);
     await ensureIdentityKeyColumn(connection);
     await ensureFootAndAgeColumns(connection);
+    await ensurePlayStyleColumn(connection);
 
     const rawLeagueData = fs.readFileSync(path.resolve(__dirname, "league.json"), "utf8");
     const leagues = JSON.parse(rawLeagueData).map(normalizeLeague).filter(Boolean);
@@ -1692,6 +1989,8 @@ async function runMigration() {
       leagues,
       loadSpecialPlayers(),
     );
+    const playStyleResult = await syncPlayerPlayStyles(connection, leagues, loadSpecialPlayers());
+    const secondStrikerResult = await syncOwnedSecondStrikerPositions(connection, leagues);
     const userPlayerSkillSyncResult = await syncAllUserPlayerSkills(connection);
 
     const adminId = await migrateAdminUser(connection);
@@ -1732,6 +2031,12 @@ async function runMigration() {
       `User-player skill sync completed. Inserted: ${userPlayerSkillSyncResult.inserted}, deleted: ${userPlayerSkillSyncResult.deleted}.`,
     );
     console.log(`Player identity keys completed. Updated: ${identityResult.updated}.`);
+    console.log(
+      `Player styles completed. Updated: ${playStyleResult.updated}. Per style: ${JSON.stringify(playStyleResult.counts)}.`,
+    );
+    console.log(
+      `Second-striker (SS) positions on owned cards completed. Updated: ${secondStrikerResult.updated}.`,
+    );
     console.log(`Team (BOT) migration completed. Inserted: ${teamResult.inserted}.`);
     console.log(
       `User-player migration for admin completed. Inserted: ${userPlayerResult.inserted}, skills inserted: ${userPlayerResult.skillInserted}, skills deleted: ${userPlayerResult.skillDeleted}.`,
@@ -1744,7 +2049,25 @@ async function runMigration() {
   }
 }
 
-runMigration().catch((error) => {
-  console.error("Migration failed:", error);
-  process.exitCode = 1;
-});
+// logic.md 5.10: the style rules are exported for test/player-style.test.js; the
+// seed itself only runs when this file is started (npm run migrate).
+module.exports = {
+  PLAY_STYLES_BY_GROUP,
+  PLAY_STYLE_POSITION_GROUPS,
+  PLAY_STYLE_FIT,
+  PLAY_STYLE_FIT_BASELINE,
+  normalizeStoredPlayStyle,
+  derivePlayStyle,
+  toPlayStyleSource,
+  withSecondStrikerPosition,
+  normalizePlayer,
+  normalizeLeague,
+  deriveIdentityKey,
+};
+
+if (require.main === module) {
+  runMigration().catch((error) => {
+    console.error("Migration failed:", error);
+    process.exitCode = 1;
+  });
+}

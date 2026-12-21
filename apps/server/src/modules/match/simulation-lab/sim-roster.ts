@@ -258,6 +258,8 @@ export function createSimTactics(random: SimRandom, variety: "default" | "random
     playersInBox: level(),
     corners: 1 + Math.floor(random() * 5),
     freeKicks: 1 + Math.floor(random() * 5),
+    // logic.md 7.7: no style unless the batch asks for one (no random draw).
+    playStyle: null,
   };
 }
 

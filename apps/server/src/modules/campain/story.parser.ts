@@ -18,6 +18,7 @@
  *   nguoc_dong: co
  *   thuong: 1500000
  *   the: training_card_s
+ *   cau_thu: Tiago Marlen       (S13: a special player joins on the first clear)
  *   ```
  *   ```sao                       (0–2 blocks, S10: a star of the opponent)
  *   ten: Lê Hoàng Phong
@@ -89,6 +90,12 @@ export type StoryStage = {
   objective: StoryObjective;
   reward: number;
   card: string | null;
+  /**
+   * S13: name of a template player (players.name) the user gets on the first
+   * clear, like a gacha pull. Whether the name exists is checked against the
+   * database by GameModesService (the parser has no database).
+   */
+  rewardPlayer: string | null;
   line: number;
 };
 
@@ -228,6 +235,9 @@ const KEY_ALIASES: Record<string, string> = {
   reward: "reward",
   the: "card",
   card: "card",
+  cau_thu: "rewardPlayer",
+  thuong_cau_thu: "rewardPlayer",
+  reward_player: "rewardPlayer",
 };
 
 const SECTION_ALIASES: Record<string, "intro" | "win" | "lose"> = {
@@ -568,6 +578,13 @@ function buildStage(
     if (!findShopItem(code)) fail(values.card.line, `the "${code}" không có trong Shop (training_card_s, training_card_m, training_card_l)`);
     else card = code;
   }
+  // S13: an empty name only warns; the stage keeps its other rewards.
+  let rewardPlayer: string | null = null;
+  if (values.rewardPlayer) {
+    const name = values.rewardPlayer.value.trim();
+    if (!name) report("warning", values.rewardPlayer.line, "cau_thu để trống: màn không thưởng cầu thủ");
+    else rewardPlayer = name;
+  }
 
   if (failed) return null;
   const text = (items: Array<{ text: string }>) => items.map((item) => item.text).join("\n").trim();
@@ -596,6 +613,7 @@ function buildStage(
     objective,
     reward,
     card,
+    rewardPlayer,
     line: draft.line,
   };
 }

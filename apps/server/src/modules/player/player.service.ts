@@ -18,6 +18,8 @@ import {
 } from "./player-stats.util";
 import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
 import { resolveIdentityKey } from "./player-identity.util";
+import { getTemplatePlayStyleFields } from "./player-template-style";
+import type { PlayerStyleKey } from "./player-style.util";
 import { pickStarterSquad, type StarterCandidate, type StarterPick } from "../team/starter-squad";
 import { STARTER_SQUAD_CONFIG } from "../team/starter-squad.config";
 import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
@@ -64,6 +66,12 @@ export type UserPlayerCardResponse = {
   weakFootName: string;
   /** logic.md 5.0: display only. */
   age: number;
+  /**
+   * logic.md 5.10: the card's player style (null = No style) and its
+   * "Tiếng Việt · English" name. It only works at the positions of its list (ST3).
+   */
+  playStyle: PlayerStyleKey | null;
+  playStyleName: string | null;
   level: number;
   maxLevel: number;
   /** EXP inside the current level (logic.md 5.8). */
@@ -247,6 +255,8 @@ export class PlayerService implements IPlayerService {
       weakFootName: WEAK_FOOT_LEVEL_NAMES[weakFoot],
       // logic.md 5.0: display only, never read by the engine, OVR or EXP.
       age: resolveAge(player),
+      // logic.md 5.10 ST1/ST4: stored on the template, or derived while NULL.
+      ...getTemplatePlayStyleFields(player),
       // The applied level (growth given), never below what the EXP reached.
       level: Math.max(1, Number(userPlayer.level ?? 1)),
       maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,

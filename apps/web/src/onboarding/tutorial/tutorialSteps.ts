@@ -126,7 +126,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'info',
     target: 'match-pitch',
-    text: 'Sân đấu: đội mình áo đỏ, đối thủ áo trắng. Hai thanh trên đầu cầu thủ là thể lực và nộ; nộ đầy thì cầu thủ có vòng sáng và tự dùng skill.',
+    text: 'Sân đấu: đội mình áo đỏ, đối thủ áo trắng. Thanh trên đầu cầu thủ là thể lực; chỉ cầu thủ special mới có skill và thêm thanh nộ, nộ đầy thì có vòng sáng và tự dùng skill.',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },

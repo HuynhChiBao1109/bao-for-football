@@ -121,6 +121,7 @@ export function useUpdateMatchTactics(matchId: string | undefined) {
           playersInBox: tactics.playersInBox,
           corners: tactics.corners,
           freeKicks: tactics.freeKicks,
+          playStyle: tactics.playStyle ?? null,
         },
       });
 

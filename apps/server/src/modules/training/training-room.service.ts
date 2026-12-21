@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable } from "@nestjs/common";
 import { AuthUser } from "../auth/types";
 import { EMatchEvent } from "../match/enums";
 import {
@@ -34,6 +34,17 @@ const EVENT_LABEL: Record<TrainingEventType | "idle", string> = {
   free_kick_through: "Free Kick Through",
   free_kick_lob: "Free Kick Lob",
   free_kick_shoot: "Free Kick Shot",
+};
+
+/**
+ * logic.md 8.0 SP3: a skill drill shows that skill, so only a player who owns
+ * it (a special player) may run it; ordinary players have no skill.
+ */
+export const TRAINING_SKILL_EVENTS: Partial<Record<TrainingEventType, EPlayerSkill>> = {
+  skill: EPlayerSkill.SHOOT_THUNDER,
+  dribble_magic: EPlayerSkill.DRIBBLE_MAGIC,
+  dribble_lightning: EPlayerSkill.LIGHTNING_DRIBBLE,
+  tank_tackle: EPlayerSkill.TANK_TACKLE,
 };
 
 @Injectable()
@@ -98,6 +109,15 @@ export class TrainingRoomService {
 
     if (!selected) {
       return this.getRoom(user);
+    }
+    const requiredSkill = TRAINING_SKILL_EVENTS[event];
+    if (requiredSkill != null) {
+      const card = players.find((player) => player.userPlayerId === selected.userPlayerId);
+      if (!card?.skills.some((skill) => Number(skill.id) === requiredSkill)) {
+        throw new BadRequestException(
+          `${selected.name} không có skill ${getPlayerSkillSlug(requiredSkill)}: chỉ cầu thủ special sở hữu skill này mới tập được`,
+        );
+      }
     }
 
     const result = this.resolveEvent(event, selected, playerStates, tick);

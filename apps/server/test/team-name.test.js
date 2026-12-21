@@ -188,6 +188,8 @@ test("createStarterTeam stores crest, club name and manager name", async () => {
   assert.deepEqual(saved[0].lineup.map((item) => item.slotId), STARTER_LINEUP.slots.map((slot) => slot.slotId));
   assert.equal(new Set(saved[0].lineup.map((item) => item.userPlayerId)).size, 11);
   assert.equal(saved[0].lineup[0].userPlayerId, 100, "first GK in goal");
+  // logic.md 7.7 PS10: a new team starts with the default coach's play style.
+  assert.equal(saved[0].playStyle, "possession_game");
 });
 
 test("OB8: the starter XI fills every slot from the squad, using fallbacks", () => {
@@ -303,13 +305,18 @@ test("OB7: {hlv} is the manager's name in text and speakers, Huy when unset", ()
   assert.equal(fillStoryPlaceholders("$& {hlv}", { managerName: "A$1" }), "$& A$1");
 });
 
-test("story.md still parses (3 chapters, 9 stages, no errors) and {hlv} speakers resolve", () => {
+test("story.md still parses (5 chapters × 10 stages, no errors) and {hlv} speakers resolve", () => {
   const storyPath = path.resolve(root, "../../story.md");
   const { chapters, issues } = parseStory(fs.readFileSync(storyPath, "utf8"));
   const stages = chapters.flatMap((chapter) => chapter.stages);
-  assert.equal(chapters.length, 3);
-  assert.equal(stages.length, 9);
+  assert.equal(chapters.length, 5);
+  assert.equal(stages.length, 50);
   assert.deepEqual(issues.filter((issue) => issue.level === "error"), []);
+  // logic.md 1.8 S13: stage 10 of each chapter gives the next special player.
+  assert.deepEqual(
+    chapters.map((chapter) => chapter.stages[9]?.rewardPlayer),
+    ["Tiago Marlen", "Dario Brask", "Oren Kastell", "Caio Venturim", "Isagi Yoichi"],
+  );
   const lines = stages.flatMap((stage) => [...stage.introSteps, ...stage.winSteps, ...stage.loseSteps]);
   const hlvLines = lines.filter((step) => step.kind === "line" && /\{\s*hlv\s*\}/i.test(step.speaker));
   assert.ok(hlvLines.length > 0, "story.md has {hlv} speakers");

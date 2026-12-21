@@ -5,6 +5,8 @@ import { GachaBannerEntity, GachaLogEntity } from "./entities/gacha.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { TeamEntity } from "../team/entities/team.entity";
+import { getTemplatePlayStyleFields } from "../player/player-template-style";
+import type { PlayerStyleKey } from "../player/player-style.util";
 
 export interface GachaRollResult {
   userId: number;
@@ -19,6 +21,9 @@ export interface GachaRollResult {
   playerId: number;
   playerName: string;
   playerImageUrl: string;
+  /** logic.md 5.10 ST8: the pulled card's player style (null = No style). */
+  playStyle: PlayerStyleKey | null;
+  playStyleName: string | null;
   costDeducted: number;
 }
 
@@ -120,7 +125,16 @@ export class GachaRepository {
 
   async getBannerPlayers(
     bannerCode: string,
-  ): Promise<Array<{ id: number; name: string; imageUrl: string; season: string }>> {
+  ): Promise<
+    Array<{
+      id: number;
+      name: string;
+      imageUrl: string;
+      season: string;
+      playStyle: PlayerStyleKey | null;
+      playStyleName: string | null;
+    }>
+  > {
     const banners = await this.gachaBannerRepository.find({
       where: { bannerCode, status: 1, expiredAt: MoreThan(new Date()) },
     });
@@ -148,6 +162,7 @@ export class GachaRepository {
       name: player.name,
       season: player.season,
       imageUrl: imageByPlayerId.get(Number(player.id)) || player.club?.imgUrl || "",
+      ...getTemplatePlayStyleFields(player),
     }));
   }
 

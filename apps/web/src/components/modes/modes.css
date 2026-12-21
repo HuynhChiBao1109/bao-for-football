@@ -454,6 +454,54 @@
   box-shadow: inset 3px 0 0 var(--rl-red);
 }
 
+/* logic.md 1.8 S13: the stage that gives a special player. */
+.mode-step__player {
+  overflow: hidden;
+  color: var(--rl-gold);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-story__player {
+  border-color: var(--rl-gold);
+}
+
+.mode-story__player-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.mode-story__player-row img {
+  width: 26px;
+  height: 26px;
+}
+
+.mode-story__player[data-available='false'] {
+  border-style: dashed;
+  opacity: 0.7;
+}
+
+.mode-result__player .mode-result__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mode-result__player img {
+  width: 22px;
+  height: 22px;
+}
+
+.mode-result__player small {
+  grid-column: 1 / -1;
+  color: var(--rl-chalk);
+  font-size: var(--fs-micro);
+}
+
 /* Story: stage detail ------------------------------------------------- */
 
 .mode-story {

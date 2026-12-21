@@ -22,6 +22,10 @@
   nguoc_dong: co                       ← bị dẫn trước rồi vẫn thắng
   thuong: 1500000                      ← tiền thưởng lần đầu đạt (vd 1500000, 1.5tr)
   the: training_card_s                 ← thẻ huấn luyện thưởng thêm: training_card_s / _m / _l
+  cau_thu: Tiago Marlen                ← (tuỳ chọn) cầu thủ trong bảng players gia nhập đội lần đầu
+                                          đạt mục tiêu (như một lượt gacha: kèm skill của cầu thủ;
+                                          đã có phiên bản khác của cầu thủ đó thì bản mới vào danh sách
+                                          chờ). Tên không có trong dữ liệu chỉ bị cảnh báo, màn vẫn chơi
   ma: tran-mo-man                      ← (tuỳ chọn) mã cố định của màn, giữ tiến độ khi đổi thứ tự
   ```
   ```sao                               ← (tuỳ chọn, tối đa 2 khối mỗi màn) ngôi sao viết riêng cho truyện

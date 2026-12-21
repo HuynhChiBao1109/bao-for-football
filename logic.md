@@ -161,7 +161,7 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 | T2 | **Mở khoá quốc gia:** nước đầu mở sẵn; nước sau mở khi đã thắng hết các đội của nước trước (kể cả đội trùm) |
 | T3 | **Trong một nước:** đá lần lượt; thắng mới mở đội kế; hoà hoặc thua thì đá lại (như Campaign cũ) |
 | T4 | **Sức mạnh đối thủ** (mức chỉ số trung bình của đội): nước thứ k (0–7) có nền 56 + 4,5k. Đội thường thứ j (0 … n−2) mạnh dần tới nền + 6; đội cuối là **đội trùm** = nền + 9 (tối đa 95). Thẻ đội hiện "sức mạnh" để người chơi so với OVR đội mình |
-| T5 | **Đội hình đối thủ sinh tự động, cố định** (seed theo quốc gia + số thứ tự): sơ đồ, chiến thuật, chỉ số theo vai trò như bộ đội mô phỏng (`sim-roster`), tên cầu thủ theo quốc gia, tên đội theo thành phố. Không thêm cầu thủ vào bảng `players`: mỗi đối thủ chỉ là 1 dòng `teams` (BOT, không chủ) + 1 dòng `generated_teams`; cầu thủ được sinh lúc vào trận, với id dành riêng (từ 800.000.000) để không trùng cầu thủ thật. Đội thường có tỉ lệ skill thấp (10 %), đội trùm 35 % |
+| T5 | **Đội hình đối thủ sinh tự động, cố định** (seed theo quốc gia + số thứ tự): sơ đồ, chiến thuật, chỉ số theo vai trò như bộ đội mô phỏng (`sim-roster`), tên cầu thủ theo quốc gia, tên đội theo thành phố. Không thêm cầu thủ vào bảng `players`: mỗi đối thủ chỉ là 1 dòng `teams` (BOT, không chủ) + 1 dòng `generated_teams`; cầu thủ được sinh lúc vào trận, với id dành riêng (từ 800.000.000) để không trùng cầu thủ thật. Cầu thủ sinh tự động là cầu thủ thường nên **không có skill** (8.0 SP1, 2026-12-21; trước đó đội thường 10 %, đội trùm 35 %); đội trùm mạnh hơn nhờ chỉ số (`bossLift`) |
 | T6 | **Thưởng thắng (lần đầu):** (0,8 + 0,45k) triệu × (1 + 0,12j), đội trùm × 2, làm tròn 100.000. **Xong một nước:** thêm (2 + 1,5k) triệu và 1 thẻ huấn luyện (Đồng cho 3 nước đầu, Bạc cho 3 nước giữa, Vàng cho 2 nước cuối). Mọi thưởng chỉ trả một lần |
 | T7 | **Dữ liệu:** dùng lại `campains` / `campain_matches`. Mỗi nước của một đội là một `campains` với `mode = 'tour'`, `country_id`; mỗi đối thủ là một `campain_matches` (`level` = thứ tự, `stage_key`). Campaign 10 màn cũ (`mode = 'normal'`) giữ nguyên dữ liệu, chỉ không hiện trên Club hub |
 | T8 | EXP cầu thủ cộng như mọi trận (5.8) |
@@ -186,6 +186,7 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 | S10 | **Ngôi sao viết trong truyện:** mỗi màn có 0–2 khối ` ```sao ` với `ten` (bắt buộc), `vi_tri` (GK, CB, LB, RB, LWB, RWB, CDM, CM, CAM, LM, RM, LW, RW, ST; viết DM/AM/CF cũng được), `suc_manh` (30–99, mặc định = sức mạnh đội + 8), `skill` (slug, ví dụ `kaiser-shot`, tuỳ chọn), `gioi_thieu`. Cầu thủ này **thay một cầu thủ tự sinh** của đội đối thủ: ưu tiên đúng vị trí, rồi cùng vai trò (thủ môn / hậu vệ / tiền vệ / tiền đạo), rồi vị trí cuối sân; ngôi sao GK chỉ thay GK. Chỉ số sinh quanh `suc_manh` (bộ sinh cầu thủ của đội tự sinh với mức `suc_manh`, seed theo tên), nên luôn giống nhau giữa các lần đá và nhỉnh hơn cả đội. Skill chỉ được giữ nếu vị trí dùng được skill đó (cùng luật với cầu thủ thường); không thì cảnh báo và bỏ skill. Thiếu `ten`, `vi_tri` sai hoặc `suc_manh` ngoài 30–99 là lỗi (màn bị bỏ qua); khối thứ 3 trở đi bị bỏ qua kèm cảnh báo. `ngoi_sao:` (cầu thủ có sẵn trong bảng `players`) vẫn dùng được; cả hai loại đều là ngôi sao. Đối thủ `tour` có khối ` ```sao ` dùng một bản sao riêng của đội du đấu cho màn đó, đội du đấu gốc không đổi |
 | S11 | **Hội thoại (kiểu visual novel):** trong `### Mở đầu`, `### Thắng`, `### Thua`, mỗi dòng không trống là một bước (một lần bấm): `[Cảnh: …]` là thẻ cảnh; `**Tên:** lời thoại` (hoặc `**Tên**: …`; phải có dấu hai chấm) là lời thoại; dòng khác là lời kể (cả dòng bọc `*…*` thì bỏ dấu nghiêng). `{doi_nha}` được thay bằng tên đội của người chơi. Văn bản cũ không có cú pháp này vẫn chạy (mỗi dòng là một đoạn lời kể). Màn hình: hộp thoại ở dưới với tên người nói và huy hiệu chữ cái đầu (một màu cố định cho mỗi tên), chữ hiện dần (bấm lần đầu hiện hết, bấm lần nữa sang bước sau), lời kể in nghiêng không có tên, thẻ cảnh chiếm cả bề ngang; nút "Bỏ qua", số bước "n/N"; Space / Enter cũng chuyển bước, Esc đóng. "Mở đầu" chạy khi bấm "Bắt đầu trận" / "Đá lại"; bước cuối ("Vào trận") mở bảng chiến thuật trước trận như cũ. "Thắng" / "Thua" chạy khi hết trận, trên bảng kết quả (xem lại được) |
 | S12 | **Giới thiệu ngôi sao lúc giao bóng:** trận Story còn ở phút 0 thì trước khung hình đầu tiên hiện một thẻ cho mỗi ngôi sao của đối thủ (tên, vị trí, chỉ số, tên và biểu tượng skill, `gioi_thieu`; ngôi sao lấy từ `ngoi_sao` thì chỉ số là OVR ở vị trí chính). Bấm để sang thẻ sau; thẻ cuối ("Vào trận") mới cho trận chạy. Chỉ hiện một lần mỗi lần mở trận; "Đặt lại trận" không hiện lại |
+| S13 | **Thưởng cầu thủ đặc biệt (2026-12-21):** khoá `cau_thu: <tên>` trong khối ` ```man ` (tên trong bảng `players`). Lần đầu đạt mục tiêu của màn, người chơi nhận **một bản của cầu thủ đó như một lượt gacha** (`user_players` mới, EXP 0, vị trí và skill của bản gốc), trong cùng giao dịch trả tiền / thẻ nên chỉ một lần. Đã có một phiên bản của cầu thủ đó (cùng danh tính, 6.5) thì bản mới vẫn được thêm, luật một phiên bản đưa nó vào danh sách chờ; không bao giờ chặn. Tên không có trong dữ liệu: cảnh báo ở Story popup, màn vẫn chơi và trả thưởng khác, không có cầu thủ. Màn hiện "Phần thưởng: cầu thủ đặc biệt" (tên, vị trí, skill, OVR); danh sách màn có dòng "+ tên"; bảng kết quả hiện "Cầu thủ mới gia nhập". `story.md` (5 chương × 10 màn) đặt `cau_thu` ở màn 10 mỗi chương: Tiago Marlen → Dario Brask → Oren Kastell → Caio Venturim → Isagi Yoichi |
 
 ### 1.9 Phần mở đầu cho tài khoản mới: "Tiến đến đỉnh cao"
 
@@ -683,6 +684,131 @@ Từ cấp 1 lên cấp 30 cần 6 918 EXP ≈ 7 thẻ Vàng ≈ 112 triệu, kh
 
 **SH6 – Hiển thị:** trang **Shop** trong thanh menu: số dư, danh mục (tên, EXP, giá, số đang có, chọn số lượng, nút "Mua"), kho thẻ với nút "Dùng" mở bảng chọn cầu thủ (cấp, thanh EXP; cầu thủ cấp 30 bị khoá). Trang hồ sơ cầu thủ có khối "Dùng thẻ huấn luyện". Sau khi dùng hiện +EXP, "Cấp a → b" và "+N" từng chỉ số tăng.
 
+### 5.10 Style cầu thủ (`players.play_style`, 2026-12-21)
+
+> Yêu cầu: "thêm style cho mỗi cầu thủ theo vị trí (thêm vào db, UI mỗi cầu thủ có 1 style cụ thể)"; danh sách style theo vị trí kèm "No style"; "Thêm vị trí SS"; "Hình ảnh là các đặc tả cho style => hãy viết md cụ thể ra cho từng style và tiến hành update".
+>
+> Đặc tả viết trước khi code.
+> - **Phase A** (dữ liệu, seed, vị trí SS, giao diện, API) làm ngay.
+> - **Phase B** (hành vi trong engine theo cột "Hiệu ứng dự kiến", rồi đo) làm sau, khi lối chơi HLV (7.7) xong, để hai thay đổi engine không đo lẫn vào nhau.
+> - Bổ sung cùng ngày: hai style thủ môn (Thủ môn dâng cao, Thủ môn giữ khung), nên GK không còn chỉ có No style.
+>
+> Style cầu thủ là thuộc tính của **từng thẻ**. Nó khác lối chơi HLV (7.7, `teams.play_style`): lối chơi HLV là của cả đội. Mã luật là ST1…; tên style viết "Tiếng Việt · English".
+
+#### Luật chung
+
+| ID | Luật |
+|---|---|
+| ST1 | **Mỗi thẻ một style cố định.** Cột `players.play_style` (VARCHAR 32, NULL được, không ENUM), migration `1788355200000-AddPlayerPlayStyle`. Thẻ của người chơi (`user_players`) đọc style từ thẻ gốc; người chơi không đổi được. Giá trị là một trong 20 khoá ở dưới, hoặc `none` (cố ý không style). NULL = chưa gán, server tự suy ra (ST4) |
+| ST2 | **Danh sách style theo nhóm vị trí** (bảng dưới). Mã vị trí quy về nhóm như 5.7, cộng thêm mấy mã cũ còn trong dữ liệu: FB / WB / LWB / RWB → hậu vệ biên; DM / LDM / RDM → CDM; AM / LAM / RAM → CAM; CF / LST / RST / FW / LF / RF → ST. LM / RM là nhóm riêng "tiền vệ cánh". GK có hai style thủ môn. Mã lạ: **No style** |
+| ST3 | **Chỉ hoạt động đúng vị trí.** Style chỉ có tác dụng khi cầu thủ đá ở vị trí có style đó trong danh sách, tức vị trí của ô trong đội hình (vị trí HLV đặt), không phải vị trí chính của thẻ. Ở vị trí khác anh ta đá như No style, và giao diện hiện style mờ: "Không hoạt động ở vị trí X". Ví dụ: Loki (Tiền đạo cắm) chỉ có style ở ST, mất style khi đá SS hoặc LW; Dario (Máy quét) có style cả ở CB lẫn CDM |
+| ST4 | **Gán style** (seed, và server khi cột còn NULL). (1) `playStyle` trong JSON thắng, kể cả `"none"`. (2) Còn lại: lấy vị trí chính (rating cao nhất, hoà thì cái đứng trước) và danh sách style của nhóm đó. Mỗi style có **điểm hợp** = trung bình có trọng số các chỉ số ở ST5 (thang 0–99). So với **mức điển hình của vị trí** (`PLAYER_STYLE_FIT_BASELINE`: điểm hợp trung bình của các cầu thủ có cùng vị trí chính trong league.json, đo ngày 2026-12-21; LM / RM và SS chưa có cầu thủ riêng nên mượn số của W, CAM, ST). Lý do: cầu thủ cùng vị trí có hình dạng chỉ số giống nhau. So điểm tuyệt đối thì cả 12 trung vệ đều ra Máy quét và cả 6 CAM đều ra Kiến tạo sáng tạo; so với mức điển hình thì trung vệ chuyền tốt hơn các trung vệ khác mới nghiêng về Build Up. Bốc thăm với trọng số `w = e^((độ hơn − độ hơn lớn nhất) / 2,5)`, với độ hơn = điểm hợp − mức điển hình. Hơn 2,5 điểm thì khả năng gấp ~2,7 lần, hơn 5 điểm thì gấp ~7,4 lần. Vậy style hợp nhất **có khả năng cao nhất, không chắc chắn**. Số ngẫu nhiên cố định theo danh tính (FNV-1a của `identityKey + ":play-style"`), nên cùng một cầu thủ luôn ra cùng style ở mọi lần seed. (3) Seed ghi `COALESCE(giá trị JSON, giá trị đang lưu, giá trị suy ra)`: JSON ghi đè, còn giá trị admin đã sửa trong DB thì seed giữ nguyên. (4) Server đọc qua `resolvePlayerStyle`: giá trị lưu hợp lệ thì dùng; `none` là không style; NULL hoặc giá trị lạ thì suy ra như bước (2), cùng công thức với seed (có test đối chiếu) |
+| ST5 | **Chỉ số quyết định** mức hợp (ST4) và cũng là chỉ số quyết định làm tốt hay kém ở phase B: mỗi hệ số hành vi m của style tác dụng thành `1 + (m − 1) × e`, với `e = 0,5 + 0,5 × clamp((điểm hợp − 50) / 40, 0, 1)`. Người hợp style (điểm 90) làm đủ mức, người không hợp (≤ 50) chỉ làm một nửa. Mọi hiệu ứng chỉ là xác suất / trọng số cộng vào cơ chế sẵn có; việc thành hay hỏng vẫn do chỉ số và tình huống quyết định |
+| ST6 | **Cầu thủ đặc biệt** (ghi thẳng trong `special_player.json`): Loki **Tiền đạo cắm** (tốc độ 99, tăng tốc 99, dứt điểm 96: chạy sau lưng hậu vệ), Isagi Yoichi **Băng khoảng trống** (CAM / SS, nhận thức tấn công 99, thể lực 92: xâm nhập vòng cấm), Oren Kastell **Thủ môn giữ khung** (phản xạ 96, bắt dính 95, đổ người 93: chuyên cứu thua, Iron Grip, ít mạo hiểm), Dario Brask **Máy quét** (CB / CDM, Tank Tackle), Tiago Marlen **Hậu vệ biên tấn công** (Arc Cross, chồng biên), Caio Venturim **Tiền đạo cánh săn bàn** (Crescent Shot: bó vào trong sút má ngoài) |
+| ST7 | **Vị trí SS (tiền đạo lùi / hộ công).** SS đã có trong enum vị trí, danh sách vị trí đội hình của server, trọng số OVR (dứt điểm .25, nhận thức tấn công .22, rê .18, kỹ thuật .14, chuyền ngắn .11, tốc độ .10) và ô chọn vị trí trên web (ô tiền đạo cao: CAM / SS; thấp hơn: ST / SS). Bổ sung: (1) seed cho cầu thủ ST / CAM hợp làm hộ công thêm **SS phụ**. Điểm hợp SS = tầm nhìn .3 + rê .3 + dứt điểm .25 + nhận thức tấn công .15. Khả năng được SS = clamp((điểm − 82) / 12, 0, 0,75), bốc theo danh tính; rating = 0,90 + 0,07 × clamp((điểm − 80) / 15, 0, 1), làm tròn 0,01 (0,90–0,97). Với dữ liệu hiện tại: điểm của 12 ST / CAM là 84–88, nên 4 người được SS. JSON đã có SS thì giữ nguyên. Thẻ người chơi đang có của cầu thủ đó được thêm SS (chỉ thêm, không xoá gì). (2) Trang đội hình tính SS ↔ ST / CF / CAM là "gần đúng" (0,88), như CM ↔ CDM. (3) Engine: SS vẫn là vai trò ST (5.7). Phase B neo SS sâu hơn ST ~6 đv, và hành vi theo style của SS |
+| ST8 | **Giao diện.** Mọi thẻ cầu thủ có huy hiệu style "Tên Việt · English", gồm danh sách Đội hình, bảng xếp đội hình, kết quả gacha và phần thưởng (điểm danh, story). Hồ sơ cầu thủ có khối style: đặc trưng, điểm mạnh, điểm yếu, hợp với, các vị trí style hoạt động. Ô xếp đội hình hiện style mờ khi vị trí của ô không có style đó. API trả `playStyle` (khoá hoặc null) và `playStyleName` cho thẻ của người chơi (`/players`), cầu thủ theo CLB (`/reference`), kết quả gacha, thưởng điểm danh và thưởng story |
+
+**Nhóm vị trí và style** (ST2):
+
+| Nhóm | Mã vị trí | Style |
+|---|---|---|
+| Trung vệ | CB, LCB, RCB, SW | Trung vệ triển khai · Build Up, Máy quét · The Destroyer |
+| Hậu vệ biên | LB, RB, LWB, RWB, WB, FB | Hậu vệ biên tấn công · Offensive Fullback, Hậu vệ biên phòng ngự · Defensive Fullback, Hậu vệ biên dứt điểm · Full-back Finisher |
+| Tiền vệ phòng ngự | CDM, DM, LDM, RDM | Máy quét · The Destroyer, Mỏ neo · Anchor Man, Nhạc trưởng · Orchestrator |
+| Tiền vệ trung tâm | CM, LCM, RCM | Con thoi · Box-to-Box, Nhạc trưởng · Orchestrator |
+| Tiền vệ tấn công | CAM, AM, LAM, RAM | Băng khoảng trống · Hole Player, Kiến tạo sáng tạo · Creative Playmaker |
+| Tiền đạo cánh | LW, RW, W | Tiền đạo cánh săn bàn · Prolific Winger, Cánh tự do · Roaming Flank, Kiến tạo sáng tạo · Creative Playmaker, Chuyên gia tạt · Cross Specialist |
+| Tiền vệ cánh | LM, RM | Cánh tự do · Roaming Flank, Chuyên gia tạt · Cross Specialist, Kiến tạo sáng tạo · Creative Playmaker, Băng khoảng trống · Hole Player |
+| Tiền đạo | ST, CF, LST, RST, FW, LF, RF | Tiền đạo cắm · Goal Poacher, Tiền đạo mục tiêu · Target Man, Cáo vòng cấm · Fox in the Box, Chạy chỗ nghi binh · Dummy Runner, Tiền đạo lùi sâu · Deep-Lying Forward |
+| Hộ công | SS | Băng khoảng trống · Hole Player, Kiến tạo sáng tạo · Creative Playmaker, Chạy chỗ nghi binh · Dummy Runner, Tiền đạo lùi sâu · Deep-Lying Forward |
+| Thủ môn | GK | Thủ môn dâng cao · Offensive Goalkeeper, Thủ môn giữ khung · Defensive Goalkeeper |
+
+**Quyết định cần người dùng xác nhận:**
+- Danh sách của người dùng không có LM / RM. Ảnh đặc tả cho Roaming Flank, Cross Specialist và Hole Player dùng ở RMF / LMF; Creative Playmaker dùng ở "cánh". Prolific Winger chỉ dùng ở RWF / LWF.
+- Người dùng chốt ngày 2026-12-21: LM / RM như trên (đúng); **SS: Hole Player, Creative Playmaker, Dummy Runner, Deep-Lying Forward** (không có Goal Poacher); **CDM: Destroyer, Anchor Man, Orchestrator** (không có Box-to-Box). Mức điển hình của Orchestrator ở CDM: 79,1 (trung bình 6 CDM trong league.json, cùng cách đo với ST4).
+
+#### Đặc tả từng style
+
+Cột "Chỉ số" là các chỉ số tính điểm hợp (ST4) và mức làm tốt (ST5), với trọng số; chiều cao dùng `heightFactor` như 5.0. Cột "Hiệu ứng dự kiến (phase B)" viết theo AI profile (5.6) và cơ chế sẵn có. Hệ số × là ở mức đủ (e = 1, ST5), và chỉ khi style hoạt động (ST3).
+
+**Trung vệ**
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Trung vệ triển khai · Build Up (`build_up`) | Giữ vị trí tương đối ổn định, ưu tiên lùi nhận bóng từ GK / DM để triển khai | Thoát pressing tốt, giữ cự ly đội hình gọn, ít bỏ vị trí bừa bãi | Ít chủ động dâng cao săn bóng sớm như Destroyer | Lối chơi Kiểm soát bóng (7.7); đá cạnh một Máy quét | chuyền ngắn .35, tầm nhìn .25, chuyền bổng .20, thăng bằng .10, nhận thức phòng ngự .10 | Khi đội triển khai từ thủ môn (25.34, 26): tách rộng nhận bóng, trọng số làm điểm nhận ×1,3. passBias ×1,15, riskTaking −0,08: chuyền tiến an toàn, ít phất bừa. Khả năng bước lên áp sát người nhận giữa hai tuyến ×0,7 (giữ hàng). Chuyền vượt tuyến theo tầm nhìn |
+| Máy quét · The Destroyer (`destroyer`, ở CB) | Chủ động lao lên áp sát, tranh chấp và đuổi theo người cầm bóng quyết liệt | Phá nhịp tấn công mạnh, hợp tranh chấp thể lực, bọc lót tuyến trước | Dễ hở lưng nếu mất bóng; xếp 2 Destroyer cạnh nhau rất dễ lộ khoảng trống | Đá cạnh Build Up hoặc Anchor Man; hàng thủ dâng (Phản công nhanh, Dồn quân) | tắc bóng .35, nhận thức phòng ngự .20, thể lực .20, thăng bằng .15, tăng tốc .10 | Khả năng bước lên áp sát người nhận / người cầm bóng giữa hai tuyến ×1,5. Vào bóng sớm hơn (cửa sổ tắc ×1,15), defensiveWorkRate ×1,2. Đổi lại: khi bị qua người thì khoảng trống sau lưng do cơ chế sẵn có để lại; khả năng phạm lỗi theo TF5 (lao nhanh, từ phía sau). Không giảm cho cặp hai Máy quét: điểm yếu tự hiện ra khi cả hai cùng bước lên |
+
+**Hậu vệ biên**
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Hậu vệ biên tấn công · Offensive Fullback (`offensive_fullback`) | Dâng cao chồng biên, tạt vào vòng cấm | Thêm người ở biên, tạo 2 đánh 1 với tiền đạo cánh | Bị phản công vào khoảng trống sau lưng | Tiền đạo cánh cắt vào trong (Prolific Winger, Roaming Flank); lối chơi Tấn công biên | thể lực .30, tốc độ .25, chuyền bổng .25, tăng tốc .20 | Khả năng chồng biên (overlap, 7.2 compactness) ×1,4; đứng cao hơn khi có bóng (+4 đv). offBallRunBias ×1,3, crossBias ×1,25, defensiveWorkRate ×0,9 (về chậm hơn) |
+| Hậu vệ biên phòng ngự · Defensive Fullback (`defensive_fullback`) | Ở lại phòng ngự, cùng hai trung vệ thành hàng ba khi đội tấn công | Rest-defence chắc, ít bị phản công sau lưng | Ít đóng góp tấn công, biên bên đó thiếu người | Đá ở cánh có tiền đạo cánh bám biên (Cross Specialist); bên kia là Offensive Fullback | tắc bóng .35, nhận thức phòng ngự .35, thăng bằng .15, đánh đầu .15 | Khả năng chồng biên ×0,35, offBallRunBias ×0,6, ở lại hàng sau (rest-defence 25.34) khi đội lên, defensiveWorkRate ×1,2 |
+| Hậu vệ biên dứt điểm · Full-back Finisher (`fullback_finisher`) | Bó vào trong, xâm nhập vòng cấm và tự dứt điểm | Thêm một mũi ghi bàn bất ngờ từ tuyến dưới | Biên bị bỏ trống, phụ thuộc tiền vệ bọc lót | Đội có tiền vệ phòng ngự Mỏ neo; tiền đạo cánh bám biên | dứt điểm .30, rê .25, nhận thức tấn công .25, tăng tốc .20 | Underlap / chạy vào nửa trong ×1,4. boxInfiltrationBias +0,35 (chạy muộn vào vòng cấm, 10.3 / 25.30), shootBias ×1,2, cutInsideBias ×1,3, crossBias ×0,8 |
+
+**Tiền vệ phòng ngự** (CDM)
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Máy quét · The Destroyer (`destroyer`, ở CDM) | Đập bóng, pressing rát, thu hồi bóng; áp sát nhanh, tranh chấp và phá lối chơi đối phương ở điểm nóng | Lao lên áp sát, tranh chấp rộng | Dễ hổng khoảng trống sau lưng nếu pressing hụt; nên ghép với người giữ vị trí | Đá cạnh Nhạc trưởng hoặc Mỏ neo | tắc bóng .35, nhận thức phòng ngự .20, thể lực .20, thăng bằng .15, tăng tốc .10 | Khả năng được chọn áp sát / pressing (11.x) ×1,4, defensiveWorkRate ×1,25, stayForwardBias 0. Rời vị trí che chắn khi lao lên (nhiệm vụ DM ở 27 giảm ×0,7) nên dễ hổng sau lưng |
+| Mỏ neo · Anchor Man (`anchor_man`) | Giữ trụ, che chắn trước hàng thủ | Đứng thấp, ít dâng cao | Ít tham gia tấn công, đôi khi hơi "tù" khi cần dâng | Đá cạnh Con thoi / Máy quét; đội có hậu vệ biên dâng cao | nhận thức phòng ngự .40, tắc bóng .30, thăng bằng .20, đánh đầu .10 | Nhiệm vụ che chắn trước trung vệ (27) ×1,3; khoảng rời vị trí tối đa ×0,7. boxInfiltrationBias = 0, offBallRunBias ×0,6. Khả năng được chọn áp sát ×0,8 (không rời trục). Chuyền an toàn: passBias ×1,1, riskTaking −0,1 |
+| Nhạc trưởng · Orchestrator (`orchestrator`, ở CDM) | Điều tiết nhịp độ, triển khai bóng từ tuyến dưới; lùi sát trung vệ nhận bóng | Lùi nhận bóng, phân phối giữa các tuyến | Tranh chấp và bao quát không gian kém hơn style thủ thuần (Mỏ neo, Máy quét): khi mất bóng, khoảng trống trước hàng thủ dễ bị khai thác | Đá cạnh Máy quét hoặc Con thoi; lối chơi Kiểm soát bóng | như ở CM | Như ở CM, điểm nhận bóng thấp hơn (giữa hai trung vệ hoặc ngay trước họ khi triển khai, 26). Nhiệm vụ che chắn (27) giữ nguyên nhưng khả năng được chọn áp sát ×0,85 |
+
+**Tiền vệ trung tâm** (CM)
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Con thoi · Box-to-Box (`box_to_box`) | Di chuyển liên tục giữa hai vòng cấm, tham gia cả công lẫn thủ; chuyển trạng thái nhanh | Máy chạy giữ nhịp hai chiều | Tốn thể lực nhất; đá một mình ở trục giữa dễ lộ khoảng trống | Đá cạnh Nhạc trưởng hoặc Mỏ neo | thể lực .40, tắc bóng .20, tốc độ .15, chuyền ngắn .15, nhận thức phòng ngự .10 | offBallRunBias ×1,25, boxInfiltrationBias +0,3, defensiveWorkRate ×1,2. Chạy tham gia cả hai pha nhiều hơn (25.36 chỉ đổi người tham gia, không tăng tốc độ tối đa); thể lực hao ×1,12 (18) |
+| Nhạc trưởng · Orchestrator (`orchestrator`) | Lùi sâu nhận bóng, giữ nhịp và điều phối bóng khắp sân; triển khai bóng từ tuyến dưới | Hạt nhân kiểm soát bóng, phân phối giữa các tuyến | Cần chuyền và giữ bóng tốt; tranh chấp và bao quát không gian kém hơn style thủ thuần | Đá cạnh Con thoi / Máy quét; lối chơi Kiểm soát bóng | chuyền ngắn .35, tầm nhìn .35, chuyền bổng .20, thăng bằng .10 | Lùi xuống nhận bóng khi triển khai (điểm nhận 25.34 / 26) ×1,3. passBias ×1,2, comboBias ×1,15; đổi cánh và chuyền vượt tuyến theo tầm nhìn. boxInfiltrationBias −0,2, khả năng được chọn áp sát ×0,85 |
+
+**Tiền vệ tấn công** (CAM, và SS / LM / RM với Hole Player, Creative Playmaker)
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Băng khoảng trống · Hole Player (`hole_player`) | Chủ động băng lên phía trước bóng, khai thác khoảng trống giữa tuyến và xâm nhập vòng cấm khi đội có bóng; pressing tích cực | Dễ dùng, thêm mũi ghi bàn, hợp nhịp nhanh; như tiền đạo thứ hai | Dễ dâng quá cao nếu tuyến dưới giữ bóng kém; cần thể lực cao để về hỗ trợ | Đá cạnh tiền đạo lùi sâu (DLF) hoặc khi cần thêm người dứt điểm | nhận thức tấn công .30, thể lực .25, dứt điểm .20, tăng tốc .15, rê .10 | Khả năng chạy muộn vào vòng cấm (25.30, 10.3) ×1,5, offBallRunBias ×1,35, shootBias ×1,15, stayForwardBias +0,2. Khả năng tham gia pressing ×1,15; thể lực hao ×1,08 |
+| Kiến tạo sáng tạo · Creative Playmaker (`creative_playmaker`) | Lùi sâu hoặc dạt nhẹ tìm khoảng trống giữa tiền vệ và hậu vệ đối phương để nhận bóng; cầm bóng, rê dắt và kiến tạo | Cầm nhịp, giữ bóng, chuyền / chọc khe mở khoá hàng thủ tốt | Ít tự băng cắt nếu không có người chạy chỗ; cần chỉ số chuyền và xử lý bóng tốt | Lối chơi kiểm soát, ban bật ngắn; ghép với ST / SS chạy chỗ nhiều (Goal Poacher, Dummy Runner) | tầm nhìn .30, rê .30, chuyền ngắn .25, thăng bằng .15 | Tìm điểm nhận giữa hai tuyến (đích dời về khe giữa tuyến tiền vệ và hậu vệ đối phương). passBias ×1,15, dribbleBias ×1,1, assistBias ×1,25, flairBias +0,15; chọc khe (25.31) theo tầm nhìn. offBallRunBias ×0,8: ít chạy sau lưng. Ở cánh: dạt vào nửa trong để nhận bóng |
+
+**Tiền đạo cánh và tiền vệ cánh**
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Tiền đạo cánh săn bàn · Prolific Winger (`prolific_winger`, chỉ LW / RW) | Bám biên rộng kéo giãn hàng thủ, sẵn sàng bứt tốc dọc biên nhận bóng. Có khoảng trống ở 1/3 cuối thì bó vào trung lộ trực diện để dứt điểm hoặc cứa lòng | Thêm bàn thắng từ cánh, kéo giãn hàng thủ | Ít tạt; bị khoá chân thuận thì bế tắc | Đá cạnh hậu vệ biên tấn công (chồng biên); đá cánh ngược chân (cắt vào chân thuận) | tốc độ .25, tăng tốc .20, rê .25, dứt điểm .30 | Giữ độ rộng khi chưa vào 1/3 cuối (7.6 W ×1,2). Ở 1/3 cuối có khoảng trống: cutInsideBias ×1,4 (Q4 cắt vào chân thuận, 25.33), shootBias ×1,2, cú cứa lòng về cột xa khi chân thuận ở phía trong. crossBias ×0,85 |
+| Cánh tự do · Roaming Flank (`roaming_flank`) | Xuất phát ở biên nhưng sớm chạy cong vào half-space ngay từ giai đoạn triển khai | Phối hợp, kiến tạo, dâng cao như tiền đạo thứ hai | Biên bị bỏ trống nếu hậu vệ biên không dâng | Hậu vệ biên tấn công chồng biên; tiền đạo lùi sâu | tầm nhìn .30, chuyền ngắn .25, rê .25, nhận thức tấn công .20 | Đích di chuyển khi có bóng dời vào nửa trong 6–8 đv ngay từ triển khai (đi ngược 7.6). comboBias ×1,2, assistBias ×1,15, offBallRunBias ×1,15, crossBias ×0,75, dribbleBias ×0,9 dọc biên |
+| Kiến tạo sáng tạo · Creative Playmaker (`creative_playmaker`, ở cánh) | Như ở CAM nhưng xuất phát từ cánh: dạt vào trong tìm khe giữa tuyến, cầm bóng, kiến tạo | Mở khoá trung lộ từ cánh | Ít bám biên, ít tạt | Hậu vệ biên tấn công; tiền đạo chạy chỗ | tầm nhìn .30, rê .30, chuyền ngắn .25, thăng bằng .15 | Như bảng trên; đích dời vào nửa trong 4–6 đv khi đội có bóng ở nửa sân đối phương |
+| Chuyên gia tạt · Cross Specialist (`cross_specialist`) | Luôn giữ vị trí sát đường biên dọc để mở rộng tối đa; chờ thời cơ tạt chuẩn vào vòng cấm, hiếm khi tự bó vào trong | Quả tạt chất lượng cho tiền đạo mục tiêu | Dễ đoán; ít dứt điểm | Tiền đạo mục tiêu / Cáo vòng cấm; lối chơi Tấn công biên | chuyền bổng .50, tốc độ .20, thể lực .15, tăng tốc .15 | Giữ sát biên (7.6 W ×1,4, không bị kéo vào trong). crossBias ×1,5 (WG3: quả tạt sớm bị trừ ít như người thích tạt), cutInsideBias ×0,5. Chất lượng quả tạt theo chuyền bổng (LP1) như cũ |
+| Băng khoảng trống · Hole Player (`hole_player`, ở LM / RM) | Từ cánh băng vào khoảng trống và vòng cấm khi đội có bóng | Thêm người vào vòng cấm ở cột xa | Biên trống khi mất bóng | Tiền đạo cánh / hậu vệ biên bám biên bên kia | như ở CAM | Như ở CAM; được chọn vào vòng cấm khi tạt ở cánh xa (7.6 trọng số W +0,1) ×1,4 |
+
+**Tiền đạo** (ST, và SS)
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Tiền đạo cắm · Goal Poacher (`goal_poacher`) | Dâng cao ngang hàng thủ cuối, chờ chọc khe phá bẫy việt vị | Đá trực diện, dễ có pha đối mặt | Dễ việt vị; ít tham gia triển khai | Kiến tạo sáng tạo, Nhạc trưởng, tiền đạo lùi sâu | tốc độ .30, tăng tốc .25, dứt điểm .30, nhận thức tấn công .15 | Đứng sát vạch việt vị (14). Khả năng chạy sau lưng (25.30 / 25.31) ×1,4, stayForwardBias +0,3, defensiveWorkRate ×0,75. Mất nhịp chạy nhiều hơn nên việt vị nhiều hơn (theo nhận thức tấn công) |
+| Tiền đạo mục tiêu · Target Man (`target_man`) | Tì đè, làm tường, là đích đến của bóng dài và bóng bổng | Thắng tranh chấp trên không, giữ bóng cho đồng đội lên | Chậm, ít chạy sau lưng | Lối chơi Bóng dài; Chuyên gia tạt; Băng khoảng trống chạy quanh | đánh đầu .30, bật nhảy .20, thăng bằng .25, dứt điểm .10, chiều cao .15 | Trọng số làm đích của bóng dài / bóng bổng / tạt ×1,4. Giữ bóng, nhả lại (comboBias ×1,15, passBias ×1,1), dribbleBias ×0,8. Tranh chấp trên không theo đánh đầu / bật nhảy / thăng bằng như cũ (không cộng thẳng) |
+| Cáo vòng cấm · Fox in the Box (`fox_in_the_box`) | Luôn có mặt trong vòng cấm, chờ bóng bật ra, dứt điểm một chạm | Bàn thắng từ bóng hai, đá bồi | Ít tham gia lối chơi, ít chạy sau lưng | Đội tạt nhiều, sút xa nhiều | dứt điểm .45, nhận thức tấn công .35, thăng bằng .10, đánh đầu .10 | Ưu tiên vị trí trong vòng cấm (7.6: luôn được tính một người giữ vị trí trong vòng cấm khi bóng ≤ 34 đv). Đá bồi / một chạm (S4 ở 25) ưu tiên +, shootBias ×1,2, chạy sau lưng ×0,7, passBias ×0,85 |
+| Chạy chỗ nghi binh · Dummy Runner (`dummy_runner`) | Chạy chéo, kéo giãn trung vệ, mở khoảng trống cho đồng đội | Tạo khoảng trống cho người khác | Khó thuần, dễ "chạy loãng quang" nếu thiếu người tận dụng | Băng khoảng trống, Kiến tạo sáng tạo, Prolific Winger cắt vào | thể lực .30, tốc độ .20, tăng tốc .15, nhận thức tấn công .25, tầm nhìn .10 | Chạy chéo kéo người (10.x) ×1,4; trung vệ kèm anh ta bị kéo theo theo kèm người sẵn có. Đường chuyền tới anh ta ×0,85 (là mồi), offBallRunBias ×1,3, thể lực hao ×1,06 |
+| Tiền đạo lùi sâu · Deep-Lying Forward (`deep_lying_forward`) | Lùi về nhận bóng, làm tường và phối hợp mở khoá hàng thủ | Nối tuyến, kéo trung vệ ra khỏi vị trí | Ít cầm bóng trực diện | Tiền đạo cắm, Băng khoảng trống | chuyền ngắn .30, tầm nhìn .30, thăng bằng .20, rê .20 | Đích khi có bóng lùi sâu ~8 đv (vào khe giữa tuyến), comboBias ×1,3, assistBias ×1,2, passBias ×1,15, shootBias ×0,9 |
+| Kiến tạo sáng tạo / Băng khoảng trống (ở SS) | Như bảng tiền vệ tấn công | | | | | Như bảng tiền vệ tấn công, neo SS (ST7) |
+
+**Thủ môn**
+
+Điểm móc phase B là các cơ chế thủ môn có sẵn:
+- 11.3: vị trí đứng; "chưa có sweeper keeper".
+- 25.21 / 25.33 WG5:
+  - G5 quét bóng chọc khe: `KEEPER_SWEEP_BALANCE`, `match-keeper-claim.util.ts`: maxDepth 24, halfWidth 27, chance 0,86;
+  - A6 / G4 bắt / đấm bóng bổng: `KEEPER_CLAIM_BALANCE`.
+- 25.15 / G6: ra khép góc khi đối mặt; S1 dự đoán thủ môn lao ~6 đv/s, tối đa ~12 đv.
+- Mục 15: cứu thua theo phản xạ / đổ người, cú lốp khi thủ môn ra xa.
+- Iron Grip IG7: lao ra bắt bóng bổng / trước tiền đạo.
+
+AI và engine cùng dùng một công thức (WG2), nên hệ số đặt ở `match-keeper-claim.util.ts` là cả hai cùng thấy.
+
+| Style | Đặc trưng | Điểm mạnh | Điểm yếu | Hợp với | Chỉ số | Hiệu ứng dự kiến (phase B) |
+|---|---|---|---|---|---|---|
+| Thủ môn dâng cao · Offensive Goalkeeper (`offensive_goalkeeper`) | Dâng cao, chủ động băng ra ngoài vòng cấm quét bóng, khép góc nhanh | Bắt chọc khe sau lưng hàng thủ rất tốt, hỗ trợ bọc lót tốt | Dễ bị phạt bởi các pha chip shot / lốp bóng nếu dâng quá cao | Pressing tầm cao, đội hình dâng cao, kiểm soát thế trận: lối chơi HLV Phản công nhanh, Dồn quân, Kiểm soát bóng (7.7); `defensiveDepth` cao, high_line | tốc độ .25, tăng tốc .25, tầm với .25, nhận thức phòng ngự .25 | Vị trí đứng (11.3) cao hơn: +2 đv khi đội có bóng, +1,5 đv khi hàng thủ dâng (defensiveLine > 0,6). Quét bóng G5: vùng của thủ môn sâu ×1,25 (24 → 30 đv, ra cả ngoài vòng cấm), khả năng 0,86 → 0,86 + 0,06 × (tốc độ − 70) / 30. Khép góc G6 nhanh hơn: tốc lao ×1,2, tối đa 12 → 14 đv. Đổi lại: khi đã ra xa, khả năng đối thủ chọn cú lốp (mục 15) ×1,3, và cú lốp qua đầu vào nhiều hơn theo khoảng cách thủ môn tới vạch. Bóng bổng A6 / G4 như cũ |
+| Thủ môn giữ khung · Defensive Goalkeeper (`defensive_goalkeeper`) | Giữ vị trí gần vạch vôi, hạn chế lao ra ngoài | An toàn, ổn định, phản xạ tốt ở các cú sút cận thành / trong vòng cấm | Dễ hở khoảng trống trước chọc khe / đối mặt 1v1, ít quét bóng chủ động | Phòng ngự thấp / trung bình, phòng ngự – phản công, ưu tiên giữ sạch lưới: lối chơi HLV Phản công bóng dài, khối thủ lùi sâu (`defensiveDepth` thấp, park_the_bus / defensive) | phản xạ .40, đổ người .30, bắt dính .30 | Đứng sát vạch (11.3: 3 → 2 đv khi có bóng). Quét bóng G5: vùng ×0,8 (24 → 19 đv), khả năng −0,08. Khép góc G6 chậm hơn: tối đa 12 → 9 đv. Cứu thua cú sút ≤ 12 m (mục 15): khả năng cứu + 0,04 × (phản xạ − 70) / 30 (tối đa +0,04; vẫn là xác suất). Cú lốp ít hiệu quả (thủ môn ít khi ra xa) |
+
+**No style:** không hệ số nào; đá đúng AI profile và chiến thuật như trước.
+
 ---
 
 ## 6. Đội hình & xếp cầu thủ vào vị trí
@@ -880,9 +1006,131 @@ counterPress      = 0.20 + 0.42D + 0.28M − 0.18CA
 - Vị trí: cột gần (6.5 đv), cột xa (7.5), chấm phạt đền (11), rìa vòng cấm (15), giữa vòng 5m50 (4.5). Mỗi vai trò có thứ tự ưu tiên riêng; DM chỉ đứng rìa vòng cấm. Mỗi người lệch ngẫu nhiên tối đa 1.5 đv quanh vị trí, nhưng luôn nằm trong vòng cấm.
 - **Đo được:** cùng một tình huống tạt, mức 10 có thêm khoảng 0,9 người lao vào vòng cấm so với mức 1. Nhưng số người **đã ở trong** vòng cấm lúc bóng tới gần như không đổi: trong khoảng 1 giây bóng bay chỉ ai đứng sát vòng cấm mới kịp vào, mà trước quả tạt người tấn công phải đứng ngang vạch việt vị, khi bóng còn ở xa thường cách khung thành ~20 đv (ngoài vòng cấm 15.7 đv). Xem 24.1-11.
 
+### 7.7 Lối chơi HLV (`playStyle`, 2026-12-21)
+
+> Yêu cầu: "có 6 style huấn luyện viên và 5 như trên ảnh và thêm overload". Overload: "dồn quân số về phía có bóng để tạo lợi thế quân số, ban bật ngắn và pressing tầm cao".
+
+| Giá trị | Nhãn UI | Đặc trưng | Điểm mạnh | Điểm yếu |
+|---|---|---|---|---|
+| `possession_game` | Kiểm soát bóng · Possession Game | Cự ly đội hình chặt, cầu thủ chủ động di chuyển nhận bóng ngắn | Dễ áp đặt thế trận, ít mất bóng oan, hợp phối hợp nhỏ | Khó xuyên phá khối lùi sâu, chuyển trạng thái hơi chậm |
+| `quick_counter` | Phản công nhanh · Quick Counter | Dâng cao, pressing cường độ cao ngay khi mất bóng, lao lên rất nhanh | Chuyển trạng thái cực gắt, trừng phạt sai lầm đối thủ | Hở sau lưng hậu vệ nếu pressing hỏng hoặc bị phá bẫy việt vị |
+| `long_ball_counter` | Phản công bóng dài · Long Ball Counter | Khối phòng ngự lùi sâu giữ cự ly, đoạt bóng là đánh thẳng vào khoảng trống | Thủ chắc trước sức ép liên tục, dễ tung đường chuyền dài cho tiền đạo tốc độ | Ít chủ động cầm bóng áp đặt ở giữa sân |
+| `out_wide` | Tấn công biên · Out Wide | Kéo giãn biên, chồng cánh, tạt / đột phá từ hai hành lang | Dễ mở khoá trung lộ, tận dụng cầu thủ chạy cánh và hậu vệ biên | Dễ bị bẻ gãy nếu đối thủ khoá chặt biên và phản trực diện |
+| `long_ball` | Bóng dài · Long Ball | Phát triển bóng trực tiếp lên tuyến trên thay vì đan lát | Bỏ qua vùng pressing giữa sân, đơn giản hoá thoát pressing | Tỉ lệ giữ bóng thấp, phụ thuộc khả năng tranh chấp / đón bóng của tiền đạo |
+| `overload` | Dồn quân · Overload | Dồn quân về phía có bóng, ban bật ngắn, pressing tầm cao | Tạo lợi thế quân số cục bộ, đoạt lại bóng ngay ở phía có bóng | Phía xa bị bỏ trống: một đường chuyển cánh nhanh là lọt; cự ly hẹp nên dễ bị kẹp |
+
+| ID | Luật |
+|---|---|
+| PS1 | **Trường mới `playStyle`** (bảng `teams.play_style`, VARCHAR NULL được, migration `1788268800000-AddTeamPlayStyle`). HLV chọn ở trang Chiến thuật và đổi được trong trận (lệnh `tactics` của 7.4). **NULL = chưa chọn: đội đá đúng như trước** (dùng `buildUpPlay` / `chanceCreation`), nên đội cũ, đội mô phỏng và baseline không đổi cho tới khi HLV chọn |
+| PS2 | **Chuẩn hoá:** không gửi trường thì giữ giá trị đang có; `null`, `""` hoặc `"none"` thì bỏ chọn (NULL); giá trị lạ thì giữ giá trị đang có |
+| PS3 | **Lối chơi thay hai ô "Xây dựng lối chơi" / "Tạo cơ hội":** khi đã chọn, profile buildUp và chanceCreation của 7.2 lấy từ lối chơi (bảng PS4). Các thanh trượt còn lại (nhịp độ, độ sâu, độ rộng, số người vào vòng cấm, phạt góc, đá phạt) vẫn là tinh chỉnh **cộng lên trên**: lối chơi chỉ thêm độ lệch, không khoá thanh trượt nào |
+| PS4 | **Profile và độ lệch** (bảng dưới): cộng vào công thức 7.2 sau khi tính từ thanh trượt, rồi clamp 0–1 |
+| PS5 | **Mọi tác động là trọng số / xác suất, chỉ số cầu thủ quyết định độ chuẩn** (luật chung): lối chơi cộng điểm cho một phương án (thang 0–100 của mục 26), vẫn có nhiễu ngẫu nhiên nên không phương án nào bị ép hay bị cấm; việc thực hiện (chuyền tới, tạt trúng, không chiến, đua bóng) vẫn do các mô hình cũ theo chỉ số. Điểm cộng còn nhân với "độ hợp" của cầu thủ (Q ở PS7) |
+| PS6 | **Cửa sổ vừa đoạt bóng** = `possessionTicks ≤ 7` (như `isTransition`). **Đoạt bóng cao** = lúc đó bóng ở nửa sân đối phương; **đoạt bóng sâu** = bóng ở nửa sân nhà |
+| PS7 | **Điểm cộng cho phương án** (`scoreTeamRules`, mã trong `buildUpCodes`): bảng PS7 |
+| PS8 | **Vị trí khi có bóng** (người không bóng đang giữ đội hình, cùng điều kiện với độ rộng tấn công 7.6: không áp cho người chạy chỗ, người nhận, người chạy vào vòng cấm): bảng PS8 |
+| PS9 | **Phòng ngự** chỉ qua độ lệch của PS4 (hàng thủ, pressing, phản pressing, độ dồn về phía bóng). AI phòng ngự có sẵn làm phần còn lại, nên điểm yếu (Quick Counter hở sau lưng, Overload hở phía xa) tự hiện ra |
+| PS10 | **Đội mới** (`POST /api/v1/teams`, phần lập CLB) nhận lối chơi mặc định PS12. Đội tạo trước đó giữ NULL |
+| PS11 | **Đo:** `npm run sim:batch -- --styles a,b` (đội nhà a, đội khách b; `none` = chưa chọn; `mix` = chia đều 6 lối chơi), `--style-matrix N` (mỗi cặp lối chơi gặp nhau N trận mỗi sân, hai đội cùng sức mạnh). Báo cáo có chỉ số đặc trưng theo lối chơi và ma trận thắng. Mục tiêu: mỗi lối chơi nhận ra được ở chỉ số đặc trưng của nó; mọi cặp 35–65 % (hoà chia đôi); batch không chọn lối chơi giống hệt baseline (hash) |
+| PS12 | **Mặc định cho đội mới: `possession_game`** (`NEW_TEAM_PLAY_STYLE`). Lý do: cùng Long Ball có điểm cao nhất trong ma trận (0,538), giữ bóng nhiều nhất và chuyền an toàn nhất (0,54 / 87 %), nên HLV mới xem trận dễ hiểu; đổi lối chơi chỉ một cú bấm ở trang Chiến thuật |
+
+**PS4 – profile (buildUp / chanceCreation) và độ lệch** (tấn công: width, playersInBox; phòng ngự: defensiveLine, pressingIntensity, counterPress, compactness). Hệ số chuyền legacy `pass` của 7.2 cũng lấy theo lối chơi (cột "pass"):
+
+| Lối chơi | buildUp: directness / tempo / compactness / risk / shooting / dribbling | chanceCreation (cùng thứ tự) | pass | Tấn công Δ | Phòng ngự Δ |
+|---|---|---|---|---|---|
+| possession_game | 0.08 / 0.40 / 0.92 / 0.22 / 0.34 / 0.50 | 0.20 / 0.45 / 0.85 / 0.30 / 0.38 / 0.52 | 72 | width −0.04 | line +0.06, press +0.04, counterPress +0.12, compact +0.04 |
+| quick_counter | 0.85 / 1.00 / 0.40 / 0.72 / 0.70 / 0.66 | 0.90 / 1.00 / 0.36 / 0.78 / 0.72 / 0.70 | 40 | box +0.08 | line +0.32, press +0.30, counterPress +0.35, compact +0.04 |
+| long_ball_counter | 0.95 / 0.80 / 0.30 / 0.60 / 0.66 / 0.50 | 0.92 / 0.90 / 0.30 / 0.66 / 0.70 / 0.56 | 34 | — | line −0.24, press −0.14, counterPress −0.24, compact +0.22 |
+| out_wide | 0.45 / 0.55 / 0.30 / 0.45 / 0.42 / 0.60 | 0.50 / 0.60 / 0.25 / 0.50 / 0.40 / 0.62 | 50 | width +0.45, box +0.20 | compact −0.06 |
+| long_ball | 1.00 / 0.68 / 0.24 / 0.64 / 0.58 / 0.28 | 0.90 / 0.66 / 0.30 / 0.60 / 0.60 / 0.32 | 30 | width +0.06, box +0.12 | line −0.04, press −0.04, counterPress −0.08 |
+| overload | 0.30 / 0.62 / 0.98 / 0.42 / 0.46 / 0.56 | 0.32 / 0.66 / 0.95 / 0.50 / 0.50 / 0.58 | 62 | width −0.24, box +0.04 | line +0.10, press +0.26, counterPress +0.28, compact +0.22 |
+
+Khi có lối chơi, phần giảm counterPress của `counter_attack` (7.2, −0.18·CA) không áp nữa: ô chọn đó đã được lối chơi thay.
+
+**PS7 – điểm cộng cho phương án.** Q(chỉ số) = clamp((giá trị − 55) / 40, 0, 1) (55 → 0, 95 → 1). "Chuyền bổng" = long / lob / switch (không tính tạt); "về phía trước" = tiến ≥ 8 m. Mỗi phương án nhận nhiều nhất một mã lối chơi, cộng thêm vào các luật mục 26 của nó.
+
+| Mã | Lối chơi | Khi nào | Điểm |
+|---|---|---|---|
+| PG1 | Possession | Chuyền sệt ≤ 22 m, khả năng tới ≥ 0,7, người nhận không bị kèm sát (≥ 3 đv) | +(4 + 5 × Q(lowPass 0,6 + vision 0,4) của người chuyền) |
+| PG2 | Possession | Chuyền giữ bóng (tiến ≤ 2 m, không bổng), khả năng tới ≥ 0,8, khi bị áp sát (≥ 0,3) | +6 |
+| PG3 | Possession | Chuyền về phía trước khả năng tới < 0,55 mà không tạo cơ hội (expectedChanceXg < 0,08) | −8 × (1 − khả năng tới) |
+| PG4 | Possession | Chuyền bổng ≥ 28 m | −7 |
+| QC1 | Quick Counter | Cửa sổ vừa đoạt bóng: chuyền về phía trước, hoặc dẫn bóng tiến lên | đoạt bóng cao: +(5 + 6 × Q(speed 0,5 + acceleration 0,5) của người nhận / người dẫn); đoạt bóng sâu: một nửa |
+| LC1 | Long Ball Counter | Cửa sổ vừa đoạt bóng sâu: chuyền bổng / lob / chọc khe tiến ≥ 18 m tới ST / W / CAM có khoảng trống (≥ 5 đv) hoặc đang chạy chỗ | +(4 + 6 × Q(tốc độ người nhận)) × (0,5 + 0,5 × Q(loftedPass 0,6 + vision 0,4 của người chuyền)) |
+| OW1 | Out Wide | Ngoài 1/3 sân nhà: chuyền ra biên (điểm nhận cách trục ≥ 24 đv) | +(4 + 4 × Q(dribbling 0,5 + speed 0,5) của người nhận) |
+| OW2 | Out Wide | Tạt từ biên (người tạt cách trục ≥ 18 đv) | +(8 + 6 × Q(loftedPass người tạt)) × (0,6 + 0,4 × Q(heading tốt nhất trong vòng cấm)) |
+| OW3 | Out Wide | 1/3 cuối: chuyền sệt vào trung lộ (cách trục < 12 đv) mà không tạo cơ hội | −2 |
+| LB1 | Long Ball | Ngoài 1/3 cuối: chuyền bổng hoặc chọc khe dài ≥ 28 m, tiến ≥ 20 m, tới ST / W / CAM | +(12 + 10 × Q(heading 0,45 + jumping 0,35 + balance 0,2) của người nhận) × (0,6 + 0,4 × Q(loftedPass người chuyền)) |
+| LB2 | Long Ball | 1/3 sân nhà: chuyền sệt ≤ 22 m cho GK / CB / FB / DM / CM (đan lát ở tuyến dưới) | −5, bị áp sát (≥ 0,25) −8 |
+| OV1 | Overload | Chuyền sệt ≤ 16 m cho người cùng phía (lệch ngang ≤ 14 đv) | +(2 + 3 × Q(lowPass 0,6 + vision 0,4)); bật tường (one_two) thêm +2 |
+| OV2 | Overload | "Dồn để cô lập": ≥ 4 đồng đội trong 22 đv quanh người cầm bóng, chuyền sang tiền đạo cánh phía xa có khoảng trống (≥ 6 đv) | +(5 + 5 × Q(dribbling 0,5 + speed 0,5) của người nhận) × (0,6 + 0,4 × Q(loftedPass 0,6 + vision 0,4 của người chuyền)) |
+
+**PS7b – cổng chuyền thẳng của mục 26** (GK / CB / FB chuyền vượt ≥ 2 tuyến, phạt `directPassPenalty`, bị loại nếu không hơn đường chuyền ngắn tốt nhất 10 điểm; phạt U8 cho bóng dài). Lối chơi bóng dài **nới cổng**, không bỏ cổng:
+
+| Lối chơi | Khi nào | Phạt chuyền thẳng | Ngưỡng hơn đường ngắn | Phạt U8 |
+|---|---|---|---|---|
+| long_ball | luôn | × 0,15 | 10 − 24 = −14 | × 0,2 |
+| long_ball_counter | cửa sổ vừa đoạt bóng sâu | × 0,4 | 10 − 14 = −4 | × 0,4 |
+
+**PS8 – vị trí khi có bóng** (A = Q(attackAwareness): cầu thủ đọc trận tốt làm đủ hơn):
+
+| Lối chơi | Ai | Dời đích |
+|---|---|---|
+| overload | Mọi người không bóng trừ GK / CB; tiền đạo cánh phía xa **đứng yên** (người nhận của OV2) | Theo trục ngang về phía bóng (0,5 + 0,2 A) × (khoảng lệch − 8 đv), chỉ khi đích lệch bóng > 8 đv |
+| possession_game | Mọi người không bóng trừ GK / CB, đích cách bóng > 22 đv | Kéo về phía bóng (0,25 + 0,15 A) × (khoảng cách − 22) |
+| long_ball | CM / CAM / W khi bóng ở nửa sân nhà | Lên phía trước (4 + 3 A) đv, không vượt tiền đạo cao nhất (giữ cách 3 đv) |
+
+**Đo được** (2026-12-21, trận 4 phút, `--workers 2`).
+
+`npm run sim:batch -- --style-matrix 10 --no-compare`: 360 trận, mỗi cặp lối chơi 20 trận (10 mỗi sân), hai đội cùng sức mạnh, chiến thuật mặc định. Chỉ số / đội / trận; **đậm** = chỉ số đặc trưng của lối chơi đó (cao hoặc thấp nhất trong 6):
+
+| Lối chơi | Điểm | Bàn / thủng | Giữ bóng | Chuyền thành công | Bóng dài | Tạt | Hàng thủ khi đối thủ ở nửa sân họ (m) | Đoạt bóng cao | Đoạt → sút (lần / giây trận) | Người phía bóng | Độ rộng (m) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| possession_game | 0,550 | 1,03 / 0,94 | **0,540** | **0,867** | 0,117 | 1,87 | 39,1 | 3,79 | 3,50 / **165,9 (chậm nhất)** | 6,06 | 10,3 |
+| quick_counter | 0,475 | 0,98 / 0,97 | 0,485 | 0,801 | 0,217 | 2,34 | **41,4** | **4,50** | **4,19** / 149,4 | 5,92 | 10,9 |
+| long_ball_counter | 0,467 | 0,94 / 1,08 | 0,483 | 0,799 | 0,244 | 2,11 | **35,9** | 3,94 | 3,83 / **142,6** | 5,92 | 10,7 |
+| out_wide | 0,508 | 0,96 / 0,88 | 0,511 | 0,815 | 0,220 | **2,44** | 39,1 | 4,23 | 3,48 / 149,2 | 5,92 | **11,9** |
+| long_ball | 0,496 | 0,92 / 1,00 | **0,478** | **0,771** | **0,289** | 2,18 | 37,9 | 4,15 | 3,59 / 143,3 | 5,85 | 11,0 |
+| overload | 0,504 | 0,93 / 0,89 | 0,503 | 0,847 | 0,151 | **1,58** | 39,3 | 3,98 | 3,82 / 157,2 | **6,28** | **9,9** |
+
+Để so, đội không chọn lối chơi (`--styles mix,none`, 120 trận, đối thủ của 6 lối chơi, sức mạnh và chiến thuật như batch thường): giữ bóng 0,50, chuyền 0,825, bóng dài 0,21, tạt 2,2, hàng thủ (mọi lúc) 31,9 m, người phía bóng 5,9, rộng 11,2 m.
+
+Ma trận (điểm của hàng gặp cột, thắng 1, hoà 0,5): mọi cặp nằm trong 0,35–0,65.
+
+| | possession | quick counter | lb counter | out wide | long ball | overload |
+|---|---|---|---|---|---|---|
+| possession_game | – | 0,600 | 0,500 | 0,625 | 0,500 | 0,575 |
+| quick_counter | 0,400 | – | 0,525 | 0,475 | 0,450 | 0,500 |
+| long_ball_counter | 0,500 | 0,475 | – | 0,525 | 0,350 | 0,450 |
+| out_wide | 0,375 | 0,525 | 0,475 | – | 0,575 | 0,600 |
+| long_ball | 0,500 | 0,550 | 0,650 | 0,425 | – | 0,350 |
+| overload | 0,425 | 0,500 | 0,550 | 0,400 | 0,650 | – |
+
+Điểm yếu thấy trong số liệu: Quick Counter thua Long Ball (0,45: bóng dài vượt qua pressing) và Possession (0,40); Long Ball Counter thua Long Ball (0,35); Overload thua Out Wide (0,40: bị kéo giãn biên) và Possession; Out Wide thua Possession (0,375). Chưa thấy trong kết quả: Possession gặp Long Ball Counter vẫn 0,50 (điểm yếu "khó xuyên phá khối lùi sâu"), Long Ball Counter gặp Quick Counter 0,475 (hàng thủ cao của Quick Counter chưa bị trừng phạt). Mỗi ô là 20 trận nên sai số khoảng ±0,11.
+
+Batch thường (200 trận, seed 20261216, sức mạnh lệch nhau, nửa số trận chiến thuật ngẫu nhiên):
+
+| Lệnh | Bàn / trận | Cú sút / đội | Chuyền | Hoà | Thẻ đỏ | Ghi chú |
+|---|---|---|---|---|---|---|
+| `npm run sim:batch` (không lối chơi) | 2,040 | 4,74 | 0,820 | 0,295 | 0,040 | **Hash mọi trận giống hệt baseline** (PS1) |
+| `npm run sim:batch -- --styles mix,mix` | 2,090 | 4,80 | 0,820 | 0,320 | 0,075 | Không thấp hơn hôm nay; lệch > 15 %: thẻ đỏ 0,04 → 0,075 (8 → 15 thẻ / 200 trận, đội pressing cao), khoảng cách sút FB 20,8 → 14,7 m (ít cú sút) |
+
+Trong batch thường Overload thấp nhất (0,425 điểm, 67 trận; ma trận cùng sức mạnh 0,504). Chưa tìm nguyên nhân, cần theo dõi khi có nhiều trận hơn.
+
 ---
 
 ## 8. Thiết kế skill cầu thủ
+
+### 8.0 Ai có skill (2026-12-21)
+
+> Yêu cầu: "các cầu thủ bình thường không 1 cầu thủ nào được có skill. skill chỉ có special player mới có".
+
+| ID | Luật |
+|---|---|
+| SP1 | **Chỉ cầu thủ special có skill.** Cầu thủ thường không bao giờ có skill: cầu thủ các giải trong seed, đội khởi đầu, cầu thủ sinh tự động của đối thủ du đấu / story. Special là: thẻ trong `special_player.json` (Loki, Isagi Yoichi, Oren Kastell, Dario Brask, Tiago Marlen, Caio Venturim), và ngôi sao của đối thủ trong story (khối ```sao, hoặc `ngoi_sao` là một thẻ special) |
+| SP2 | **Nguồn duy nhất là thẻ gốc.** Thẻ của người chơi chép skill từ thẻ gốc (`player_skills`) khi nhận (gacha, điểm danh, thưởng story `cau_thu`). Seed bỏ mọi skill của cầu thủ trong giải (`skills: []`) và đồng bộ lại `user_player_skills`. Đội sinh tự động dùng tỉ lệ skill 0; `skillRate` còn lưu trong spec của đội tạo trước ngày này bị bỏ qua, nên đội cũ cũng hết skill |
+| SP3 | **Phòng tập:** bài Skill (Thunder Shot), Magic 1v1, Lightning 1vN, Tank Tackle chỉ dành cho cầu thủ sở hữu đúng skill đó. Với cầu thủ khác nút bị mờ ("Cần skill …") và server trả lỗi 400 |
+| SP4 | **Bộ đo:** đội mô phỏng (`sim:batch`) vẫn mặc định 45 % cầu thủ có skill để đo cân bằng skill; `--skill-rate 0` đo trận giữa hai đội toàn cầu thủ thường. Đo 200 trận 4 phút (seed 20261216): có skill 2,04 bàn, 4,7 cú sút / đội; không skill **1,62 bàn**, 4,2 cú sút / đội, 0,19 bàn / cú sút. Trận thật giờ gần mức không skill, thấp hơn mục tiêu 2,2–3,2 |
 
 ### 8.1 Danh sách
 

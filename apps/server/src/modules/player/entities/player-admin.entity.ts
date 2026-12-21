@@ -111,6 +111,14 @@ export class PlayerEntity extends AbstractEntity {
   @Column({ name: "age", type: "int", nullable: true })
   age: number | null;
 
+  /**
+   * logic.md 5.10 ST1: the card's player style (player-style.util.ts key, or
+   * "none"); NULL = derived (resolveTemplatePlayStyle). VARCHAR, not ENUM.
+   * Not the coach's team play style (`teams.play_style`, 7.7).
+   */
+  @Column({ name: "play_style", type: "varchar", length: 32, nullable: true })
+  playStyle: string | null;
+
   @Column({ name: "tackle", type: "int", default: 75 })
   tackle: number;
 

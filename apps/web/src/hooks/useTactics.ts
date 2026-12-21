@@ -4,6 +4,7 @@ import { useAuth } from './useAuth';
 import type { Tactics } from '../types';
 import {
   DEFAULT_TACTICS,
+  normalizeCoachPlayStyle,
   normalizeMentality,
   normalizePlayStyle,
   normalizeTacticLevel,
@@ -69,6 +70,7 @@ export function normalizeTacticsResponse(data: RawTacticsResponse): Tactics {
     playersInBox: normalizeTacticLevel(data.playersInBox, 5, 10),
     corners: normalizeTacticLevel(data.corners, 3, 5),
     freeKicks: normalizeTacticLevel(data.freeKicks, 3, 5),
+    playStyle: normalizeCoachPlayStyle(data.playStyle),
     mode: String(data.mode ?? DEFAULT_TACTICS.mode),
     lineup: normalizeLineup(data.lineup),
     gameplay: {
@@ -125,6 +127,8 @@ export function useSaveTactics() {
           playersInBox: Number(body.playersInBox),
           corners: Number(body.corners),
           freeKicks: Number(body.freeKicks),
+          // logic.md 7.7 PS2: null clears the style.
+          playStyle: body.playStyle ?? null,
           mode: body.mode,
           lineup: Array.isArray(body.lineup)
             ? body.lineup.map((item) => ({

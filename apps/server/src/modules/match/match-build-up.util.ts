@@ -93,6 +93,11 @@ export type BuildUpPassInput = {
   directness: number;
   prefersPossession: boolean;
   hasTimedRun: boolean;
+  /**
+   * logic.md 7.7 PS7: share of the U8 long-ball penalty a coach's long-ball
+   * style keeps (missing = 1, no style).
+   */
+  longBallPenaltyScale?: number;
   /** Best completion among the other short passes / short passes to a midfielder. */
   bestShortCompletion: number;
   bestMidfieldCompletion: number;
@@ -131,7 +136,8 @@ export function evaluateBuildUpPass(input: BuildUpPassInput): BuildUpVerdict {
         -(balance.longBallPenalty + balance.longBallOutletPenalty * outlet) *
           (1.15 - input.directness * 0.9) *
           (input.zone === "launch" ? balance.longBallLaunchScale : 1) *
-          (isFreeSwitch ? 0.3 : 1),
+          (isFreeSwitch ? 0.3 : 1) *
+          (input.longBallPenaltyScale ?? 1),
         isFreeSwitch ? "U6" : "U8",
       );
     }

@@ -26,6 +26,8 @@ import { describeObjective } from "./story.objective";
 import { computeOvr } from "../player/player-progress.util";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
 import type { PlayerEntity } from "../player/entities/player-admin.entity";
+import { getTemplatePlayStyleFields } from "../player/player-template-style";
+import type { PlayerStyleKey } from "../player/player-style.util";
 
 export type StageStatus = "locked" | "open" | "retry" | "cleared";
 
@@ -76,6 +78,20 @@ export type StoryStarCard = {
   source: "story" | "player";
 };
 
+/** logic.md 1.8 S13: the special player a stage gives on its first clear. */
+export type StoryRewardPlayerView = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  /** logic.md 5.10 ST8: his player style (null = No style or unknown player). */
+  playStyle: PlayerStyleKey | null;
+  playStyleName: string | null;
+  /** False when no template player has this name (the stage still plays). */
+  available: boolean;
+};
+
 export type StoryStageView = {
   stageKey: string;
   index: number;
@@ -90,6 +106,7 @@ export type StoryStageView = {
   objective: string[];
   reward: number;
   card: string | null;
+  rewardPlayer: StoryRewardPlayerView | null;
   opponent: {
     name: string;
     strength: number;
@@ -118,8 +135,6 @@ export type StoryView = {
   chapters: StoryChapterView[];
   issues: StoryIssue[];
 };
-
-const STORY_SKILL_RATE = 0.2;
 
 @Injectable()
 export class GameModesService {
@@ -212,7 +227,6 @@ export class GameModesService {
       seed: spec.seed,
       spec: {
         strength: spec.strength,
-        skillRate: spec.skillRate,
         countrySlug: spec.countrySlug,
         formation: null,
         stars: [],
@@ -225,18 +239,20 @@ export class GameModesService {
   async getStory(teamId: number, user: AuthUser): Promise<StoryView> {
     const team = await this.assertOwnTeam(teamId, user);
     const catalogue = loadStoryCatalogue();
-    const templateStarNames = [
-      ...new Set(
-        catalogue.chapters.flatMap((chapter) =>
-          chapter.stages.flatMap((stage) => (stage.opponent.kind === "generated" ? stage.opponent.stars : [])),
-        ),
-      ),
+    const allStages = catalogue.chapters.flatMap((chapter) => chapter.stages);
+    const templateNames = [
+      ...new Set([
+        ...allStages.flatMap((stage) => (stage.opponent.kind === "generated" ? stage.opponent.stars : [])),
+        // S13: the reward players are template players too.
+        ...allStages.flatMap((stage) => (stage.rewardPlayer ? [stage.rewardPlayer] : [])),
+      ]),
     ];
-    const [campains, templateStars] = await Promise.all([
+    const [campains, templatePlayers] = await Promise.all([
       this.repository.getModeCampains(teamId, "story"),
-      this.repository.findPlayersByNames(templateStarNames),
+      this.repository.findPlayersByNames(templateNames),
     ]);
-    const playerByName = new Map(templateStars.map((player) => [player.name, player]));
+    const playerByName = new Map(templatePlayers.map((player) => [player.name, player]));
+    const issues = [...catalogue.issues, ...findMissingRewardPlayers(catalogue.chapters, playerByName)];
     // logic.md 1.9 OB7: {hlv} is the manager's name ("Huy" when unset).
     const fill = (text: string) =>
       fillStoryPlaceholders(text, { teamName: team.teamName, managerName: team.managerName });
@@ -260,7 +276,7 @@ export class GameModesService {
         stages,
       });
     });
-    return { sample: catalogue.sample, chapters, issues: catalogue.issues };
+    return { sample: catalogue.sample, chapters, issues };
   }
 
   /** Opens a story chapter for a team (idempotent; new stages in story.md are added). */
@@ -316,7 +332,6 @@ export class GameModesService {
         seed: spec.seed,
         spec: {
           strength: spec.strength,
-          skillRate: spec.skillRate,
           countrySlug: spec.countrySlug,
           formation: null,
           stars: [],
@@ -328,7 +343,6 @@ export class GameModesService {
     const country = countryBySlug.get(opponent.countrySlug);
     const spec: GeneratedTeamSpec = {
       strength: opponent.strength,
-      skillRate: STORY_SKILL_RATE,
       countrySlug: opponent.countrySlug,
       formation: opponent.formation,
       stars: opponent.stars,
@@ -388,6 +402,9 @@ export class GameModesService {
       objective: describeObjective(stage.objective),
       reward: stage.reward,
       card: stage.card,
+      rewardPlayer: stage.rewardPlayer
+        ? toRewardPlayerView(stage.rewardPlayer, playerByName.get(stage.rewardPlayer))
+        : null,
       opponent: {
         name: tourSpec?.name ?? getStoryOpponentName(stage),
         strength: tourSpec?.strength ?? (opponent.kind === "generated" ? opponent.strength : 0),
@@ -422,6 +439,41 @@ export function toTemplateStarCard(name: string, player: PlayerEntity | undefine
     intro: "",
     source: "player",
   };
+}
+
+/** S13: the reward card of a stage (position, rating and skill of the template). */
+export function toRewardPlayerView(name: string, player: PlayerEntity | undefined): StoryRewardPlayerView {
+  const card = toTemplateStarCard(name, player);
+  return {
+    name: card.name,
+    position: card.position,
+    rating: card.rating,
+    skill: card.skill,
+    skillSlug: card.skillSlug,
+    ...(player ? getTemplatePlayStyleFields(player) : { playStyle: null, playStyleName: null }),
+    available: Boolean(player),
+  };
+}
+
+/**
+ * S13: `cau_thu` names that match no template player. Reported as warnings:
+ * the stage still plays and pays its other rewards, only the player is missing.
+ */
+export function findMissingRewardPlayers(
+  chapters: StoryChapter[],
+  playerByName: Map<string, unknown>,
+): StoryIssue[] {
+  return chapters.flatMap((chapter) =>
+    chapter.stages
+      .filter((stage) => stage.rewardPlayer && !playerByName.has(stage.rewardPlayer))
+      .map((stage) => ({
+        level: "warning" as const,
+        line: stage.line,
+        chapter: chapter.key,
+        stage: stage.title,
+        message: `cau_thu: không có cầu thủ "${stage.rewardPlayer}" trong dữ liệu. Màn vẫn chơi được nhưng chưa thưởng cầu thủ`,
+      })),
+  );
 }
 
 export function getStoryOpponentName(stage: StoryStage) {

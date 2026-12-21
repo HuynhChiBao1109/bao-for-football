@@ -5,8 +5,6 @@ import { AbstractEntity } from "src/database/database.abjact";
 export type GeneratedTeamSpec = {
   /** Team average around which stats are generated (sim-roster level). */
   strength: number;
-  /** Share of players who get a skill. */
-  skillRate: number;
   /** Country slug for player names (countries.slug). */
   countrySlug: string | null;
   /** "4-3-3" style; null lets the seed choose. */

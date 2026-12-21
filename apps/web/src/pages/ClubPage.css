@@ -1142,7 +1142,7 @@
   opacity: 0.45;
 }
 
-.club-lineup-slot > span {
+.club-lineup-slot > span:not(.player-style-badge) {
   color: var(--rl-red-ink);
   font-size: var(--fs-micro);
   font-weight: 700;
@@ -1322,7 +1322,8 @@
 
 .club-roster-row {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  /* position · name · player style (logic.md 5.10) · POS / FIT */
+  grid-template-columns: 44px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
   min-height: 46px;
@@ -1368,7 +1369,7 @@
   opacity: 0.7;
 }
 
-.club-roster-row > span {
+.club-roster-row > span:not(.player-style-badge) {
   justify-self: start;
   border-radius: var(--r-chip);
   padding: 2px 6px;
@@ -1397,6 +1398,14 @@
 .club-roster-row > small b {
   color: var(--rl-floodlight);
   font-weight: 700;
+}
+
+.club-roster-row > .player-style-badge {
+  max-width: 132px;
+}
+
+.club-lineup-slot > .player-style-badge {
+  max-width: 82px;
 }
 
 .club-roster-empty {
@@ -1692,6 +1701,11 @@
 .club-training-actions button:disabled {
   cursor: wait;
   opacity: 0.58;
+}
+
+.club-training-actions button[data-locked='true'] {
+  cursor: not-allowed;
+  opacity: 0.42;
 }
 
 .club-training-actions button[data-active='true'] {
@@ -2059,12 +2073,14 @@
     gap: 2px 10px;
   }
 
-  .club-roster-row > span {
-    grid-row: span 2;
+  .club-roster-row > span:not(.player-style-badge) {
+    grid-row: span 3;
   }
 
+  .club-roster-row > .player-style-badge,
   .club-roster-row > small {
     grid-column: 2;
+    justify-self: start;
   }
 
   .club-training-scorebar {

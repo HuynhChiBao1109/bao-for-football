@@ -20,6 +20,7 @@ import { STARTER_CRESTS, STARTER_LINEUP, crestImageUrl } from "./starter-squad.c
 import { assignStarterLineup } from "./starter-squad";
 import {
   getLegacyTacticRatios,
+  NEW_TEAM_PLAY_STYLE,
   normalizeTeamTactics,
   type TeamTacticsInput,
 } from "./team-tactics";
@@ -179,10 +180,12 @@ export class TeamService implements ITeamService {
       type: ETeamType.USER,
     });
     // OB8: a saved 4-3-3 XI, so the first match (the tour's Story stage) can start at once.
+    // logic.md 7.7 PS10: a new team starts with a coach's play style.
     await this.saveTactics(user, {
       teamId: team.id,
       formation: STARTER_LINEUP.formation,
       lineup: assignStarterLineup(squad),
+      playStyle: NEW_TEAM_PLAY_STYLE,
     });
     return team;
   }
