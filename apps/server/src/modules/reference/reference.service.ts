@@ -10,7 +10,10 @@ import {
   resolveDefenseAwareness,
   resolveHeading,
   resolveJumping,
+  resolveAge,
   resolveKickingPower,
+  resolvePreferredFoot,
+  resolveWeakFoot,
 } from "../player/player-stats.util";
 import { computeOvr } from "../player/player-progress.util";
 
@@ -47,6 +50,10 @@ export class ReferenceService implements IReferenceService {
       player.kickingPower = resolveKickingPower(player);
       player.attackAwareness = resolveAttackAwareness(player);
       player.defenseAwareness = resolveDefenseAwareness(player);
+      // logic.md 25.38 feet and the display-only age (5.0).
+      player.preferredFoot = resolvePreferredFoot(player);
+      player.weakFoot = resolveWeakFoot(player);
+      player.age = resolveAge(player);
       // logic.md 5.8: the same position OVR the club page shows and levels raise by 10.
       return Object.assign(player, {
         overall: Math.round(computeOvr(player, player.positions?.[0]?.position)),

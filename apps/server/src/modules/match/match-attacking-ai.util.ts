@@ -47,6 +47,7 @@ import { CHANCE_CREATION_BALANCE, getCrossTarget, getThroughTarget } from "./mat
 import { getLoftedFlightSeconds } from "./match-ball-flight.util";
 import { estimateKeeperSweepChance, getKeeperAerialClaimChance } from "./match-keeper-claim.util";
 import { estimateLoftedDeliveryLoss, getWeakFootShare } from "./match-lofted-pass.util";
+import { getExpectedFootFit, getTowardWeakSide, scaleWeakFootPassShare } from "./match-foot.util";
 import {
   estimatePassInterceptionChance,
   getMisplacedPassChance,
@@ -117,6 +118,8 @@ export type AttackingAiPlayer = {
   formationAnchor?: AttackingPoint;
   facing?: AttackingPoint;
   preferredFoot: PreferredFoot;
+  /** logic.md 25.38: weak-foot level 1–5 (missing = 3). */
+  weakFoot?: number;
   isOffside?: boolean;
   stamina: number;
   stats: AttackingPlayerStats;
@@ -2390,12 +2393,16 @@ function createPassOption(
           loftedPass: situation.carrier.stats.loftedPass,
           vision: situation.carrier.stats.vision,
           pressure: situation.closePressure,
-          weakFoot: getWeakFootShare({
-            from: situation.ball,
-            to: target,
-            preferredFoot: situation.carrier.preferredFoot === "left" ? "left" : "right",
-            attackDirection: situation.direction,
-          }),
+          // logic.md 25.38 WF4 / WF5: priced with the same weak-foot level.
+          weakFoot: scaleWeakFootPassShare(
+            getWeakFootShare({
+              from: situation.ball,
+              to: target,
+              preferredFoot: situation.carrier.preferredFoot === "left" ? "left" : "right",
+              attackDirection: situation.direction,
+            }),
+            situation.carrier.weakFoot,
+          ),
           passerSpeed: magnitude(situation.carrier.velocity),
         },
         touch: {
@@ -4073,10 +4080,21 @@ function getShootingFootFit(situation: AttackingSituation): number {
   const goalVector = normalize(sub(situation.goal, situation.carrier.position));
   const facing = getFacing(situation.carrier, situation.direction);
   const facingFit = clamp01((dot(facing, goalVector) + 1) / 2);
-  const ballSide = Math.sign(situation.goal.x - situation.carrier.position.x);
-  const preferredSide = situation.carrier.preferredFoot === "right" ? -1 : 1;
-  const footOpening = ballSide === 0 ? 0.82 : ballSide === preferredSide ? 1 : 0.68;
-  return clamp01(facingFit * 0.62 + footOpening * 0.38);
+  // logic.md 25.38 WF5: the engine's weak-foot model, expected over the shift.
+  const footFit = getExpectedFootFit({
+    weakFoot: situation.carrier.weakFoot,
+    pressure: situation.closePressure,
+    firstTime: false,
+    towardWeak: getTowardWeakSide({
+      from: situation.carrier.position,
+      to: situation.goal,
+      preferredFoot: situation.carrier.preferredFoot === "left" ? "left" : "right",
+      attackDirection: situation.direction,
+    }),
+    dribbling: situation.carrier.stats.dribbling,
+    composure: getComposure(situation.carrier),
+  });
+  return clamp01(facingFit * 0.62 + footFit * 0.38);
 }
 
 function deconflictIntentTargets(intents: AttackingIntent[], direction: -1 | 1): AttackingIntent[] {

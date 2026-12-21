@@ -27,8 +27,10 @@ import type {
   MatchSnapshot,
   PlayerProgressAward,
 } from './types';
-import { getStageModeCopy } from './hooks/useGameModes';
+import { getStageModeCopy, useStory } from './hooks/useGameModes';
 import { StageResultExtras } from './components/modes/StageResultExtras';
+import { StoryDialogue } from './components/modes/StoryDialogue';
+import { StarIntro } from './components/modes/StarIntro';
 import { useSession } from './hooks/useSession';
 import { useTactics } from './hooks/useTactics';
 import { TacticsControls } from './components/TacticsControls';
@@ -900,6 +902,8 @@ function MatchResultOverlay({
   campaignCompletion,
   playerProgress = [],
   mode,
+  storyTeamName,
+  onReplayStory,
 }: {
   snapshot: MatchSnapshot;
   reward: number;
@@ -910,6 +914,9 @@ function MatchResultOverlay({
   campaignCompletion?: CampaignCompletion | null;
   playerProgress?: PlayerProgressAward[];
   mode?: GameMode;
+  /** logic.md 1.8 S11: fills {doi_nha}; replays the "Thắng" / "Thua" dialogue. */
+  storyTeamName?: string | null;
+  onReplayStory?: () => void;
 }) {
   const won = campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore;
   const draw = snapshot.homeScore === snapshot.awayScore;
@@ -948,7 +955,11 @@ function MatchResultOverlay({
                 ? 'Trận đấu hoà. Bạn cần thắng để qua màn này.'
                 : 'Màn này vẫn bị khoá. Điều chỉnh đội hình rồi đá lại.'}
         </p>
-        <StageResultExtras completion={campaignCompletion} />
+        <StageResultExtras
+          completion={campaignCompletion}
+          teamName={storyTeamName}
+          onReplayStory={onReplayStory}
+        />
         {won && rewardGranted > 0 ? (
           <div className="match-result-panel__reward">
             <span>Phần thưởng</span>
@@ -1286,7 +1297,7 @@ export function MatchView() {
     campaignCompletion,
     playerProgress,
   } = useMatchSocket(matchId);
-  const { data: sessionData } = useSession();
+  const { data: sessionData, isLoading: isSessionLoading } = useSession();
   const sessionTeamId = Number(sessionData?.team?.id ?? 0);
   const ownsMatchTeam =
     sessionTeamId > 0 &&
@@ -1311,6 +1322,36 @@ export function MatchView() {
   const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
   const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Đội nhà';
   const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Đội khách';
+
+  // logic.md 1.8 S11 / S12: a story match shows its stars before kickoff and
+  // plays the "Thắng" / "Thua" dialogue after the final whistle.
+  const isStoryMatch = matchMode === 'story';
+  const story = useStory(isStoryMatch ? sessionTeamId : 0);
+  const storyStageKey = match?.campainMatch?.stageKey ?? null;
+  const storyStage = isStoryMatch && storyStageKey
+    ? (story.data?.chapters
+        .flatMap((chapter) => chapter.stages)
+        .find((stage) => `story:${stage.stageKey}` === storyStageKey) ?? null)
+    : null;
+  const storyTeamName = sessionData?.team?.teamName ?? null;
+  const starCards = storyStage?.opponent.starCards ?? [];
+  const isFreshMatch =
+    Boolean(match) &&
+    !isMatchEnded &&
+    match?.status !== 'finished' &&
+    Number(match?.currentMinute ?? 0) === 0 &&
+    Number(match?.clockSeconds ?? 0) === 0;
+  const [starIntroDoneFor, setStarIntroDoneFor] = useState<string | null>(null);
+  const awaitingStarIntro = isStoryMatch && isFreshMatch && starIntroDoneFor !== matchId;
+  const showStarIntro = awaitingStarIntro && starCards.length > 0;
+  // Hold the kickoff while the stars are on screen or still loading.
+  const holdKickoff =
+    showStarIntro || (awaitingStarIntro && (isSessionLoading || story.isLoading));
+  const [storyResultSeen, setStoryResultSeen] = useState<CampaignCompletion | null>(null);
+  const [isStoryReplayOpen, setIsStoryReplayOpen] = useState(false);
+  const storyResultSteps = isMatchEnded ? (campaignCompletion?.storySteps ?? []) : [];
+  const showStoryResult =
+    storyResultSteps.length > 0 && (isStoryReplayOpen || storyResultSeen !== campaignCompletion);
 
   const returnToCampaign = () => {
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
@@ -1340,7 +1381,13 @@ export function MatchView() {
   };
 
   useEffect(() => {
-    if (!matchId || isLoading || isMatchEnded || autoStartedMatchRef.current === matchId) {
+    if (
+      !matchId ||
+      isLoading ||
+      isMatchEnded ||
+      holdKickoff ||
+      autoStartedMatchRef.current === matchId
+    ) {
       return;
     }
 
@@ -1381,7 +1428,7 @@ export function MatchView() {
         autoStartedMatchRef.current = null;
       }
     };
-  }, [autoStartCycle, isLoading, isMatchEnded, matchId, startAutoTick]);
+  }, [autoStartCycle, holdKickoff, isLoading, isMatchEnded, matchId, startAutoTick]);
 
   useEffect(() => {
     if (!isMatchEnded || handledMatchEndRef.current) {
@@ -1584,9 +1631,30 @@ export function MatchView() {
             campaignCompletion={campaignCompletion}
             playerProgress={playerProgress}
             mode={matchMode}
+            storyTeamName={storyTeamName}
+            onReplayStory={() => setIsStoryReplayOpen(true)}
           />
         ) : null}
       </section>
+      {showStarIntro ? (
+        <StarIntro
+          stars={starCards}
+          opponentName={storyStage?.opponent.name ?? awayTeamName}
+          onDone={() => setStarIntroDoneFor(matchId ?? null)}
+        />
+      ) : null}
+      {showStoryResult ? (
+        <StoryDialogue
+          steps={storyResultSteps}
+          title={campaignCompletion?.stageTitle ?? storyStage?.title}
+          teamName={storyTeamName}
+          finalLabel="Xem kết quả"
+          onDone={() => {
+            setStoryResultSeen(campaignCompletion ?? null);
+            setIsStoryReplayOpen(false);
+          }}
+        />
+      ) : null}
     </main>
   );
 }

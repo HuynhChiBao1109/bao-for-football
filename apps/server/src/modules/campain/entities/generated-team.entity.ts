@@ -13,6 +13,22 @@ export type GeneratedTeamSpec = {
   formation: string | null;
   /** Template player names (players.name) placed in their own positions. */
   stars: string[];
+  /** logic.md 1.8 S10: story-only stars written in story.md (```sao blocks). */
+  customStars?: StoryCustomStar[];
+};
+
+/** logic.md 1.8 S10: a star of a story opponent, defined in story.md. */
+export type StoryCustomStar = {
+  name: string;
+  /** GK, CB, LB, RB, CDM, CM, CAM, LM, RM, LW, RW or ST. */
+  position: string;
+  /** 30–99: the level his stats are generated at. */
+  strength: number;
+  /** EPlayerSkill value, or null. */
+  skill: number | null;
+  skillSlug: string | null;
+  /** One line shown on the kickoff star card. */
+  intro: string;
 };
 
 /**

@@ -5,6 +5,7 @@ import {
   useReferenceClubPlayers,
   useReferenceClubs,
 } from '../hooks/useReference';
+import { footShortLabel, preferredFootLabel, weakFootLabel } from '../lib/playerFoot';
 import { DEFAULT_CLUB_IMAGE, resolveClubImage } from '../lib/referenceImage';
 import type { Club, ClubPlayerPreview } from '../types';
 
@@ -30,6 +31,14 @@ function playerOverall(player: ClubPlayerPreview): number {
   ].map((value) => Number(value ?? 0));
 
   return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+}
+
+/** logic.md 25.38: full foot text for the short "P·4" label. */
+function playerFootTitle(player: ClubPlayerPreview): string | undefined {
+  const foot = preferredFootLabel(player.preferredFoot);
+  const weak = weakFootLabel(player.weakFoot);
+  if (!foot) return undefined;
+  return `Chân thuận: ${foot}${weak ? ` · Chân không thuận: ${weak} (${player.weakFoot}/5)` : ''}`;
 }
 
 function playerRole(player: ClubPlayerPreview): string {
@@ -288,7 +297,15 @@ function TeamReviewModal({
               <article key={player.id} className="team-review-player">
                 <span>{playerRole(player)}</span>
                 <strong>{player.name}</strong>
-                <small>OVR {playerOverall(player)}</small>
+                <small title={playerFootTitle(player)}>
+                  {[
+                    `OVR ${playerOverall(player)}`,
+                    player.age ? `${player.age} tuổi` : null,
+                    footShortLabel(player.preferredFoot, player.weakFoot),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </small>
               </article>
             ))}
           </div>

@@ -24,9 +24,29 @@
   the: training_card_s                 ← thẻ huấn luyện thưởng thêm: training_card_s / _m / _l
   ma: tran-mo-man                      ← (tuỳ chọn) mã cố định của màn, giữ tiến độ khi đổi thứ tự
   ```
-  ### Mở đầu                           ← văn bản trước trận
-  ### Thắng                            ← văn bản khi đạt mục tiêu
-  ### Thua                             ← văn bản khi chưa đạt
+  ```sao                               ← (tuỳ chọn, tối đa 2 khối mỗi màn) ngôi sao viết riêng cho truyện
+  ten: Lê Bá Kiệt                      ← bắt buộc
+  vi_tri: ST                           ← GK, CB, LB, RB, LWB, RWB, CDM, CM, CAM, LM, RM, LW, RW, ST
+  suc_manh: 73                         ← 30–99; bỏ trống = sức mạnh đội + 8
+  skill: kaiser-shot                   ← (tuỳ chọn) shoot-thunder, dribble-magic, tank-tackle,
+                                          lightning-dribble, kaiser-shot, eagle-eye, iron-grip, arc-cross,
+                                          crescent-shot; vị trí không dùng được skill đó thì skill bị bỏ
+                                          (có cảnh báo)
+  gioi_thieu: Sát thủ vòng cấm.        ← hiện trên thẻ giới thiệu lúc giao bóng
+  ```
+                                       ← ngôi sao thay một cầu thủ tự sinh đúng vị trí (hoặc cùng tuyến)
+                                          của đối thủ; dùng được cả với "doi_thu: tour ..."
+
+  ### Mở đầu                           ← hội thoại trước trận
+  ### Thắng                            ← hội thoại khi đạt mục tiêu
+  ### Thua                             ← hội thoại khi chưa đạt
+
+  HỘI THOẠI: trong 3 phần trên, mỗi dòng không trống là một lần bấm.
+  [Cảnh: Sân đất, chiều muộn]          ← thẻ cảnh (chiếm cả bề ngang)
+  **Ông Tư:** Hôm nay đá cho tử tế.    ← lời thoại: tên in đậm + dấu hai chấm (bắt buộc có dấu ":")
+  Gió thổi bụi đỏ qua sân.             ← dòng thường là lời kể (in nghiêng, không tên)
+  {doi_nha}                            ← được thay bằng tên đội của người chơi
+  Văn bản viết kiểu cũ (đoạn văn thường) vẫn chạy: mỗi dòng là một đoạn lời kể.
 
   Màn viết sai sẽ bị bỏ qua và hiện trong danh sách lỗi ở Story popup.
 -->
@@ -85,8 +105,19 @@ thuong: 2000000
 the: training_card_s
 ```
 
+```sao
+ten: Sato Kenji
+vi_tri: ST
+suc_manh: 66
+skill: kaiser-shot
+gioi_thieu: (MẪU) Tiền đạo cắm của Hổ Đen. Chỉ cần một nhịp sơ hở là bóng nằm trong lưới.
+```
+
 ### Mở đầu
-(MẪU) Đối thủ mạnh hơn. Thắng và ghi ít nhất 2 bàn.
+[Cảnh: (MẪU) Phòng thay đồ, 15 phút trước giờ bóng lăn]
+**Trợ lý:** (MẪU) Đối thủ mạnh hơn mình, thầy ạ.
+**Bạn:** (MẪU) Thì {doi_nha} phải thắng, và ghi ít nhất 2 bàn.
+(MẪU) Cả phòng thay đồ im lặng.
 
 ### Thắng
 (MẪU) Xong chương mẫu. Thêm thẻ huấn luyện Đồng vào kho.

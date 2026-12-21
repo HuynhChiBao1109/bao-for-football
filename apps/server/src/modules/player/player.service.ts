@@ -10,7 +10,11 @@ import {
   resolveDefenseAwareness,
   resolveHeading,
   resolveJumping,
+  resolveAge,
   resolveKickingPower,
+  resolvePreferredFoot,
+  resolveWeakFoot,
+  WEAK_FOOT_LEVEL_NAMES,
 } from "./player-stats.util";
 import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
 import { resolveIdentityKey } from "./player-identity.util";
@@ -52,6 +56,12 @@ export type UserPlayerCardResponse = {
   /** logic.md 6.5: the footballer behind the card. */
   identityKey: string;
   season?: string;
+  /** logic.md 25.38: strong foot and the weak-foot level 1–5 with its name. */
+  preferredFoot: "left" | "right";
+  weakFoot: number;
+  weakFootName: string;
+  /** logic.md 5.0: display only. */
+  age: number;
   level: number;
   maxLevel: number;
   /** EXP inside the current level (logic.md 5.8). */
@@ -188,6 +198,7 @@ export class PlayerService implements IPlayerService {
       ]),
     );
     const progress = getLevelProgress(Number(userPlayer.exp ?? 0));
+    const weakFoot = resolveWeakFoot(player);
 
     return {
       userPlayerId: userPlayer.id,
@@ -196,6 +207,12 @@ export class PlayerService implements IPlayerService {
       // logic.md 6.5: versions of one footballer share it (one per matchday squad).
       identityKey: resolveIdentityKey(player),
       season: player.season,
+      // logic.md 25.38: the feet the engine uses (stored, or the WF6 fallback).
+      preferredFoot: resolvePreferredFoot(player),
+      weakFoot,
+      weakFootName: WEAK_FOOT_LEVEL_NAMES[weakFoot],
+      // logic.md 5.0: display only, never read by the engine, OVR or EXP.
+      age: resolveAge(player),
       // The applied level (growth given), never below what the EXP reached.
       level: Math.max(1, Number(userPlayer.level ?? 1)),
       maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,

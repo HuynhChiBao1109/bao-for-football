@@ -32,6 +32,9 @@
             "acceleration": 59,
             "speed": 59,
             "stamina": 66,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 24,
             "gkKeeping": 84,
             "gkReflex": 86,
             "gkDiving": 83,
@@ -68,6 +71,9 @@
             "acceleration": 83,
             "speed": 80,
             "stamina": 82,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 25,
             "positions": [
               {
                 "position": "FB",
@@ -104,6 +110,9 @@
             "acceleration": 70,
             "speed": 73,
             "stamina": 80,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 22,
             "positions": [
               {
                 "position": "CB",
@@ -136,6 +145,9 @@
             "acceleration": 71,
             "speed": 74,
             "stamina": 81,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -168,6 +180,9 @@
             "acceleration": 81,
             "speed": 83,
             "stamina": 85,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 22,
             "positions": [
               {
                 "position": "FB",
@@ -204,6 +219,9 @@
             "acceleration": 77,
             "speed": 78,
             "stamina": 83,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 24,
             "positions": [
               {
                 "position": "DM",
@@ -240,6 +258,9 @@
             "acceleration": 80,
             "speed": 76,
             "stamina": 83,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 27,
             "positions": [
               {
                 "position": "CM",
@@ -276,6 +297,9 @@
             "acceleration": 84,
             "speed": 84,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 5,
+            "age": 22,
             "positions": [
               {
                 "position": "CAM",
@@ -312,6 +336,9 @@
             "acceleration": 92,
             "speed": 94,
             "stamina": 78,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 18,
             "positions": [
               {
                 "position": "RW",
@@ -352,6 +379,9 @@
             "acceleration": 93,
             "speed": 95,
             "stamina": 79,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -392,6 +422,9 @@
             "acceleration": 93,
             "speed": 95,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 20,
             "positions": [
               {
                 "position": "ST",
@@ -435,6 +468,9 @@
             "acceleration": 59,
             "speed": 54,
             "stamina": 67,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 31,
             "gkKeeping": 82,
             "gkReflex": 85,
             "gkDiving": 84,
@@ -471,6 +507,9 @@
             "acceleration": 78,
             "speed": 80,
             "stamina": 83,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 24,
             "positions": [
               {
                 "position": "FB",
@@ -507,6 +546,9 @@
             "acceleration": 70,
             "speed": 73,
             "stamina": 81,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 31,
             "positions": [
               {
                 "position": "CB",
@@ -539,6 +581,9 @@
             "acceleration": 71,
             "speed": 74,
             "stamina": 82,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -571,6 +616,9 @@
             "acceleration": 81,
             "speed": 83,
             "stamina": 81,
+            "preferredFoot": "left",
+            "weakFoot": 2,
+            "age": 24,
             "positions": [
               {
                 "position": "FB",
@@ -607,6 +655,9 @@
             "acceleration": 77,
             "speed": 73,
             "stamina": 84,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 28,
             "positions": [
               {
                 "position": "DM",
@@ -643,6 +694,9 @@
             "acceleration": 75,
             "speed": 76,
             "stamina": 84,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 24,
             "positions": [
               {
                 "position": "CM",
@@ -679,6 +733,9 @@
             "acceleration": 84,
             "speed": 84,
             "stamina": 79,
+            "preferredFoot": "right",
+            "weakFoot": 5,
+            "age": 20,
             "positions": [
               {
                 "position": "CAM",
@@ -715,6 +772,9 @@
             "acceleration": 92,
             "speed": 94,
             "stamina": 79,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 25,
             "positions": [
               {
                 "position": "RW",
@@ -755,6 +815,9 @@
             "acceleration": 93,
             "speed": 95,
             "stamina": 75,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -795,6 +858,9 @@
             "acceleration": 93,
             "speed": 90,
             "stamina": 79,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 27,
             "positions": [
               {
                 "position": "ST",
@@ -838,6 +904,9 @@
             "acceleration": 57,
             "speed": 57,
             "stamina": 68,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 28,
             "gkKeeping": 86,
             "gkReflex": 82,
             "gkDiving": 85,
@@ -874,6 +943,9 @@
             "acceleration": 81,
             "speed": 83,
             "stamina": 84,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 23,
             "positions": [
               {
                 "position": "FB",
@@ -910,6 +982,9 @@
             "acceleration": 73,
             "speed": 76,
             "stamina": 82,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 30,
             "positions": [
               {
                 "position": "CB",
@@ -942,6 +1017,9 @@
             "acceleration": 74,
             "speed": 77,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 1,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -974,6 +1052,9 @@
             "acceleration": 84,
             "speed": 81,
             "stamina": 82,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 26,
             "positions": [
               {
                 "position": "FB",
@@ -1010,6 +1091,9 @@
             "acceleration": 75,
             "speed": 76,
             "stamina": 85,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 24,
             "positions": [
               {
                 "position": "DM",
@@ -1046,6 +1130,9 @@
             "acceleration": 78,
             "speed": 79,
             "stamina": 85,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 21,
             "positions": [
               {
                 "position": "CM",
@@ -1082,6 +1169,9 @@
             "acceleration": 87,
             "speed": 87,
             "stamina": 80,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 26,
             "positions": [
               {
                 "position": "CAM",
@@ -1118,6 +1208,9 @@
             "acceleration": 95,
             "speed": 97,
             "stamina": 75,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 24,
             "positions": [
               {
                 "position": "RW",
@@ -1158,6 +1251,9 @@
             "acceleration": 96,
             "speed": 93,
             "stamina": 76,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -1198,6 +1294,9 @@
             "acceleration": 91,
             "speed": 93,
             "stamina": 80,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 24,
             "positions": [
               {
                 "position": "ST",
@@ -1241,6 +1340,9 @@
             "acceleration": 56,
             "speed": 56,
             "stamina": 69,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 25,
             "gkKeeping": 83,
             "gkReflex": 87,
             "gkDiving": 86,
@@ -1277,6 +1379,9 @@
             "acceleration": 80,
             "speed": 82,
             "stamina": 85,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 22,
             "positions": [
               {
                 "position": "FB",
@@ -1313,6 +1418,9 @@
             "acceleration": 72,
             "speed": 75,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 1,
+            "age": 29,
             "positions": [
               {
                 "position": "CB",
@@ -1345,6 +1453,9 @@
             "acceleration": 73,
             "speed": 71,
             "stamina": 79,
+            "preferredFoot": "left",
+            "weakFoot": 2,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -1377,6 +1488,9 @@
             "acceleration": 78,
             "speed": 80,
             "stamina": 83,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 28,
             "positions": [
               {
                 "position": "FB",
@@ -1413,6 +1527,9 @@
             "acceleration": 74,
             "speed": 75,
             "stamina": 86,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 28,
             "positions": [
               {
                 "position": "DM",
@@ -1449,6 +1566,9 @@
             "acceleration": 77,
             "speed": 78,
             "stamina": 86,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 26,
             "positions": [
               {
                 "position": "CM",
@@ -1485,6 +1605,9 @@
             "acceleration": 86,
             "speed": 86,
             "stamina": 76,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 24,
             "positions": [
               {
                 "position": "CAM",
@@ -1521,6 +1644,9 @@
             "acceleration": 94,
             "speed": 91,
             "stamina": 76,
+            "preferredFoot": "left",
+            "weakFoot": 5,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -1561,6 +1687,9 @@
             "acceleration": 90,
             "speed": 92,
             "stamina": 77,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -1601,6 +1730,9 @@
             "acceleration": 90,
             "speed": 92,
             "stamina": 81,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 21,
             "positions": [
               {
                 "position": "ST",
@@ -1644,6 +1776,9 @@
             "acceleration": 57,
             "speed": 57,
             "stamina": 70,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 32,
             "gkKeeping": 85,
             "gkReflex": 83,
             "gkDiving": 82,
@@ -1680,6 +1815,9 @@
             "acceleration": 81,
             "speed": 83,
             "stamina": 81,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 21,
             "positions": [
               {
                 "position": "FB",
@@ -1716,6 +1854,9 @@
             "acceleration": 73,
             "speed": 71,
             "stamina": 79,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 28,
             "positions": [
               {
                 "position": "CB",
@@ -1748,6 +1889,9 @@
             "acceleration": 69,
             "speed": 72,
             "stamina": 80,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -1780,6 +1924,9 @@
             "acceleration": 79,
             "speed": 81,
             "stamina": 84,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 21,
             "positions": [
               {
                 "position": "FB",
@@ -1816,6 +1963,9 @@
             "acceleration": 75,
             "speed": 76,
             "stamina": 87,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 24,
             "positions": [
               {
                 "position": "DM",
@@ -1852,6 +2002,9 @@
             "acceleration": 78,
             "speed": 79,
             "stamina": 82,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 23,
             "positions": [
               {
                 "position": "CM",
@@ -1888,6 +2041,9 @@
             "acceleration": 87,
             "speed": 82,
             "stamina": 77,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 22,
             "positions": [
               {
                 "position": "CAM",
@@ -1924,6 +2080,9 @@
             "acceleration": 90,
             "speed": 92,
             "stamina": 77,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 22,
             "positions": [
               {
                 "position": "RW",
@@ -1964,6 +2123,9 @@
             "acceleration": 91,
             "speed": 93,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -2004,6 +2166,9 @@
             "acceleration": 91,
             "speed": 93,
             "stamina": 82,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 28,
             "positions": [
               {
                 "position": "ST",
@@ -2047,6 +2212,9 @@
             "acceleration": 57,
             "speed": 57,
             "stamina": 66,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 29,
             "gkKeeping": 81,
             "gkReflex": 84,
             "gkDiving": 85,
@@ -2083,6 +2251,9 @@
             "acceleration": 81,
             "speed": 78,
             "stamina": 82,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 20,
             "positions": [
               {
                 "position": "FB",
@@ -2119,6 +2290,9 @@
             "acceleration": 68,
             "speed": 71,
             "stamina": 80,
+            "preferredFoot": "right",
+            "weakFoot": 3,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -2151,6 +2325,9 @@
             "acceleration": 69,
             "speed": 72,
             "stamina": 81,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 27,
             "positions": [
               {
                 "position": "CB",
@@ -2183,6 +2360,9 @@
             "acceleration": 79,
             "speed": 81,
             "stamina": 85,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 23,
             "positions": [
               {
                 "position": "FB",
@@ -2219,6 +2399,9 @@
             "acceleration": 75,
             "speed": 76,
             "stamina": 83,
+            "preferredFoot": "right",
+            "weakFoot": 2,
+            "age": 28,
             "positions": [
               {
                 "position": "DM",
@@ -2255,6 +2438,9 @@
             "acceleration": 78,
             "speed": 74,
             "stamina": 83,
+            "preferredFoot": "right",
+            "weakFoot": 4,
+            "age": 28,
             "positions": [
               {
                 "position": "CM",
@@ -2291,6 +2477,9 @@
             "acceleration": 82,
             "speed": 82,
             "stamina": 78,
+            "preferredFoot": "right",
+            "weakFoot": 5,
+            "age": 20,
             "positions": [
               {
                 "position": "CAM",
@@ -2327,6 +2516,9 @@
             "acceleration": 90,
             "speed": 92,
             "stamina": 78,
+            "preferredFoot": "left",
+            "weakFoot": 4,
+            "age": 21,
             "positions": [
               {
                 "position": "RW",
@@ -2367,6 +2559,9 @@
             "acceleration": 91,
             "speed": 93,
             "stamina": 79,
+            "preferredFoot": "right",
+            "weakFoot": 5,
+            "age": 23,
             "positions": [
               {
                 "position": "RW",
@@ -2407,6 +2602,9 @@
             "acceleration": 91,
             "speed": 93,
             "stamina": 78,
+            "preferredFoot": "left",
+            "weakFoot": 3,
+            "age": 25,
             "positions": [
               {
                 "position": "ST",

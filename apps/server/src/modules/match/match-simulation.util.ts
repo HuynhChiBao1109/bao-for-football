@@ -67,6 +67,12 @@ import {
   sampleLoftedLanding,
 } from "./match-lofted-pass.util";
 import {
+  getTowardWeakSide,
+  resolveShotFoot,
+  scaleWeakFootPassShare,
+  type StrikingFoot,
+} from "./match-foot.util";
+import {
   buildLightningDribbleTrajectory,
   buildEagleEyePassTrajectory,
   buildMagicDribbleTrajectory,
@@ -418,6 +424,10 @@ type ShotMetadata = {
   goalkeeperReactionDifficulty: number;
   goalkeeperAction: "none" | "dive" | "parry" | "catch";
   goalkeeperTarget: TrajectoryPoint | null;
+  /** logic.md 25.38 WF1–WF3: the foot that struck it (headers: absent). */
+  strikingFoot?: StrikingFoot;
+  /** WF2: he took a touch onto his strong foot first. */
+  footShift?: boolean;
 };
 
 export type PlayerMoveIntent =
@@ -545,6 +555,17 @@ type CornerDeliveryResult = {
   payload: Record<string, unknown>;
 };
 
+/**
+ * logic.md 25.38: strong foot and weak-foot level. Kept out of `stats` so the
+ * numeric stat record stays ratings only (averages, OVR, generated strength).
+ */
+export type PlayerFeet = {
+  /** Missing = inferPreferredFoot (position / id). */
+  preferredFoot?: "left" | "right";
+  /** Level 1–5; missing = 3. */
+  weakFoot?: number;
+};
+
 export type SimulationRosterPlayer = {
   userPlayerId: number;
   playerId: number;
@@ -561,6 +582,8 @@ export type SimulationRosterPlayer = {
   positions: Array<{ position: string; effect: number }>;
   skills: EPlayerSkill[];
   skillSlugs: string[];
+  /** logic.md 25.38: optional; missing = the WF6 fallbacks. Not a rating, so not in stats. */
+  feet?: PlayerFeet;
   /** logic.md 5.0: lowPass / loftedPass replace pass / longPass; finish and heading replace shoot. */
   stats: {
     lowPass: number;
@@ -622,6 +645,8 @@ export type MatchRenderPlayer = {
   slug: string | null;
   aiProfile?: PlayerAiProfile;
   stats?: SimulationRosterPlayer["stats"];
+  /** logic.md 25.38, carried frame to frame. */
+  feet?: PlayerFeet;
   teamTactics?: AttackingTactics;
   defensiveTactics?: DefensiveTactics;
   skills?: EPlayerSkill[];
@@ -1720,7 +1745,10 @@ export function generateNextMatchTick(input: {
         freeKick.highlightActorId ?? taker.userPlayerId,
         freeKick.highlightActorId ? taker.userPlayerId : freeKick.secondaryPlayerId,
         null,
-        { outcome: freeKick.outcome },
+        {
+          outcome: freeKick.outcome,
+          ...(freeKick.passStyle ? { passStyle: freeKick.passStyle } : {}),
+        },
       ),
       activeSkill: null,
       focusId: taker.userPlayerId,
@@ -1729,13 +1757,16 @@ export function generateNextMatchTick(input: {
       forceAttachBall: freeKick.forceAttachBall,
       forceLooseBall: freeKick.forceLooseBall,
       loose: freeKick.loose,
+      // logic.md 25.13 F16: the receiver of a short free kick waits for the ball.
+      passTargetIntent: freeKick.passTargetIntent,
       durationMsOverride:
         freeKick.decision === "shoot"
           ? getMatchActionDurationMs({ kind: "shot", distance: freeKick.distanceToGoal })
           : getMatchActionDurationMs({
               kind: "pass",
               distance: distance(restart.spot, freeKick.target),
-              style: "cross",
+              // F17: crosses hang in the air; a short ball is a ground pass.
+              style: freeKick.passStyle ?? "cross",
             }),
       positionState: previousPositionState,
     });
@@ -3026,7 +3057,11 @@ export function generateNextMatchTick(input: {
     // logic.md 8.5 IG6: the keeper's Iron Grip is spent once he goes for it.
     consumeSkillCharge(keeper, shotAction.keeperSkill ?? null);
     const ironGripSave = Boolean(shotAction.keeperSkill) && !shotAction.isGoal;
-    const shotLabel = shotAction.skillLabel ? `dung ${shotAction.skillLabel}` : shotAction.label;
+    // logic.md 25.38 WF2 / WF3: say when he set it onto his strong foot, or had to use the other.
+    const footNote = shotAction.shotMetadata?.strikingFoot === "weak" ? " bang chan khong thuan" : "";
+    const shotLabel = shotAction.skillLabel
+      ? `dung ${shotAction.skillLabel}`
+      : `${shotAction.shotMetadata?.footShift ? "chinh bong sang chan thuan, " : ""}${shotAction.label}${footNote}`;
     const keeperSkillLabel = shotAction.keeperSkill
       ? ironGripSave
         ? `, ${keeper.shortName} dung ${getSkillLabel(shotAction.keeperSkill)} cuu thua`
@@ -4564,6 +4599,7 @@ function toInternalLineupPlayer(player: MatchRenderPlayer): InternalLineupPlayer
         gkDiving: 70,
         gkReach: 70,
       },
+      feet: player.feet,
     },
   };
 }
@@ -4775,6 +4811,7 @@ function resolveAttackingUtilityDecision(input: {
       formationAnchor: { ...player.anchors },
       facing: Math.hypot(velocity.x, velocity.y) > 0.15 ? velocity : { x: 0, y: direction },
       preferredFoot: inferPreferredFoot(player),
+      weakFoot: player.raw.feet?.weakFoot,
       isOffside:
         player.userPlayerId !== input.actor.userPlayerId && player.side === input.possession
           ? evaluateOffside({
@@ -4950,6 +4987,9 @@ function normalizeUtilityPassStyle(style: PassStyle | undefined): AttackingPassS
 }
 
 function inferPreferredFoot(player: InternalLineupPlayer): "left" | "right" {
+  // logic.md 25.38: the stored strong foot first; the guess below is the fallback.
+  const stored = player.raw.feet?.preferredFoot;
+  if (stored === "left" || stored === "right") return stored;
   const savedPosition = String(player.raw.savedPosition ?? player.role).toUpperCase();
   if (/^(L|LCB|LWB)/.test(savedPosition)) return "left";
   if (/^(R|RCB|RWB)/.test(savedPosition)) return "right";
@@ -7771,12 +7811,16 @@ function sampleLoftedPassLanding(input: {
       loftedPass: input.actor.raw.stats.loftedPass,
       vision: input.actor.raw.stats.vision,
       pressure: clamp((6 - presserGap) / 6, 0, 1),
-      weakFoot: getWeakFootShare({
-        from: input.ball,
-        to: input.target,
-        preferredFoot: inferPreferredFoot(input.actor),
-        attackDirection: attackDirection(input.actor.side),
-      }),
+      // logic.md 25.38 WF4: how bad that is depends on his weak-foot level.
+      weakFoot: scaleWeakFootPassShare(
+        getWeakFootShare({
+          from: input.ball,
+          to: input.target,
+          preferredFoot: inferPreferredFoot(input.actor),
+          attackDirection: attackDirection(input.actor.side),
+        }),
+        input.actor.raw.feet?.weakFoot,
+      ),
       passerSpeed: Math.hypot(Number(passerState?.vx ?? 0), Number(passerState?.vy ?? 0)),
       spreadShare: input.spreadShare,
     },
@@ -8939,6 +8983,28 @@ function resolveDebugShotAction(
           hasKaiserShot,
           random: skillRandom,
         });
+  // logic.md 25.38 WF1–WF3: which foot strikes it. Headers and skill shots
+  // (the skill's own strike, always on the strong foot) are left out.
+  const strike =
+    shotType === "HEADER_SHOT" || skill != null
+      ? null
+      : resolveShotFoot({
+          weakFoot: input.shooter.raw.feet?.weakFoot,
+          pressure: effectivePressure.score,
+          firstTime: shotType === "FIRST_TIME_SHOT",
+          towardWeak: getTowardWeakSide({
+            from: input.ball,
+            to: { x: 50, y: goalY },
+            preferredFoot: inferPreferredFoot(input.shooter),
+            attackDirection: attackDirectionValue,
+          }),
+          dribbling: input.shooter.raw.stats.dribbling,
+          composure: (input.shooter.raw.stats.finish + input.shooter.raw.stats.balance) / 2,
+          random: createDeterministicSkillRandom(
+            input.nextTick * 61 + 13,
+            input.shooter.userPlayerId * 5 + 3,
+          ),
+        });
   const targetSelection = chooseShotTargetPlan({
     shooter: input.shooter,
     defending: input.defending,
@@ -8951,14 +9017,20 @@ function resolveDebugShotAction(
     distanceToGoal,
     angleScore,
     random: skillRandom,
-    errorScale: hasPowerShotSkill
-      ? SHOT_SKILL_BALANCE.errorShare
-      : hasCrescentShot
-        ? CRESCENT_SHOT_BALANCE.errorShare
-        : 1,
+    errorScale:
+      (hasPowerShotSkill
+        ? SHOT_SKILL_BALANCE.errorShare
+        : hasCrescentShot
+          ? CRESCENT_SHOT_BALANCE.errorShare
+          : 1) * (strike?.errorScale ?? 1),
     // logic.md 8.5 TV4: the banana bends back inside the far post.
     aimInsetUnits: hasCrescentShot ? CRESCENT_SHOT_BALANCE.aimInsetUnits : 0,
+    speedScale: strike?.powerScale ?? 1,
   });
+  if (strike) {
+    targetSelection.metadata.strikingFoot = strike.foot;
+    targetSelection.metadata.footShift = strike.shifted;
+  }
   const lane = targetSelection.lane;
   const targetScoreBonus = clamp((targetSelection.score - 0.45) * 0.16, -0.04, 0.08);
   const unmarkedShotBonus = clamp(unmarkedSpace * (distanceToGoal <= 24 ? 0.16 : 0.1), 0, 0.16);
@@ -9615,6 +9687,12 @@ export const FREE_KICK_BALANCE = Object.freeze({
   ],
   /** The team-mate offering a short free kick stands this far from the ball (units). */
   shortOptionUnits: 11,
+  /** F18: short-option score = clamp((freedom − min) / span, 0, 1) − gap / scale (units). */
+  shortFreedomMin: 2,
+  shortFreedomSpan: 6,
+  shortGapScale: 30,
+  /** F17: a free-kick pass up to this length (units) is a ground pass. */
+  groundPassMaxUnits: 25,
 });
 
 export const LOOSE_BALL_BALANCE = Object.freeze({
@@ -10095,6 +10173,10 @@ function resolveFreeKickAction(input: {
   forceAttachBall?: boolean;
   forceLooseBall?: boolean;
   loose?: LooseBallState;
+  /** logic.md 25.13 F16: the pass's intent (to feet, through, lead). */
+  passTargetIntent?: PassTargetIntent;
+  /** F17: "short" (ground) or "long" (lofted), for its pace and drawing. */
+  passStyle?: "short" | "long";
 } {
   const goalY = input.possession === "home" ? 4 : 96;
   const distanceToGoal = distanceToAttackingGoal(input.possession, input.ball);
@@ -10342,19 +10424,36 @@ function resolveFreeKickAction(input: {
     };
   }
 
-  // A short free kick goes to the man waiting next to the ball (25.13).
+  // A short free kick goes to the man waiting next to the ball (25.13); F18:
+  // the freer of the near men is preferred, the nearer still counts.
   const shortOption =
     choice === "short" && distanceToGoal <= FREE_KICK_BALANCE.deliveryRangeMeters
       ? (input.attacking
           .filter(
             (player) => player.userPlayerId !== input.taker.userPlayerId && player.role !== "GK",
           )
-          .map((player) => ({
-            player,
-            gap: distance(getPlayerPosition(input.previousPositionState, player), input.ball),
-          }))
+          .map((player) => {
+            const position = getPlayerPosition(input.previousPositionState, player);
+            const freedom = Math.min(
+              ...input.defending.map((defender) =>
+                distance(getPlayerPosition(input.previousPositionState, defender), position),
+              ),
+            );
+            const gap = distance(position, input.ball);
+            return {
+              player,
+              gap,
+              score:
+                clamp(
+                  (freedom - FREE_KICK_BALANCE.shortFreedomMin) / FREE_KICK_BALANCE.shortFreedomSpan,
+                  0,
+                  1,
+                ) - gap / FREE_KICK_BALANCE.shortGapScale,
+            };
+          })
           .filter((item) => item.gap >= 4 && item.gap <= 18)
-          .sort((left, right) => left.gap - right.gap)[0]?.player ?? null)
+          .sort((left, right) => right.score - left.score || left.gap - right.gap)[0]?.player ??
+        null)
       : null;
   const receiver =
     shortOption ??
@@ -10377,7 +10476,8 @@ function resolveFreeKickAction(input: {
               possession: input.possession,
             }) +
             clamp((35 - distance(position, input.ball)) / 40, 0, 0.4) +
-            clamp((freedom - 3) / 30, 0, 0.3),
+            // F18: a free man is worth more than a marked one for a set ball.
+            clamp((freedom - 3) / 12, 0, 0.5),
         };
       })
       .sort((left, right) => right.score - left.score)[0]?.player ?? input.taker;
@@ -10412,6 +10512,12 @@ function resolveFreeKickAction(input: {
     wallPlayerIds: wall.wallPlayerIds,
     distanceToGoal,
     isGoal: false,
+    // F16 / F17: he waits for a ball to his feet; short balls are ground passes.
+    passTargetIntent: passTarget.intent,
+    passStyle:
+      distance(input.ball, passTarget.target) <= FREE_KICK_BALANCE.groundPassMaxUnits
+        ? "short"
+        : "long",
   };
 }
 
@@ -11060,6 +11166,8 @@ function chooseShotTargetPlan(input: {
   errorScale?: number;
   /** TV4: the aim moves this far toward the middle of the goal (units). */
   aimInsetUnits?: number;
+  /** logic.md 25.38 WF3: a weak-foot strike is hit softer. */
+  speedScale?: number;
 }): {
   zone: ShotTargetZone;
   score: number;
@@ -11127,7 +11235,8 @@ function chooseShotTargetPlan(input: {
     random: input.random,
     errorScale: input.errorScale,
   });
-  const shotSpeed = calculateShotSpeed(input.shotType, input.distanceToGoal);
+  const shotSpeed =
+    calculateShotSpeed(input.shotType, input.distanceToGoal) * (input.speedScale ?? 1);
   const saveDifficulty = calculateSaveDifficulty({
     finalTarget,
     ball: input.ball,
@@ -16826,6 +16935,7 @@ function projectPlayers(input: {
       slug: player.slug,
       aiProfile: player.raw.aiProfile,
       stats: player.raw.stats,
+      feet: player.raw.feet,
       teamTactics: player.teamTactics,
       defensiveTactics: player.defensiveTactics,
       skills: player.raw.skills,
@@ -17966,6 +18076,7 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
       slug: picked.slug,
       aiProfile: picked.aiProfile,
       stats: picked.stats,
+      feet: picked.feet,
       teamTactics: getSimulationTeamAttackingTactics(team),
       defensiveTactics: getSimulationTeamDefensiveTactics(team),
       skills: picked.skills,

@@ -9,6 +9,7 @@ import { TeamEntity } from "../team/entities/team.entity";
 import { ETeamType } from "../team/enums/team-type.enum";
 import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { CountryEntity } from "../reference/entities/country.entity";
+import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { GeneratedTeamEntity, type GeneratedTeamSpec } from "./entities/generated-team.entity";
 import type { CampainMode } from "./entities/campain.entity";
 import { buildGeneratedTeamTemplate } from "./generated-team.util";
@@ -83,6 +84,14 @@ export class CampainRepository {
 
   async findTeamById(teamId: number): Promise<TeamEntity | null> {
     return this.teamRepository.findOne({ where: { id: teamId } });
+  }
+
+  /** logic.md 1.8 S12: template players named as story stars, with their skills. */
+  async findPlayersByNames(names: string[]): Promise<PlayerEntity[]> {
+    if (!names.length) return [];
+    return this.teamRepository.manager
+      .getRepository(PlayerEntity)
+      .find({ where: { name: In(names) }, relations: { skills: true } });
   }
 
   async findCountriesBySlugs(slugs: string[]): Promise<CountryEntity[]> {

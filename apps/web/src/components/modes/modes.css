@@ -699,3 +699,506 @@
   font-size: var(--fs-small);
   font-weight: 700;
 }
+
+/* ------------------------------------------------------------------ */
+/* Story dialogue (logic.md 1.8 S11): one step per click.              */
+/* Portal on <body>, above the club modal and the match view (120).    */
+/* ------------------------------------------------------------------ */
+
+.story-vn {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  color: var(--rl-floodlight);
+  background:
+    radial-gradient(ellipse 80% 50% at 50% 0%, rgb(255 255 255 / 5%), transparent 70%),
+    rgb(0 0 0 / 92%);
+  animation: rlFadeIn var(--dur-base) var(--ease-out) backwards;
+}
+
+.story-vn__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--rl-line);
+}
+
+.story-vn__title {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  font-weight: 800;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-vn__progress {
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-vn__skip,
+.story-vn__close {
+  display: inline-grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  border: 1px solid var(--rl-line-strong);
+  border-radius: var(--r-control);
+  padding: 0 14px;
+  background: transparent;
+  color: var(--rl-floodlight);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.story-vn__close {
+  padding: 0;
+}
+
+.story-vn__skip:hover,
+.story-vn__close:hover {
+  border-color: var(--rl-line-red);
+}
+
+/* The whole area below the bar is one button: click anywhere to go on. */
+.story-vn__stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  padding: 16px max(16px, calc((100vw - 760px) / 2)) max(20px, env(safe-area-inset-bottom));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.story-vn__stage:focus-visible {
+  outline: none;
+}
+
+.story-vn__stage:focus-visible .story-vn__box,
+.story-vn__stage:focus-visible .story-vn__scene {
+  box-shadow: var(--focus-ring);
+}
+
+.story-vn__stage[data-kind='scene'] {
+  justify-content: center;
+}
+
+/* Scene card: full width, the place and time of what follows. */
+.story-vn__scene {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  border-top: 1px solid var(--rl-line-red);
+  border-bottom: 1px solid var(--rl-line-red);
+  padding: 22px 4px;
+  text-align: center;
+  animation: rlModalIn var(--dur-slow) var(--ease-out) backwards;
+}
+
+.story-vn__scene-label {
+  color: var(--rl-red-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.story-vn__scene-text {
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4.5vw, 2.5rem);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+/* The current scene stays as a small strip above the dialogue box. */
+.story-vn__place {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  border-left: 3px solid var(--rl-red);
+  padding: 2px 10px;
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.story-vn__box {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-height: 132px;
+  align-content: start;
+  border: 1px solid var(--rl-line);
+  border-top: 2px solid var(--rl-red);
+  border-radius: var(--r-panel);
+  padding: 16px 18px 18px;
+  background: var(--rl-tunnel);
+  box-shadow: var(--edge-light), var(--shadow-lift);
+  animation: rlFadeIn var(--dur-base) var(--ease-out) backwards;
+}
+
+.story-vn__box[data-kind='narration'] {
+  border-top-color: var(--rl-line-strong);
+  background: var(--rl-locker);
+}
+
+.story-vn__speaker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.story-vn__name {
+  overflow: hidden;
+  font-family: var(--font-display);
+  font-size: var(--fs-h3);
+  font-weight: 800;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Initials badge, one stable colour per name (lib/story.ts speakerTone). */
+.story-vn__badge {
+  --tone: var(--rl-red-ink);
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid color-mix(in srgb, var(--tone) 60%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--tone) 16%, var(--rl-tunnel));
+  color: var(--tone);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.story-vn__badge[data-tone='1'] {
+  --tone: var(--rl-gold);
+}
+
+.story-vn__badge[data-tone='2'] {
+  --tone: var(--rl-ok);
+}
+
+.story-vn__badge[data-tone='3'] {
+  --tone: var(--rl-floodlight);
+}
+
+.story-vn__badge[data-tone='4'] {
+  --tone: var(--rl-card-yellow);
+}
+
+.story-vn__badge[data-tone='5'] {
+  --tone: var(--rl-chalk);
+}
+
+.story-vn__text {
+  max-width: 72ch;
+  font-size: clamp(1rem, 2.4vw, 1.125rem);
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+.story-vn__box[data-kind='narration'] .story-vn__text {
+  color: var(--rl-chalk);
+  font-style: italic;
+}
+
+/* Not yet typed: keeps the box height while the line types out. */
+.story-vn__ghost {
+  visibility: hidden;
+}
+
+.story-vn__next {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  gap: 4px;
+  color: var(--rl-red-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.story-vn__next[data-ready='true'] {
+  opacity: 1;
+}
+
+.story-vn__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Read-only transcript: stage detail and match result. */
+.story-transcript {
+  display: grid;
+  gap: 8px;
+  max-height: 320px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0 4px 0 0;
+  list-style: none;
+  font-size: var(--fs-small);
+  line-height: 1.55;
+}
+
+.story-transcript__scene {
+  border-left: 3px solid var(--rl-red);
+  padding-left: 8px;
+  color: var(--rl-chalk);
+  font-weight: 600;
+}
+
+.story-transcript__line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.story-transcript__line .story-vn__badge {
+  width: 26px;
+  height: 26px;
+  font-size: var(--fs-micro);
+}
+
+.story-transcript__line strong {
+  font-weight: 700;
+}
+
+.story-transcript__narration {
+  color: var(--rl-chalk);
+  font-style: italic;
+}
+
+.mode-story__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.mode-story__replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border: 1px solid var(--rl-line-strong);
+  border-radius: var(--r-control);
+  padding: 0 14px;
+  background: transparent;
+  color: var(--rl-floodlight);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.mode-story__replay:hover {
+  border-color: var(--rl-line-red);
+}
+
+/* Opponent stars in the stage detail. */
+.mode-stars {
+  display: grid;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mode-stars li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--fs-small);
+}
+
+.mode-stars img {
+  width: 22px;
+  height: 22px;
+}
+
+.mode-stars span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode-stars small {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ */
+/* Star intro at kickoff (logic.md 1.8 S12)                            */
+/* ------------------------------------------------------------------ */
+
+.star-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(0 0 0 / 82%);
+  animation: rlFadeIn var(--dur-base) var(--ease-out) backwards;
+}
+
+.star-intro__card {
+  display: grid;
+  gap: 14px;
+  width: min(440px, 100%);
+  border: 1px solid var(--rl-line);
+  border-top: 2px solid var(--rl-red);
+  border-radius: var(--r-panel);
+  padding: clamp(20px, 5vw, 28px);
+  background: var(--rl-tunnel);
+  box-shadow: var(--edge-light), var(--shadow-lift);
+  color: var(--rl-floodlight);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: rlModalIn var(--dur-base) var(--ease-out) backwards;
+}
+
+.star-intro__card:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring), var(--shadow-lift);
+}
+
+.star-intro__kicker {
+  color: var(--rl-red-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.star-intro__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.star-intro__name {
+  font-family: var(--font-display);
+  font-size: var(--fs-h1);
+  font-weight: 900;
+  line-height: 1;
+  overflow-wrap: anywhere;
+}
+
+.star-intro__rating {
+  border: 1px solid var(--rl-line-red);
+  border-radius: var(--r-control);
+  padding: 4px 10px;
+  background: var(--rl-red-wash);
+  font-family: var(--font-display);
+  font-size: var(--fs-h2);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.star-intro__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.star-intro__position {
+  border: 1px solid var(--rl-line-strong);
+  border-radius: var(--r-chip);
+  padding: 2px 8px;
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.star-intro__skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.star-intro__skill span {
+  display: grid;
+  line-height: 1.2;
+}
+
+.star-intro__skill small {
+  color: var(--rl-chalk);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.star-intro__skill strong {
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.star-intro__skill--none {
+  color: var(--rl-chalk);
+  font-size: var(--fs-small);
+}
+
+.star-intro__intro {
+  border-left: 2px solid var(--rl-line-strong);
+  padding-left: 12px;
+  font-size: var(--fs-body);
+  line-height: 1.6;
+}
+
+.star-intro__next {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  color: var(--rl-red-ink);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .story-vn__top {
+    padding: 8px 10px;
+  }
+
+  .story-vn__title {
+    font-size: var(--fs-body);
+  }
+
+  .story-vn__box {
+    min-height: 150px;
+    padding: 14px;
+  }
+}
+
+/* Inside the match result panel the transcript stays short. */
+.mode-result .story-transcript {
+  max-height: 180px;
+}

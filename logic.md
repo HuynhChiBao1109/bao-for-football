@@ -183,6 +183,9 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 | S7 | **Thưởng (lần đầu đạt):** `thuong: <số tiền>` vào ngân sách, `the: training_card_s / _m / _l` (tuỳ chọn) |
 | S8 | **Văn bản:** "Mở đầu" hiện trước trận; sau trận hiện "Thắng" nếu đạt mục tiêu, "Thua" nếu chưa |
 | S9 | **Dữ liệu:** mỗi chương của một đội là một `campains` với `mode = 'story'`, `chapter_key`; mỗi màn là một `campain_matches` với `stage_key`. Thêm màn mới vào `story.md` thì lần mở sau tự tạo thêm |
+| S10 | **Ngôi sao viết trong truyện:** mỗi màn có 0–2 khối ` ```sao ` với `ten` (bắt buộc), `vi_tri` (GK, CB, LB, RB, LWB, RWB, CDM, CM, CAM, LM, RM, LW, RW, ST; viết DM/AM/CF cũng được), `suc_manh` (30–99, mặc định = sức mạnh đội + 8), `skill` (slug, ví dụ `kaiser-shot`, tuỳ chọn), `gioi_thieu`. Cầu thủ này **thay một cầu thủ tự sinh** của đội đối thủ: ưu tiên đúng vị trí, rồi cùng vai trò (thủ môn / hậu vệ / tiền vệ / tiền đạo), rồi vị trí cuối sân; ngôi sao GK chỉ thay GK. Chỉ số sinh quanh `suc_manh` (bộ sinh cầu thủ của đội tự sinh với mức `suc_manh`, seed theo tên), nên luôn giống nhau giữa các lần đá và nhỉnh hơn cả đội. Skill chỉ được giữ nếu vị trí dùng được skill đó (cùng luật với cầu thủ thường); không thì cảnh báo và bỏ skill. Thiếu `ten`, `vi_tri` sai hoặc `suc_manh` ngoài 30–99 là lỗi (màn bị bỏ qua); khối thứ 3 trở đi bị bỏ qua kèm cảnh báo. `ngoi_sao:` (cầu thủ có sẵn trong bảng `players`) vẫn dùng được; cả hai loại đều là ngôi sao. Đối thủ `tour` có khối ` ```sao ` dùng một bản sao riêng của đội du đấu cho màn đó, đội du đấu gốc không đổi |
+| S11 | **Hội thoại (kiểu visual novel):** trong `### Mở đầu`, `### Thắng`, `### Thua`, mỗi dòng không trống là một bước (một lần bấm): `[Cảnh: …]` là thẻ cảnh; `**Tên:** lời thoại` (hoặc `**Tên**: …`; phải có dấu hai chấm) là lời thoại; dòng khác là lời kể (cả dòng bọc `*…*` thì bỏ dấu nghiêng). `{doi_nha}` được thay bằng tên đội của người chơi. Văn bản cũ không có cú pháp này vẫn chạy (mỗi dòng là một đoạn lời kể). Màn hình: hộp thoại ở dưới với tên người nói và huy hiệu chữ cái đầu (một màu cố định cho mỗi tên), chữ hiện dần (bấm lần đầu hiện hết, bấm lần nữa sang bước sau), lời kể in nghiêng không có tên, thẻ cảnh chiếm cả bề ngang; nút "Bỏ qua", số bước "n/N"; Space / Enter cũng chuyển bước, Esc đóng. "Mở đầu" chạy khi bấm "Bắt đầu trận" / "Đá lại"; bước cuối ("Vào trận") mở bảng chiến thuật trước trận như cũ. "Thắng" / "Thua" chạy khi hết trận, trên bảng kết quả (xem lại được) |
+| S12 | **Giới thiệu ngôi sao lúc giao bóng:** trận Story còn ở phút 0 thì trước khung hình đầu tiên hiện một thẻ cho mỗi ngôi sao của đối thủ (tên, vị trí, chỉ số, tên và biểu tượng skill, `gioi_thieu`; ngôi sao lấy từ `ngoi_sao` thì chỉ số là OVR ở vị trí chính). Bấm để sang thẻ sau; thẻ cuối ("Vào trận") mới cho trận chạy. Chỉ hiện một lần mỗi lần mở trận; "Đặt lại trận" không hiện lại |
 
 ---
 
@@ -425,6 +428,9 @@ ball = {
 | `kickingPower` | Lực chân | (trước đây suy ra trong shotPower, longShots) | Lực và tầm cú sút (sút xa, sút căng, tầm sút tối đa), tầm chuyền bổng chính xác, độ xa của phá bóng và phát bóng, sút phạt từ xa |
 | `attackAwareness` | Nhận thức tấn công (2026-12-17) | (thẻ trước đây hiện TB(finish, vision)) | Chạy chỗ không bóng: thời điểm chạy, đọc tuyến việt vị, chọn khoảng trống, chạy chỗ sau khi chuyền (25.26, 25.27) |
 | `defenseAwareness` | Nhận thức phòng ngự (2026-12-17) | (thẻ trước đây hiện tackle) | Kèm ai, bám người chạy, bọc lót, cắt bóng, quyết định tắc / xoạc / lùi (25.22, 25.27) |
+| `preferredFoot` | Chân thuận: `left` / `right` (2026-12-21) | (trước đây đoán theo vị trí trong engine) | Chân dùng để sút / chuyền; chọn phía dẫn bóng, cắt vào trong (25.38) |
+| `weakFoot` | Chân không thuận, 5 cấp (2026-12-21): 1 Một chân · 2 Yếu · 3 Trung bình · 4 Khá · 5 Hai chân | (mới) | Sai số và lực của cú sút / đường chuyền bằng chân không thuận (25.38) |
+| `age` | Tuổi (2026-12-21) | (mới) | **Chỉ để hiển thị trên UI.** Không dùng trong engine, AI, OVR, EXP hay bất kỳ công thức nào |
 
 **Chỉ số dẫn xuất đổi theo:** ballControl, technique dùng lowPass; longShots = finish·0.4 + kickingPower·0.32 + loftedPass·0.12 + bal·0.16; shotPower = kickingPower·0.7 + finish·0.15 + bal·0.15; composure, confidence dùng finish; curve (thẻ) = TB(finish, loftedPass); teamwork dùng lowPass.
 
@@ -441,6 +447,9 @@ ball = {
 - `kickingPower` = finish·0.45 + loftedPass·0.35 + balance·0.2
 - `attackAwareness` = vision·0.45 + finish·0.25 + dribbling·0.15 + acceleration·0.15
 - `defenseAwareness` = tackle·0.55 + vision·0.25 + balance·0.2
+- `preferredFoot`: vị trí chính bắt đầu bằng L (LB, LCB, LWB, LW, LM…) → trái, bằng R → phải, còn lại theo id (chẵn → trái, lẻ → phải) — giống cách engine vẫn đoán
+- `weakFoot`: điểm = TB(dribbling, lowPass) + nhiễu cố định theo id (−12…+12); < 58 → 1, < 68 → 2, < 80 → 3, < 90 → 4, còn lại 5
+- `age`: 18 + (id × 7919 mod 16), tức 18–33
 
 Từ nay `height` có ảnh hưởng: cầu thủ cao đánh đầu và bật nhảy tốt hơn.
 
@@ -2555,6 +2564,16 @@ Người đá chọn một trong ba cách. Tỉ lệ lấy từ bảng gốc the
 | 32–36 m | 17 / 83 / 0 % | 9 / 51 / 40 % |
 | 36–45 m | 0 / 100 / 0 % | 0 / 61 / 39 % |
 
+**Chuyền ngắn từ đá phạt (issue.md 19-12-2026).** Lỗi: người nhận không nhận được dù không gian thoáng. Đo 14 trận: chuyền ngắn tới người nhận 75 %, phối hợp 65 %; các quả hỏng đều do đối thủ lấy. Nguyên nhân: đường chuyền nhắm đúng chân người nhận (cách 0 m), nhưng engine không báo đây là chuyền vào chân, nên người nhận "đi đón bóng" và chạy 3–4 m về phía người đá trong khi bóng lăn tới chỗ cũ sau lưng anh ta; đối thủ đứng gần lấy mất. Thêm vào đó mọi đường chuyền từ đá phạt bị tính thời gian như quả tạt bổng (tối thiểu 0,8 s), nên bóng đi chậm.
+
+| Mã | Luật |
+|---|---|
+| F16 | Chuyền ngắn / phối hợp từ đá phạt mang đúng ý đồ của điểm chuyền (thường là **vào chân**): người nhận đứng đón bóng như đường chuyền vào chân trong trận, không chạy ngược về phía bóng |
+| F17 | Tốc độ: chuyền sệt (≤ 25 đơn vị) tính như đường chuyền ngắn trong trận; xa hơn là bóng dài bổng (BF10). Hình ảnh cũng vẽ đúng kiểu (sệt / bổng) |
+| F18 | Người nhận chuyền ngắn: trong số đồng đội cách bóng 4–18 đơn vị, ưu tiên người có khoảng trống (đối thủ gần nhất xa hơn), vẫn thích người gần; điểm có trọng số, không loại cứng. Đường phối hợp xa hơn cũng cộng nhiều điểm hơn cho người trống (tới +0,5 thay vì +0,3) |
+
+**Mục tiêu:** chuyền ngắn từ đá phạt tới người nhận ≥ 90 %, phối hợp ≥ 80 %.
+
 Chuyền ngắn luôn tới người đứng cạnh bóng (7–9 m) và đội giữ được bóng. Bàn từ đá phạt trực tiếp: 0,10 → 0,07 mỗi trận.
 
 ### 25.14 Ai được sút, và người cầm bóng nhìn thấy gì
@@ -3445,6 +3464,31 @@ Bản đầu được đo trên cây mã của lúc lưu baseline; các nhóm kh
 | Mỗi trận: khung / cú sút / bàn / cứu thua | 489 / 11,6 / 2,50 / 3,58 | 462 / 12,3 / 2,83 / 3,67 |
 
 Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới bóng thay vì bóng tự về chân), nên ít hơn ~27 khung mỗi trận. Cú sút +6 %, bàn +13 % (trong dao động 12 trận, ±0,47 bàn): bóng không còn bị kéo lùi nên mỗi lần nhận giữ được 1–2 m tiến lên. So trên một bản mã cũ hơn, mức tăng cú sút lớn hơn (+25–35 %), nên người cân chỉnh cú sút nên đo lại.
+
+### 25.38 Chân thuận và chân không thuận
+
+> Đặc tả viết trước khi code (issue.md 19-12-2026). Trước đây engine chỉ đoán chân thuận theo vị trí (L… → trái, R… → phải, còn lại theo id) và không có chỉ số chân không thuận: một cú sút "bằng chân không thuận" chỉ làm AI giảm chút điểm (footFit), còn độ chính xác và lực sút thật không đổi.
+
+**Chỉ số (logic.md 5.0):** `preferredFoot` (trái / phải) và `weakFoot` 1–5:
+
+| Cấp | Tên | Sai số hướng (× bán kính sai số) | Lực (× tốc độ bóng) | Ý nghĩa |
+|---|---|---|---|---|
+| 1 | Một chân | × 1,60 | × 0,80 | Gần như chỉ dùng một chân |
+| 2 | Yếu | × 1,40 | × 0,86 | Chân kia chỉ để đỡ, chuyền ngắn |
+| 3 | Trung bình | × 1,25 | × 0,92 | Đa số cầu thủ |
+| 4 | Khá | × 1,10 | × 0,97 | Sút được bằng cả hai chân |
+| 5 | Hai chân | × 1,00 | × 1,00 | Hai chân như nhau |
+
+| Mã | Luật |
+|---|---|
+| WF1 | **Chân nào chạm bóng** là một xác suất cho từng cú sút: cơ bản 0,22 (đã kịp chỉnh bóng thì thường sút bằng chân thuận) + 0,25 × mức áp sát + 0,25 nếu sút một chạm (bóng tới chân nào sút chân đó) + 0,18 × độ lệch hướng sút về phía chân không thuận; giới hạn 0,05–0,85. Đánh đầu không áp dụng |
+| WF2 | **Đưa bóng về chân thuận trước khi sút:** khi có thời gian (không sút một chạm), với xác suất 0,20 + 0,45 × rê bóng + 0,30 × bình tĩnh − 0,80 × mức áp sát (giới hạn 0,05–0,90), cầu thủ chỉnh một nhịp sang chân thuận: khả năng phải sút bằng chân không thuận chỉ còn 30 %. Nhãn ghi "chỉnh bóng sang chân thuận" |
+| WF3 | **Sút bằng chân không thuận:** bán kính sai số × theo cấp, tốc độ bóng × theo cấp (bảng trên); nhãn ghi "bằng chân không thuận". Sút chân thuận không đổi |
+| WF4 | **Chuyền:** phần sai số "phải chuyền về phía chân không thuận" của bóng bổng (LP1, weakFootFactor) nhân theo cấp: cấp 1 × 1,6, cấp 3 × 1,0, cấp 5 × 0,3 |
+| WF5 | **AI dùng cùng mô hình:** độ hợp chân của cú sút (footFit, vào xG) = 1 − khả năng phải dùng chân không thuận × (1 − chất lượng chân không thuận theo cấp: 0,40 / 0,55 / 0,70 / 0,85 / 1,00). Người một chân ở thế phải sút chân không thuận thì AI thấy cú sút kém hơn, nên dẫn bóng chỉnh chân hoặc chuyền nhiều hơn |
+| WF6 | Cầu thủ chưa có dữ liệu: chân thuận và cấp suy ra cố định theo vị trí, chỉ số và id (5.0) |
+
+**Kỳ vọng:** khoảng 20–30 % cú sút bằng chân không thuận; tỉ lệ vào của chúng thấp hơn rõ ở cấp 1–2, gần như bằng chân thuận ở cấp 5; bàn / trận không đổi quá ±0,1.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

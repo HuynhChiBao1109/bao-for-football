@@ -20,8 +20,12 @@ import {
   type TourTeamSpec,
 } from "./tour.config";
 import { loadStoryCatalogue, toStoryStageKey } from "./story.catalogue";
-import type { StoryChapter, StoryIssue, StoryStage } from "./story.parser";
+import { fillStoryPlaceholders } from "./story.parser";
+import type { StoryChapter, StoryIssue, StoryStage, StoryStep } from "./story.parser";
 import { describeObjective } from "./story.objective";
+import { computeOvr } from "../player/player-progress.util";
+import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import type { PlayerEntity } from "../player/entities/player-admin.entity";
 
 export type StageStatus = "locked" | "open" | "retry" | "cleared";
 
@@ -60,6 +64,18 @@ export type TourCountryView = {
   teams: TourTeamView[];
 };
 
+/** logic.md 1.8 S12: what the kickoff star card shows. */
+export type StoryStarCard = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  intro: string;
+  /** "story" = a ```sao star of story.md, "player" = a template player (ngoi_sao). */
+  source: "story" | "player";
+};
+
 export type StoryStageView = {
   stageKey: string;
   index: number;
@@ -67,10 +83,20 @@ export type StoryStageView = {
   intro: string;
   winText: string;
   loseText: string;
+  /** S11: the texts as dialogue steps, {doi_nha} filled. */
+  introSteps: StoryStep[];
+  winSteps: StoryStep[];
+  loseSteps: StoryStep[];
   objective: string[];
   reward: number;
   card: string | null;
-  opponent: { name: string; strength: number; source: "tour" | "generated"; stars: string[] };
+  opponent: {
+    name: string;
+    strength: number;
+    source: "tour" | "generated";
+    stars: string[];
+    starCards: StoryStarCard[];
+  };
   campaignMatchId: number | null;
   status: StageStatus;
   match: StageMatchView;
@@ -197,16 +223,28 @@ export class GameModesService {
   // --- story (1.8) ----------------------------------------------------------
 
   async getStory(teamId: number, user: AuthUser): Promise<StoryView> {
-    await this.assertOwnTeam(teamId, user);
+    const team = await this.assertOwnTeam(teamId, user);
     const catalogue = loadStoryCatalogue();
-    const campains = await this.repository.getModeCampains(teamId, "story");
+    const templateStarNames = [
+      ...new Set(
+        catalogue.chapters.flatMap((chapter) =>
+          chapter.stages.flatMap((stage) => (stage.opponent.kind === "generated" ? stage.opponent.stars : [])),
+        ),
+      ),
+    ];
+    const [campains, templateStars] = await Promise.all([
+      this.repository.getModeCampains(teamId, "story"),
+      this.repository.findPlayersByNames(templateStarNames),
+    ]);
+    const playerByName = new Map(templateStars.map((player) => [player.name, player]));
+    const fill = (text: string) => fillStoryPlaceholders(text, { teamName: team.teamName });
     const chapters: StoryChapterView[] = [];
     catalogue.chapters.forEach((chapter, index) => {
       const campain = campains.find((item) => item.chapterKey === chapter.key) ?? null;
       // S6: the first chapter is open; the next opens when the previous is finished.
       const unlocked = index === 0 || Boolean(chapters[index - 1]?.finished);
       const stages = chapter.stages
-        .map((stage) => this.toStageView(stage, campain))
+        .map((stage) => this.toStageView(stage, campain, playerByName, fill))
         .map((stage) => (unlocked ? stage : { ...stage, status: "locked" as const }));
       const clearedCount = stages.filter((stage) => stage.status === "cleared").length;
       chapters.push({
@@ -257,11 +295,33 @@ export class GameModesService {
     countryBySlug: Map<string, { id: number; img_url?: string | null }>,
   ): Promise<number> {
     const opponent = stage.opponent;
+    const key = toStoryStageKey(stage.key);
     if (opponent.kind === "tour") {
       const spec = getTourTeamSpecs(opponent.countrySlug)[opponent.teamIndex];
       const country = countryBySlug.get(opponent.countrySlug);
-      const team = await this.ensureTourTeam(spec, country ? Number(country.id) : null, country?.img_url ?? null);
-      return Number(team.teamId);
+      if (!opponent.customStars.length) {
+        const team = await this.ensureTourTeam(spec, country ? Number(country.id) : null, country?.img_url ?? null);
+        return Number(team.teamId);
+      }
+      // S10: stars must not change the tour team other users meet, so the stage
+      // plays its own copy of it (same name, strength and seed) with the stars.
+      const copy = await this.repository.ensureGeneratedTeam({
+        key,
+        kind: "story",
+        name: spec.name,
+        countryId: country ? Number(country.id) : null,
+        imgUrl: country?.img_url ?? null,
+        seed: spec.seed,
+        spec: {
+          strength: spec.strength,
+          skillRate: spec.skillRate,
+          countrySlug: spec.countrySlug,
+          formation: null,
+          stars: [],
+          customStars: opponent.customStars,
+        },
+      });
+      return Number(copy.teamId);
     }
     const country = countryBySlug.get(opponent.countrySlug);
     const spec: GeneratedTeamSpec = {
@@ -270,8 +330,8 @@ export class GameModesService {
       countrySlug: opponent.countrySlug,
       formation: opponent.formation,
       stars: opponent.stars,
+      customStars: opponent.customStars,
     };
-    const key = toStoryStageKey(stage.key);
     const team = await this.repository.ensureGeneratedTeam({
       key,
       kind: "story",
@@ -284,17 +344,39 @@ export class GameModesService {
     return Number(team.teamId);
   }
 
-  private toStageView(stage: StoryStage, campain: CampainEntity | null): StoryStageView {
+  private toStageView(
+    stage: StoryStage,
+    campain: CampainEntity | null,
+    playerByName: Map<string, PlayerEntity> = new Map(),
+    fill: (text: string) => string = (text) => text,
+  ): StoryStageView {
     const stored = campain?.campainMatches?.find((item) => item.stageKey === toStoryStageKey(stage.key)) ?? null;
     const opponent = stage.opponent;
     const tourSpec = opponent.kind === "tour" ? getTourTeamSpecs(opponent.countrySlug)[opponent.teamIndex] : null;
+    const steps = (items: StoryStep[]) => items.map((step) => ({ ...step, text: fill(step.text) }));
+    const templateNames = opponent.kind === "generated" ? opponent.stars : [];
+    const starCards: StoryStarCard[] = [
+      ...opponent.customStars.map((star) => ({
+        name: star.name,
+        position: star.position,
+        rating: star.strength,
+        skill: star.skill,
+        skillSlug: star.skillSlug,
+        intro: fill(star.intro),
+        source: "story" as const,
+      })),
+      ...templateNames.map((name) => toTemplateStarCard(name, playerByName.get(name))),
+    ];
     return {
       stageKey: stage.key,
       index: stage.index,
       title: stage.title,
-      intro: stage.intro,
-      winText: stage.winText,
-      loseText: stage.loseText,
+      intro: fill(stage.intro),
+      winText: fill(stage.winText),
+      loseText: fill(stage.loseText),
+      introSteps: steps(stage.introSteps),
+      winSteps: steps(stage.winSteps),
+      loseSteps: steps(stage.loseSteps),
       objective: describeObjective(stage.objective),
       reward: stage.reward,
       card: stage.card,
@@ -302,7 +384,8 @@ export class GameModesService {
         name: tourSpec?.name ?? getStoryOpponentName(stage),
         strength: tourSpec?.strength ?? (opponent.kind === "generated" ? opponent.strength : 0),
         source: opponent.kind,
-        stars: opponent.kind === "generated" ? opponent.stars : [],
+        stars: [...opponent.customStars.map((star) => star.name), ...templateNames],
+        starCards,
       },
       campaignMatchId: stored ? Number(stored.id) : null,
       status: getStageStatus(campain, stage.index, stored),
@@ -316,6 +399,21 @@ export class GameModesService {
     if (String(team.userId ?? "") !== String(user.id)) throw new ForbiddenException("Đây không phải đội của bạn");
     return team;
   }
+}
+
+/** S12: the star card of a template player named by `ngoi_sao`. */
+export function toTemplateStarCard(name: string, player: PlayerEntity | undefined): StoryStarCard {
+  const position = player?.positions?.[0]?.position ? String(player.positions[0].position) : null;
+  const skill = player?.skills?.[0]?.skill != null ? Number(player.skills[0].skill) : null;
+  return {
+    name: player?.name ?? name,
+    position,
+    rating: player ? Math.round(computeOvr(player, position)) : null,
+    skill,
+    skillSlug: skill == null ? null : (player?.skills?.[0]?.slug ?? getPlayerSkillSlug(skill)),
+    intro: "",
+    source: "player",
+  };
 }
 
 export function getStoryOpponentName(stage: StoryStage) {

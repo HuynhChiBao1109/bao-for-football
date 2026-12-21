@@ -63,7 +63,10 @@ export type LoftedSpreadInput = {
   vision: number;
   /** 0–1: how closely the passer is pressed. */
   pressure: number;
-  /** 0–1: share of the pass played across to the weak-foot side. */
+  /**
+   * 0–1: share of the pass played across to the weak-foot side; logic.md 25.38
+   * WF4 scales it by the weak-foot level (up to 1.6 for a one-footed passer).
+   */
   weakFoot: number;
   /** Passer speed, pitch units per second. */
   passerSpeed: number;
@@ -86,7 +89,7 @@ export function getLoftedLandingSpread(input: LoftedSpreadInput) {
     (input.passStyle === "cross" ? model.crossSpreadPerMeter : model.spreadPerMeter) *
     skillFactor *
     (1 + model.pressureFactor * clamp(input.pressure, 0, 1)) *
-    (1 + model.weakFootFactor * clamp(input.weakFoot, 0, 1)) *
+    (1 + model.weakFootFactor * clamp(input.weakFoot, 0, 1.6)) *
     (1 + model.runningFactor * clamp(input.passerSpeed / model.runningSpeed, 0, 1)) *
     clamp(input.spreadShare ?? 1, 0, 1);
   return { along, lateral: along * model.lateralShare, lengthMeters };

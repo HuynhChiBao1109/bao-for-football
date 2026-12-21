@@ -11,6 +11,7 @@ import {
   resolveClubImage,
   resolveCountryImage,
 } from '../lib/referenceImage';
+import { preferredFootLabel, weakFootLabel } from '../lib/playerFoot';
 import type { UserPlayerCard } from '../types';
 import type { StatKey } from '../lib/constants';
 
@@ -182,6 +183,31 @@ function PlayerLevelBar({ card }: { card: UserPlayerCard }) {
   );
 }
 
+/** logic.md 25.38: strong foot and the weak-foot level (pips out of 5). */
+function PlayerFootMeta({ card }: { card: UserPlayerCard }) {
+  const foot = preferredFootLabel(card.preferredFoot);
+  const weak = weakFootLabel(card.weakFoot, card.weakFootName);
+  if (!foot && !weak) return null;
+  const level = Math.round(Number(card.weakFoot ?? 0));
+  return (
+    <div className="redlock-detail-meta redlock-detail-foot">
+      <span>
+        Chân thuận: <strong>{foot ?? '—'}</strong>
+      </span>
+      {weak ? (
+        <span title={`Chân không thuận ${level}/5`}>
+          Chân không thuận: <strong>{weak}</strong>
+          <i className="redlock-detail-foot__pips" aria-hidden="true">
+            {[1, 2, 3, 4, 5].map((pip) => (
+              <b key={pip} className={pip <= level ? 'is-on' : undefined} />
+            ))}
+          </i>
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 export function PlayerDetailSheet({
   card,
   isLoading,
@@ -257,12 +283,16 @@ export function PlayerDetailSheet({
             />
           </div>
           <div className="redlock-detail-id__plate">
-            <span>{primaryPosition}</span>
+            <span>
+              {primaryPosition}
+              {card.age ? ` · ${card.age} tuổi` : ''}
+            </span>
             <strong>{total}</strong>
             <b>{rank(total)}</b>
           </div>
           <PlayerLevelBar card={card} />
           <TrainingCardPanel card={card} />
+          <PlayerFootMeta card={card} />
           <div className="redlock-detail-meta">
             <img
               src={resolveClubImage({

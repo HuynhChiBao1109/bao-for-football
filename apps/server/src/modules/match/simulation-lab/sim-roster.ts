@@ -1,6 +1,11 @@
 import { EPlayerSkill, getPlayerSkillSlug } from "../../player/enum/player-skill.enum";
 import { DEFAULT_PLAYER_AI_PROFILE } from "../../player/player-ai.types";
-import { deriveAttackAwareness, deriveDefenseAwareness } from "../../player/player-stats.util";
+import {
+  deriveAttackAwareness,
+  deriveDefenseAwareness,
+  derivePreferredFoot,
+  deriveWeakFoot,
+} from "../../player/player-stats.util";
 import { ETeamFormation } from "../../team/enums/team-formation.enum";
 import {
   DEFAULT_TEAM_TACTICS,
@@ -199,6 +204,11 @@ const ROLE_SKILLS: Record<SimRoleBucket, EPlayerSkill[]> = {
   ST: [EPlayerSkill.SHOOT_THUNDER, EPlayerSkill.KAISER_SHOT],
 };
 
+function buildFeet(stats: { dribbling: number; lowPass: number }, id: number, role: string) {
+  const source = { id, positions: [{ position: role }], dribbling: stats.dribbling, lowPass: stats.lowPass };
+  return { preferredFoot: derivePreferredFoot(source), weakFoot: deriveWeakFoot(source) };
+}
+
 function buildStats(random: SimRandom, level: number, bucket: SimRoleBucket) {
   const stats = buildBaseStats(random, level, bucket);
   const awareness = ROLE_AWARENESS_BIAS[bucket];
@@ -314,6 +324,7 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
     const choices = ROLE_SKILLS[bucket].filter((skill) => isSkillAllowedForRole(skill, role));
     const skills = choices.length && random() < skillRate ? [pick(random, choices)] : [];
     const id = options.firstPlayerId + index;
+    const stats = buildStats(random, level, bucket);
     return {
       userPlayerId: id,
       playerId: id,
@@ -328,7 +339,10 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
       positions: [{ position: role, effect: 1 }],
       skills,
       skillSlugs: skills.map((skill) => getPlayerSkillSlug(skill) ?? `skill-${skill}`),
-      stats: buildStats(random, level, bucket),
+      stats,
+      // logic.md 25.38 WF6: feet from the id and technique, no RNG draw, so
+      // every other roster stat stays the same as before.
+      feet: buildFeet(stats, id, role),
     };
   });
 

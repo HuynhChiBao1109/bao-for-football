@@ -10,13 +10,16 @@ import {
   useStory,
 } from '../../hooks/useGameModes';
 import { TacticsPopup } from '../../pages/TacticsPage';
+import { skillImage, skillName } from '../../enums/skill';
+import { storyPositionLabel } from '../../lib/story';
 import type { StageStatus, StoryChapterView, StoryStageView } from '../../types';
 import { ModeStat } from './ModeParts';
+import { StoryDialogue, StoryTranscript } from './StoryDialogue';
 import './modes.css';
 
 /**
- * logic.md 1.8: story chapters and stages from story.md. The stage text
- * ("Mở đầu") is shown before the match, the "Thắng" / "Thua" text after it.
+ * logic.md 1.8: story chapters and stages from story.md. "Mở đầu" plays as a
+ * click-through dialogue (S11) before the match, "Thắng" / "Thua" after it.
  */
 export function StoryPopup({ teamId }: { teamId: number }) {
   const { data, isLoading, error } = useStory(teamId);
@@ -26,6 +29,12 @@ export function StoryPopup({ teamId }: { teamId: number }) {
   const [pickedStage, setPickedStage] = useState<string | null>(null);
   const [campaignMatchId, setCampaignMatchId] = useState('');
   const [startError, setStartError] = useState('');
+  // S11: the dialogue on screen; `play` starts the match after the last step.
+  const [dialogue, setDialogue] = useState<{
+    chapter: StoryChapterView;
+    stage: StoryStageView;
+    play: boolean;
+  } | null>(null);
 
   const chapters = useMemo(() => data?.chapters ?? [], [data]);
   const issues = data?.issues ?? [];
@@ -74,6 +83,17 @@ export function StoryPopup({ teamId }: { teamId: number }) {
   }
 
   const busy = startChapter.isPending || replayStage.isPending;
+
+  function openStage(target: StoryChapterView, item: StoryStageView) {
+    if (item.introSteps?.length) setDialogue({ chapter: target, stage: item, play: true });
+    else void play(target, item);
+  }
+
+  function finishDialogue() {
+    const current = dialogue;
+    setDialogue(null);
+    if (current?.play) void play(current.chapter, current.stage);
+  }
 
   return (
     <div className="club-popup mode-popup">
@@ -198,12 +218,23 @@ export function StoryPopup({ teamId }: { teamId: number }) {
                 stage={stage}
                 status={chapter.unlocked ? stage.status : 'locked'}
                 busy={busy}
-                onPlay={() => void play(chapter, stage)}
+                onPlay={() => openStage(chapter, stage)}
+                onViewIntro={() => setDialogue({ chapter, stage, play: false })}
               />
             ) : null}
           </section>
         </div>
       )}
+
+      {dialogue?.stage.introSteps?.length ? (
+        <StoryDialogue
+          steps={dialogue.stage.introSteps}
+          title={dialogue.stage.title}
+          finalLabel={dialogue.play ? 'Vào trận' : 'Đóng'}
+          onDone={finishDialogue}
+          onClose={() => setDialogue(null)}
+        />
+      ) : null}
 
       {campaignMatchId ? (
         <TacticsPopup campaignMatchId={campaignMatchId} onClose={() => setCampaignMatchId('')} />
@@ -217,23 +248,52 @@ function StoryStageDetail({
   status,
   busy,
   onPlay,
+  onViewIntro,
 }: {
   stage: StoryStageView;
   status: StageStatus;
   busy: boolean;
   onPlay: () => void;
+  onViewIntro: () => void;
 }) {
   const played = stage.match?.status === 'finished';
   const afterText = status === 'cleared' ? stage.winText : status === 'retry' ? stage.loseText : '';
+  const afterSteps =
+    (status === 'cleared' ? stage.winSteps : status === 'retry' ? stage.loseSteps : null) ?? [];
+  const introSteps = stage.introSteps ?? [];
+  // The first scene (or line) as a teaser; the whole "Mở đầu" plays as a dialogue.
+  const teaser = introSteps.find((step) => step.kind === 'scene') ?? introSteps[0] ?? null;
+  const afterTitle = status === 'cleared' ? 'Sau trận: đạt mục tiêu' : 'Sau trận: chưa đạt';
+  const starCards = stage.opponent.starCards ?? [];
 
   return (
     <article className="mode-story" data-status={status}>
       <div className="mode-story__main">
         <p className="mode-detail__kicker">Màn {stage.index + 1}</p>
         <h4>{stage.title}</h4>
-        {stage.intro ? <StoryText title="Mở đầu" text={stage.intro} /> : null}
-        {played && afterText ? (
-          <StoryText title={status === 'cleared' ? 'Sau trận: đạt mục tiêu' : 'Sau trận: chưa đạt'} text={afterText} />
+        {introSteps.length ? (
+          <section className="mode-story__text">
+            <span>Mở đầu · {introSteps.length} đoạn hội thoại</span>
+            {teaser ? (
+              <StoryTranscript steps={[teaser]} />
+            ) : null}
+            <div className="mode-story__actions">
+              <button type="button" className="mode-story__replay" onClick={onViewIntro}>
+                <BookIcon size={16} />
+                Xem mở đầu
+              </button>
+            </div>
+          </section>
+        ) : stage.intro ? (
+          <StoryText title="Mở đầu" text={stage.intro} />
+        ) : null}
+        {played && afterSteps.length ? (
+          <section className="mode-story__text">
+            <span>{afterTitle}</span>
+            <StoryTranscript steps={afterSteps} label={afterTitle} />
+          </section>
+        ) : played && afterText ? (
+          <StoryText title={afterTitle} text={afterText} />
         ) : null}
       </div>
 
@@ -242,7 +302,25 @@ function StoryStageDetail({
           <span>Đối thủ</span>
           <strong>{stage.opponent.name}</strong>
           {stage.opponent.strength ? <small>Sức mạnh {stage.opponent.strength}</small> : null}
-          {stage.opponent.stars.length ? <small>Ngôi sao: {stage.opponent.stars.join(', ')}</small> : null}
+          {starCards.length ? (
+            <ul className="mode-stars" aria-label="Ngôi sao của đối thủ">
+              {starCards.map((card) => {
+                const position = storyPositionLabel(card.position);
+                return (
+                  <li key={card.name}>
+                    <img src={skillImage(card.skill)} alt={skillName(card.skill) ?? ''} />
+                    <span>
+                      {card.name}
+                      {position ? ` · ${position}` : ''}
+                    </span>
+                    {card.rating ? <small>{card.rating}</small> : <small />}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : stage.opponent.stars.length ? (
+            <small>Ngôi sao: {stage.opponent.stars.join(', ')}</small>
+          ) : null}
         </div>
         <div className="mode-story__block">
           <span>Mục tiêu (đạt tất cả)</span>

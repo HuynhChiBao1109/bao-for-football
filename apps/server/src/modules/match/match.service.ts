@@ -29,6 +29,7 @@ import { EMatchEvent } from "./enums";
 import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
 import { getOwnedBaseStats, getOwnedPrimaryPosition, getOwnedStats } from "../player/player-owned-stats.util";
+import { resolvePreferredFoot, resolveWeakFoot } from "../player/player-stats.util";
 import {
   applyExpGain,
   computeMatchExp,
@@ -64,8 +65,9 @@ import {
   MatchHistoryFrame,
 } from "./match-history.util";
 import { toClientMatchLineup, toClientMatchSnapshot } from "./match-client-snapshot.util";
-import { generateTeamRoster } from "../campain/generated-team.util";
+import { generateTeamRoster, placeCustomStars } from "../campain/generated-team.util";
 import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
+import type { StoryStep } from "../campain/story.parser";
 import type { CampainEntity } from "../campain/entities/campain.entity";
 import type { CampainMatchEntity } from "../campain/entities/campain-match.entity";
 import { findStoryStage } from "../campain/story.catalogue";
@@ -174,6 +176,8 @@ type CampaignCompletionResult = {
   /** Story: stage title and its "Thắng" / "Thua" text. */
   stageTitle?: string | null;
   storyText?: string | null;
+  /** Story (1.8 S11): the same text as dialogue steps. */
+  storySteps?: StoryStep[] | null;
   /** Tour: the country bonus paid with the last stage. */
   bonusGranted?: number;
   /** Training card added to the inventory (tour country / story stage). */
@@ -1231,6 +1235,8 @@ export class MatchService implements IMatchService {
       // 1.8 S8: the "Thắng" text when the objective is met, "Thua" otherwise.
       stageTitle: storyStage?.title ?? null,
       storyText: storyStage ? (stageCleared ? storyStage.winText : storyStage.loseText) || null : null,
+      // 1.8 S11: the same text as dialogue steps ({doi_nha} is filled by the web).
+      storySteps: storyStage ? (stageCleared ? storyStage.winSteps : storyStage.loseSteps) : null,
       bonusGranted: 0,
       itemGranted: null as string | null,
     };
@@ -1572,7 +1578,17 @@ export class MatchService implements IMatchService {
       spec,
       formation: team.formation ?? ETeamFormation.F433,
     });
-    return spec.stars?.length ? this.placeStoryStars(roster, spec.stars) : roster;
+    const withStars = spec.stars?.length ? await this.placeStoryStars(roster, spec.stars) : roster;
+    // logic.md 1.8 S10: the stage's own ```sao stars.
+    return spec.customStars?.length
+      ? placeCustomStars({
+          roster: withStars,
+          stars: spec.customStars,
+          seed: Number(generated.seed),
+          teamId: Number(team.id),
+          formation: team.formation ?? ETeamFormation.F433,
+        })
+      : withStars;
   }
 
   /**
@@ -1722,6 +1738,11 @@ export class MatchService implements IMatchService {
           }),
           // Template + group bonuses + level growth (logic.md 5.2, 5.8).
           stats: getOwnedStats(player, item),
+          // logic.md 25.38: the template's feet. Age is display only: not sent.
+          feet: {
+            preferredFoot: resolvePreferredFoot(player),
+            weakFoot: resolveWeakFoot(player),
+          },
         } satisfies SimulationRosterPlayer;
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item))

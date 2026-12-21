@@ -240,6 +240,7 @@ test("S1–S4: a good story.md gives chapters, stages, opponents, objectives and
     strength: 58,
     formation: "4-4-2",
     stars: [],
+    customStars: [],
   });
   assert.equal(opening.objective.result, "win");
   assert.equal(opening.objective.goalDiff, 2);
@@ -251,7 +252,7 @@ test("S1–S4: a good story.md gives chapters, stages, opponents, objectives and
   assert.ok(opening.line > 3, "line numbers survive the multi-line comment");
 
   const rematch = first.stages[1];
-  assert.deepEqual(rematch.opponent, { kind: "tour", countrySlug: "thailand", teamIndex: 2 });
+  assert.deepEqual(rematch.opponent, { kind: "tour", countrySlug: "thailand", teamIndex: 2, customStars: [] });
   assert.equal(rematch.objective.result, "not_lose");
   assert.equal(rematch.objective.cleanSheet, true);
   assert.equal(rematch.objective.scorer, "Loki");
@@ -625,4 +626,182 @@ test("rewards once: completeCampaignMatch pays money and the card only when the 
   affectedRows = 0;
   assert.deepEqual(await repository.completeCampaignMatch(input), { progressUpdated: false });
   assert.equal(queries.length, 1, "only the guarded level update runs");
+});
+
+// --- S10–S12: visual-novel steps and story stars (plan.md Phase 29) ---------
+
+const { parseStoryStep, fillStoryPlaceholders, resolveSkillSlug } = src("modules/campain/story.parser.ts");
+const { placeCustomStars } = src("modules/campain/generated-team.util.ts");
+const { toTemplateStarCard } = src("modules/campain/game-modes.service.ts");
+const { ETeamFormation } = src("modules/team/enums/team-formation.enum.ts");
+const { EPlayerSkill } = src("modules/player/enum/player-skill.enum.ts");
+const { toMatchRole } = src("modules/match/match-roles.util.ts");
+
+const VN_STORY = `
+# Chương 1: Bờ đê
+
+## Màn 1: Trận phủi
+
+\`\`\`man
+doi_thu: tu_sinh
+ten_doi: Phủi Chợ Cá
+suc_manh: 50
+so_do: 4-3-3
+\`\`\`
+
+\`\`\`sao
+ten: Trương Minh Tây
+vi_tri: CDM
+suc_manh: 58
+skill: tank-tackle
+gioi_thieu: Thủ lĩnh của {doi_nha}?
+\`\`\`
+
+### Mở đầu
+[Cảnh: Bờ đê, chiều Chủ nhật]
+Gió thổi qua bãi cỏ.
+**Tùng:** Huy ơi, ra sân thôi!
+**Huy**: Tới liền.
+**Rầm!** Cánh cửa đóng sập.
+*Huy cười một mình.*
+
+### Thắng
+**Tùng:** {doi_nha} thắng rồi!
+
+### Thua
+Chưa được. Đá lại.
+`;
+
+test("S11: scene cards, dialogue lines and narration, one step per line", () => {
+  assert.deepEqual(parseStoryStep("[Cảnh: Sân tập, 6 giờ sáng]"), { kind: "scene", text: "Sân tập, 6 giờ sáng" });
+  assert.deepEqual(parseStoryStep("**Bà Lan:** Cậu là HLV mới?"), { kind: "line", speaker: "Bà Lan", text: "Cậu là HLV mới?" });
+  assert.deepEqual(parseStoryStep("**Bà Lan**: Cậu là HLV mới?"), { kind: "line", speaker: "Bà Lan", text: "Cậu là HLV mới?" });
+  assert.deepEqual(parseStoryStep("**Rầm!** Cửa mở."), { kind: "narration", text: "**Rầm!** Cửa mở." });
+  assert.deepEqual(parseStoryStep("*Huy cười.*"), { kind: "narration", text: "Huy cười." });
+  assert.equal(parseStoryStep("   "), null);
+
+  const { chapters, issues } = parseStory(VN_STORY);
+  assert.deepEqual(issues, []);
+  const stage = chapters[0].stages[0];
+  assert.deepEqual(stage.introSteps.map((step) => step.kind), ["scene", "narration", "line", "line", "narration", "narration"]);
+  assert.deepEqual(stage.introSteps[2], { kind: "line", speaker: "Tùng", text: "Huy ơi, ra sân thôi!" });
+  assert.equal(stage.introSteps[3].speaker, "Huy");
+  assert.deepEqual(stage.winSteps, [{ kind: "line", speaker: "Tùng", text: "{doi_nha} thắng rồi!" }]);
+  assert.deepEqual(stage.loseSteps, [{ kind: "narration", text: "Chưa được. Đá lại." }]);
+  assert.match(stage.intro, /\*\*Tùng:\*\*/, "the raw text stays for older screens");
+});
+
+test("S11: plain old stages still work: every line is narration", () => {
+  const { chapters, issues } = parseStory(GOOD_STORY);
+  assert.deepEqual(issues.filter((issue) => issue.level === "error"), []);
+  const opening = chapters[0].stages[0];
+  assert.deepEqual(opening.introSteps, [
+    { kind: "narration", text: "Đêm đầu tiên." },
+    { kind: "narration", text: "Đoạn hai." },
+  ]);
+});
+
+test("S11: {doi_nha} is the user's team name", () => {
+  assert.equal(fillStoryPlaceholders("{doi_nha} thắng rồi!", { teamName: "Crimson Unit" }), "Crimson Unit thắng rồi!");
+  assert.equal(fillStoryPlaceholders("{ DOI_NHA } và {team}", { teamName: "A" }), "A và A");
+  assert.equal(fillStoryPlaceholders("{doi_nha}", { teamName: "" }), "{doi_nha}", "no name: left for the web");
+});
+
+test("S10: a ```sao block gives a star with position, level, skill and intro", () => {
+  const { chapters } = parseStory(VN_STORY);
+  const opponent = chapters[0].stages[0].opponent;
+  assert.deepEqual(opponent.customStars, [
+    {
+      name: "Trương Minh Tây",
+      position: "CDM",
+      strength: 58,
+      skill: EPlayerSkill.TANK_TACKLE,
+      skillSlug: "tank-tackle",
+      intro: "Thủ lĩnh của {doi_nha}?",
+    },
+  ]);
+  assert.equal(resolveSkillSlug("Shoot Thunder"), EPlayerSkill.SHOOT_THUNDER);
+  assert.equal(resolveSkillSlug("crescent_shot"), EPlayerSkill.CRESCENT_SHOT);
+  assert.equal(resolveSkillSlug("bay-lua"), null);
+});
+
+test("S10: bad ```sao blocks are reported; skill problems only warn, a third block is ignored", () => {
+  const stage = (sao) => `# Chương 1: X\n\n## Màn 1: Y\n\n\`\`\`man\nsuc_manh: 60\n\`\`\`\n${sao}\n### Mở đầu\nA\n`;
+  const block = (lines) => `\n\`\`\`sao\n${lines.join("\n")}\n\`\`\`\n`;
+
+  let parsed = parseStory(stage(block(["vi_tri: ST"])));
+  assert.equal(parsed.chapters.length, 0, "no name: the stage is skipped");
+  assert.match(parsed.issues[0].message, /thiếu ten/);
+
+  parsed = parseStory(stage(block(["ten: A", "vi_tri: XX"])));
+  assert.equal(parsed.chapters.length, 0);
+  assert.match(parsed.issues[0].message, /vi_tri/);
+
+  parsed = parseStory(stage(block(["ten: A", "vi_tri: ST", "suc_manh: 120"])));
+  assert.equal(parsed.chapters.length, 0);
+
+  parsed = parseStory(stage(block(["ten: A", "vi_tri: GK", "skill: shoot-thunder"])));
+  assert.equal(parsed.chapters.length, 1, "a skill the position can't use only warns");
+  assert.equal(parsed.chapters[0].stages[0].opponent.customStars[0].skill, null);
+  assert.equal(parsed.issues[0].level, "warning");
+
+  parsed = parseStory(stage(block(["ten: A", "vi_tri: ST"])));
+  assert.equal(parsed.chapters[0].stages[0].opponent.customStars[0].strength, 68, "default: team strength + 8");
+
+  parsed = parseStory(stage(block(["ten: A", "vi_tri: ST"]) + block(["ten: B", "vi_tri: LW"]) + block(["ten: C", "vi_tri: RW"])));
+  assert.deepEqual(parsed.chapters[0].stages[0].opponent.customStars.map((star) => star.name), ["A", "B"]);
+  assert.match(parsed.issues[0].message, /tối đa 2/);
+
+  parsed = parseStory(`# Chương 1: X\n\n## Màn 1: Y\n\n\`\`\`man\nsuc_manh: 60\n\`\`\`\n\`\`\`sao\nten: A\n`);
+  assert.ok(parsed.issues.some((issue) => /```sao chưa đóng/.test(issue.message)));
+});
+
+test("S10: the star takes the slot of his position, with his stats and skill, the same every match", () => {
+  const spec = { strength: 52, skillRate: 0.2, countrySlug: "vietnam", formation: null, stars: [] };
+  const roster = generateTeamRoster({ generatedTeamId: 3, teamId: 9, seed: 77, spec, formation: ETeamFormation.F433 });
+  const star = { name: "Y Thơ Niê", position: "ST", strength: 70, skill: EPlayerSkill.LIGHTNING_DRIBBLE, skillSlug: "lightning-dribble", intro: "" };
+  const place = () => placeCustomStars({ roster, stars: [star], seed: 77, teamId: 9, formation: ETeamFormation.F433 });
+  const placed = place();
+  const index = placed.findIndex((player) => player.name === star.name);
+  assert.ok(index >= 0);
+  assert.equal(toMatchRole(placed[index].positions[0].position), "ST");
+  assert.deepEqual(placed[index].skills, [EPlayerSkill.LIGHTNING_DRIBBLE]);
+  assert.equal(placed[index].savedSlotId, roster[index].savedSlotId, "keeps the slot");
+  assert.ok(!roster.some((player) => player.userPlayerId === placed[index].userPlayerId), "own id");
+  const average = (player) => {
+    const values = Object.values(player.stats).filter((value) => typeof value === "number");
+    return values.reduce((sum, value) => sum + value, 0) / values.length;
+  };
+  assert.ok(average(placed[index]) > average(roster[index]) + 6, "plays at his own, higher level");
+  assert.deepEqual(place(), placed, "deterministic");
+  assert.equal(placed.filter((player, i) => player !== roster[i]).length, 1, "only his slot changes");
+
+  const keeper = placeCustomStars({ roster, stars: [{ ...star, name: "Kiên", position: "GK", skill: EPlayerSkill.IRON_GRIP, skillSlug: "iron-grip" }], seed: 77, teamId: 9, formation: ETeamFormation.F433 });
+  assert.equal(toMatchRole(keeper.find((player) => player.name === "Kiên").positions[0].position), "GK");
+});
+
+test("S12: a template star (ngoi_sao) card shows his position, rating and skill", () => {
+  const card = toTemplateStarCard("Loki", {
+    name: "Loki",
+    positions: [{ position: "ST", rating: 1 }],
+    skills: [{ skill: EPlayerSkill.SHOOT_THUNDER, slug: "shoot-thunder" }],
+    finish: 90, speed: 95, acceleration: 95, dribbling: 90, attackAwareness: 99, heading: 70, balance: 80,
+  });
+  assert.equal(card.position, "ST");
+  assert.equal(card.skill, EPlayerSkill.SHOOT_THUNDER);
+  assert.ok(card.rating > 50);
+  assert.equal(card.source, "player");
+  assert.deepEqual(toTemplateStarCard("Ai đó", undefined), {
+    name: "Ai đó", position: null, rating: null, skill: null, skillSlug: null, intro: "", source: "player",
+  });
+});
+
+test("S11: the real story.md (or the sample) parses without errors", () => {
+  const repoRoot = path.resolve(root, "../..");
+  for (const file of ["story.md", "story.sample.md"]) {
+    const full = path.join(repoRoot, file);
+    if (!fs.existsSync(full)) continue;
+    const { issues } = parseStory(fs.readFileSync(full, "utf8"));
+    assert.deepEqual(issues.filter((issue) => issue.level === "error"), [], file);
+  }
 });

@@ -980,6 +980,27 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Web: `components/modes/StoryPopup.tsx` (chương → màn, văn bản mở đầu / thắng / thua, mục tiêu, thưởng, đá lại); nút "Story" trên Club hub.
 - Test: parser (đúng / sai định dạng), mục tiêu, tiến độ.
 
+## Phase 29 – Story kiểu visual novel và ngôi sao đối thủ (2026-12-21)
+
+> Yêu cầu: mở màn là kể chuyện bằng lời dẫn và đối thoại, bấm chuột để chuyển câu như các game khác, xong mới vào trận; đầu trận giới thiệu cầu thủ đặc biệt của đối thủ (thường 1 người). Đặc tả: logic.md 1.8 (luật mới).
+
+- Định dạng `story.md` mở rộng (trong các mục `### Mở đầu`, `### Thắng`, `### Thua`):
+  - `[Cảnh: …]` – thẻ cảnh (nơi chốn, thời gian), một lần bấm.
+  - `**Tên:** lời thoại` – một câu thoại của nhân vật, một lần bấm.
+  - Dòng không có dấu hiệu gì – lời dẫn truyện, một lần bấm.
+  - `{doi_nha}` – thay bằng tên đội của người chơi.
+  - Khối ` ```sao ` (0–2 khối mỗi màn) – ngôi sao của đối thủ: `ten`, `vi_tri`, `suc_manh`, `skill` (slug, ví dụ `shoot-thunder`), `gioi_thieu`. Cầu thủ này có trong đội hình đối thủ với chỉ số theo `suc_manh` và skill đã khai.
+- Web: hộp thoại dưới màn hình (tên người nói, lời thoại, chữ hiện dần, bấm để tiếp, nút bỏ qua); hết đoạn "Mở đầu" mới vào trận; trước khi giao bóng hiện thẻ giới thiệu ngôi sao đối thủ (bấm để bắt đầu); sau trận chạy đoạn "Thắng" / "Thua".
+- Nội dung: `story.md` – 3 chương đầu (Phase 29b): người mê bóng đá không thành cầu thủ, làm nhân viên văn phòng, bỏ việc học làm HLV, nhận dẫn dắt CLB nhỏ ở tỉnh với mục tiêu thăng hạng.
+- ✅ Đã làm (logic.md 1.8 S10–S12): parser (`story.parser.ts`: bước hội thoại, khối ` ```sao `, `{doi_nha}`, lỗi / cảnh báo), xếp ngôi sao vào đội tự sinh (`placeCustomStars` trong `generated-team.util.ts`; đối thủ `tour` có ngôi sao dùng bản sao riêng), `completion.storySteps`, `starCards` trong Story view; web `StoryDialogue`, `StarIntro`, Story popup và màn trận (giữ giao bóng tới khi xem xong thẻ ngôi sao). `story.md` hiện tại: 3 chương, 9 màn, 0 lỗi, 0 cảnh báo.
+
+## Phase 30 – Các vấn đề trong issue.md (2026-12-19)
+
+| # | Vấn đề | Hướng sửa |
+|---|---|---|
+| 1 | Đá phạt chuyền ngắn: người nhận không nhận được dù không gian thoáng | Đo các quả đá phạt chuyền ngắn (khoảng cách, người nhận, ai lấy được bóng, vì sao hỏng); sửa nguyên nhân (điểm chuyền, người nhận không di chuyển tới, bóng bị coi là bóng tự do…) |
+| 2 | Chân thuận 5 cấp độ, ảnh hưởng độ chính xác và lực sút; cầu thủ đưa bóng về chân thuận để dứt điểm | Chỉ số mới: chân thuận (trái / phải) + mức chân không thuận 5 cấp có tên; sút / chuyền bằng chân không thuận giảm độ chính xác và lực theo cấp; AI đẩy bóng về chân thuận trước khi sút khi có thời gian; DB, seed, UI hiển thị |
+
 ---
 
 ## 8. Lộ trình đề xuất

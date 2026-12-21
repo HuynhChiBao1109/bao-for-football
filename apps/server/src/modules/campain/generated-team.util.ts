@@ -4,10 +4,12 @@
  * meets the same "Đà Nẵng Hổ Biển".
  */
 import { ETeamFormation } from "../team/enums/team-formation.enum";
+import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { toMatchRole } from "../match/match-roles.util";
 import { createSimRandom, createSimTeam } from "../match/simulation-lab/sim-roster";
 import type { SimulationRosterPlayer, SimulationTeamInput } from "../match/match-simulation.util";
-import type { GeneratedTeamSpec } from "./entities/generated-team.entity";
-import { TOUR_BALANCE, TOUR_COUNTRIES } from "./tour.config";
+import type { GeneratedTeamSpec, StoryCustomStar } from "./entities/generated-team.entity";
+import { TOUR_BALANCE, TOUR_COUNTRIES, hashSeed } from "./tour.config";
 
 const FORMATION_BY_LABEL: Record<string, ETeamFormation> = {
   "4-4-2": ETeamFormation.F442,
@@ -72,6 +74,73 @@ export function generateTeamRoster(input: {
   });
   const names = generatePlayerNames(input.seed, input.spec.countrySlug, team.players.length);
   return team.players.map((player, index) => ({ ...player, name: names[index] }));
+}
+
+/** Offset of story-star ids inside a generated team's reserved id block. */
+const CUSTOM_STAR_ID_OFFSET = 70;
+
+function slotPosition(player: SimulationRosterPlayer) {
+  return String(player.savedPosition ?? player.positions[0]?.position ?? "").toUpperCase();
+}
+
+/**
+ * logic.md 1.8 S10: the ```sao stars of a story stage take a slot of their own
+ * position (exact position first, then the same role, then the last outfield
+ * slot). Their stats come from the same slot of a team generated at the star's
+ * level, so the profile fits the role; the seed makes it the same every match.
+ */
+export function placeCustomStars(input: {
+  roster: SimulationRosterPlayer[];
+  stars: StoryCustomStar[];
+  seed: number;
+  teamId: number;
+  formation: ETeamFormation;
+}): SimulationRosterPlayer[] {
+  const result = [...input.roster];
+  const taken = new Set<number>();
+  input.stars.forEach((star, starIndex) => {
+    const role = toMatchRole(star.position);
+    const free = (index: number) => !taken.has(index);
+    const exact = result.findIndex((player, index) => free(index) && slotPosition(player) === star.position);
+    const sameRole = result.findIndex(
+      (player, index) => free(index) && toMatchRole(slotPosition(player)) === role,
+    );
+    const fallback =
+      role === "GK"
+        ? -1
+        : ([...result.keys()].reverse().find(
+            (index) => free(index) && toMatchRole(slotPosition(result[index])) !== "GK",
+          ) ?? -1);
+    const index = exact >= 0 ? exact : sameRole >= 0 ? sameRole : fallback;
+    if (index < 0) return;
+    taken.add(index);
+    const slot = result[index];
+    const twin = createSimTeam({
+      teamId: input.teamId,
+      firstPlayerId: 0,
+      seed: (input.seed ^ hashSeed(`star:${star.name}`)) >>> 0,
+      formation: input.formation,
+      level: star.strength,
+      skillRate: 0,
+    }).players[index];
+    const skills = star.skill != null ? [star.skill as EPlayerSkill] : [];
+    result[index] = {
+      ...slot,
+      userPlayerId: slot.userPlayerId + CUSTOM_STAR_ID_OFFSET + starIndex,
+      playerId: slot.playerId + CUSTOM_STAR_ID_OFFSET + starIndex,
+      name: star.name,
+      slug: null,
+      identityKey: `story-star-${hashSeed(star.name)}`,
+      positions:
+        exact >= 0
+          ? [{ position: star.position, effect: 1 }]
+          : [{ position: slotPosition(slot) || star.position, effect: 1 }, { position: star.position, effect: 1 }],
+      skills,
+      skillSlugs: skills.map((skill) => star.skillSlug ?? getPlayerSkillSlug(skill) ?? `skill-${skill}`),
+      stats: twin?.stats ?? slot.stats,
+    };
+  });
+  return result;
 }
 
 /** Country-flavoured, distinct names (logic.md 1.7 T5). */

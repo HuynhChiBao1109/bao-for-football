@@ -1535,6 +1535,36 @@ select.game-input option,
   object-fit: contain;
 }
 
+/* logic.md 25.38: strong foot and weak-foot level. */
+.redlock-detail-foot {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: var(--fs-small);
+}
+
+.redlock-detail-foot strong {
+  color: var(--rl-floodlight);
+}
+
+.redlock-detail-foot__pips {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+.redlock-detail-foot__pips b {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--rl-line);
+}
+
+.redlock-detail-foot__pips b.is-on {
+  background: var(--rl-red);
+}
+
 .redlock-detail-radar {
   display: grid;
   place-items: center;

@@ -42,6 +42,8 @@ export type Country = {
   flag?: string;
 };
 
+export type PreferredFoot = 'left' | 'right';
+
 export type ClubPlayerPreview = {
   id: number;
   name: string;
@@ -66,6 +68,11 @@ export type ClubPlayerPreview = {
   acceleration?: number;
   speed?: number;
   stamina?: number;
+  /** logic.md 25.38: strong foot and weak-foot level 1–5. */
+  preferredFoot?: PreferredFoot | null;
+  weakFoot?: number | null;
+  /** logic.md 5.0: display only. */
+  age?: number | null;
   /** logic.md 5.8: position OVR from the server, the same one levels raise by 10. */
   overall?: number;
   positions?: Array<{
@@ -90,6 +97,12 @@ export type UserPlayerCard = {
   clubSlug?: string;
   baseClub?: string;
   season?: string;
+  /** logic.md 25.38: strong foot, weak-foot level 1–5 and its name. */
+  preferredFoot?: PreferredFoot;
+  weakFoot?: number;
+  weakFootName?: string;
+  /** logic.md 5.0: display only. */
+  age?: number;
   level: number;
   /** logic.md 5.8: 30. */
   maxLevel?: number;
@@ -831,6 +844,8 @@ export type CampaignCompletion = {
   objectiveChecks?: StoryObjectiveCheck[] | null;
   stageTitle?: string | null;
   storyText?: string | null;
+  /** 1.8 S11: the "Thắng" / "Thua" text as dialogue steps. */
+  storySteps?: StoryStep[] | null;
   bonusGranted?: number;
   itemGranted?: string | null;
 };
@@ -886,6 +901,23 @@ export type StoryIssue = {
   message: string;
 };
 
+/** logic.md 1.8 S11: one click of the story dialogue. */
+export type StoryStep =
+  | { kind: 'scene'; text: string }
+  | { kind: 'line'; speaker: string; text: string }
+  | { kind: 'narration'; text: string };
+
+/** logic.md 1.8 S12: an opponent star shown at kickoff. */
+export type StoryStarCard = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  intro: string;
+  source: 'story' | 'player';
+};
+
 export type StoryStageView = {
   stageKey: string;
   index: number;
@@ -893,10 +925,20 @@ export type StoryStageView = {
   intro: string;
   winText: string;
   loseText: string;
+  /** S11: the texts as dialogue steps ({doi_nha} already filled). */
+  introSteps?: StoryStep[];
+  winSteps?: StoryStep[];
+  loseSteps?: StoryStep[];
   objective: string[];
   reward: number;
   card: string | null;
-  opponent: { name: string; strength: number; source: 'tour' | 'generated'; stars: string[] };
+  opponent: {
+    name: string;
+    strength: number;
+    source: 'tour' | 'generated';
+    stars: string[];
+    starCards?: StoryStarCard[];
+  };
   campaignMatchId: number | null;
   status: StageStatus;
   match: StageMatchView;

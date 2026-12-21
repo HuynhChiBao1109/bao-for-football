@@ -19,13 +19,34 @@
  *   thuong: 1500000
  *   the: training_card_s
  *   ```
- *   ### Mở đầu / ### Thắng / ### Thua   (free text)
+ *   ```sao                       (0–2 blocks, S10: a star of the opponent)
+ *   ten: Lê Hoàng Phong
+ *   vi_tri: ST
+ *   suc_manh: 72
+ *   skill: shoot-thunder
+ *   gioi_thieu: Chân sút số một của đội.
+ *   ```
+ *   ### Mở đầu / ### Thắng / ### Thua
+ *     every non-empty line is one step (S11):
+ *     [Cảnh: Sân tập, 6 giờ sáng]   scene card
+ *     **Bà Lan:** Cậu là HLV mới?   dialogue line
+ *     anything else                  narration
+ *     {doi_nha}                      the user's team name (filled when shown)
  *
  * HTML comments (<!-- … -->) are ignored, so the guide can live in the file.
  */
+import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { isSkillAllowedForRole } from "../match/match-skills.util";
 import { findShopItem } from "../shop/shop.catalogue";
+import type { StoryCustomStar } from "./entities/generated-team.entity";
 import { isFormationLabel } from "./generated-team.util";
-import { TOUR_COUNTRIES } from "./tour.config";
+import { TOUR_COUNTRIES, getTourTeamSpecs } from "./tour.config";
+
+/** logic.md 1.8 S11: one click of the story dialogue. */
+export type StoryStep =
+  | { kind: "scene"; text: string }
+  | { kind: "line"; speaker: string; text: string }
+  | { kind: "narration"; text: string };
 
 export type StoryObjective = {
   result: "win" | "not_lose";
@@ -37,7 +58,7 @@ export type StoryObjective = {
 };
 
 export type StoryOpponent =
-  | { kind: "tour"; countrySlug: string; teamIndex: number }
+  | { kind: "tour"; countrySlug: string; teamIndex: number; customStars: StoryCustomStar[] }
   | {
       kind: "generated";
       name: string | null;
@@ -45,6 +66,7 @@ export type StoryOpponent =
       strength: number;
       formation: string | null;
       stars: string[];
+      customStars: StoryCustomStar[];
     };
 
 export type StoryStage = {
@@ -57,6 +79,10 @@ export type StoryStage = {
   intro: string;
   winText: string;
   loseText: string;
+  /** S11: the same texts as steps (scene / dialogue line / narration). */
+  introSteps: StoryStep[];
+  winSteps: StoryStep[];
+  loseSteps: StoryStep[];
   opponent: StoryOpponent;
   objective: StoryObjective;
   reward: number;
@@ -88,7 +114,58 @@ export const STORY_DEFAULTS = Object.freeze({
   maxStrength: 99,
   countrySlug: "vietnam",
   maxReward: 1_000_000_000,
+  /** S10: at most this many ```sao blocks per stage. */
+  maxCustomStars: 2,
+  /** S10: a star without suc_manh plays this much above his team. */
+  starStrengthLift: 8,
 });
+
+/** S10: positions a ```sao star may take (aliases on the right). */
+const STAR_POSITIONS = new Set(["GK", "CB", "LB", "RB", "LWB", "RWB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "ST"]);
+const STAR_POSITION_ALIASES: Record<string, string> = { DM: "CDM", AM: "CAM", CF: "ST", SS: "ST" };
+
+const STAR_KEY_ALIASES: Record<string, "name" | "position" | "strength" | "skill" | "intro"> = {
+  ten: "name",
+  name: "name",
+  vi_tri: "position",
+  position: "position",
+  suc_manh: "strength",
+  strength: "strength",
+  skill: "skill",
+  ky_nang: "skill",
+  gioi_thieu: "intro",
+  intro: "intro",
+};
+
+/** "shoot-thunder", "Shoot Thunder", "shoot_thunder", "1" → the skill, or null. */
+export function resolveSkillSlug(value: string): EPlayerSkill | null {
+  const text = value.trim().toLowerCase().replace(/[\s_]+/g, "-");
+  const skills = Object.values(EPlayerSkill).filter((item): item is EPlayerSkill => typeof item === "number");
+  if (/^\d+$/.test(text)) return skills.find((skill) => skill === Number(text)) ?? null;
+  return skills.find((skill) => getPlayerSkillSlug(skill) === text) ?? null;
+}
+
+/** S11: "[Cảnh: …]" is a scene, "**Tên:** …" a dialogue line, the rest narration. */
+export function parseStoryStep(line: string): StoryStep | null {
+  const text = line.trim();
+  if (!text) return null;
+  const scene = /^\[\s*c[aả]nh\s*:\s*(.*?)\s*\]$/i.exec(text);
+  if (scene) return { kind: "scene", text: scene[1] };
+  // "**Tên:** lời" or "**Tên**: lời" (the colon is required, so "**Rầm!** …" stays narration).
+  const dialogue = /^\*\*\s*([^*]+?)\s*(?::\s*\*\*|\*\*\s*:)\s*(.*)$/.exec(text);
+  if (dialogue && dialogue[1].trim()) {
+    return { kind: "line", speaker: dialogue[1].trim(), text: dialogue[2].trim() };
+  }
+  // A whole line wrapped in *…* or _…_ is still narration, without the marks.
+  const wrapped = /^([*_])(?!\1)(.+)\1$/.exec(text);
+  return { kind: "narration", text: wrapped ? wrapped[2].trim() : text };
+}
+
+/** S11: "{doi_nha}" (also {doi_nha_cua_ban}, {team}) → the user's team name. */
+export function fillStoryPlaceholders(text: string, values: { teamName?: string | null }): string {
+  const team = values.teamName?.trim();
+  return team ? text.replace(/\{\s*(doi_nha|doi_nha_cua_ban|team)\s*\}/gi, team) : text;
+}
 
 /** "Màn Đầu" → "man_dau": no diacritics, lower case, words joined by "_". */
 export function normalizeToken(value: string): string {
@@ -181,13 +258,17 @@ function stripComments(text: string): string {
   return text.replace(/<!--[\s\S]*?-->/g, (comment) => comment.replace(/[^\n]/g, ""));
 }
 
+type DraftSetting = { key: string; value: string; line: number };
+
 type DraftStage = {
   title: string;
   numberLabel: number | null;
   line: number;
-  settings: Array<{ key: string; value: string; line: number }>;
+  settings: DraftSetting[];
   hasBlock: boolean;
-  sections: Record<"intro" | "win" | "lose", string[]>;
+  /** S10: one entry per ```sao block. */
+  stars: Array<{ line: number; settings: DraftSetting[] }>;
+  sections: Record<"intro" | "win" | "lose", Array<{ text: string; line: number }>>;
 };
 
 type DraftChapter = { key: string; title: string; line: number; stages: DraftStage[] };
@@ -200,6 +281,8 @@ export function parseStory(source: string): ParsedStory {
   let stage: DraftStage | null = null;
   let section: "intro" | "win" | "lose" | null = null;
   let inBlock = false;
+  let blockKind: "man" | "sao" = "man";
+  let starDraft: { line: number; settings: DraftSetting[] } | null = null;
 
   lines.forEach((raw, index) => {
     const line = index + 1;
@@ -207,6 +290,8 @@ export function parseStory(source: string): ParsedStory {
     if (inBlock) {
       if (/^```\s*$/.test(text.trim())) {
         inBlock = false;
+        if (blockKind === "sao" && starDraft) stage?.stars.push(starDraft);
+        starDraft = null;
         return;
       }
       if (!text.trim()) return;
@@ -221,7 +306,9 @@ export function parseStory(source: string): ParsedStory {
         });
         return;
       }
-      stage?.settings.push({ key: match[1], value: match[2].trim(), line });
+      const setting = { key: match[1], value: match[2].trim(), line };
+      if (blockKind === "sao") starDraft?.settings.push(setting);
+      else stage?.settings.push(setting);
       return;
     }
     const chapterMatch = /^#\s+(.+)$/.exec(text);
@@ -250,6 +337,7 @@ export function parseStory(source: string): ParsedStory {
         line,
         settings: [],
         hasBlock: false,
+        stars: [],
         sections: { intro: [], win: [], lose: [] },
       };
       chapter.stages.push(stage);
@@ -269,6 +357,7 @@ export function parseStory(source: string): ParsedStory {
       return;
     }
     if (/^```\s*(man|stage)\s*$/i.test(text.trim())) {
+      blockKind = "man";
       if (!stage) {
         issues.push({ level: "error", line, chapter: chapter?.key ?? null, stage: null, message: "Khối ```man nằm ngoài màn" });
         inBlock = true;
@@ -278,11 +367,20 @@ export function parseStory(source: string): ParsedStory {
       inBlock = true;
       return;
     }
-    if (stage && section) stage.sections[section].push(raw);
+    if (/^```\s*(sao|star)\s*$/i.test(text.trim())) {
+      blockKind = "sao";
+      inBlock = true;
+      starDraft = { line, settings: [] };
+      if (!stage) {
+        issues.push({ level: "error", line, chapter: chapter?.key ?? null, stage: null, message: "Khối ```sao nằm ngoài màn" });
+      }
+      return;
+    }
+    if (stage && section) stage.sections[section].push({ text: raw, line });
   });
 
   if (inBlock) {
-    issues.push({ level: "error", line: lines.length, chapter: chapter?.key ?? null, stage: stage?.title ?? null, message: "Khối ```man chưa đóng" });
+    issues.push({ level: "error", line: lines.length, chapter: chapter?.key ?? null, stage: stage?.title ?? null, message: `Khối \`\`\`${blockKind} chưa đóng` });
   }
 
   const chapters: StoryChapter[] = [];
@@ -358,12 +456,12 @@ function buildStage(
     const teamNumber = Number(tour[2]);
     if (!country) {
       fail(values.opponent.line, `Không có quốc gia du đấu "${tour[1]}" (có: ${TOUR_COUNTRIES.map((item) => item.slug).join(", ")})`);
-      opponent = { kind: "tour", countrySlug: "vietnam", teamIndex: 0 };
+      opponent = { kind: "tour", countrySlug: "vietnam", teamIndex: 0, customStars: [] };
     } else if (teamNumber < 1 || teamNumber > country.teamCount) {
       fail(values.opponent.line, `${country.label} chỉ có ${country.teamCount} đội (đội 1–${country.teamCount})`);
-      opponent = { kind: "tour", countrySlug: country.slug, teamIndex: 0 };
+      opponent = { kind: "tour", countrySlug: country.slug, teamIndex: 0, customStars: [] };
     } else {
-      opponent = { kind: "tour", countrySlug: country.slug, teamIndex: teamNumber - 1 };
+      opponent = { kind: "tour", countrySlug: country.slug, teamIndex: teamNumber - 1, customStars: [] };
     }
   } else if (opponentText === "tu_sinh" || opponentText === "generated") {
     let strength: number = STORY_DEFAULTS.strength;
@@ -396,11 +494,26 @@ function buildStage(
       strength,
       formation,
       stars,
+      customStars: [],
     };
   } else {
     fail(values.opponent.line, `doi_thu phải là "tu_sinh" hoặc "tour <quốc gia> <số đội>", không phải "${values.opponent.value}"`);
-    opponent = { kind: "generated", name: null, countrySlug: STORY_DEFAULTS.countrySlug, strength: STORY_DEFAULTS.strength, formation: null, stars: [] };
+    opponent = { kind: "generated", name: null, countrySlug: STORY_DEFAULTS.countrySlug, strength: STORY_DEFAULTS.strength, formation: null, stars: [], customStars: [] };
   }
+
+  // S10: ```sao blocks, the opponent's own stars.
+  const teamStrength =
+    opponent.kind === "generated"
+      ? opponent.strength
+      : (getTourTeamSpecs(opponent.countrySlug)[opponent.teamIndex]?.strength ?? STORY_DEFAULTS.strength);
+  draft.stars.forEach((starDraft, starIndex) => {
+    if (starIndex >= STORY_DEFAULTS.maxCustomStars) {
+      report("warning", starDraft.line, `Mỗi màn tối đa ${STORY_DEFAULTS.maxCustomStars} khối \`\`\`sao, khối này bị bỏ qua`);
+      return;
+    }
+    const star = buildCustomStar(starDraft, teamStrength, report, fail);
+    if (star) opponent.customStars.push(star);
+  });
 
   const objective: StoryObjective = {
     result: "win",
@@ -444,7 +557,17 @@ function buildStage(
   }
 
   if (failed) return null;
-  const text = (items: string[]) => items.join("\n").trim();
+  const text = (items: Array<{ text: string }>) => items.map((item) => item.text).join("\n").trim();
+  const steps = (items: Array<{ text: string; line: number }>) =>
+    items.flatMap((item) => {
+      const step = parseStoryStep(item.text);
+      if (!step) return [];
+      if (!step.text) {
+        report("warning", item.line, step.kind === "scene" ? "Thẻ [Cảnh: …] để trống" : `Lời thoại của ${step.kind === "line" ? step.speaker : ""} để trống`);
+        return [];
+      }
+      return [step];
+    });
   return {
     key,
     chapterKey: chapter.key,
@@ -453,10 +576,70 @@ function buildStage(
     intro: text(draft.sections.intro),
     winText: text(draft.sections.win),
     loseText: text(draft.sections.lose),
+    introSteps: steps(draft.sections.intro),
+    winSteps: steps(draft.sections.win),
+    loseSteps: steps(draft.sections.lose),
     opponent,
     objective,
     reward,
     card,
     line: draft.line,
+  };
+}
+
+/** S10: one ```sao block → a star, or null (errors fail the stage, skill problems only warn). */
+function buildCustomStar(
+  draft: { line: number; settings: DraftSetting[] },
+  teamStrength: number,
+  report: (level: "error" | "warning", line: number, message: string) => void,
+  fail: (line: number, message: string) => void,
+): StoryCustomStar | null {
+  const values: Partial<Record<"name" | "position" | "strength" | "skill" | "intro", { value: string; line: number }>> = {};
+  draft.settings.forEach((setting) => {
+    const key = STAR_KEY_ALIASES[normalizeToken(setting.key)];
+    if (!key) {
+      report("warning", setting.line, `Khoá "${setting.key.trim()}" không dùng trong khối \`\`\`sao (có: ten, vi_tri, suc_manh, skill, gioi_thieu)`);
+      return;
+    }
+    values[key] = { value: setting.value, line: setting.line };
+  });
+
+  const name = values.name?.value.trim() ?? "";
+  if (!name) {
+    fail(draft.line, "Khối ```sao thiếu ten");
+    return null;
+  }
+  const rawPosition = (values.position?.value ?? "").trim().toUpperCase();
+  const position = STAR_POSITION_ALIASES[rawPosition] ?? rawPosition;
+  if (!STAR_POSITIONS.has(position)) {
+    fail(values.position?.line ?? draft.line, `vi_tri của ${name} phải là một trong ${[...STAR_POSITIONS].join(", ")}`);
+    return null;
+  }
+  let strength = Math.min(STORY_DEFAULTS.maxStrength, teamStrength + STORY_DEFAULTS.starStrengthLift);
+  if (values.strength) {
+    const parsed = parseInteger(values.strength.value);
+    if (parsed == null || parsed < STORY_DEFAULTS.minStrength || parsed > STORY_DEFAULTS.maxStrength) {
+      fail(values.strength.line, `suc_manh của ${name} phải là số từ ${STORY_DEFAULTS.minStrength} đến ${STORY_DEFAULTS.maxStrength}`);
+      return null;
+    }
+    strength = parsed;
+  }
+  let skill: EPlayerSkill | null = null;
+  if (values.skill?.value.trim()) {
+    skill = resolveSkillSlug(values.skill.value);
+    if (skill == null) {
+      report("warning", values.skill.line, `Không có skill "${values.skill.value.trim()}"; ${name} đá không có skill`);
+    } else if (!isSkillAllowedForRole(skill, position)) {
+      report("warning", values.skill.line, `Skill ${getPlayerSkillSlug(skill)} không dùng được ở vị trí ${position}; ${name} đá không có skill`);
+      skill = null;
+    }
+  }
+  return {
+    name,
+    position,
+    strength,
+    skill,
+    skillSlug: skill == null ? null : getPlayerSkillSlug(skill),
+    intro: values.intro?.value.trim() ?? "",
   };
 }

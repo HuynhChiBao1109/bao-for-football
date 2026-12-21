@@ -88,3 +88,75 @@ export function resolveDefenseAwareness(
 ): number {
   return player.defenseAwareness ?? deriveDefenseAwareness(player);
 }
+
+// ─── Feet and age (logic.md 5.0, 25.38) ─────────────────────────────────────
+
+export type PreferredFoot = "left" | "right";
+
+/** logic.md 25.38: weak-foot levels 1–5 and their names (shown on the card). */
+export const WEAK_FOOT_LEVEL_NAMES: Readonly<Record<number, string>> = Object.freeze({
+  1: "Một chân",
+  2: "Yếu",
+  3: "Trung bình",
+  4: "Khá",
+  5: "Hai chân",
+});
+
+export type FootSource = {
+  id?: number | null;
+  positions?: Array<{ position?: string | null }> | null;
+  dribbling?: number | null;
+  lowPass?: number | null;
+};
+
+/** Stable 0..1 value per player id (no randomness: the same player always gets the same). */
+function idHash(id: number | null | undefined, salt: number): number {
+  const value = Math.imul((Number(id ?? 0) + salt) | 0, 2654435761) >>> 0;
+  return (value % 10_000) / 10_000;
+}
+
+/**
+ * WF6 fallback, the same rule the engine always used: a main position starting
+ * with L is left-footed, with R right-footed, otherwise the id decides.
+ */
+export function derivePreferredFoot(player: FootSource): PreferredFoot {
+  const position = String(player.positions?.[0]?.position ?? "").toUpperCase();
+  if (position.startsWith("L")) return "left";
+  if (position.startsWith("R")) return "right";
+  return Number(player.id ?? 0) % 2 === 0 ? "left" : "right";
+}
+
+/** WF6: technique plus a fixed per-player spread decides the weak-foot level. */
+export function deriveWeakFoot(player: FootSource): number {
+  const technique = (Number(player.dribbling ?? 70) + Number(player.lowPass ?? 70)) / 2;
+  const score = technique + (idHash(player.id, 17) - 0.5) * 24;
+  if (score < 58) return 1;
+  if (score < 68) return 2;
+  if (score < 80) return 3;
+  if (score < 90) return 4;
+  return 5;
+}
+
+/** Display only (logic.md 5.0): never used by the engine, OVR or EXP. */
+export function deriveAge(player: { id?: number | null }): number {
+  return 18 + (Math.imul(Number(player.id ?? 0) | 0, 7919) >>> 0) % 16;
+}
+
+export function resolvePreferredFoot(
+  player: FootSource & { preferredFoot?: string | null },
+): PreferredFoot {
+  const stored = String(player.preferredFoot ?? "").toLowerCase();
+  return stored === "left" || stored === "right" ? stored : derivePreferredFoot(player);
+}
+
+export function resolveWeakFoot(player: FootSource & { weakFoot?: number | null }): number {
+  const stored = Number(player.weakFoot);
+  return Number.isFinite(stored) && stored >= 1 && stored <= 5
+    ? Math.round(stored)
+    : deriveWeakFoot(player);
+}
+
+export function resolveAge(player: { id?: number | null; age?: number | null }): number {
+  const stored = Number(player.age);
+  return Number.isFinite(stored) && stored > 0 ? Math.round(stored) : deriveAge(player);
+}

@@ -56,6 +56,22 @@ test("25.13: free kicks within crossing range are sometimes played short", () =>
   assert.ok(choices.has("cross"), "a free kick crossed in");
 });
 
+test("F16: on a short free kick the receiver waits where the pass goes (no run at the kicker)", () => {
+  const short = kicks.filter((item) => /da phat ngan cho/.test(item.kick.highlight.label ?? ""));
+  assert.ok(short.length > 0, "a short free kick was played");
+  short.forEach((item) => {
+    const receiverId = item.kick.highlight.secondaryPlayerId;
+    const receiver = [...item.kick.homePlayers, ...item.kick.awayPlayers].find(
+      (player) => player.userPlayerId === receiverId,
+    );
+    assert.ok(receiver, "the receiver is on the pitch");
+    assert.ok(
+      metres(receiver, item.kick.ball) <= 1.5,
+      `receiver ${metres(receiver, item.kick.ball).toFixed(1)} m from the pass`,
+    );
+  });
+});
+
 test("25.13: a short free kick goes to the team-mate waiting next to the ball", () => {
   kicks
     .filter((item) => item.choice === "short" && item.distance <= 45)

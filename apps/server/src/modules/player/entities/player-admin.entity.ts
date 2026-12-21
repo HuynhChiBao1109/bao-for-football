@@ -99,6 +99,18 @@ export class PlayerEntity extends AbstractEntity {
   @Column({ name: "defense_awareness", type: "int", nullable: true })
   defenseAwareness: number | null;
 
+  /** logic.md 25.38: "left" | "right"; NULL = derived (resolvePreferredFoot). VARCHAR, not ENUM. */
+  @Column({ name: "preferred_foot", type: "varchar", length: 5, nullable: true })
+  preferredFoot: string | null;
+
+  /** logic.md 25.38: weak-foot level 1–5; NULL = derived (resolveWeakFoot). */
+  @Column({ name: "weak_foot", type: "int", nullable: true })
+  weakFoot: number | null;
+
+  /** logic.md 5.0: display only, never used by the engine, OVR or EXP. NULL = derived. */
+  @Column({ name: "age", type: "int", nullable: true })
+  age: number | null;
+
   @Column({ name: "tackle", type: "int", default: 75 })
   tackle: number;
 
