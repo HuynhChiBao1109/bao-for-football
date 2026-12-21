@@ -26,6 +26,26 @@ export function teamNameError(value: string): string | null {
   return null;
 }
 
+/**
+ * logic.md 1.9 OB7: the manager's (player's) name, the story's {hlv}. Same rule
+ * as the server's normalizeManagerName: 2–24 characters; letters, spaces and
+ * . ' - only; at least one letter.
+ */
+export const MANAGER_NAME_MIN_LENGTH = 2;
+export const MANAGER_NAME_MAX_LENGTH = 24;
+const MANAGER_ALLOWED = /^[\p{L}\p{M} .'-]+$/u;
+
+export function managerNameError(value: string): string | null {
+  const name = cleanTeamName(value);
+  const length = Array.from(name).length;
+  if (!length) return 'Hãy nhập tên của bạn.';
+  if (length < MANAGER_NAME_MIN_LENGTH) return `Tên HLV cần ít nhất ${MANAGER_NAME_MIN_LENGTH} ký tự.`;
+  if (length > MANAGER_NAME_MAX_LENGTH) return `Tên HLV tối đa ${MANAGER_NAME_MAX_LENGTH} ký tự.`;
+  if (!MANAGER_ALLOWED.test(name)) return "Tên HLV chỉ gồm chữ, khoảng trắng và . ' -.";
+  if (!HAS_LETTER.test(name)) return 'Tên HLV cần có ít nhất một chữ cái.';
+  return null;
+}
+
 /** The suggested name: the club's own name, cut to the rule at a whole word. */
 export function defaultTeamName(clubName: string) {
   const chars = Array.from(cleanTeamName(clubName.replace(NOT_ALLOWED, ' ')));

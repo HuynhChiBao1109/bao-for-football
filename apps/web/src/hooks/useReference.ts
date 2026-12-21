@@ -63,6 +63,17 @@ export function useReferenceClubPlayers(clubId: number | null, enabled: boolean)
   });
 }
 
+/** logic.md 1.9 OB7–OB8: crest + club name + manager name; the server adds the starter squad. */
+export function useCreateStarterTeamMutation() {
+  const { token } = useAuth();
+
+  return useMutation<void, Error, { logo: string; name: string; managerName: string }>({
+    mutationFn: async (body) => {
+      await apiClient('/api/v1/teams', { method: 'POST', token, body });
+    },
+  });
+}
+
 export function useCreateTeamByClubMutation() {
   const { token } = useAuth();
 

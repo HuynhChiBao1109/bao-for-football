@@ -15,3 +15,21 @@ export class CreateTeamByClubBodyDTO {
   @MaxLength(120)
   name?: string;
 }
+
+/**
+ * logic.md 1.9 OB7: body of POST /api/v1/teams, the 3-step set-up (crest,
+ * club name, manager name). Rules are checked in team-name.util.ts.
+ */
+export class CreateStarterTeamBodyDTO {
+  @IsString()
+  @MaxLength(64)
+  logo: string;
+
+  @IsString()
+  @MaxLength(120)
+  name: string;
+
+  @IsString()
+  @MaxLength(120)
+  managerName: string;
+}

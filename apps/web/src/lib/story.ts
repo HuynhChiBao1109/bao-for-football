@@ -7,17 +7,31 @@ import type { StoryStep } from '../types';
  */
 
 const TEAM_PLACEHOLDER = /\{\s*(?:doi_nha|doi_nha_cua_ban|team)\s*\}/gi;
+/** logic.md 1.9 OB7: {hlv} = the manager's (player's) name. */
+const MANAGER_PLACEHOLDER = /\{\s*(?:hlv|manager)\s*\}/gi;
+/** Who {hlv} is when the team has no manager name (older accounts); same as the server. */
+export const DEFAULT_MANAGER_NAME = 'Huy';
 
-export function fillStoryText(text: string, teamName?: string | null) {
+export function fillStoryText(text: string, teamName?: string | null, managerName?: string | null) {
   const name = teamName?.trim();
-  return name ? text.replace(TEAM_PLACEHOLDER, name) : text;
+  const manager = managerName?.trim() || DEFAULT_MANAGER_NAME;
+  const withTeam = name ? text.replace(TEAM_PLACEHOLDER, () => name) : text;
+  return withTeam.replace(MANAGER_PLACEHOLDER, () => manager);
 }
 
-export function fillStorySteps(steps: StoryStep[], teamName?: string | null): StoryStep[] {
+export function fillStorySteps(
+  steps: StoryStep[],
+  teamName?: string | null,
+  managerName?: string | null,
+): StoryStep[] {
   return steps.map((step) =>
     step.kind === 'line'
-      ? { ...step, speaker: fillStoryText(step.speaker, teamName), text: fillStoryText(step.text, teamName) }
-      : { ...step, text: fillStoryText(step.text, teamName) },
+      ? {
+          ...step,
+          speaker: fillStoryText(step.speaker, teamName, managerName),
+          text: fillStoryText(step.text, teamName, managerName),
+        }
+      : { ...step, text: fillStoryText(step.text, teamName, managerName) },
   );
 }
 

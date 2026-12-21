@@ -9,7 +9,15 @@ import { ETeamType } from "./enums/team-type.enum";
 import { ETeamFormation } from "./enums/team-formation.enum";
 import { AuthUser } from "../auth/types";
 import { findDuplicateIdentities, resolveIdentityKey } from "../player/player-identity.util";
-import { resolveTeamName } from "./team-name.util";
+import {
+  MANAGER_NAME_RULE_MESSAGE,
+  TEAM_NAME_RULE_MESSAGE,
+  normalizeManagerName,
+  normalizeTeamName,
+  resolveTeamName,
+} from "./team-name.util";
+import { STARTER_CRESTS, STARTER_LINEUP, crestImageUrl } from "./starter-squad.config";
+import { assignStarterLineup } from "./starter-squad";
 import {
   getLegacyTacticRatios,
   normalizeTeamTactics,
@@ -129,6 +137,54 @@ export class TeamService implements ITeamService {
 
   async getListTeamByUserId(userId: number): Promise<TeamEntity[]> {
     return await this.repository.getListTeamByUserId(userId);
+  }
+
+  /**
+   * logic.md 1.9 OB7–OB8: the 3-step set-up. Crest from STARTER_CRESTS, club
+   * name (OB6 rule), manager name (OB7 rule), the standard starter squad.
+   * Every rule is checked before anything is written.
+   */
+  async createStarterTeam(data: {
+    user: AuthUser;
+    logo: unknown;
+    name: unknown;
+    managerName: unknown;
+  }): Promise<TeamEntity> {
+    const { user } = data;
+    const logo = typeof data.logo === "string" ? data.logo.trim() : "";
+    if (!(STARTER_CRESTS as readonly string[]).includes(logo)) {
+      throw new BadRequestException("Hãy chọn một logo CLB trong danh sách.");
+    }
+    const teamName = normalizeTeamName(data.name);
+    if (!teamName) {
+      throw new BadRequestException(TEAM_NAME_RULE_MESSAGE);
+    }
+    const managerName = normalizeManagerName(data.managerName);
+    if (!managerName) {
+      throw new BadRequestException(MANAGER_NAME_RULE_MESSAGE);
+    }
+
+    const existingTeams = await this.repository.getListTeamByUserId(user.id);
+    if (existingTeams.length > 0) {
+      throw new BadRequestException("Can only create one team per user");
+    }
+
+    // Players first: an empty pool fails before the team row exists.
+    const squad = await this.playerService.insertStarterSquadToUser(user);
+    const team = await this.repository.create({
+      userId: user.id,
+      teamName,
+      managerName,
+      imgUrl: crestImageUrl(logo),
+      type: ETeamType.USER,
+    });
+    // OB8: a saved 4-3-3 XI, so the first match (the tour's Story stage) can start at once.
+    await this.saveTactics(user, {
+      teamId: team.id,
+      formation: STARTER_LINEUP.formation,
+      lineup: assignStarterLineup(squad),
+    });
+    return team;
   }
 
   async createByClub(data: CreateTeamByClubDTO): Promise<TeamEntity> {

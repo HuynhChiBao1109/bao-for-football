@@ -38,7 +38,7 @@ export function StarIntro({
     `Cầu thủ nguy hiểm nhất của ${opponentName}. Đừng để cầu thủ này có khoảng trống.`;
 
   return createPortal(
-    <div className="star-intro" role="dialog" aria-modal="true" aria-label={`Ngôi sao của ${opponentName}`}>
+    <div className="star-intro" data-tutorial-blocker="star-intro" role="dialog" aria-modal="true" aria-label={`Ngôi sao của ${opponentName}`}>
       <button
         ref={cardRef}
         type="button"

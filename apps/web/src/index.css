@@ -1296,21 +1296,6 @@ select.game-input option,
   font-variant-numeric: tabular-nums;
 }
 
-/* logic.md 1.9 OB6: the FC name under the roster. */
-.team-review-name .game-input {
-  max-width: 560px;
-}
-
-.team-review-name__hint {
-  margin: 6px 0 0;
-  color: var(--rl-chalk);
-  font-size: var(--fs-small);
-}
-
-.team-review-name__hint--error {
-  color: var(--rl-red-ink);
-}
-
 /* ------------------------------------------------------------------ */
 /* Campaign match cards (AI match page)                                */
 /* ------------------------------------------------------------------ */

@@ -269,7 +269,12 @@ export function TacticsPopup({
   }
 
   return (
-    <div className="game-modal-backdrop tactics-popup-backdrop" role="dialog" aria-modal="true">
+    <div
+      className="game-modal-backdrop tactics-popup-backdrop"
+      data-tutorial="tactics-popup"
+      role="dialog"
+      aria-modal="true"
+    >
       <div className="tactics-popup-card game-scroll">
         <article className="game-panel game-panel--accent overflow-hidden p-5 sm:p-6">
           <div className="game-panel__content">
@@ -392,6 +397,7 @@ export function TacticsPopup({
                 <button
                   type="button"
                   className="game-button-primary mt-5 w-full"
+                  data-tutorial="tactics-start"
                   disabled={startCampaignMatch.isPending || starterCount < 11}
                   onClick={() => void startMatch()}
                 >

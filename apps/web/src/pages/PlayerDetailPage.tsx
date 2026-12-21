@@ -130,6 +130,7 @@ export function PlayerDetailPopup({
   return (
     <div
       className="game-modal-backdrop player-detail-popup-backdrop"
+      data-tutorial="player-detail"
       role="dialog"
       aria-modal="true"
     >
@@ -264,14 +265,19 @@ export function PlayerDetailSheet({
           <h1>{card.name}</h1>
         </div>
         {onClose ? (
-          <button type="button" onClick={onClose} className="redlock-detail-back">
+          <button
+            type="button"
+            onClick={onClose}
+            className="redlock-detail-back"
+            data-tutorial="player-detail-close"
+          >
             Đóng
           </button>
         ) : null}
       </div>
 
       <div className="redlock-detail-grid">
-        <aside className="redlock-detail-id">
+        <aside className="redlock-detail-id" data-tutorial="player-detail-id">
           <div className="redlock-detail-id__portrait">
             <img
               src={resolvePlayerAvatarUrl(card)}
@@ -345,7 +351,7 @@ export function PlayerDetailSheet({
           </div>
         </div>
 
-        <div className="redlock-detail-stats">
+        <div className="redlock-detail-stats" data-tutorial="player-detail-stats">
           {STAT_GROUPS.map((group) => (
             <section key={group.title} className="redlock-detail-stat-block">
               <h2>{group.title}</h2>

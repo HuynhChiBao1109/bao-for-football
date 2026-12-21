@@ -22,6 +22,27 @@ export function normalizeTeamName(value: unknown): string | null {
 }
 
 /**
+ * logic.md 1.9 OB7: the manager's (player's) name, the story's {hlv}.
+ * 2–24 characters after trimming; letters (Vietnamese included), spaces and
+ * . ' - only, with at least one letter. No digits: it is a person's name.
+ */
+export const MANAGER_NAME_MIN_LENGTH = 2;
+export const MANAGER_NAME_MAX_LENGTH = 24;
+export const MANAGER_NAME_RULE_MESSAGE =
+  "Tên HLV cần 2–24 ký tự, gồm chữ, khoảng trắng hoặc . ' -.";
+
+const MANAGER_NAME_PATTERN = /^[\p{L}\p{M} .'-]+$/u;
+
+export function normalizeManagerName(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const name = value.normalize("NFC").replace(/\s+/g, " ").trim();
+  const length = Array.from(name).length;
+  if (length < MANAGER_NAME_MIN_LENGTH || length > MANAGER_NAME_MAX_LENGTH) return null;
+  if (!MANAGER_NAME_PATTERN.test(name) || !HAS_LETTER.test(name)) return null;
+  return name;
+}
+
+/**
  * The name to store: the user's name when he sent one, else the club's name
  * (clients that send no name keep working). A name that breaks the rule is
  * refused, not silently replaced.

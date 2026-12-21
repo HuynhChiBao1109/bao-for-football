@@ -96,7 +96,7 @@ export function StoryPopup({ teamId }: { teamId: number }) {
   }
 
   return (
-    <div className="club-popup mode-popup">
+    <div className="club-popup mode-popup" data-tutorial="story-popup">
       <div className="club-popup__stats">
         <ModeStat label="Chương đã xong" value={`${totals.chaptersDone}/${chapters.length}`} />
         <ModeStat label="Màn đã qua" value={`${totals.stagesCleared}/${totals.stagesTotal}`} />
@@ -343,6 +343,7 @@ function StoryStageDetail({
         <button
           type="button"
           className="mode-stage__button"
+          data-tutorial="story-play"
           data-status={status}
           disabled={status === 'locked' || busy}
           onClick={onPlay}

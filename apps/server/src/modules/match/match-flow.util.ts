@@ -68,9 +68,10 @@ export type MatchPassPresentation = {
   trajectory: MatchPoint[];
 };
 
-// Five minutes of active play plus cinematic and dead-ball pauses yields a
+// Four minutes of active play plus cinematic and dead-ball pauses yields a
 // compact mobile manager-mode presentation for every simulated match type.
-export const MATCH_ACTIVE_DURATION_MS = 300_000;
+// 2026-12-21: four minutes (was five, and six before 2026-12-17).
+export const MATCH_ACTIVE_DURATION_MS = 240_000;
 
 /**
  * The stamina drain rates were tuned on a 360-second match. A shorter match

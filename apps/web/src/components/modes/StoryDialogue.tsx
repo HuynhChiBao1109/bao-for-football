@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRightIcon, CloseIcon } from '../icons';
+import { useSession } from '../../hooks/useSession';
 import { fillStorySteps, speakerInitials, speakerTone } from '../../lib/story';
 import type { StoryStep } from '../../types';
 import './modes.css';
@@ -25,6 +26,7 @@ export function StoryDialogue({
   steps,
   title,
   teamName,
+  managerName,
   finalLabel = 'Tiếp tục',
   onDone,
   onSkip,
@@ -33,6 +35,8 @@ export function StoryDialogue({
   steps: StoryStep[];
   title?: string;
   teamName?: string | null;
+  /** logic.md 1.9 OB7: {hlv}; missing = the session's manager name ("Huy" when unset). */
+  managerName?: string | null;
   /** Label of the last click, e.g. "Vào trận". */
   finalLabel?: string;
   /** After the last step, or "Bỏ qua" when onSkip is missing. */
@@ -42,9 +46,13 @@ export function StoryDialogue({
   /** Closes without finishing (Escape, the close button). Missing: Escape = onDone. */
   onClose?: () => void;
 }) {
+  const { data: session } = useSession();
+  const team = teamName ?? session?.team?.teamName ?? null;
+  const manager = managerName ?? session?.team?.managerName ?? null;
   const items = useMemo(
-    () => fillStorySteps(steps, teamName).filter((step) => step.text.trim() || step.kind === 'line'),
-    [steps, teamName],
+    () =>
+      fillStorySteps(steps, team, manager).filter((step) => step.text.trim() || step.kind === 'line'),
+    [steps, team, manager],
   );
   const [index, setIndex] = useState(0);
   const [count, setCount] = useState(0);
@@ -103,6 +111,7 @@ export function StoryDialogue({
   return createPortal(
     <div
       className="story-vn"
+      data-tutorial-blocker="story-dialogue"
       role="dialog"
       aria-modal="true"
       aria-label={title ?? 'Câu chuyện'}
@@ -177,13 +186,18 @@ export function StoryDialogue({
 export function StoryTranscript({
   steps,
   teamName,
+  managerName,
   label,
 }: {
   steps: StoryStep[];
   teamName?: string | null;
+  managerName?: string | null;
   label?: string;
 }) {
-  const items = useMemo(() => fillStorySteps(steps, teamName), [steps, teamName]);
+  const { data: session } = useSession();
+  const team = teamName ?? session?.team?.teamName ?? null;
+  const manager = managerName ?? session?.team?.managerName ?? null;
+  const items = useMemo(() => fillStorySteps(steps, team, manager), [steps, team, manager]);
   if (!items.length) return null;
 
   return (

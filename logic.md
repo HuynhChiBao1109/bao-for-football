@@ -101,15 +101,15 @@
 
 Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mode` (mặc định `casual`) và một object `gameplay` cố định (`passSpeedScale 1.05`, `interceptionRadius 1.02`, `gkBuildUpBias 1`, `tempoScale 1.05`). Hai giá trị này **không được lưu và engine không dùng**.
 
-### 1.2 Bắt đầu: chọn CLB
+### 1.2 Bắt đầu: lập CLB
 
-1. Chọn giải đấu → chọn CLB (API reference công khai).
-2. Màn xác nhận hiện 3 chỉ số trung bình của CLB:
-   - Attack = TB(shoot, dribbling, speed, acceleration)
-   - Build Up = TB(pass, longPass, vision)
-   - Defense = TB(tackle, stamina, balance)
-3. `POST /api/v1/teams/club/:clubId` tạo đội USER (mỗi user chỉ được 1 đội) và copy toàn bộ cầu thủ mẫu của CLB vào `user_players`. Body tuỳ chọn `{ name }` là tên FC người chơi đặt (1.9 OB6); không gửi thì tên đội là tên CLB như trước.
-4. Ngân sách khởi đầu: **360.000.000**.
+Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa:
+
+1. Trang `/team-setup` 3 bước: chọn logo (12 huy hiệu), đặt tên CLB, đặt tên HLV.
+2. `POST /api/v1/teams` `{ logo, name, managerName }` tạo đội USER (mỗi user chỉ được 1 đội) với đội khởi đầu chung 18 người (OB8) và đội hình 4-3-3 đã lưu.
+3. Ngân sách khởi đầu: **360.000.000**.
+
+Đường cũ vẫn chạy cho client cũ: `POST /api/v1/teams/club/:clubId` copy toàn bộ cầu thủ mẫu của một CLB vào `user_players` (body tuỳ chọn `{ name }`, OB6).
 
 Đội BOT do migration tạo: mỗi CLB một đội BOT, đội hình 4-4-2 (formation = 1), pressure 50.
 
@@ -189,16 +189,24 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 
 ### 1.9 Phần mở đầu cho tài khoản mới: "Tiến đến đỉnh cao"
 
-> Làm ngày 2026-12-21. Tài khoản mới vào game thì xem một đoạn mở đầu (hội thoại, rồi pha bóng cuối cùng của một trận chung kết), sau đó mới chọn đội khởi đầu và đặt tên FC. Đây chỉ là trình diễn: không có trận nào được tạo, engine không chạy.
+> Làm ngày 2026-12-21. Luồng của tài khoản mới: **phần mở đầu** (hội thoại, rồi pha bóng cuối cùng của một trận chung kết; chỉ là trình diễn, engine không chạy) → **lập CLB 3 bước** (logo, tên CLB, tên HLV) → **lời dẫn truyện** (nhân viên văn phòng thành HLV) → **sảnh CLB với hướng dẫn từng bước** (TU1–TU5) → người chơi tự chơi.
 
 | Mã | Luật |
 |---|---|
-| OB1 | **Khi nào hiện:** người chơi chưa có đội (bị `RequireStarterTeam` đưa tới `/team-setup`) và trình duyệt này chưa ghi nhận đã xem cho tài khoản đó (`localStorage` khoá `redlock-onboarding-seen:<userId>`). Xem hết hoặc bấm "Bỏ qua" đều ghi nhận. Admin không bao giờ thấy. Trang chọn đội có nút "Xem lại phần mở đầu". Tài khoản đã có đội không đi qua trang này nên không thấy |
-| OB2 | **Trình tự:** hội thoại mở đầu → pha bóng phút 90 → hội thoại kết → trang chọn đội. "Bỏ qua" (hoặc Esc) ở bất kỳ bước nào đi thẳng tới trang chọn đội. Hội thoại dùng `StoryDialogue` (1.8 S11): bấm / Space / Enter để sang câu |
+| OB1 | **Khi nào hiện:** người chơi chưa có đội (bị `RequireStarterTeam` đưa tới `/team-setup`) và trình duyệt này chưa ghi nhận đã xem cho tài khoản đó (`localStorage` khoá `redlock-onboarding-seen:<userId>`). Xem hết hoặc bấm "Bỏ qua" đều ghi nhận. Admin không bao giờ thấy. Trang lập CLB có nút "Xem lại phần mở đầu". Tài khoản đã có đội không đi qua trang này nên không thấy |
+| OB2 | **Trình tự:** hội thoại mở đầu → pha bóng phút 90 → hội thoại kết → trang lập CLB (OB7). "Bỏ qua" (hoặc Esc) ở bất kỳ bước nào đi thẳng tới trang chọn đội. Hội thoại dùng `StoryDialogue` (1.8 S11): bấm / Space / Enter để sang câu |
 | OB3 | **Pha bóng (dựng sẵn, không mô phỏng):** danh sách khung hình cố định (`onboarding/onboardingTimeline.ts`), phát qua `useMatchMotion` với `skillCharge` như trận live, trên `MatchPitch` và `Scoreboard` của màn trận. Bảng tỉ số REDLOCK 2–2 Bức Tường Thép, 90:00, "Hiệp 2". Các nhịp: (a) đối thủ dồn lên phần sân nhà, Isagi đoạt bóng gần vòng tròn giữa sân, ngừng một nhịp; (b) Isagi dẫn bóng rồi dùng **Eagle Eye** chọc khe xuyên hàng thủ, ống nhắm khoá điểm rơi trước mặt Loki; (c) Loki đón bóng trong tư thế lao tới, Dario Brask lao vào với **Tank Tackle**; (d) Loki dùng **Lightning Dribble** vượt qua Brask, đối mặt thủ môn; (e) Oren Kastell dùng **Iron Grip**: hai cánh tay phát sáng dang rộng phủ kín khung thành (OB4); (f) Loki dùng **Thunder Shot**, bóng đập vỡ hai cánh tay rồi vào lưới, 3–2, ăn mừng, hết trận, nút "Nhấn để tiếp tục". Tổng khoảng 14–15 giây (gồm thời gian tụ lực của skill). Mỗi nhịp có một dòng chú thích dưới bảng tỉ số |
 | OB4 | **Hiệu ứng mới (chỉ có ở phần mở đầu):** *Cánh tay Iron Grip*: hai cánh tay lớn mọc từ vai thủ môn, bàn tay xoè che hai cột và cả miệng khung thành, viền trắng lõi sáng, quầng đỏ; hiện ra (phóng từ người thủ môn) ngay sau nhịp tụ lực của Iron Grip, sáng nhẹ lên xuống trong lúc chờ. *Vỡ*: khi bóng của Thunder Shot đi qua vạch `GRIP_IMPACT_Y` (7,6), vết nứt chạy dọc hai cánh tay từ điểm va chạm, cánh tay vỡ tan, khoảng 24 mảnh văng ra xa điểm va chạm, chớp sáng và vòng sóng xung kích, cả sân giật nhẹ một nhịp. Vẽ bằng SVG cho sân dọc; sân ngang (≥ 981px) xoay cùng hình. `prefers-reduced-motion`: không có chuyển động, cánh tay chỉ hiện ra rồi biến mất |
 | OB5 | **Nơi sửa nội dung:** lời thoại, tên đội, tên cầu thủ, chú thích từng nhịp: `apps/web/src/onboarding/onboardingScript.ts` (cùng cú pháp với `story.md`: `[Cảnh: …]`, `**Tên:** …`, dòng khác là lời kể). Vị trí cầu thủ, đường bóng, thời lượng từng nhịp: `onboardingTimeline.ts` (đơn vị sân như engine: x 0–100 ngang, y 0–100 dọc, REDLOCK tấn công về y = 4) |
-| OB6 | **Tên FC:** trong bảng chi tiết CLB của trang chọn đội có ô "Tên đội của bạn", gợi ý sẵn bằng tên CLB (bỏ ký tự không hợp lệ, cắt ở nguyên từ nếu quá 30 ký tự). Luật (web `lib/teamName.ts` và server `team/team-name.util.ts` giống nhau): sau khi bỏ khoảng trắng thừa còn 3–30 ký tự; chỉ chữ (có dấu tiếng Việt), số, khoảng trắng và `. ' - &`; có ít nhất một chữ cái. Server chuẩn hoá (NFC, gộp khoảng trắng) rồi lưu vào `teams.team_name` (VARCHAR 191, không cần migration). Tên sai luật bị từ chối (400, câu báo lỗi tiếng Việt), không tạo đội. Không gửi tên thì dùng tên CLB (client cũ vẫn chạy) |
+| OB6 | **Tên CLB:** luật (web `lib/teamName.ts` và server `team/team-name.util.ts` giống nhau): sau khi bỏ khoảng trắng thừa còn 3–30 ký tự; chỉ chữ (có dấu tiếng Việt), số, khoảng trắng và `. ' - &`; có ít nhất một chữ cái. Server chuẩn hoá (NFC, gộp khoảng trắng) rồi lưu vào `teams.team_name` (VARCHAR 191, không cần migration). Tên sai luật bị từ chối (400, câu báo lỗi tiếng Việt), không tạo đội. Đường cũ `POST /api/v1/teams/club/:clubId` (chọn CLB có sẵn) vẫn chạy: body tuỳ chọn `{ name }`, không gửi thì tên đội là tên CLB |
+| OB7 | **Lập CLB 3 bước** (`/team-setup`, `TeamSetupPage`): (1) chọn **logo** trong 12 huy hiệu (`public/crests/<slug>.svg`, vẽ theo bảng màu "Đêm thẻ đỏ"; danh sách web `onboarding/crests.ts` và server `STARTER_CRESTS` phải giống nhau); (2) **tên CLB** (OB6); (3) **tên HLV** = tên người chơi: 2–24 ký tự sau khi bỏ khoảng trắng thừa, chỉ chữ (có dấu), khoảng trắng và `. ' -`, có ít nhất một chữ cái, không có số. Bên cạnh là ô xem trước (logo, tên CLB, "HLV …"). "Tạo đội" gọi `POST /api/v1/teams` với `{ logo, name, managerName }`; server kiểm tra cả ba trước khi ghi gì, lưu logo vào `teams.img_url` (`/crests/<slug>.svg`) và tên HLV vào `teams.manager_name` (VARCHAR 64, NULL được; migration `1788182400000-AddTeamManagerName`). **{hlv}** trong `story.md`, lời dẫn truyện và mọi hội thoại (cả tên người nói, ví dụ `**{hlv}:** …`) được thay bằng tên HLV; chưa có thì là "Huy". Sảnh CLB hiện "HLV <tên HLV>" (tài khoản cũ: tên đăng nhập) |
+| OB8 | **Đội khởi đầu chung:** không còn chọn CLB có sẵn, mọi đội mới nhận cùng một đội hình cân bằng 18 người: 2 GK, 4 CB, LB, RB, CDM, 3 CM, CAM, LW, RW, 3 ST (`team/starter-squad.config.ts`, sửa được). Lấy từ cầu thủ mẫu của các CLB đã seed (có `club_id`, mùa `normal` / `CURRENT`; không lấy icon / legend / cầu thủ đặc biệt). Mỗi vị trí lấy người có OVR vị trí chính (5.8) gần 66 nhất, ưu tiên trong khoảng 60–71, rồi id nhỏ hơn; mỗi cầu thủ thật chỉ một bản (6.5); thiếu người ở một vị trí thì lấy vị trí thay thế trong cấu hình (ví dụ LB ← LM, CB). Cùng một bảng `players` luôn cho cùng một đội. Dưới 11 người thì báo lỗi và không tạo đội. Kèm theo là đội hình 4-3-3 đã lưu (`STARTER_LINEUP`, cùng ô và toạ độ với bảng đội hình trên web), nên trận đầu tiên bắt đầu được ngay. Loki đến từ điểm danh ngày 1 (TU2) |
+| OB9 | **Lời dẫn truyện** (ngay sau khi tạo đội, trên sảnh CLB, trước hướng dẫn): `PROLOGUE_SCRIPT` trong `onboardingScript.ts`, chạy bằng `StoryDialogue`: văn phòng tầng mười hai, {hlv} hai mươi tám tuổi vẽ sơ đồ lên mặt sau tờ hoá đơn, câu hỏi của Khánh, "Tại sao lại không?", rồi câu lạc bộ ở thị trấn nhỏ ({doi_nha}). "Bỏ qua" chỉ bỏ lời dẫn, hướng dẫn vẫn chạy |
+| TU1 | **Ai thấy hướng dẫn:** chỉ tài khoản vừa tạo đội qua OB7 (lúc tạo đội, `localStorage` khoá `redlock-tutorial:<userId>` được ghi `{ status: 'prologue' }`). Tài khoản cũ và admin không có khoá này nên không bao giờ thấy. Tiến độ (`prologue` → `running` + mã bước → `done`) lưu sau mỗi bước, tải lại trang thì tiếp đúng bước. "Bỏ qua hướng dẫn" (hỏi lại trước khi bỏ; Esc cũng mở câu hỏi này) hoặc xem hết đều ghi `done`. Trong lúc lời dẫn / hướng dẫn chạy, bảng điểm danh 7 ngày không tự mở; xong thì sảnh trở lại như thường |
+| TU2 | **Các bước** (`onboarding/tutorial/tutorialSteps.ts`, lời của "Trợ lý Thu Hà", gọi người chơi là "thầy {hlv}"): (a) chào, giới thiệu thanh trạng thái sảnh; (b) bấm thẻ Story → "Bắt đầu trận" của màn đang mở (Chương 1, Màn 1; màn đã qua thì là "Đá lại") → xem đoạn Mở đầu và thẻ ngôi sao như thường → "Bắt đầu trận" trong bảng đội hình; (c) trên màn trận, **trước khi giao bóng** (trận giữ nguyên, đồng hồ không chạy): bảng tỉ số, sân và hai thanh thể lực / nộ, thống kê và diễn biến, nút Chiến thuật / Dừng / Đặt lại; bấm "Giao bóng" thì trận chạy tới hết, hướng dẫn không hiện gì trong lúc đó; (d) bảng kết quả: thắng thì nói về tiền thưởng và EXP, thua thì "không sao, đá lại sau"; bấm nút để về sảnh, đóng cửa sổ Story; (e) Điểm danh → "Nhận quà ngày 1" (Loki) → đóng; (f) Đội hình → bấm ô ST → chọn Loki (người cũ ra dự bị; kéo thả để đổi chỗ) → "Lưu đội hình" → "Chi tiết" của Loki → giới thiệu vị trí / tổng chỉ số / Cấp và EXP, rồi chỉ số chi tiết và skill → "Đóng" → chiến thuật trước trận → đóng Đội hình; (g) Du đấu, Story, Gacha, Shop, PvP (sắp ra mắt), danh sách cầu thủ; (h) lời chào kết, người chơi tự chơi |
+| TU3 | **Nhận biết thao tác** (không bấm hộ): bước "info" có nút "Tiếp"; bước "action" tự qua khi điều kiện đúng: một phần tử `data-tutorial="…"` xuất hiện / biến mất (cửa sổ mở / đóng, ô ST đang chọn, Loki đã ở đội hình chính, quà ngày 1 đã nhận, bảng kết quả hiện), đổi trang (sảnh `/club` ↔ trận `/match/live/…`), hoặc tín hiệu (`lineup-saved-with-loki` khi lưu đội hình có Loki). Bước có điều kiện đã đúng sẵn thì tự bỏ qua. Bỏ qua theo dữ liệu: đã nhận Loki → không có bước điểm danh; không có Loki → không có phần Đội hình. Rời màn trận giữa chừng → quay lại bước "bấm thẻ Story"; đang ở trận khi hướng dẫn chờ ở sảnh → nhảy tới phần giải thích trận. Ở trang khác (danh sách cầu thủ…) hướng dẫn chờ. Logic chọn bước ở `tutorialMachine.ts` (hàm thuần) |
+| TU4 | **Màn hình:** lớp tối với một ô sáng quanh phần tử cần chú ý (viền trắng cho bước info, viền đỏ nhấp nháy cho bước action, bấm được vào ô sáng chỉ ở bước action), bong bóng thoại của Trợ lý Thu Hà (huy hiệu chữ cái đầu, số bước "n/N", "Tiếp", "Bỏ qua hướng dẫn") đặt dưới phần tử nếu đủ chỗ, không thì phía trên, không nữa thì sát đáy màn hình; phần tử được cuộn vào tầm nhìn. Hướng dẫn tạm ẩn khi có hội thoại Story hoặc thẻ ngôi sao trên màn hình (`data-tutorial-blocker`). Không tìm thấy phần tử sau 1,6 giây thì bong bóng hiện giữa màn hình |
+| TU5 | **Nơi sửa:** lời từng bước, thứ tự, điều kiện: `tutorialSteps.ts`; lời dẫn truyện: `PROLOGUE_SCRIPT` trong `onboardingScript.ts`. Đánh dấu phần tử mới bằng `data-tutorial="tên"`, không dùng bộ chọn CSS |
 
 ---
 
@@ -263,9 +271,9 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 | Hằng số | Giá trị |
 |---|---|
 | `SIM_TICK_MS` | **400 ms** (2.5 tick/giây) |
-| `MATCH_ACTIVE_DURATION_MS` | **300.000 ms** = 5 phút bóng lăn thực tế (trước 2026-12-17 là 6 phút) |
-| `MATCH_CLOCK_SECONDS` | 300 |
-| Đồng hồ hiển thị | `displaySecond = second/300 × 5400` → 0:00–90:00 (thời gian thực nhân 18) |
+| `MATCH_ACTIVE_DURATION_MS` | **240.000 ms** = 4 phút bóng lăn thực tế (2026-12-21; trước đó 5 phút, và 6 phút trước 2026-12-17) |
+| `MATCH_CLOCK_SECONDS` | 240 |
+| Đồng hồ hiển thị | `displaySecond = second/240 × 5400` → 0:00–90:00 (thời gian thực nhân 22,5) |
 | `FRAMES_PER_ACTION` | 7 (số điểm trên một quỹ đạo bóng) |
 | `TRANSITION_PHASE_TICKS` | 6 tick (~2.4 s) |
 | `SHOT_CADENCE_TICKS` | 2 |
@@ -275,7 +283,7 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 - **Đóng băng đồng hồ** (không cộng giờ) sau các event: FIRST_HALF_START, SECOND_HALF_START, FOUL, FREE_KICK, PENALTY, CORNER_KICK, THROW_IN, GOAL_KICK, GOAL_RESET, FIRST_HALF_END, HALF_TIME_TUNNEL.
 - OFFSIDE, PASS và GOAL **không** đóng băng đồng hồ.
 - Tổng thời gian trình chiếu thực tế ≈ 5–10 phút (test với seed 41337: từ 300 s đến 600 s).
-- **Thể lực:** tốc độ mất thể lực được chỉnh trên trận 360 s, nên nhân thêm 360/300 = 1,2 để tới 90:00 cầu thủ vẫn mệt như trước. Số pha bóng mỗi trận giảm theo độ dài trận (ít frame hơn khoảng 1/6).
+- **Thể lực:** tốc độ mất thể lực được chỉnh trên trận 360 s, nên nhân thêm 360/240 = 1,5 (tự tính theo `MATCH_ACTIVE_DURATION_MS`) để tới 90:00 cầu thủ vẫn mệt như trước. Số pha bóng mỗi trận giảm theo độ dài trận (so với 5 phút ít hơn khoảng 1/5).
 - **Không có bù giờ.** Enum FIRST/SECOND_HALF_STOPPAGE có định nghĩa nhưng không dùng.
 
 ### 3.2 Thời lượng snapshot (ms)
@@ -2131,7 +2139,7 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
   | Sút | Đi theo `trajectory`, làm mượt Chaikin 2 lần | `clamp(240 + dist·4.2, 320, 0.9·frame)` |
   | Skill sút | Như sút | `clamp(280 + dist·4.5, 360, 0.94·frame)`, ease-in-out |
 
-- **Đồng hồ:** nội suy `displaySecond`. 90:00 hiển thị trong 300 giây thực.
+- **Đồng hồ:** nội suy `displaySecond`. 90:00 hiển thị trong 240 giây thực.
 - `onTickComplete` chuyển sang snapshot kế tiếp tại `duration − jitter`. Riêng đá phạt, giữa hiệp và tắc bóng thì đợi chuyển động chạy hết.
 
 ### 21.3 Thành phần hiển thị

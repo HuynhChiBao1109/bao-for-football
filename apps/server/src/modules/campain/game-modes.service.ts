@@ -237,7 +237,9 @@ export class GameModesService {
       this.repository.findPlayersByNames(templateStarNames),
     ]);
     const playerByName = new Map(templateStars.map((player) => [player.name, player]));
-    const fill = (text: string) => fillStoryPlaceholders(text, { teamName: team.teamName });
+    // logic.md 1.9 OB7: {hlv} is the manager's name ("Huy" when unset).
+    const fill = (text: string) =>
+      fillStoryPlaceholders(text, { teamName: team.teamName, managerName: team.managerName });
     const chapters: StoryChapterView[] = [];
     catalogue.chapters.forEach((chapter, index) => {
       const campain = campains.find((item) => item.chapterKey === chapter.key) ?? null;
@@ -353,7 +355,13 @@ export class GameModesService {
     const stored = campain?.campainMatches?.find((item) => item.stageKey === toStoryStageKey(stage.key)) ?? null;
     const opponent = stage.opponent;
     const tourSpec = opponent.kind === "tour" ? getTourTeamSpecs(opponent.countrySlug)[opponent.teamIndex] : null;
-    const steps = (items: StoryStep[]) => items.map((step) => ({ ...step, text: fill(step.text) }));
+    // {hlv} also stands in speaker names ("**{hlv}:** …").
+    const steps = (items: StoryStep[]) =>
+      items.map((step) =>
+        step.kind === "line"
+          ? { ...step, speaker: fill(step.speaker), text: fill(step.text) }
+          : { ...step, text: fill(step.text) },
+      );
     const templateNames = opponent.kind === "generated" ? opponent.stars : [];
     const starCards: StoryStarCard[] = [
       ...opponent.customStars.map((star) => ({

@@ -32,6 +32,8 @@
  *     **Bà Lan:** Cậu là HLV mới?   dialogue line
  *     anything else                  narration
  *     {doi_nha}                      the user's team name (filled when shown)
+ *     {hlv}                          the manager's name (teams.manager_name, "Huy" when unset),
+ *                                    also in speaker names: **{hlv}:** …
  *
  * HTML comments (<!-- … -->) are ignored, so the guide can live in the file.
  */
@@ -161,10 +163,21 @@ export function parseStoryStep(line: string): StoryStep | null {
   return { kind: "narration", text: wrapped ? wrapped[2].trim() : text };
 }
 
-/** S11: "{doi_nha}" (also {doi_nha_cua_ban}, {team}) → the user's team name. */
-export function fillStoryPlaceholders(text: string, values: { teamName?: string | null }): string {
+/** logic.md 1.9 OB7: who {hlv} is when the team has no manager name (older accounts). */
+export const DEFAULT_MANAGER_NAME = "Huy";
+
+/**
+ * S11: "{doi_nha}" (also {doi_nha_cua_ban}, {team}) → the user's team name;
+ * "{hlv}" (also {manager}) → the manager's name, "Huy" when unset.
+ */
+export function fillStoryPlaceholders(
+  text: string,
+  values: { teamName?: string | null; managerName?: string | null },
+): string {
   const team = values.teamName?.trim();
-  return team ? text.replace(/\{\s*(doi_nha|doi_nha_cua_ban|team)\s*\}/gi, team) : text;
+  const manager = values.managerName?.trim() || DEFAULT_MANAGER_NAME;
+  const withTeam = team ? text.replace(/\{\s*(doi_nha|doi_nha_cua_ban|team)\s*\}/gi, () => team) : text;
+  return withTeam.replace(/\{\s*(hlv|manager)\s*\}/gi, () => manager);
 }
 
 /** "Màn Đầu" → "man_dau": no diacritics, lower case, words joined by "_". */

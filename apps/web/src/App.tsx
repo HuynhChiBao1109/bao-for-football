@@ -14,6 +14,7 @@ import { TeamSetupPage } from './pages/TeamSetupPage';
 import { useSession } from './hooks/useSession';
 import { ROUTES } from './routes';
 import { MatchView } from './MatchView';
+import { TutorialProvider } from './onboarding/tutorial/TutorialProvider';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { session } = useAuth();
@@ -84,7 +85,8 @@ function App() {
   }, [session, isAdmin, location.pathname, navigate]);
 
   return (
-    <>
+    // logic.md 1.9 TU1: the prologue and the guided tour of a new account (per user).
+    <TutorialProvider key={session?.user?.id ?? 'guest'}>
       <Routes location={backgroundLocation ?? location}>
         <Route path={ROUTES.login} element={<LoginPage />} />
         <Route path={ROUTES.adminLogin} element={<AdminLoginPage />} />
@@ -139,7 +141,7 @@ function App() {
           />
         </Routes>
       ) : null}
-    </>
+    </TutorialProvider>
   );
 }
 

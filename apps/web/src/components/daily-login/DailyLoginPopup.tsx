@@ -36,7 +36,7 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
       : 'Hôm nay đã nhận thưởng';
 
   return (
-    <div className="daily-login">
+    <div className="daily-login" data-tutorial="daily-login">
       <header className="daily-login__hero">
         <div>
           <h3>7 ngày thức tỉnh</h3>
@@ -62,6 +62,7 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
           <article
             key={reward.day}
             className="daily-login-reward"
+            data-tutorial={reward.day === 1 ? 'daily-day1' : undefined}
             data-state={reward.state}
             data-type={reward.type}
           >
@@ -97,6 +98,10 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
                 : reward.player?.name ?? reward.label}
             </strong>
             <small>{reward.type === 'money' ? 'Tiền thưởng' : 'Cầu thủ huyền thoại'}</small>
+            {reward.day === 1 && reward.state === 'claimed' ? (
+              // logic.md 1.9 TU2: the tour waits for day 1 (Loki) to be claimed.
+              <span hidden data-tutorial="daily-day1-claimed" />
+            ) : null}
           </article>
         ))}
       </div>
@@ -118,6 +123,7 @@ export function DailyLoginPopup({ status, isLoading, error }: DailyLoginPopupPro
         <button
           type="button"
           className="game-button-primary"
+          data-tutorial="daily-claim"
           disabled={!visibleStatus.canClaim || claim.isPending}
           onClick={() => claim.mutate()}
         >

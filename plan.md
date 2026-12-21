@@ -1011,6 +1011,14 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - `MatchView.tsx`: `MatchPitch` và `Scoreboard` được export; `MatchPitch` nhận `children` (lớp vẽ thêm trên sân). `StoryDialogue` có thêm `onSkip` (nút "Bỏ qua" / Esc bỏ cả phần mở đầu).
 - Còn để ngỏ: "đã xem" chỉ lưu ở trình duyệt (đổi máy sẽ xem lại một lần); chưa có âm thanh (còi, tiếng đám đông) cho pha bóng.
 
+### Phase 31b – Lập CLB 3 bước, lời dẫn truyện và hướng dẫn từng bước (2026-12-21)
+
+> Yêu cầu: chọn CLB đổi thành chọn logo CLB → đặt tên CLB → đặt tên HLV (tên người chơi; "Lê Quang Huy" trong truyện thành tên này). Tạo đội xong: lời dẫn truyện nhân viên văn phòng → sảnh (chưa hiện điểm danh 7 ngày) → hướng dẫn từng bước: Story màn 1 → giải thích màn trận → đá hết trận → nhận thưởng → điểm danh nhận Loki → Đội hình, đưa Loki vào, xem chi tiết, đóng → giới thiệu Du đấu và các chế độ khác → người chơi tự chơi. Đặc tả: logic.md 1.9 (OB7–OB9, TU1–TU5).
+
+- ✅ Server: `POST /api/v1/teams` (`CreateStarterTeamBodyDTO`, `TeamService.createStarterTeam`): logo trong `STARTER_CRESTS`, tên CLB (OB6), tên HLV (`normalizeManagerName`); đội khởi đầu chung (`starter-squad.config.ts` + `starter-squad.ts`, `PlayerService.insertStarterSquadToUser`) và đội hình 4-3-3 đã lưu. Cột mới `teams.manager_name` (VARCHAR 64, NULL được), migration `1788182400000-AddTeamManagerName` (**chưa chạy**). `{hlv}` trong `fillStoryPlaceholders` (cả tên người nói), mặc định "Huy". Test: `node --test test/team-name.test.js` (17 test, gồm parse lại `story.md`: 3 chương, 9 màn, 0 lỗi, 35 câu thoại của {hlv}).
+- ✅ Web: `TeamSetupPage` thành trình 3 bước (`onboarding/crests.ts`, `teamSetup.css`, 12 huy hiệu `public/crests/*.svg`); `{hlv}` trong `lib/story.ts` và `StoryDialogue` (lấy tên HLV từ phiên đăng nhập); lời dẫn truyện `PROLOGUE_SCRIPT`; hướng dẫn `onboarding/tutorial/` (`tutorialSteps.ts` bảng 36 bước, `tutorialMachine.ts`, `TutorialProvider.tsx` lớp tối + ô sáng + bong bóng, `tutorialProgress.ts`, `tutorialSignals.ts`, `tutorial.css`). Đánh dấu `data-tutorial` trong sảnh CLB, Story, bảng đội hình trước trận, màn trận, điểm danh, Đội hình, chi tiết cầu thủ; màn trận giữ giao bóng khi hướng dẫn đang giải thích; sảnh không tự mở điểm danh khi hướng dẫn chạy.
+- Còn để ngỏ: tiến độ hướng dẫn chỉ lưu ở trình duyệt; bảng chi tiết cầu thủ chưa có mục skill riêng (hướng dẫn nói về skill ở bước chỉ số).
+
 ---
 
 ## 8. Lộ trình đề xuất

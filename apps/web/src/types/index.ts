@@ -176,6 +176,8 @@ export type SessionData = {
     imgUrl?: string;
     rankPoint: number;
     budget?: number;
+    /** logic.md 1.9 OB7: the manager (player's) name; story {hlv}. */
+    managerName?: string | null;
   } | null;
 };
 

@@ -38,9 +38,28 @@ Mọi huyền thoại đều bắt đầu từ một câu lạc bộ nhỏ, và 
 Đến lượt bạn.
 `;
 
+/**
+ * logic.md 1.9 OB9: the prologue, right after the team is created (on the
+ * club hub, before the guided tour). {hlv} = the manager's name the player
+ * chose, {doi_nha} = the club's name.
+ */
+export const PROLOGUE_TITLE = 'Từ văn phòng đến sân cỏ';
+export const PROLOGUE_SCRIPT = `
+[Cảnh: Thành phố – bảy giờ sáng, văn phòng tầng mười hai]
+Bảng tính. Hoá đơn. Những cuộc họp kéo dài tới tối.
+{hlv}, hai mươi tám tuổi, nhân viên văn phòng như bao người khác.
+Nhưng mỗi tối, khi thành phố tắt đèn, anh vẫn xem lại những trận bóng cũ và vẽ sơ đồ chiến thuật lên mặt sau tờ hoá đơn.
+**Khánh:** Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?
+{hlv} bật cười. Rồi bỗng im lặng. Tại sao lại không?
+[Cảnh: Vài tháng sau]
+Ở một thị trấn nhỏ, có một câu lạc bộ đang chờ một người dám tin vào nó: {doi_nha}.
+Từ hôm nay, bạn chính là {hlv}. Hành trình từ văn phòng đến đỉnh cao bắt đầu.
+`;
+export const PROLOGUE_FINAL_LABEL = 'Vào sảnh CLB';
+
 /** Button labels at the end of each dialogue. */
 export const OPENING_FINAL_LABEL = 'Vào trận';
-export const CLOSING_FINAL_LABEL = 'Chọn đội của bạn';
+export const CLOSING_FINAL_LABEL = 'Tạo đội của bạn';
 
 /** The scripted play: scoreboard, captions and the people on the pitch. */
 export const ONBOARDING_MATCH = {
@@ -118,3 +137,4 @@ export function parseScript(script: string): StoryStep[] {
 
 export const OPENING_STEPS = parseScript(OPENING_SCRIPT);
 export const CLOSING_STEPS = parseScript(CLOSING_SCRIPT);
+export const PROLOGUE_STEPS = parseScript(PROLOGUE_SCRIPT);

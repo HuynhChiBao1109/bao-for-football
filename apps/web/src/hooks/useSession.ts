@@ -28,6 +28,7 @@ export function useSession() {
               imgUrl: data.team.imgUrl ? String(data.team.imgUrl) : undefined,
               rankPoint: Number(data.team.rankPoint ?? 0),
               budget: data.team.budget != null ? Number(data.team.budget) : undefined,
+              managerName: data.team.managerName ? String(data.team.managerName) : null,
             }
           : null,
       } as SessionData;

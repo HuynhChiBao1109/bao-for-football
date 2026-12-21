@@ -22,6 +22,10 @@ export class TeamEntity extends AbstractEntity {
   @Column({ name: "img_url", type: "varchar", length: 512, nullable: true })
   imgUrl!: string;
 
+  /** logic.md 1.9 OB7: the manager (player's) name; story {hlv}. Migration 1788182400000. */
+  @Column({ name: "manager_name", type: "varchar", length: 64, nullable: true })
+  managerName!: string | null;
+
   @Column({ name: "formation", type: "enum", enum: ETeamFormation })
   formation: ETeamFormation;
 

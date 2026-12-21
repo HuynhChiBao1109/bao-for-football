@@ -37,6 +37,7 @@ import { TacticsControls } from './components/TacticsControls';
 import { BallParts } from './components/match/BallSphere';
 import { SkillCastLayer } from './components/match/SkillCast';
 import { DEFAULT_TACTICS } from './lib/tactics';
+import { useTutorialHoldKickoff } from './onboarding/tutorial/tutorialContext';
 
 const MATCH_EVENT = {
   FIRST_HALF_START: 2,
@@ -502,7 +503,7 @@ export function Scoreboard({
   awayTeamName: string;
 }) {
   return (
-    <header className="match-scoreboard">
+    <header className="match-scoreboard" data-tutorial="match-scoreboard">
       <div className="match-scoreboard__team">
         <span className="match-scoreboard__dot match-scoreboard__dot--home" aria-hidden="true" />
         <span className="match-scoreboard__team-name">{homeTeamName}</span>
@@ -927,6 +928,7 @@ function MatchResultOverlay({
   return (
     <div
       className="match-result-overlay"
+      data-tutorial="match-result"
       data-result={won ? 'win' : 'retry'}
       role="dialog"
       aria-modal="true"
@@ -973,6 +975,7 @@ function MatchResultOverlay({
             <button
               type="button"
               className="match-result-button match-result-button--primary"
+              data-tutorial="match-result-continue"
               onClick={onContinue}
             >
               {modeCopy?.continueLabel ?? 'Tiếp tục Campaign'}
@@ -987,7 +990,12 @@ function MatchResultOverlay({
               >
                 {isRetrying ? 'Đang đặt lại…' : 'Đá lại trận'}
               </button>
-              <button type="button" className="match-result-button" onClick={onContinue}>
+              <button
+                type="button"
+                className="match-result-button"
+                data-tutorial="match-result-continue"
+                onClick={onContinue}
+              >
                 {modeCopy?.backLabel ?? 'Về Campaign'}
               </button>
             </>
@@ -1210,7 +1218,7 @@ export function MatchPitch({
       : snapshot;
 
   return (
-    <section className="match-pitch-shell" aria-label="Sân đấu nhìn từ trên xuống">
+    <section className="match-pitch-shell" data-tutorial="match-pitch" aria-label="Sân đấu nhìn từ trên xuống">
       <div className={`match-stadium ${tunnelActive ? 'match-stadium--tunnel-active' : ''}`}>
         <StadiumCrowd side="north" />
         <div className="technical-area technical-area--home" aria-label="Khu kỹ thuật đội nhà">
@@ -1352,9 +1360,11 @@ export function MatchView() {
   const [starIntroDoneFor, setStarIntroDoneFor] = useState<string | null>(null);
   const awaitingStarIntro = isStoryMatch && isFreshMatch && starIntroDoneFor !== matchId;
   const showStarIntro = awaitingStarIntro && starCards.length > 0;
+  // logic.md 1.9 TU2: the guided tour explains this screen before the kickoff.
+  const tutorialHold = useTutorialHoldKickoff();
   // Hold the kickoff while the stars are on screen or still loading.
   const holdKickoff =
-    showStarIntro || (awaitingStarIntro && (isSessionLoading || story.isLoading));
+    tutorialHold || showStarIntro || (awaitingStarIntro && (isSessionLoading || story.isLoading));
   const [storyResultSeen, setStoryResultSeen] = useState<CampaignCompletion | null>(null);
   const [isStoryReplayOpen, setIsStoryReplayOpen] = useState(false);
   const storyResultSteps = isMatchEnded ? (campaignCompletion?.storySteps ?? []) : [];
@@ -1458,7 +1468,12 @@ export function MatchView() {
             <RedCardIcon className="match-modal__mark" size={22} />
             <strong>Trận đấu trực tiếp</strong>
           </div>
-          <div className="match-live-controls" role="group" aria-label="Điều khiển trận đấu">
+          <div
+            className="match-live-controls"
+            data-tutorial="match-controls"
+            role="group"
+            aria-label="Điều khiển trận đấu"
+          >
             <button
               type="button"
               className="match-live-control match-live-control--tactics"
@@ -1618,7 +1633,7 @@ export function MatchView() {
               </span>
             </section>
           )}
-          <div className="match-view__insights">
+          <div className="match-view__insights" data-tutorial="match-insights">
             <MatchStatistics
               snapshot={renderedSnapshot}
               homeTeamName={homeTeamName}

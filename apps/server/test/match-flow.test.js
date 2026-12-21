@@ -33,8 +33,8 @@ const {
 const { EMatchEvent } = require("../src/modules/match/enums");
 const { updatePlayerMovement } = require("../src/modules/match/match-movement.util.ts");
 
-test("shared match pacing reserves five minutes for active play", () => {
-  assert.equal(MATCH_ACTIVE_DURATION_MS, 300_000);
+test("shared match pacing reserves four minutes for active play", () => {
+  assert.equal(MATCH_ACTIVE_DURATION_MS, 240_000);
   assert.equal(MATCH_REAL_DURATION_MS, MATCH_ACTIVE_DURATION_MS);
   assert.equal(getMatchClockAdvanceSeconds(720, false), 0.72);
   assert.equal(getMatchClockAdvanceSeconds(2_800, true), 0);
@@ -441,12 +441,12 @@ test("a deterministic match reaches half-time and full-time on the 300-second cl
   );
 
   assert.equal(last.highlight.event, EMatchEvent.MATCH_END);
-  assert.equal(last.second, 300);
+  assert.equal(last.second, 240);
   assert.equal(last.clockLabel, "90:00");
   assert.ok(events.has(EMatchEvent.FIRST_HALF_END));
   assert.ok(events.has(EMatchEvent.SECOND_HALF_START));
-  assert.equal(halfTimeWhistle.second, 150);
-  assert.equal(secondHalfKickoff.second, 150);
+  assert.equal(halfTimeWhistle.second, 120);
+  assert.equal(secondHalfKickoff.second, 120);
   assert.ok(events.has(EMatchEvent.PASS));
   assert.ok(presentationMs >= MATCH_ACTIVE_DURATION_MS);
   assert.ok(presentationMs <= 600_000);

@@ -18,6 +18,8 @@ import {
 } from "./player-stats.util";
 import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
 import { resolveIdentityKey } from "./player-identity.util";
+import { pickStarterSquad, type StarterCandidate, type StarterPick } from "../team/starter-squad";
+import { STARTER_SQUAD_CONFIG } from "../team/starter-squad.config";
 import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
 
 /** Card stats from engine stats (logic.md 5.3), used to show the level growth. */
@@ -108,6 +110,38 @@ export class PlayerService implements IPlayerService {
         return this.toUserPlayerCard(item, player, skillMap.get(String(item.id)) ?? []);
       })
       .filter((item): item is UserPlayerCardResponse => Boolean(item));
+  }
+
+  /**
+   * logic.md 1.9 OB8: the same balanced starter squad for every new team
+   * (starter-squad.config.ts), picked from the seeded clubs' template players.
+   * Returns the picks with their new user-player ids; throws before inserting
+   * anything when the pool is too small.
+   */
+  async insertStarterSquadToUser(
+    user: AuthUser,
+  ): Promise<Array<StarterPick & { userPlayerId: number }>> {
+    const pool = await this.repository.getStarterPool(STARTER_SQUAD_CONFIG.seasons);
+    const picks = pickStarterSquad(
+      pool.map((player) =>
+        Object.assign(player, {
+          heading: resolveHeading(player),
+          jumping: resolveJumping(player),
+          kickingPower: resolveKickingPower(player),
+          attackAwareness: resolveAttackAwareness(player),
+          defenseAwareness: resolveDefenseAwareness(player),
+        }),
+      ) as unknown as StarterCandidate[],
+    );
+    if (picks.length < 11) {
+      throw new BadRequestException("Chưa đủ cầu thủ mẫu để lập đội khởi đầu. Hãy chạy seed dữ liệu cầu thủ.");
+    }
+    const owned: Array<StarterPick & { userPlayerId: number }> = [];
+    for (const pick of picks) {
+      const userPlayer = await this.repository.createPlayerUser(user.id, pick.id);
+      owned.push({ ...pick, userPlayerId: Number(userPlayer.id) });
+    }
+    return owned;
   }
 
   async insertPlayerToUserByClubId(user: AuthUser, clubId: number): Promise<void> {

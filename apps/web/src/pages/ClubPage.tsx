@@ -38,6 +38,8 @@ import { GachaPage } from './GachaPage';
 import { ShopPage } from './ShopPage';
 import { PlayerDetailPopup } from './PlayerDetailPage';
 import { DailyLoginPopup } from '../components/daily-login/DailyLoginPopup';
+import { useTutorialActive } from '../onboarding/tutorial/tutorialContext';
+import { emitTutorialSignal } from '../onboarding/tutorial/tutorialSignals';
 import { BallParts } from '../components/match/BallSphere';
 import {
   BookIcon,
@@ -249,9 +251,12 @@ export function ClubPage() {
   const [activeModal, setActiveModal] = useState<ClubModal>(null);
 
   const team = sessionData?.team ?? null;
-  const userName = sessionData?.user?.userName || 'Player';
+  // logic.md 1.9 OB7: the manager name chosen at set-up; older accounts show the login name.
+  const userName = sessionData?.team?.managerName || sessionData?.user?.userName || 'Player';
   const dailyLogin = useDailyLoginStatus(Boolean(team));
   const dailyLoginAutoOpened = useRef(false);
+  // logic.md 1.9 TU4: the tour opens Điểm danh at its own step, not on arrival.
+  const tutorialActive = useTutorialActive();
 
   useEffect(() => {
     dailyLoginAutoOpened.current = false;
@@ -267,10 +272,10 @@ export function ClubPage() {
   }, [location.state, navigate]);
 
   useEffect(() => {
-    if (!team || !dailyLogin.data?.canClaim || dailyLoginAutoOpened.current) return;
+    if (!team || tutorialActive || !dailyLogin.data?.canClaim || dailyLoginAutoOpened.current) return;
     dailyLoginAutoOpened.current = true;
     setActiveModal((current) => current ?? 'daily-login');
-  }, [dailyLogin.data?.canClaim, team]);
+  }, [dailyLogin.data?.canClaim, team, tutorialActive]);
 
   function handleLogout() {
     setSession(null);
@@ -354,10 +359,11 @@ export function ClubPage() {
 
   return (
     <section className="club-dashboard">
-      <header className="club-dashboard__top club-dashboard__top--status">
+      <header className="club-dashboard__top club-dashboard__top--status" data-tutorial="hub-status">
         <button
           type="button"
           className="club-profile-card"
+          data-tutorial="hub-profile"
           onClick={() => navigate(ROUTES.players)}
           aria-label="Mở danh sách cầu thủ"
           title="Danh sách cầu thủ"
@@ -422,6 +428,7 @@ export function ClubPage() {
             type="button"
             className="club-hub-card"
             data-tone={action.tone ?? 'neutral'}
+            data-tutorial={`hub-card-${action.modal}`}
             onClick={() => setActiveModal(action.modal)}
             aria-label={`${action.label}: ${action.description}`}
           >
@@ -502,7 +509,7 @@ function ClubModalShell({
   children: ReactNode;
 }) {
   return (
-    <div className="club-modal" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="club-modal" data-tutorial="club-modal" role="dialog" aria-modal="true" aria-label={title}>
       <button
         type="button"
         className="club-modal__backdrop"
@@ -513,7 +520,13 @@ function ClubModalShell({
       <section className="club-modal__panel" data-tone={tone}>
         <header className="club-modal__head">
           <h2>{title}</h2>
-          <button type="button" className="club-modal__close" onClick={onClose} aria-label="Đóng">
+          <button
+            type="button"
+            className="club-modal__close"
+            data-tutorial="club-modal-close"
+            onClick={onClose}
+            aria-label="Đóng"
+          >
             <CloseIcon size={20} />
           </button>
         </header>
@@ -666,6 +679,8 @@ function LineupPopup({ teamId }: { teamId: string }) {
     [cardsById, lineup, slots],
   );
   const starterCount = slots.filter((slot) => lineup[slot.slotId]).length;
+  // logic.md 1.9 TU2: the tour waits for Loki in the XI (shown, not faked).
+  const lokiInXi = startingLineup.some(({ card }) => card && identityOf(card) === 'loki');
 
   function showLineupMessage(text: string) {
     setMessage(text);
@@ -910,10 +925,13 @@ function LineupPopup({ teamId }: { teamId: string }) {
       lineup: payload,
     });
     setMessage('Đã lưu đội hình chính.');
+    if (lokiInXi) emitTutorialSignal('lineup-saved-with-loki');
   }
 
   return (
-    <div className="club-popup club-popup--lineup">
+    <div className="club-popup club-popup--lineup" data-tutorial="lineup-popup">
+      {lokiInXi ? <span hidden data-tutorial="lineup-loki-in-xi" /> : null}
+      {selectedSlotId === 'st' ? <span hidden data-tutorial="lineup-st-selected" /> : null}
       <div className="club-lineup-toolbar">
         <div className="club-segment" role="group" aria-label="Sơ đồ chiến thuật">
           {Object.keys(FORMATION_SLOTS).map((item) => (
@@ -937,6 +955,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
         <button
           type="button"
           className="club-lineup-toolbar__save"
+          data-tutorial="lineup-save"
           onClick={() => void saveLineup()}
           disabled={saveTactics.isPending || starterCount < 11}
         >
@@ -944,7 +963,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
         </button>
       </div>
 
-      <details className="club-lineup-tactics">
+      <details className="club-lineup-tactics" data-tutorial="lineup-tactics">
         <summary>Thiết lập chiến thuật trước trận</summary>
         <div className="club-lineup-tactics__body">
           <TacticsControls
@@ -1033,6 +1052,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
               <div
                 key={slot.slotId}
                 className="club-lineup-slot"
+                data-tutorial={slot.slotId === 'st' ? 'lineup-slot-st' : undefined}
                 data-active={selectedSlotId === slot.slotId}
                 data-moving={movingSlotId === slot.slotId}
                 data-drop-valid={
@@ -1071,6 +1091,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                   <button
                     type="button"
                     className="club-lineup-slot__detail"
+                    data-tutorial={identityOf(card) === 'loki' ? 'lineup-loki-detail' : undefined}
                     onClick={(event) => {
                       event.stopPropagation();
                       setDetailPlayerId(card.userPlayerId);
@@ -1119,6 +1140,7 @@ function LineupPopup({ teamId }: { teamId: string }) {
                   key={card.userPlayerId}
                   type="button"
                   className="club-roster-row"
+                  data-tutorial={identityOf(card) === 'loki' ? 'lineup-roster-loki' : undefined}
                   data-used={usedIds.has(card.userPlayerId)}
                   data-current={lineup[selectedSlot.slotId] === card.userPlayerId}
                   data-invalid={blocked}
