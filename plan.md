@@ -521,6 +521,46 @@ Tách theo thứ tự ít phụ thuộc trước:
 
 - **Hoàn thành khi:** không file nào vượt quá ~2 000 dòng, `tsc --noEmit` sạch, toàn bộ test xanh, hash batch sim không đổi.
 
+> ✅ **Xong 2026-12-21.** MSU 17 068 dòng → **77 dòng**. File này giờ chỉ là barrel: re-export đúng 57 tên public cũ (55 export + `KEEPER_SWEEP_BALANCE`, `KEEPER_CLAIM_BALANCE`; type dùng `export type`). 28 file import không phải sửa. Chỉ sửa `test/match-roles.test.js`: test đọc mã nguồn `normalizeRole`, nay trỏ sang `match-geometry.util.ts`.
+
+- **Cách tách:** script dùng TypeScript compiler API (`gen.js`, `tickgen.js` trong scratchpad). Dựng đồ thị phụ thuộc của 410 khai báo top-level: không có vòng nào. Gán mỗi khai báo vào một module theo chủ đề. Module chỉ được import module đứng trước nó trong thứ tự tách, nên đồ thị import giá trị không có vòng; module mới không import barrel hay `match-tick.ts`. Hằng đọc giá trị lúc nạp file (`MATCH_CLOCK_SECONDS`, `SHOT_CADENCE_TICKS`, `FORMATION_LAYOUTS`…) chỉ đọc hằng cùng file hoặc util cũ đã nạp xong.
+- **Chép nguyên văn:** chỉ thêm `export`, dòng import, re-export và comment đầu file. Script đối chiếu với a4ba634: 410/410 khai báo giống hệt (225 chỉ thêm `export`), comment đứng trước giữ nguyên, không thiếu, không trùng.
+- **`generateNextMatchTick`** (2 852 dòng, chỉ có `const`, không `let`, không gán lại biến): còn ~45 dòng điều phối **21 bước** theo đúng thứ tự cũ. 4 hàm `read*` (input, đồng hồ, người cầm bóng + quyết định, nhịp) trả về state `as const`. 17 hàm `resolve*Tick` trả về khung, hoặc `undefined` để đi tiếp. Script đối chiếu: 88/88 câu lệnh của thân hàm cũ nằm trong các bước, giống hệt và đúng thứ tự; kiểu input và kiểu trả về không đổi. Bước bóng lỏng gọi lại `generateNextMatchTick` (sút một chạm) nên ở cùng file `match-tick.ts`, để không có vòng import.
+
+| File | Dòng | Nội dung |
+|---|---|---|
+| `match-simulation.util.ts` | 77 | Barrel re-export |
+| `match-types.ts` | 592 | Type snapshot, lineup, render player, position state |
+| `match-constants.ts` | 58 | Hằng đồng hồ, sân, thời lượng khung |
+| `match-random.util.ts` | 13 | LCG theo tick + playerId |
+| `match-geometry.util.ts` | 145 | Khoảng cách, hướng tấn công, `clamp` / `lerp`, `normalizeRole` |
+| `match-player.util.ts` | 244 | Style đang dùng, thiên hướng AI, chân thuận, charge skill |
+| `match-lineup.util.ts` | 714 | Sơ đồ, chọn đội hình, thẻ đỏ, giao bóng, chiến thuật đội |
+| `match-clock.util.ts` | 208 | Đồng hồ, phút hiển thị, vòng đời hiệp |
+| `match-stats.util.ts` | 181 | Thống kê trận, highlight |
+| `match-ball.util.ts` | 469 | Đường bóng, bóng lăn, vị trí dẫn bóng, tốc độ hiển thị, đua bóng |
+| `match-keeper.util.ts` | 257 | Thủ môn: đứng giữ bóng, bắt bóng bổng, bắt dính, khung phản xạ |
+| `match-offside.util.ts` | 554 | Việt vị, chạy sai thời điểm, đứng onside |
+| `match-setpiece-setup.util.ts` | 942 | Hàng rào, vai trò phạt góc, chỗ đứng khi bóng chết |
+| `match-shot.util.ts` | 1 117 | Vùng nhắm, độ chính xác, sai số, tốc độ, độ khó cứu, xG, quỹ đạo sút |
+| `match-pass-flight.util.ts` | 684 | Khung bóng bay, bóng bổng rơi, cắt bóng, thủ môn lao ra |
+| `match-pass.util.ts` | 1 777 | Quyết định chuyền, đánh giá đường chuyền, combination, Eagle Eye, chọc khe |
+| `match-loose-ball.util.ts` | 852 | Tranh bóng lỏng, bóng bổng rơi, chạm bóng đầu tiên |
+| `match-duel.util.ts` | 730 | Tắc bóng, rê bóng, qua người |
+| `match-shot-action.util.ts` | 1 010 | Sút hay chuyền, `resolveDebugShotAction` |
+| `match-setpiece.util.ts` | 1 463 | Penalty, đá phạt, phạt góc, bóng ra ngoài |
+| `match-projection.util.ts` | 1 212 | `projectPlayers`, độ gấp, tốc độ khi tham gia |
+| `match-decision.util.ts` | 846 | Utility AI tấn công / phòng ngự, nhịp, target chạy chỗ |
+| `match-snapshot.util.ts` | 817 | `buildSnapshot`, thời lượng khung, chạy đà, position state |
+| `match-tick-context.ts` | 262 | Input và state chung của các bước tick |
+| `match-tick-restart.ts` | 1 376 | Bước bóng chết: giao bóng, hết hiệp, bàn thắng, việt vị, đá phạt, penalty, phạm lỗi, phạt góc, thủ môn giữ bóng, bóng ra ngoài |
+| `match-tick-action.ts` | 809 | Bước người cầm bóng: phá bóng, sút, dẫn / rê |
+| `match-tick-pass.ts` | 565 | Bước chuyền |
+| `match-tick.ts` | 477 | `generateNextMatchTick` điều phối + bước bóng lỏng |
+
+- **Kiểm tra sau từng bước (24 bước):** `tsc` server 0 lỗi; `sim:batch` hash **GIỐNG HỆT** baseline; batch `--player-styles --styles mix,mix` 200/200 hash giống bản chụp trước khi tách. Cuối cùng: `node --test test/match-*.test.js` 447/447, test khác 73/73, `tsc` web 0 lỗi, `tsc --noUnusedLocals` không có lỗi mới ở module match, nạp barrel qua ts-node đủ 43/43 tên giá trị.
+- **Còn lại:** không file nào quá 2 000 dòng (lớn nhất `match-pass.util.ts` 1 777). Vẫn còn hàm dài, chưa tách nhỏ (ngoài phạm vi 4.2): `resolveDebugShotAction` 780 dòng, `projectPlayers` 717, `resolveDebugPassingAction` 568, bước `resolveCarryTick` ~510. Vòng import chỉ-type có từ trước: `match-history.util` `import type` từ barrel; không ảnh hưởng runtime.
+
 ---
 
 ## Phase 5 – Frontend (P1, chạy song song khi đã có API)

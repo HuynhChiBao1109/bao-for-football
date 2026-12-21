@@ -2,7 +2,7 @@
 
 > Tài liệu này mô tả **đúng những gì code đang làm** (đọc từ `apps/server` và `apps/web`), kèm các hằng số và công thức chính.
 > Những chỗ code chưa làm, code chết hoặc lệch với mục tiêu được ghi rõ ở mục **24. Vấn đề đã biết**.
-> Ký hiệu: `MSU` = `apps/server/src/modules/match/match-simulation.util.ts`.
+> Ký hiệu: `MSU` = `apps/server/src/modules/match/match-simulation.util.ts`. Từ plan.md Phase 4.2, MSU chỉ là barrel re-export; code nằm ở các module `match-*.ts` (bảng ở mục 0.3).
 
 ---
 
@@ -63,7 +63,7 @@
 
 | File | Trách nhiệm |
 |---|---|
-| `match/match-simulation.util.ts` (~12.9k dòng) | Vòng lặp tick, đội hình, chuyền, sút, việt vị, bóng chết, ball model, skill charge, `buildSnapshot`, `projectPlayers` |
+| `match/match-simulation.util.ts` (77 dòng) | Barrel: re-export mọi tên public cũ. Vòng lặp tick, đội hình, chuyền, sút, việt vị, bóng chết, ball model, skill charge, `buildSnapshot`, `projectPlayers` nằm ở các module bên dưới |
 | `match/match-movement.util.ts` | Hằng số `MOVEMENT`, trạng thái AI, phase chiến thuật, chọn target theo vai trò, vật lý di chuyển, ổn định target |
 | `match/match-attacking-ai.util.ts` | Utility AI cho người cầm bóng (giữ, chờ, dẫn, rê, chuyền, sút) và ý định chạy chỗ của đồng đội |
 | `match/match-attacking-runs.util.ts` | Thời điểm chạy chỗ, phân làn chạy, dự đoán việt vị |
@@ -76,6 +76,34 @@
 | `team/team-tactics.ts` | Kiểu và chuẩn hoá chiến thuật, tỉ lệ legacy |
 | `player/player-ai.service.ts` | AI profile (tính cách) cho từng cầu thủ đặc biệt |
 | `apps/web/src/MatchView.tsx`, `hooks/useMatchMotion.ts` | Vẽ sân, nội suy chuyển động giữa các snapshot |
+
+**MSU sau khi tách (plan.md 4.2, 2026-12-21).** Code chép nguyên văn, chỉ đổi chỗ; tên hàm trong tài liệu này giữ nguyên.
+
+| Mảng | File (`match/`) |
+|---|---|
+| Type snapshot, lineup, position state | `match-types.ts` |
+| Hằng đồng hồ, sân, thời lượng khung | `match-constants.ts` |
+| LCG (`createDeterministicSkillRandom`, mục 19) | `match-random.util.ts` |
+| Khoảng cách, hướng tấn công, `clamp`, `normalizeRole` | `match-geometry.util.ts` |
+| Style đang dùng, thiên hướng AI, chân thuận, charge skill | `match-player.util.ts` |
+| Sơ đồ, chọn đội hình, thẻ đỏ, giao bóng, chiến thuật đội | `match-lineup.util.ts` |
+| Đồng hồ, phút hiển thị, hết hiệp | `match-clock.util.ts` |
+| Thống kê trận, highlight | `match-stats.util.ts` |
+| Đường bóng, bóng lăn, tốc độ hiển thị, đua bóng | `match-ball.util.ts` |
+| Thủ môn: giữ bóng, bắt bóng bổng, bắt dính | `match-keeper.util.ts` |
+| Việt vị, chạy sai thời điểm, đứng onside | `match-offside.util.ts` |
+| Hàng rào, vai trò phạt góc, chỗ đứng khi bóng chết | `match-setpiece-setup.util.ts` |
+| Vùng nhắm, sai số, độ khó cứu, xG, quỹ đạo sút | `match-shot.util.ts` |
+| Khung bóng bay, bóng bổng rơi, cắt bóng | `match-pass-flight.util.ts` |
+| Quyết định chuyền, combination, Eagle Eye, chọc khe | `match-pass.util.ts` |
+| Bóng lỏng, bóng bổng rơi, chạm bóng đầu tiên | `match-loose-ball.util.ts` |
+| Tắc bóng, rê bóng, qua người | `match-duel.util.ts` |
+| `resolveDebugShotAction` (sút hay chuyền, kết quả sút) | `match-shot-action.util.ts` |
+| Penalty, đá phạt, phạt góc, bóng ra ngoài | `match-setpiece.util.ts` |
+| `projectPlayers`, độ gấp, tốc độ khi tham gia | `match-projection.util.ts` |
+| Utility AI tấn công / phòng ngự, nhịp, target chạy chỗ | `match-decision.util.ts` |
+| `buildSnapshot`, thời lượng khung, chạy đà | `match-snapshot.util.ts` |
+| `generateNextMatchTick` và các bước của nó (mục 3.4) | `match-tick.ts`, `match-tick-context.ts`, `match-tick-restart.ts`, `match-tick-action.ts`, `match-tick-pass.ts` |
 
 ---
 
@@ -359,6 +387,20 @@ Hệ số theo kiểu chuyền: short 0.95, long 1.14, through 0.96, one_touch 0
     - kế hoạch phòng ngự, target cho tình huống cố định;
     - `projectPlayers` (di chuyển + thể lực cả 22 người);
     - vị trí bóng, thống kê.
+
+**Trong code (plan.md 4.2):** `generateNextMatchTick` (`match-tick.ts`) chỉ gọi các bước theo đúng thứ tự trên. Bước nào trả về khung thì dừng, trả `undefined` thì sang bước sau.
+
+| Thứ tự trên | Hàm | File |
+|---|---|---|
+| Chuẩn bị 1–2 | `readTickInput` | `match-tick-context.ts` |
+| Chuẩn bị 3 | `resolveFirstKickoffTick` | `match-tick-restart.ts` |
+| Chuẩn bị 4–5 | `readTickClock` | `match-tick-context.ts` |
+| Nhánh 1–8 | `resolveLifecycleTick`, `resolveGoalCelebrationTick`, `resolveGoalResetTick`, `resolveOffsideRestartTick`, `resolveFreeKickTick`, `resolvePenaltyTick`, `resolveFoulTick`, `resolveOutOfPlayRestartTick` | `match-tick-restart.ts` |
+| Nhánh 9–11 | `resolveCornerDeliveryTick`, `resolveKeeperCollectedTick`, `resolveOutOfPlayTick` | `match-tick-restart.ts` |
+| Nhánh 12 | `resolveLooseBallTick` | `match-tick.ts` |
+| Nhánh 13.1–13.2 | `readTickPossession`, rồi `resolveClearanceTick` (phá bóng), `readTickTempo` | `match-tick-context.ts`, `match-tick-action.ts` |
+| Nhánh 13.3–13.4 | `resolveShotTick`, `resolveCarryTick` | `match-tick-action.ts` |
+| Nhánh 13.5 | `resolvePassTick` | `match-tick-pass.ts` |
 
 ---
 
