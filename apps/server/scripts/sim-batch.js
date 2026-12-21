@@ -22,6 +22,7 @@
  *                      "none" or "mix" (the six styles spread over the batch)
  *   --style-matrix N   every ordered pair of the six styles plays N matches at
  *                      equal strength (36 × N matches; --matches is ignored)
+ *   --player-styles    every player gets a player style from his stats (logic.md 5.10)
  */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -69,6 +70,7 @@ function parseArgs(argv) {
     else if (key === "--skill-rate") args.skillRate = Number(next());
     else if (key === "--styles") args.styles = String(next()).split(",").map((item) => item.trim());
     else if (key === "--style-matrix") args.styleMatrix = Number(next());
+    else if (key === "--player-styles") args.playerStyles = true;
     else if (key === "--worker") args.worker = true;
     else throw new Error(`Unknown option ${key}`);
   }
@@ -234,7 +236,8 @@ function printReport(report, diffs, baseline) {
       baseline.config?.matches === report.config.matches &&
       baseline.config?.skillRate === report.config.skillRate &&
       JSON.stringify(baseline.config?.styles ?? null) === JSON.stringify(report.config.styles ?? null) &&
-      (baseline.config?.styleMatrix ?? null) === (report.config.styleMatrix ?? null);
+      (baseline.config?.styleMatrix ?? null) === (report.config.styleMatrix ?? null) &&
+      Boolean(baseline.config?.playerStyles) === Boolean(report.config.playerStyles);
     const sameHashes =
       sameConfig &&
       JSON.stringify(baseline.finalFrameHashes) === JSON.stringify(report.finalFrameHashes);
@@ -316,6 +319,7 @@ async function main() {
   if (args.skillRate !== undefined) config.skillRate = args.skillRate;
   if (args.styles) config.styles = args.styles;
   if (args.styleMatrix) config.styleMatrix = args.styleMatrix;
+  if (args.playerStyles) config.playerStyles = true;
   const startedAt = Date.now();
   process.stderr.write(
     `Chạy ${config.matches} trận với ${Math.min(args.workers, config.matches)} worker...\n`,

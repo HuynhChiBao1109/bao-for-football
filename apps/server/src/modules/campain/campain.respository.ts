@@ -136,6 +136,8 @@ export class CampainRepository {
       playersInBox: template.playersInBox,
       corners: template.corners,
       freeKicks: template.freeKicks,
+      // logic.md 1.7 T8: the coach's play style from the seed (NULL on old specs).
+      playStyle: input.spec.coachStyle ?? null,
     } satisfies Partial<TeamEntity>;
 
     if (existing) {

@@ -20,6 +20,7 @@ import {
   SimulationTeamInput,
 } from "../match-simulation.util";
 import { isSkillAllowedForRole } from "../match-skills.util";
+import { derivePlayerStyle } from "../../player/player-style.util";
 
 /**
  * Synthetic, seed-reproducible teams for batch simulation. They only need to
@@ -300,6 +301,14 @@ export type SimTeamOptions = {
   tactics?: TeamTactics;
   /** Probability each non-GK player receives one skill (default 0.45). */
   skillRate?: number;
+  /**
+   * logic.md 5.10 PB8: give every player a style derived from his stats (ST4),
+   * drawn with the identity `${playerStyleSeed}-${index}`. Off by default, so
+   * batches without it keep the same matches.
+   */
+  playerStyles?: boolean;
+  /** Identity prefix of the style draw (default `sim-${seed}`). */
+  playerStyleSeed?: string;
 };
 
 export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
@@ -345,6 +354,16 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
       // logic.md 25.38 WF6: feet from the id and technique, no RNG draw, so
       // every other roster stat stays the same as before.
       feet: buildFeet(stats, id, role),
+      // logic.md 5.10 PB8: no RNG draw either (the identity hash decides).
+      ...(options.playerStyles
+        ? {
+            playStyle: derivePlayerStyle({
+              ...stats,
+              identityKey: `${options.playerStyleSeed ?? `sim-${options.seed}`}-${index}`,
+              positions: [{ position: role, rating: 1 }],
+            }),
+          }
+        : {}),
     };
   });
 

@@ -13,6 +13,7 @@ import type { UserPlayerCard } from '../types';
 import { useStartCampaignMatch } from '../hooks/useMatch';
 import { matchLivePath } from '../routes';
 import { PlayerDetailPopup } from './PlayerDetailPage';
+import { PlayerStyleBadge } from '../components/PlayerStyleBadge';
 import { TacticsControls } from '../components/TacticsControls';
 import { DEFAULT_TACTICS } from '../lib/tactics';
 
@@ -338,6 +339,12 @@ export function TacticsPopup({
                           {card ? shortName(card.name) : 'Trống'}
                         </p>
                         {card ? (
+                          // logic.md 5.10 ST3: greyed out when the saved position has not his style.
+                          <div className="mx-auto mt-0.5 max-w-[104px]">
+                            <PlayerStyleBadge style={card.playStyle} position={slot.label} compact />
+                          </div>
+                        ) : null}
+                        {card ? (
                           <button
                             type="button"
                             className="mt-1 rounded-full border border-white/20 bg-black/60 px-2 py-0.5 text-[10px] font-semibold text-white transition-colors hover:border-white/50"
@@ -376,7 +383,7 @@ export function TacticsPopup({
                         <button
                           key={`summary-${slot.slotId}`}
                           type="button"
-                          className="group grid min-h-9 grid-cols-[24px_42px_minmax(0,1fr)] items-center gap-2 border-b border-white/8 px-1 py-1 text-left last:border-b-0 disabled:cursor-default"
+                          className="group grid min-h-9 grid-cols-[24px_42px_minmax(0,1fr)_auto] items-center gap-2 border-b border-white/8 px-1 py-1 text-left last:border-b-0 disabled:cursor-default"
                           disabled={!card}
                           onClick={() => card && setDetailPlayerId(card.userPlayerId)}
                         >
@@ -388,6 +395,11 @@ export function TacticsPopup({
                           </span>
                           <span className="truncate text-xs font-semibold text-white transition-colors group-hover:text-[color:var(--rl-red-ink)]">
                             {card?.name || 'Chưa xếp'}
+                          </span>
+                          <span className="max-w-[112px] justify-self-end">
+                            {card ? (
+                              <PlayerStyleBadge style={card.playStyle} position={slot.label} compact />
+                            ) : null}
                           </span>
                         </button>
                       );

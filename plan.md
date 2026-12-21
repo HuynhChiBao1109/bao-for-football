@@ -487,6 +487,18 @@
 
 > Chỉ làm khi Phase 0 đã xanh. Mỗi bước là refactor thuần, không đổi hành vi, và batch sim phải cho ra **đúng** baseline (cùng seed thì cùng hash).
 
+### 4.0 Kiểm kê lại (2026-12-21, chỉ đọc)
+
+Danh sách 4.1 viết khi `match-simulation.util.ts` còn 12 858 dòng; nay là **18 677** dòng (`match-attacking-ai` 4 511, `match-movement` 3 210, `match-defensive-ai` 2 390). Quét bằng `tsc --noUnusedLocals` (hàm / hằng không export) và một script đếm tên export trên toàn bộ server, test, scripts và web (export không ai nhắc tới).
+
+- **Còn nguyên và không ai gọi (gốc):** `simulateMatch` (135 dòng), `playSimpleAction` (297), `pushActionFrames` (39), `resolveDebugPossessionTempoAction` (297), `getAttackingTarget` (78), `getDefensiveTarget` (79), `getPressTarget` bản trong MSU (15), `getRoleMoveFactor` (22), `createSeededRandom` (8), `MATCH_DURATION_TICKS`, `ACTIONS_PER_HALF`; movement: `createIntervalLoop`, `createAccumulatorLoop` (kéo theo `updateSimulation`, `applySameTargetOffsets`).
+- **Chỉ được gọi từ code chết (xoá theo):** `makeAction`, `finishAction`, `finalizeRatings`, `evaluateAttackingCombinationWindow`, `carryBallTarget`, `repositionBallTarget`.
+- **Mới phát hiện, ngoài danh sách cũ:** `isEagleEyeWorthyPass`, `movePlayerForTick` (37), `buildKickoffPath`, `BALL_CONTROL_DISTANCE`, hai biến `direction` không dùng (MSU); `passBall`, `getWideLaneDirection` (movement); `retreatTarget`, `isNumber` (defensive AI); `bestPassScore`, `bestCarryScore` (attacking AI, tính thuần không có tác dụng phụ).
+- **Cần xem kỹ trước khi xoá:** `goal_reset`: không chỗ nào tạo ra matchStep này, nhưng nhánh xử lý (MSU) và kiểu ở web vẫn còn; replay cũ trong DB có thể có. `normalPresserLimit` / `activePressPresserLimit`: chỉ khai báo trong mặc định của defensive AI, không ai đọc. `savePlayerStats` (match.repository): không ai gọi.
+- **Ngoài engine (không thuộc 4.1, để sau):** import thừa ở `player.controller`, `campain.controller`, vài entity; DTO interface không dùng (auth, gacha, match, player).
+- Ước tính lượt đầu gỡ ~1 350 dòng; xoá xong chạy lại `tsc --noUnusedLocals` vì sẽ lộ thêm hàm phụ chỉ phục vụ code chết.
+- **Thứ tự:** chờ agent giai đoạn B của style cầu thủ (Phase 35) xong, vì nó đang sửa MSU, attacking AI, movement. Sau đó 4.1, rồi mới 4.2. Mỗi bước kiểm tra bằng `tsc`, `node --test test/match-*.test.js` và `sim:batch`: hash phải **GIỐNG HỆT** baseline.
+
 ### 4.1 Xoá code chết (L24.2)
 - Xoá: `simulateMatch`, `playSimpleAction`, `pushActionFrames`, `makeAction`, `finishAction`, `finalizeRatings`, `createSeededRandom`.
 - Xoá: `resolveDebugPossessionTempoAction`, `evaluateAttackingCombinationWindow`, `carryBallTarget`, `repositionBallTarget`, cùng 3 hằng số nhịp không còn dùng.
@@ -1080,6 +1092,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Đo: mỗi style có chỉ số đặc trưng nhận ra được (A/B cùng seed), batch thường không lệch mục tiêu.
 - Trang Chiến thuật (TacticsPage) chưa có huy hiệu style và vị trí SS (để sau Phase 34, đang có người sửa).
 - ✅ Người dùng chốt danh sách (2026-12-21): LM / RM giữ nguyên; SS = Hole Player, Creative Playmaker, Dummy Runner, Deep-Lying Forward (bỏ Goal Poacher); CDM = Destroyer, Anchor Man, Orchestrator (mức điển hình 79,1). Đã sửa cả ba bản (server, seed, web), test và logic.md 5.10; bốc lại style cho 6 CDM thường (sao lưu `db-backup-before-cdm-restyle.json` trong scratchpad): 2 Destroyer, 3 Anchor Man, 1 Orchestrator (Eclipse Minato).
+- ✅ Popup "Đội hình đã lưu" trước trận (`TacticsPopup` trong `TacticsPage.tsx`): huy hiệu style ở từng ô trên sân và ở danh sách đội hình xuất phát, mờ khi vị trí đã lưu của ô không có style đó; nhãn vị trí lấy từ đội hình đã lưu nên SS hiện đúng. Đã chụp màn hình kiểm tra trên FE 5173. (Component `TacticsPage` trong cùng file không gắn route nào: code thừa, chưa sửa.)
 
 ---
 

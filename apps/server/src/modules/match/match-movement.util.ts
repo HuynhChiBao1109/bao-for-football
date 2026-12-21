@@ -124,6 +124,9 @@ export type Player = {
   stamina: number;
   hasBall: boolean;
   aiProfile?: PlayerAiProfile;
+  /** logic.md 5.10 PB10: the player style active at his slot, and its strength. */
+  playStyle?: string;
+  playStyleStrength?: number;
   receivingPass?: boolean;
   markPlayerId?: number | null;
   /**
@@ -769,6 +772,28 @@ function getFullbackSupportTarget(
   const wingerWide = winger ? Math.abs(winger.position.x - wideX) <= 12 : false;
   const finalThird = isInFinalThird(player.side, ball.y);
   const phasePush = context.phase === "IN_POSSESSION_ATTACK" ? 1 : 0.72;
+  // logic.md 5.10 PB10: a full-back's style tilts overlap / underlap / staying
+  // back. The roll is fixed per intent window (no shared RNG draw); none without a style.
+  const styleRoll = player.playStyle ? getStyleIntentRoll(tick, player.id) : 1;
+  const styleStrength = player.playStyleStrength ?? 0.75;
+  if (
+    player.playStyle === "defensive_fullback" &&
+    styleRoll < FULLBACK_STYLE_SHARE.stayBack * styleStrength
+  ) {
+    return {
+      state: "HOLD_DEPTH",
+      targetPosition: {
+        x: lerp(player.homePosition.x, ball.x, 0.12),
+        y: player.homePosition.y + direction * 3,
+      },
+    };
+  }
+  const forceUnderlap =
+    player.playStyle === "fullback_finisher" &&
+    styleRoll < FULLBACK_STYLE_SHARE.underlap * styleStrength;
+  const forceOverlap =
+    player.playStyle === "offensive_fullback" &&
+    styleRoll < FULLBACK_STYLE_SHARE.overlap * styleStrength;
 
   if (!sameFlank) {
     return {
@@ -780,7 +805,10 @@ function getFullbackSupportTarget(
     };
   }
 
-  if (wingerWide || (getTacticalVariant(tick, player.id, 4, 1.8) === 1 && !wingerInside)) {
+  if (
+    !forceOverlap &&
+    (forceUnderlap || wingerWide || (getTacticalVariant(tick, player.id, 4, 1.8) === 1 && !wingerInside))
+  ) {
     return {
       state: "UNDERLAP",
       targetPosition: {
@@ -811,6 +839,17 @@ function getWingerAttackState(player: Player, context: MovementContext): PlayerA
   if (variant === 0) return "DROP_SHORT";
   if (variant <= 2) return "CUT_INSIDE";
   return variant === 3 ? "HOLD_WIDTH" : "ATTACK_SPACE";
+}
+
+/** logic.md 5.10 PB10: shares of intent windows a full-back style changes, at full strength. */
+const FULLBACK_STYLE_SHARE = Object.freeze({ stayBack: 0.6, underlap: 0.6, overlap: 0.5 });
+
+/** logic.md 5.10 PB10: a 0–1 roll fixed for ~1.8 s per player (like getTacticalVariant). */
+function getStyleIntentRoll(tick: number, playerId: number) {
+  const ticksPerIntent = Math.max(1, Math.round(1.8 * SIM_TICKS_PER_SECOND));
+  const epoch = Math.floor((Math.max(0, tick) + Math.abs(playerId * 11) % ticksPerIntent) / ticksPerIntent);
+  const value = Math.imul((epoch + 1) * 2654435761 + playerId * 40503, 2246822519) >>> 0;
+  return (value % 10_000) / 10_000;
 }
 
 function getTacticalVariant(tick: number, playerId: number, variants: number, holdSeconds: number) {

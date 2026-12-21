@@ -5,6 +5,8 @@
  */
 import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.enum";
+import { derivePlayerStyle } from "../player/player-style.util";
+import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../team/team-tactics";
 import { toMatchRole } from "../match/match-roles.util";
 import { createSimRandom, createSimTeam } from "../match/simulation-lab/sim-roster";
 import type { SimulationRosterPlayer, SimulationTeamInput } from "../match/match-simulation.util";
@@ -46,6 +48,46 @@ export function isGeneratedPlayerId(userPlayerId: number) {
  */
 const GENERATED_PLAYER_SKILL_RATE = 0;
 
+/**
+ * logic.md 1.7 T8 / 7.7 PS13: the play style of a generated opponent's coach,
+ * fixed by the team's seed (own stream: the roster does not change). Every
+ * style is possible; a boss leans to the shapes that won most in the 7.7
+ * matrix (Possession Game, Out Wide, Overload).
+ */
+export const GENERATED_COACH_STYLE_WEIGHTS: Readonly<{
+  ordinary: Record<CoachPlayStyle, number>;
+  boss: Record<CoachPlayStyle, number>;
+}> = {
+  ordinary: {
+    possession_game: 1,
+    quick_counter: 1,
+    long_ball_counter: 1,
+    out_wide: 1,
+    long_ball: 1,
+    overload: 1,
+  },
+  boss: {
+    possession_game: 2,
+    quick_counter: 0.7,
+    long_ball_counter: 0.7,
+    out_wide: 1.6,
+    long_ball: 0.7,
+    overload: 1.6,
+  },
+};
+
+export function pickGeneratedCoachStyle(seed: number, isBoss: boolean): CoachPlayStyle {
+  const weights = isBoss ? GENERATED_COACH_STYLE_WEIGHTS.boss : GENERATED_COACH_STYLE_WEIGHTS.ordinary;
+  const entries = COACH_PLAY_STYLES.map((style) => [style, weights[style]] as const);
+  const total = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = createSimRandom((seed ^ 0x5c0ac4) >>> 0)() * total;
+  for (const [style, weight] of entries) {
+    roll -= weight;
+    if (roll < 0) return style;
+  }
+  return entries[entries.length - 1][0];
+}
+
 /** Formation and tactics of a generated team, stored on its `teams` row. */
 export function buildGeneratedTeamTemplate(input: {
   seed: number;
@@ -79,6 +121,10 @@ export function generateTeamRoster(input: {
     formation: input.formation,
     level: input.spec.strength,
     skillRate: GENERATED_PLAYER_SKILL_RATE,
+    // logic.md 5.10 PB8: styles from the stats, drawn per generated player from
+    // the team's seed, so every user meets the same team.
+    playerStyles: true,
+    playerStyleSeed: `gen-${input.seed}`,
   });
   const names = generatePlayerNames(input.seed, input.spec.countrySlug, team.players.length);
   return team.players.map((player, index) => ({ ...player, name: names[index] }));
@@ -132,20 +178,28 @@ export function placeCustomStars(input: {
       skillRate: 0,
     }).players[index];
     const skills = star.skill != null ? [star.skill as EPlayerSkill] : [];
+    const stats = twin?.stats ?? slot.stats;
+    const identityKey = `story-star-${hashSeed(star.name)}`;
     result[index] = {
       ...slot,
       userPlayerId: slot.userPlayerId + CUSTOM_STAR_ID_OFFSET + starIndex,
       playerId: slot.playerId + CUSTOM_STAR_ID_OFFSET + starIndex,
       name: star.name,
       slug: null,
-      identityKey: `story-star-${hashSeed(star.name)}`,
+      identityKey,
+      // logic.md 5.10: his own style, from his stats at his position.
+      playStyle: derivePlayerStyle({
+        ...stats,
+        identityKey,
+        positions: [{ position: star.position, rating: 1 }],
+      }),
       positions:
         exact >= 0
           ? [{ position: star.position, effect: 1 }]
           : [{ position: slotPosition(slot) || star.position, effect: 1 }, { position: star.position, effect: 1 }],
       skills,
       skillSlugs: skills.map((skill) => star.skillSlug ?? getPlayerSkillSlug(skill) ?? `skill-${skill}`),
-      stats: twin?.stats ?? slot.stats,
+      stats,
     };
   });
   return result;

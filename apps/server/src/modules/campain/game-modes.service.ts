@@ -11,6 +11,7 @@ import { CampainRepository } from "./campain.respository";
 import type { CampainEntity } from "./entities/campain.entity";
 import type { CampainMatchEntity } from "./entities/campain-match.entity";
 import type { GeneratedTeamSpec } from "./entities/generated-team.entity";
+import { pickGeneratedCoachStyle } from "./generated-team.util";
 import {
   TOUR_COUNTRIES,
   getTourCountryBonus,
@@ -230,6 +231,8 @@ export class GameModesService {
         countrySlug: spec.countrySlug,
         formation: null,
         stars: [],
+        // logic.md 1.7 T8: the opponent coach's play style; the boss leans to the strong ones.
+        coachStyle: pickGeneratedCoachStyle(spec.seed, spec.isBoss),
       },
     });
   }
@@ -291,7 +294,10 @@ export class GameModesService {
     const countries = await this.repository.findCountriesBySlugs(TOUR_COUNTRIES.map((item) => item.slug));
     const countryBySlug = new Map(countries.map((item) => [String(item.slug), item]));
     const competitors = await Promise.all(
-      chapter.stages.map((stage) => this.ensureStoryOpponent(stage, countryBySlug)),
+      chapter.stages.map((stage, index) =>
+        // logic.md 1.8: the chapter's last stage is its boss (coach style, 1.7 T8).
+        this.ensureStoryOpponent(stage, countryBySlug, index === chapter.stages.length - 1),
+      ),
     );
     await this.repository.ensureModeCampain({
       teamId,
@@ -311,6 +317,7 @@ export class GameModesService {
   private async ensureStoryOpponent(
     stage: StoryStage,
     countryBySlug: Map<string, { id: number; img_url?: string | null }>,
+    isBoss = false,
   ): Promise<number> {
     const opponent = stage.opponent;
     const key = toStoryStageKey(stage.key);
@@ -336,17 +343,20 @@ export class GameModesService {
           formation: null,
           stars: [],
           customStars: opponent.customStars,
+          coachStyle: pickGeneratedCoachStyle(spec.seed, spec.isBoss || isBoss),
         },
       });
       return Number(copy.teamId);
     }
     const country = countryBySlug.get(opponent.countrySlug);
+    const seed = hashSeed(key);
     const spec: GeneratedTeamSpec = {
       strength: opponent.strength,
       countrySlug: opponent.countrySlug,
       formation: opponent.formation,
       stars: opponent.stars,
       customStars: opponent.customStars,
+      coachStyle: pickGeneratedCoachStyle(seed, isBoss),
     };
     const team = await this.repository.ensureGeneratedTeam({
       key,
@@ -354,7 +364,7 @@ export class GameModesService {
       name: getStoryOpponentName(stage),
       countryId: country ? Number(country.id) : null,
       imgUrl: country?.img_url ?? null,
-      seed: hashSeed(key),
+      seed,
       spec,
     });
     return Number(team.teamId);

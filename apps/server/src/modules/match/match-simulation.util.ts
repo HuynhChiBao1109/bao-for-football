@@ -46,6 +46,21 @@ import {
   type TeamTactics,
 } from "src/modules/team/team-tactics";
 import { applyPlayStyleShape, COACH_STYLE_TUNING } from "./match-play-style.util";
+import {
+  applyKeeperStyleCloseSave,
+  applyPlayerStyleShape,
+  applyPlayerStyleTendencies,
+  getKeeperStyleChipExposure,
+  getKeeperStyleHoldShift,
+  getKeeperStyleRushOut,
+  getKeeperStyleSweep,
+  getPlayerStylePressScale,
+  getPlayerStyleStaminaScale,
+  getSecondStrikerAnchorShift,
+  resolveActivePlayerStyle,
+  type ActivePlayerStyle,
+} from "./match-player-style.util";
+import type { PlayerStyleKey } from "../player/player-style.util";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import {
@@ -586,6 +601,11 @@ export type SimulationRosterPlayer = {
   skillSlugs: string[];
   /** logic.md 25.38: optional; missing = the WF6 fallbacks. Not a rating, so not in stats. */
   feet?: PlayerFeet;
+  /**
+   * logic.md 5.10: the card's player style (ST1 key, or null / missing = none).
+   * It only works at the positions of its list: the lineup slot decides (ST3).
+   */
+  playStyle?: string | null;
   /** logic.md 5.0: lowPass / loftedPass replace pass / longPass; finish and heading replace shoot. */
   stats: {
     lowPass: number;
@@ -651,6 +671,12 @@ export type MatchRenderPlayer = {
   stats?: SimulationRosterPlayer["stats"];
   /** logic.md 25.38, carried frame to frame. */
   feet?: PlayerFeet;
+  /**
+   * logic.md 5.10 PB1: the player style active at his slot and its strength
+   * (ST5), carried frame to frame. Missing = no style there.
+   */
+  playStyle?: PlayerStyleKey;
+  playStyleStrength?: number;
   teamTactics?: AttackingTactics;
   defensiveTactics?: DefensiveTactics;
   skills?: EPlayerSkill[];
@@ -4566,6 +4592,15 @@ function takeOverSlot(player: InternalLineupPlayer, slotOwner: InternalLineupPla
   player.homeY = slotOwner.anchors.y;
 }
 
+/** logic.md 5.10 PB1: the style active at his slot (null = none). */
+function getActiveStyleOf(
+  player: Pick<MatchRenderPlayer, "playStyle" | "playStyleStrength"> | null | undefined,
+): ActivePlayerStyle | null {
+  return player?.playStyle
+    ? { style: player.playStyle, strength: Number(player.playStyleStrength ?? 0.75) }
+    : null;
+}
+
 function toInternalLineupPlayer(player: MatchRenderPlayer): InternalLineupPlayer {
   const skills = Array.isArray(player.skills) ? player.skills : [];
   return {
@@ -4824,6 +4859,10 @@ function resolveAttackingUtilityDecision(input: {
       facing: Math.hypot(velocity.x, velocity.y) > 0.15 ? velocity : { x: 0, y: direction },
       preferredFoot: inferPreferredFoot(player),
       weakFoot: player.raw.feet?.weakFoot,
+      // logic.md 5.10 PB5: the AI weighs passes to / by a player of a style.
+      ...(player.playStyle
+        ? { playStyle: player.playStyle, playStyleStrength: player.playStyleStrength }
+        : {}),
       isOffside:
         player.userPlayerId !== input.actor.userPlayerId && player.side === input.possession
           ? evaluateOffside({
@@ -5047,6 +5086,10 @@ function resolveDefensiveUtilityPlan(input: {
       25,
       100,
     );
+    // logic.md 5.10 PB3: only a player with a style carries the press weight.
+    const stylePressScale = player.playStyle
+      ? getPlayerStylePressScale(getActiveStyleOf(player))
+      : null;
     return {
       id: player.userPlayerId,
       side: player.side,
@@ -5055,6 +5098,7 @@ function resolveDefensiveUtilityPlan(input: {
       velocity,
       homePosition: player.anchors,
       stamina: player.stamina,
+      ...(stylePressScale != null && stylePressScale !== 1 ? { stylePressScale } : {}),
       currentState: toDefensiveState(
         input.positionState.players.get(player.userPlayerId)?.aiState ?? null,
       ),
@@ -7997,8 +8041,11 @@ function resolveKeeperPassIntervention(input: {
   }
 
   const balance = KEEPER_SWEEP_BALANCE;
+  // logic.md 5.10 PB6 G5: an Offensive Goalkeeper sweeps further out, a
+  // Defensive one less (the balance itself without a style).
+  const sweep = getKeeperStyleSweep(balance, getActiveStyleOf(keeper), keeper.raw.stats.speed);
   const depth = Math.abs(landing.y - ownGoalY);
-  if (depth > balance.maxDepth || Math.abs(landing.x - 50) > balance.halfWidth) return null;
+  if (depth > sweep.maxDepth || Math.abs(landing.x - 50) > sweep.halfWidth) return null;
   const racers = toRacePlayers([[keeper, input.receiver]], input.previousPositionState);
   const arrivals = rankArrivals(racers, landing);
   const keeperSeconds = arrivals.find((item) => item.player.id === keeper.userPlayerId)?.seconds;
@@ -8021,7 +8068,7 @@ function resolveKeeperPassIntervention(input: {
   ) {
     return null;
   }
-  if (input.random() >= balance.chance) return null;
+  if (input.random() >= sweep.chance) return null;
   if (depth <= balance.handsDepth) {
     // logic.md 8.2 IG7: a charged Iron Grip also shows when he beats the forward to it.
     const ironGrip = getChargedSkill(keeper, "save") === EPlayerSkill.IRON_GRIP;
@@ -8977,7 +9024,7 @@ function resolveDebugShotAction(
   const distanceScore = getShotDistanceDecisionScore(distanceToGoal, maxShotDistance);
   const locationScore = clamp(distanceScore * 0.78 + angleScore * 0.22, 0, 1);
   // TV3: the curler always goes for the far corner.
-  const shotType: ShotType = hasCrescentShot
+  const plannedShotType: ShotType = hasCrescentShot
     ? "FAR_POST_SHOT"
     : input.forcedShotStyle
       ? mapUtilityShotType(input.forcedShotStyle, hasThunderShot, hasKaiserShot)
@@ -8994,7 +9041,25 @@ function resolveDebugShotAction(
           hasThunderShot,
           hasKaiserShot,
           random: skillRandom,
+          chipExposure: getKeeperStyleChipExposure(getActiveStyleOf(keeper)),
         });
+  // logic.md 5.10 PB6 15: an Offensive Goalkeeper caught off his line invites
+  // the chip (no draw without that style).
+  const chipExposure = keeper.playStyle ? getKeeperStyleChipExposure(getActiveStyleOf(keeper)) : 1;
+  const shotType: ShotType =
+    chipExposure > 1 &&
+    input.forcedShotStyle &&
+    !hasCrescentShot &&
+    !hasThunderShot &&
+    !hasKaiserShot &&
+    (plannedShotType === "PLACED_SHOT" ||
+      plannedShotType === "LOW_DRIVEN_SHOT" ||
+      plannedShotType === "FIRST_TIME_SHOT") &&
+    Math.abs(keeperPosition.y - (input.possession === "home" ? 4 : 96)) > 12 &&
+    distanceToGoal <= 22 &&
+    skillRandom() < chipExposure - 1
+      ? "CHIP_SHOT"
+      : plannedShotType;
   // logic.md 25.38 WF1–WF3: which foot strikes it. Headers and skill shots
   // (the skill's own strike, always on the strong foot) are left out.
   const strike =
@@ -9367,7 +9432,17 @@ function resolveDebugShotAction(
           hasThunderShot ? SHOT_SKILL_BALANCE.thunderMaxGoalChance : SHOT_CONVERSION_BALANCE.maxGoalChance,
         )
       : goalChance;
-  const effectiveGoalChance = targetSelection.metadata.isOnTarget ? anchoredGoalChance : 0;
+  // logic.md 5.10 PB6 15: a Defensive Goalkeeper's close-range reflexes (none without the style).
+  const effectiveGoalChance = targetSelection.metadata.isOnTarget
+    ? keeper.playStyle
+      ? applyKeeperStyleCloseSave({
+          goalChance: anchoredGoalChance,
+          active: getActiveStyleOf(keeper),
+          distanceMeters: distanceToGoal,
+          reflex: keeper.raw.stats.gkReflex,
+        })
+      : anchoredGoalChance
+    : 0;
   const kaiserFreezeChance =
     hasKaiserShot && targetSelection.metadata.isOnTarget
       ? clamp(
@@ -11100,6 +11175,8 @@ function chooseShotType(input: {
   hasThunderShot: boolean;
   hasKaiserShot: boolean;
   random: () => number;
+  /** logic.md 5.10 PB6: chips against an Offensive Goalkeeper (1 = as before). */
+  chipExposure?: number;
 }): ShotType {
   if (input.hasKaiserShot) return "KAISER_SHOT";
   if (input.hasThunderShot) return "POWER_SHOT";
@@ -11134,7 +11211,7 @@ function chooseShotType(input: {
     {
       type: "CHIP_SHOT",
       score:
-        (keeperAdvanced && input.distanceToGoal <= 22 ? 0.5 : 0.04) -
+        (keeperAdvanced && input.distanceToGoal <= 22 ? 0.5 * (input.chipExposure ?? 1) : 0.04) -
         (input.pressure.score > 0.65 ? 0.16 : 0),
     },
     {
@@ -16386,6 +16463,10 @@ function projectPlayers(input: {
       stamina: player.stamina,
       hasBall,
       aiProfile: player.raw.aiProfile,
+      // logic.md 5.10 PB10 (absent without a style).
+      ...(player.playStyle
+        ? { playStyle: player.playStyle, playStyleStrength: player.playStyleStrength }
+        : {}),
       receivingPass: input.intendedReceiverId === player.userPlayerId,
       stats: {
         speed: player.raw.stats.speed,
@@ -16686,9 +16767,15 @@ function projectPlayers(input: {
       checksOnside = true;
     } else if (isPress && !hasLooseBall) {
       if (normalizeRole(player.role) === "GK") {
+        // logic.md 5.10 PB6 G6: how far he comes out depends on his style (12 without).
+        const rushOut = getKeeperStyleRushOut(getActiveStyleOf(player));
         target = {
           x: clamp(input.ball.x, 35, 65),
-          y: clamp(input.ball.y, player.side === "home" ? 84 : 6, player.side === "home" ? 96 : 16),
+          y: clamp(
+            input.ball.y,
+            player.side === "home" ? 96 - rushOut : 6,
+            player.side === "home" ? 96 : 4 + rushOut,
+          ),
         };
         intent = "press";
         aiState = "PRESS_BALL";
@@ -16766,6 +16853,37 @@ function projectPlayers(input: {
           attackAwareness: player.raw.stats.attackAwareness,
           forwardLineY,
         });
+      }
+      // logic.md 5.10 PB4: the player's own style moves him too (none without one).
+      if (player.playStyle) {
+        target = applyPlayerStyleShape({
+          active: getActiveStyleOf(player),
+          target,
+          role: toMatchRole(player.role),
+          side: player.side,
+          ball: input.ball,
+        });
+      }
+    }
+    // logic.md 5.10 PB6 11.3: the keeper's style moves his spot off the line
+    // while his team has the ball (none without a style).
+    if (
+      player.playStyle &&
+      onAttack &&
+      input.matchStep === "play" &&
+      normalizeRole(player.role) === "GK" &&
+      aiState === "HOLD_DEPTH" &&
+      !hasBall &&
+      !keeperAction &&
+      !chaseOrder &&
+      !collectsBall
+    ) {
+      const shift = getKeeperStyleHoldShift(
+        getActiveStyleOf(player),
+        player.defensiveTactics?.defensiveLine,
+      );
+      if (shift) {
+        target = { x: target.x, y: clamp(target.y + attackDirection(player.side) * shift, 3, 97) };
       }
     }
     if (
@@ -16943,7 +17061,8 @@ function projectPlayers(input: {
       natural: player.raw.stats.stamina,
       intensity: movementIntensity,
       elapsedSeconds: movementDeltaSeconds,
-      fatigueLoad: flow.fatigueLoad,
+      // logic.md 5.10 PB2: Box-to-Box (and Hole Player, Dummy Runner) burn more.
+      fatigueLoad: flow.fatigueLoad * getPlayerStyleStaminaScale(getActiveStyleOf(player)),
     });
 
     const movement = createPlayerMotion({
@@ -16966,6 +17085,10 @@ function projectPlayers(input: {
       aiProfile: player.raw.aiProfile,
       stats: player.raw.stats,
       feet: player.raw.feet,
+      // logic.md 5.10 PB1: carried frame to frame (absent without a style).
+      ...(player.playStyle
+        ? { playStyle: player.playStyle, playStyleStrength: player.playStyleStrength }
+        : {}),
       teamTactics: player.teamTactics,
       defensiveTactics: player.defensiveTactics,
       skills: player.raw.skills,
@@ -18093,7 +18216,21 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
     const savedRole = String(picked.savedPosition || "")
       .trim()
       .toUpperCase();
-    const anchors = side === "home" ? { x: savedX, y: savedY } : { x: savedX, y: 100 - savedY };
+    // logic.md 5.10 ST7: a second striker on the slot's spot stands a little deeper.
+    const slotY =
+      savedY + (picked.savedY == null ? getSecondStrikerAnchorShift(savedRole) : 0);
+    const anchors = side === "home" ? { x: savedX, y: slotY } : { x: savedX, y: 100 - slotY };
+    // logic.md 5.10 ST3 / PB1: the slot decides whether his style works; when it
+    // does, it shapes his AI profile. Without one the player is untouched.
+    const activeStyle = picked.playStyle
+      ? resolveActivePlayerStyle({
+          playStyle: picked.playStyle,
+          position: savedRole || slot.role,
+          stats: picked.stats,
+        })
+      : null;
+    const aiProfile = applyPlayerStyleTendencies(picked.aiProfile, activeStyle);
+    const raw = activeStyle ? { ...picked, aiProfile } : picked;
     return {
       userPlayerId: picked.userPlayerId,
       playerId: picked.playerId,
@@ -18104,9 +18241,12 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
       name: picked.name,
       shortName: shortenName(picked.name),
       slug: picked.slug,
-      aiProfile: picked.aiProfile,
+      aiProfile,
       stats: picked.stats,
       feet: picked.feet,
+      ...(activeStyle
+        ? { playStyle: activeStyle.style, playStyleStrength: activeStyle.strength }
+        : {}),
       teamTactics: getSimulationTeamAttackingTactics(team),
       defensiveTactics: getSimulationTeamDefensiveTactics(team),
       skills: picked.skills,
@@ -18122,7 +18262,7 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
       activeSkill: null,
       hasBall: false,
       anchors,
-      raw: picked,
+      raw,
     };
   });
 }

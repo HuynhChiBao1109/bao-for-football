@@ -50,6 +50,11 @@ export type DefensiveAiPlayer = {
   stamina: number;
   stats: DefensiveAttributes;
   currentState?: DefensiveState | null;
+  /**
+   * logic.md 5.10 PB3: player style weight on being the one who presses / steps
+   * out (Destroyer > 1, Anchor Man / Build Up < 1). Missing = no style.
+   */
+  stylePressScale?: number;
 };
 
 export type DefensiveAttacker = {
@@ -157,6 +162,9 @@ export type DefensivePlan = {
   threats: DefensiveThreat[];
   assignments: DefensiveAssignment[];
 };
+
+/** logic.md 5.10 PB3: distance units one step of the style's press weight is worth. */
+const STYLE_PRESS_UNITS = 6;
 
 export const DEFAULT_DEFENSIVE_TACTICS: DefensiveTactics = {
   defensiveLine: 0.5,
@@ -913,14 +921,18 @@ function choosePrimaryPresser(situation: DefensiveSituation, defenders: Defensiv
         distance(situation.predictedCarrier, situation.ownGoal);
       const workRate =
         (normalizeStat(player.stats.aggression) + normalizeStat(player.stats.stamina)) * 0.8;
-      return (
+      const base =
         distance(player.position, situation.predictedCarrier) +
         roleCost +
         getMidfieldPressCost(situation, player, counterPressing) +
         displaced -
         (goalSide ? 0.4 : 0) -
-        workRate * 0.25
-      );
+        workRate * 0.25;
+      // logic.md 5.10 PB3: a Destroyer is sent sooner (≈ 2.4 units closer at full
+      // strength), an Anchor Man / Build Up later. Absent without a style.
+      return player.stylePressScale == null
+        ? base
+        : base - (player.stylePressScale - 1) * STYLE_PRESS_UNITS;
     };
     return score(left) - score(right) || left.id - right.id;
   });

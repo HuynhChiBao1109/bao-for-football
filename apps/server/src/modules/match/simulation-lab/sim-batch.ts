@@ -27,6 +27,11 @@ export type SimBatchConfig = {
    * batch has 36 × N matches.
    */
   styleMatrix?: number;
+  /**
+   * logic.md 5.10 PB8: every sim player gets a style derived from his stats
+   * (ST4). Left out: no player style, the batch is unchanged.
+   */
+  playerStyles?: boolean;
 };
 
 export type SimMatchupSummary = {
@@ -106,6 +111,7 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     level: homeLevel,
     tactics: createSimTactics(createSimRandom(homeSeed + 13), variety),
     skillRate: config.skillRate,
+    ...(config.playerStyles ? { playerStyles: true } : {}),
   });
   const away = createSimTeam({
     teamId: 2,
@@ -115,6 +121,7 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     level: awayLevel,
     tactics: createSimTactics(createSimRandom(awaySeed + 13), variety),
     skillRate: config.skillRate,
+    ...(config.playerStyles ? { playerStyles: true } : {}),
   });
   if (styles) {
     home.playStyle = styles.home;

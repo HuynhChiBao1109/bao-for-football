@@ -55,6 +55,9 @@ export type RunTimingPlayer = {
     attackAwareness?: number;
   };
   runMemory?: RunTimingMemory | null;
+  /** logic.md 5.10 PB9: the player style active at his slot, and its strength. */
+  playStyle?: string;
+  playStyleStrength?: number;
 };
 
 export type RunTimingTactics = {
@@ -677,6 +680,10 @@ function evaluateRunner(input: {
         score -= BOX_ATTACK_BALANCE.dropShortPenalty;
       }
     }
+    // logic.md 5.10 PB9: the player's style tilts which run he makes (none without one).
+    if (input.runner.playStyle) {
+      score += getStyleRunBonus(input.runner, state, Boolean(input.boxSpot));
+    }
     if (
       (state === "TriggerRun" || state === "PrepareRun") &&
       predictedOffsideRisk > ATTACKING_RUN_BALANCE.predictedOffsideThreshold
@@ -810,9 +817,14 @@ function assignBoxSpots(input: AttackingRunTimingInput): Map<number, RunTimingPo
   const weightOf = (runner: RunTimingPlayer) => {
     const role = toMatchRole(runner.role);
     const farSide = ballLeft ? runner.position.x > 50 : runner.position.x < 50;
-    return (
-      (balance.runnerWeights[role] ?? 0) + (role === "W" && farSide ? balance.farSideWingerWeight : 0)
-    );
+    const weight =
+      (balance.runnerWeights[role] ?? 0) + (role === "W" && farSide ? balance.farSideWingerWeight : 0);
+    // logic.md 5.10 PB9: some styles go into the box more often (others unchanged).
+    const styleShare = runner.playStyle ? STYLE_BOX_WEIGHT[runner.playStyle] : undefined;
+    return styleShare == null
+      ? weight
+      : weight * (1 + (styleShare - 1) * (runner.playStyleStrength ?? 0.75)) +
+          (role === "FB" && runner.playStyle === "fullback_finisher" ? 0.25 * (runner.playStyleStrength ?? 0.75) : 0);
   };
   // Weighted draw without replacement (key = u^(1/w)): the striker goes in
   // almost every time, a central midfielder now and then, a holding midfielder
@@ -1036,6 +1048,53 @@ export function getSpaceReadError(player: RunTimingPlayer, tick: number, state: 
     space: (seededUnit(tick, player.id, salt) * 2 - 1) * spread,
     lane: (seededUnit(tick, player.id, salt + 1) * 2 - 1) * spread,
   };
+}
+
+/**
+ * logic.md 5.10 PB9: points (run-score scale, ×14 sums) a style adds to a run
+ * state at full strength, scaled by the strength e. Kept below the gaps the
+ * offside risk and the lane open, so a style tilts the choice, never forces it.
+ */
+export const STYLE_RUN_BONUS: Readonly<Record<string, Partial<Record<string, number>>>> = Object.freeze({
+  goal_poacher: { TriggerRun: 9, CurveRun: 4, PrepareRun: 6, OfferSupport: -8, CheckBack: -3 },
+  dummy_runner: { CurveRun: 10, TriggerRun: 4, OfferSupport: -4 },
+  deep_lying_forward: { OfferSupport: 12, TriggerRun: -6, PrepareRun: -3 },
+  fox_in_the_box: { PrepareRun: 5, HoldPosition: 4, OfferSupport: -10, CheckBack: -4 },
+  target_man: { OfferSupport: 5, TriggerRun: -5 },
+  hole_player: { TriggerRun: 7, CurveRun: 5, OfferSupport: -4 },
+  box_to_box: { TriggerRun: 4, CurveRun: 3 },
+  creative_playmaker: { OfferSupport: 7, TriggerRun: -4 },
+  roaming_flank: { CurveRun: 5, OfferSupport: 2 },
+  prolific_winger: { TriggerRun: 3 },
+  offensive_fullback: { TriggerRun: 6, CurveRun: 4 },
+  defensive_fullback: { TriggerRun: -12, CurveRun: -8, HoldPosition: 6 },
+  fullback_finisher: { CurveRun: 9, TriggerRun: 3 },
+  anchor_man: { TriggerRun: -10, CurveRun: -8, HoldPosition: 5 },
+  orchestrator: { OfferSupport: 6, TriggerRun: -5 },
+});
+
+/** logic.md 5.10 PB9: weight on being one of the box runners (7.6), at full strength. */
+export const STYLE_BOX_WEIGHT: Readonly<Record<string, number>> = Object.freeze({
+  fox_in_the_box: 2.5,
+  target_man: 1.4,
+  hole_player: 1.6,
+  box_to_box: 1.4,
+  prolific_winger: 1.3,
+  fullback_finisher: 1.5,
+  deep_lying_forward: 0.7,
+  creative_playmaker: 0.8,
+  cross_specialist: 0.6,
+  anchor_man: 0.3,
+  orchestrator: 0.6,
+});
+
+/** logic.md 5.10 PB9: Fox in the Box also keeps a box spot (+ when he has one). */
+function getStyleRunBonus(runner: RunTimingPlayer, state: RunTimingState, hasBoxSpot: boolean) {
+  const table = STYLE_RUN_BONUS[runner.playStyle ?? ""];
+  if (!table) return 0;
+  const strength = runner.playStyleStrength ?? 0.75;
+  const boxSpotExtra = runner.playStyle === "fox_in_the_box" && hasBoxSpot && state === "PrepareRun" ? 4 : 0;
+  return ((table[state] ?? 0) + boxSpotExtra) * strength;
 }
 
 function getPreferredRunType(

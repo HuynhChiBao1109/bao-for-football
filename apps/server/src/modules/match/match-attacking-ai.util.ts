@@ -74,6 +74,7 @@ import {
 } from "./match-attacking-structure.util";
 import type { CoachPlayStyle, TeamPlayStyle } from "../team/team-tactics";
 import { PLAY_STYLE_BALANCE, styleQuality } from "./match-play-style.util";
+import { PLAYER_STYLE_BALANCE, playerStyleQuality } from "./match-player-style.util";
 
 export type AttackingPoint = { x: number; y: number };
 export type AttackingSide = "home" | "away";
@@ -121,6 +122,9 @@ export type AttackingAiPlayer = {
   preferredFoot: PreferredFoot;
   /** logic.md 25.38: weak-foot level 1–5 (missing = 3). */
   weakFoot?: number;
+  /** logic.md 5.10 PB5: the player style active at his slot, and its strength (ST5). */
+  playStyle?: string;
+  playStyleStrength?: number;
   isOffside?: boolean;
   stamina: number;
   stats: AttackingPlayerStats;
@@ -1075,7 +1079,9 @@ export function scoreAttackingOptions(
       // after the soft cap (most shots score past it, which hid the taste).
       baseScore:
         softCapOptionScore(scoreOption(situation, option) + teamRules.adjustment) +
-        getPersonalTasteTerm(situation, option) -
+        getPersonalTasteTerm(situation, option) +
+        // logic.md 5.10 PB5: player styles, after the soft cap like the taste (0 without).
+        getPlayerStyleOptionTerm(situation, option) -
         // logic.md 25.33 WG6: after the soft cap, where almost every shot sits.
         (option.kind === "shoot" && option.shot
           ? getTightAngleShotPenalty(situation, option.shot.expectedGoalValue)
@@ -3351,6 +3357,60 @@ const EARLY_CROSS_RECEIVER_EXTRA = 8;
 const PERSONAL_CROSS_WEIGHT = 18;
 /** AC2b: a long ball landing this close to goal counts as a (deep) cross. */
 const PERSONAL_CROSS_TARGET_METERS = 28;
+
+/**
+ * logic.md 5.10 PB5: points a player style adds to an option, scaled by its
+ * strength and the stat that decides how well it is done. 0 when neither the
+ * carrier nor the receiver has a style.
+ */
+export function getPlayerStyleOptionTerm(situation: AttackingSituation, option: AttackingOption): number {
+  const balance = PLAYER_STYLE_BALANCE;
+  const carrier = situation.carrier;
+  let term = 0;
+  if (option.kind === "pass" && option.receiverId != null) {
+    const receiver = situation.teammates.find((player) => player.id === option.receiverId);
+    if (receiver?.playStyle) {
+      const strength = receiver.playStyleStrength ?? 0.75;
+      const style = option.passStyle;
+      if (
+        receiver.playStyle === "target_man" &&
+        (style === "long" || style === "lob" || style === "cross")
+      ) {
+        const aerial = playerStyleQuality(
+          Number(receiver.stats.heading ?? 70) * 0.5 +
+            Number(receiver.stats.jumping ?? 70) * 0.3 +
+            receiver.stats.balance * 0.2,
+        );
+        term += balance.targetManAerial * strength * aerial;
+      } else if (receiver.playStyle === "goal_poacher" && (style === "through" || style === "lob")) {
+        term += balance.poacherThrough * strength * playerStyleQuality(receiver.stats.speed);
+      } else if (receiver.playStyle === "build_up" && normalizeRole(carrier.role) === "GK") {
+        term += balance.buildUpOutlet * strength * playerStyleQuality(receiver.stats.lowPass);
+      }
+    }
+  }
+  if (!carrier.playStyle) return term;
+  const strength = carrier.playStyleStrength ?? 0.75;
+  if (
+    option.kind === "shoot" &&
+    carrier.playStyle === "fox_in_the_box" &&
+    metersBetween(carrier.position, situation.goal) <= balance.foxBoxMeters
+  ) {
+    term += balance.foxBoxShot * strength * playerStyleQuality(carrier.stats.finish);
+  } else if (option.kind === "pass") {
+    const style = option.passStyle;
+    if (carrier.playStyle === "creative_playmaker" && (style === "through" || style === "lob")) {
+      term += balance.playmakerThrough * strength * playerStyleQuality(carrier.stats.vision);
+    } else if (carrier.playStyle === "orchestrator") {
+      if (style === "switch") {
+        term += balance.orchestratorSwitch * strength * playerStyleQuality(carrier.stats.loftedPass);
+      } else if (style === "short" || style === "one_touch" || style === "one_two") {
+        term += balance.orchestratorShort * strength * playerStyleQuality(carrier.stats.lowPass);
+      }
+    }
+  }
+  return term;
+}
 
 /**
  * L1–L2: the player's own taste on the final utility: shootBias on real

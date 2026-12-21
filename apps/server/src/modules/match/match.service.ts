@@ -38,6 +38,7 @@ import {
   hashProgressSeed,
 } from "../player/player-progress.util";
 import { partitionSquadByIdentity, resolveIdentityKey } from "../player/player-identity.util";
+import { resolveTemplatePlayStyle } from "../player/player-template-style";
 import { TeamEntity } from "../team/entities/team.entity";
 import { ETeamType } from "../team/enums/team-type.enum";
 import { PlayerAiService } from "../player/player-ai.service";
@@ -1638,6 +1639,8 @@ export class MatchService implements IMatchService {
         slug: player.slug,
         identityKey: resolveIdentityKey(player),
         aiProfile: this.playerAiService.getProfileForPlayer(player),
+        // logic.md 5.10: a template star keeps his own style.
+        playStyle: resolveTemplatePlayStyle(player),
         skills,
         skillSlugs: (player.skills ?? []).map(
           (item) => item.slug ?? getPlayerSkillSlug(item.skill) ?? `skill-${item.skill}`,
@@ -1754,6 +1757,8 @@ export class MatchService implements IMatchService {
             preferredFoot: resolvePreferredFoot(player),
             weakFoot: resolveWeakFoot(player),
           },
+          // logic.md 5.10 ST1 / ST3: the card's style; the lineup slot decides if it works.
+          playStyle: resolveTemplatePlayStyle(player),
         } satisfies SimulationRosterPlayer;
       })
       .filter((item): item is NonNullable<typeof item> => Boolean(item))

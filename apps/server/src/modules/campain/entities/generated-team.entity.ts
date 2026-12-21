@@ -1,5 +1,6 @@
 import { Column, Entity, Index, PrimaryGeneratedColumn } from "typeorm";
 import { AbstractEntity } from "src/database/database.abjact";
+import type { CoachPlayStyle } from "../../team/team-tactics";
 
 /** logic.md 1.7 T5 / 1.8 S4: what the generated roster is built from. */
 export type GeneratedTeamSpec = {
@@ -13,6 +14,11 @@ export type GeneratedTeamSpec = {
   stars: string[];
   /** logic.md 1.8 S10: story-only stars written in story.md (```sao blocks). */
   customStars?: StoryCustomStar[];
+  /**
+   * logic.md 1.7 T8 / 7.7 PS13: the opponent coach's play style, picked from
+   * the seed (pickGeneratedCoachStyle). Missing on specs saved before it.
+   */
+  coachStyle?: CoachPlayStyle | null;
 };
 
 /** logic.md 1.8 S10: a star of a story opponent, defined in story.md. */
