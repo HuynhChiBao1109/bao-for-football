@@ -1086,11 +1086,23 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - ✅ Web: `lib/playerStyle.ts` (bảng, nhãn, đặc tả), `PlayerStyleBadge` / `PlayerStyleDetail`. Huy hiệu ở bảng xếp đội hình (mờ khi ô không có style đó), danh sách chọn cầu thủ (theo vị trí đang chọn), trang Cầu thủ, kết quả gacha, điểm danh, phần thưởng story. Khối style ở hồ sơ cầu thủ. Trang đội hình tính SS ↔ ST / CF / CAM là gần đúng (0,88).
 - Test: `node --test test/player-style.test.js` (13 test).
 
-**Phase B – hành vi trong engine (chưa làm)**
-- Đọc style đang hoạt động theo vị trí ô (ST3) vào cầu thủ trong trận (thẻ của người chơi, đội sinh tự động suy ra từ chỉ số, đội mô phỏng).
-- Áp hệ số của từng style (cột "Hiệu ứng dự kiến", độ mạnh ST5) vào AI profile và các cơ chế sẵn có: chạy chỗ / vào vòng cấm, dẫn biên, triển khai, nhiệm vụ tiền vệ, chồng biên, thủ môn quét bóng (G5) / khép góc (G6). Neo SS sâu hơn ST.
-- Đo: mỗi style có chỉ số đặc trưng nhận ra được (A/B cùng seed), batch thường không lệch mục tiêu.
-- Trang Chiến thuật (TacticsPage) chưa có huy hiệu style và vị trí SS (để sau Phase 34, đang có người sửa).
+**Phase B – hành vi trong engine (✅ 2026-12-21)**. Đặc tả và số đo: logic.md 5.10 PB1–PB11.
+- ✅ `match-player-style.util.ts`: style hoạt động theo ô (PB1), hệ số AI profile theo e, thể lực (PB2), trọng số áp sát (PB3, `choosePrimaryPresser`), vị trí khi có bóng (PB4, cạnh lối chơi HLV), điểm móc thủ môn (PB6: G5, G6, 11.3, lốp, cứu gần), neo SS sâu hơn 6 đv (PB7).
+- ✅ AI tấn công `getPlayerStyleOptionTerm` (PB5); chạy chỗ và chọn người vào vòng cấm `STYLE_RUN_BONUS` / `STYLE_BOX_WEIGHT` (PB9, `match-attacking-runs.util.ts`); hậu vệ biên ở lại / underlap / overlap (PB10, `match-movement.util.ts`); Cáo vòng cấm đọc bóng bật ra (PB11).
+- ✅ Nguồn style (PB8): thẻ người chơi và ngôi sao `ngoi_sao` từ thẻ gốc (`match.service.ts`), ngôi sao ```sao và cầu thủ sinh tự động suy ra từ chỉ số (`generated-team.util.ts`, danh tính theo seed đội), đội mô phỏng chỉ với `npm run sim:batch -- --player-styles`.
+- ✅ Đối thủ du đấu / story có lối chơi HLV theo seed (logic.md 1.7 T8, 7.7 PS13; `pickGeneratedCoachStyle`, `spec.coachStyle` → `teams.play_style`); đội trùm nghiêng về Kiểm soát bóng / Tấn công biên / Dồn quân.
+- ✅ Trang Chiến thuật: huy hiệu style và SS (làm riêng, xem dòng dưới).
+- Đo: A/B cùng seed 50–80 trận mỗi style (script `pstyle-ab.js` trong scratchpad). 15 / 20 style dịch chỉ số đặc trưng đúng hướng rõ; Cáo vòng cấm, Chạy chỗ nghi binh, Kiến tạo sáng tạo (chọc khe), hai thủ môn (quét / cứu gần) đúng hướng nhưng nhỏ hoặc sự kiện quá hiếm; **Tiền đạo cánh săn bàn chưa sút nhiều hơn**.
+
+| Batch 200 trận | Bàn / trận | Cú sút / đội | Chuyền | Việt vị | Phạm lỗi | Thẻ đỏ | Hoà |
+|---|---|---|---|---|---|---|---|
+| mặc định | 2,040 | 4,74 | 0,820 | 1,22 | 4,45 | 0,04 | 0,295 (hash giống hệt baseline) |
+| `--player-styles` | 2,210 | 4,72 | 0,821 | 1,23 | 4,03 | 0,06 | 0,275 |
+| `--styles mix,mix` | 2,090 | 4,80 | 0,820 | 1,24 | 4,23 | 0,08 | 0,320 |
+| `--player-styles --styles mix,mix` | 2,035 | 4,65 | 0,818 | 1,25 | 3,93 | 0,05 | 0,350 |
+
+- Test: `node --test test/match-player-style.test.js` (12 test: các điểm móc, bảng chạy chỗ, nguồn style, lối chơi đối thủ, style không hoạt động không đổi trận, style hoạt động mang theo và tất định, neo SS).
+- Còn để ngỏ: Tiền đạo cánh săn bàn (cần cơ chế cắt vào trong / cứa lòng riêng thay vì chỉ điểm thêm); quét bóng G5 và lốp quá hiếm để đo bằng batch; chỉ số "kéo trung vệ" của Chạy chỗ nghi binh chưa thấy; hoà 0,35 khi bật cả hai loại style.
 - ✅ Người dùng chốt danh sách (2026-12-21): LM / RM giữ nguyên; SS = Hole Player, Creative Playmaker, Dummy Runner, Deep-Lying Forward (bỏ Goal Poacher); CDM = Destroyer, Anchor Man, Orchestrator (mức điển hình 79,1). Đã sửa cả ba bản (server, seed, web), test và logic.md 5.10; bốc lại style cho 6 CDM thường (sao lưu `db-backup-before-cdm-restyle.json` trong scratchpad): 2 Destroyer, 3 Anchor Man, 1 Orchestrator (Eclipse Minato).
 - ✅ Popup "Đội hình đã lưu" trước trận (`TacticsPopup` trong `TacticsPage.tsx`): huy hiệu style ở từng ô trên sân và ở danh sách đội hình xuất phát, mờ khi vị trí đã lưu của ô không có style đó; nhãn vị trí lấy từ đội hình đã lưu nên SS hiện đúng. Đã chụp màn hình kiểm tra trên FE 5173. (Component `TacticsPage` trong cùng file không gắn route nào: code thừa, chưa sửa.)
 

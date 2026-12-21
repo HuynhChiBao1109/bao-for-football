@@ -89,7 +89,7 @@ test("PB4: shape shifts per style, in the right direction for both sides", () =>
   assert.ok(roaming.x > 20 && roaming.x <= 50 - 14, "roaming flank goes to the half-space, not the middle");
   assert.equal(shape("build_up", "CB"), target, "Build Up moves only in build-up");
   const buildUp = shape("build_up", "CB", "home", { x: 50, y: 80 }, { x: 40, y: 85 });
-  assert.ok(buildUp.x < 40 && buildUp.y > 85, "Build Up splits wide and drops in build-up");
+  assert.ok(buildUp.x < 40 && buildUp.y === 85, "Build Up splits wide in build-up (no drop since the A/B)");
   assert.ok(shape("offensive_fullback", "FB").y < target.y, "offensive full-back higher");
   assert.ok(shape("defensive_fullback", "FB").y > target.y, "defensive full-back deeper");
   assert.ok(shape("fullback_finisher", "FB", "home", ball, { x: 12, y: 40 }).x > 12, "finisher tucks in");

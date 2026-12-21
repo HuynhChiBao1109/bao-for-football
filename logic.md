@@ -821,10 +821,44 @@ AI và engine cùng dùng một công thức (WG2), nên hệ số đặt ở `m
 | PB5 | **AI tấn công** (`getPlayerStyleOptionTerm`, cộng sau soft cap như khẩu vị L1–L2). Điểm nhân e × Q(chỉ số), Q: 55 → 0, 95 → 1. Bóng dài / bổng / tạt cho Tiền đạo mục tiêu +8 × Q(đánh đầu .5, bật nhảy .3, thăng bằng .2). Chọc khe / bổng cho Tiền đạo cắm +4 × Q(tốc độ). Thủ môn chuyền cho Trung vệ triển khai +6 × Q(chuyền ngắn). Cáo vòng cấm sút trong 16,5 m +5 × Q(dứt điểm); đường chuyền tới anh ta mà điểm nhận trong 16,5 m +4 × Q(nhận thức tấn công). Tiền đạo cánh săn bàn trong 35 m: sút +3 × Q(dứt điểm), dẫn vào phía trục +2 × Q(rê). Kiến tạo sáng tạo chọc khe +5 × Q(tầm nhìn). Nhạc trưởng đổi cánh +3 × Q(chuyền bổng), chuyền ngắn / bật tường +1,5 × Q(chuyền ngắn). Không ai có style thì điểm bằng 0 |
 | PB6 | **Thủ môn.** (a) G5 quét bóng (`KEEPER_SWEEP_BALANCE`): Thủ môn dâng cao có vùng sâu × 1,25 (24 → 30 đv), rộng × 1,125, khả năng 0,86 + 0,06 × (tốc độ − 70) / 30; người chậm ra xa mà thua nhiều hơn. Thủ môn giữ khung: vùng × 0,8, khả năng − 0,08. (b) G6 lao ra khép góc: tối đa 12 đv, Dâng cao 14, Giữ khung 9. (c) 11.3 vị trí khi đội có bóng: Dâng cao ra thêm 2 đv (+1,5 khi hàng thủ dâng, defensiveLine > 0,6), Giữ khung lùi 1. (d) Cú lốp: gặp Thủ môn dâng cao đã ra xa (> 12 đv, cự ly ≤ 22 m), cú sút đặt / sệt / một chạm thành cú lốp với khả năng 0,3 × e; điểm của CHIP_SHOT × 1,3. (e) Cứu thua ≤ 12 m của Thủ môn giữ khung: khả năng vào − 0,04 × Q(phản xạ) × e, không quá nửa khả năng vào. Mọi điểm móc chỉ chạy khi thủ môn có style |
 | PB7 | **SS:** neo của ô SS (vị trí mặc định của ô, chưa kéo) sâu hơn ô ST 6 đv. Áp cho mọi SS, không chỉ người có style |
+| PB8 | **Nguồn style:** thẻ của người chơi đọc từ thẻ gốc (`resolveTemplatePlayStyle`). Ngôi sao story từ thẻ gốc (`ngoi_sao`) giữ style của thẻ. Ngôi sao ```sao lấy style suy ra từ chỉ số ở vị trí của anh ta. Cầu thủ sinh tự động (du đấu / story) có style suy ra (ST4) với danh tính `gen-<seed đội>-<số thứ tự>`, nên mọi người chơi gặp cùng một đội. Đội mô phỏng chỉ có style khi bật `npm run sim:batch -- --player-styles` (danh tính `sim-<seed>-<số thứ tự>`); không bật thì batch giống hệt baseline |
 | PB9 | **Chạy chỗ** (`evaluateRunner`, 25.30–25.31; điểm cộng vào điểm của từng trạng thái chạy, thang ×14, nhân e): Tiền đạo cắm TriggerRun +14, CurveRun +5, PrepareRun +8, OfferSupport −10; Chạy chỗ nghi binh CurveRun +10, TriggerRun +4; Tiền đạo lùi sâu OfferSupport +12, TriggerRun −6; Cáo vòng cấm PrepareRun +5 (+4 khi đã có chỗ trong vòng cấm), HoldPosition +4, OfferSupport −10; Tiền đạo mục tiêu OfferSupport +5, TriggerRun −5; Băng khoảng trống TriggerRun +7, CurveRun +5; Con thoi TriggerRun +4; Kiến tạo sáng tạo / Nhạc trưởng OfferSupport +7 / +6; Cánh tự do CurveRun +5; Hậu vệ biên tấn công TriggerRun +6; Hậu vệ biên phòng ngự TriggerRun −12, CurveRun −8; Hậu vệ biên dứt điểm CurveRun +9; Mỏ neo TriggerRun −6, CurveRun −5. (Cáo vòng cấm không còn hệ số offBallRunBias × 0,7 của bảng dự kiến: đo thấy nó làm anh ta ít vào vòng cấm hơn; việc ít chạy sau lưng do bảng này lo. Mỏ neo offBallRunBias × 0,75.) Vẫn thua các khoảng cách của nguy cơ việt vị và đường chuyền, nên chỉ nghiêng lựa chọn. **Ai vào vòng cấm** (7.6, bốc thăm có trọng số): trọng số × (1 + (hệ số − 1) × e): Cáo vòng cấm 2,5, Băng khoảng trống 1,6, Hậu vệ biên dứt điểm 1,5 (thêm +0,25 × e để được bốc dù hậu vệ biên vốn không vào), Tiền đạo mục tiêu / Con thoi 1,4, Tiền đạo cánh săn bàn 1,3, Kiến tạo sáng tạo 0,8, Tiền đạo lùi sâu 0,7, Chuyên gia tạt / Nhạc trưởng 0,6, Mỏ neo 0,3 |
 | PB10 | **Hậu vệ biên không bóng** (`getFullbackSupportTarget`): mỗi ~1,8 s một số bốc cố định theo cầu thủ (không dùng dòng ngẫu nhiên chung). Hậu vệ biên phòng ngự ở lại (HOLD_DEPTH, gần vị trí nhà) với khả năng 0,6 × e; Hậu vệ biên dứt điểm underlap với khả năng 0,6 × e; Hậu vệ biên tấn công overlap với khả năng 0,5 × e kể cả khi tiền đạo cánh đang giữ biên |
 | PB11 | **Cáo vòng cấm đọc bóng bật ra:** trong cuộc đua bóng lỏng (25.2–25.4, bóng bật ra, bóng hai) mà anh ta đang ở trong vòng cấm đối phương, tốc độ tính trong cuộc đua + 8 × e (chỉ trong cuộc đua, không đổi tốc độ chạy) |
-| PB8 | **Nguồn style:** thẻ của người chơi đọc từ thẻ gốc (`resolveTemplatePlayStyle`). Ngôi sao story từ thẻ gốc (`ngoi_sao`) giữ style của thẻ. Ngôi sao ```sao lấy style suy ra từ chỉ số ở vị trí của anh ta. Cầu thủ sinh tự động (du đấu / story) có style suy ra (ST4) với danh tính `gen-<seed đội>-<số thứ tự>`, nên mọi người chơi gặp cùng một đội. Đội mô phỏng chỉ có style khi bật `npm run sim:batch -- --player-styles` (danh tính `sim-<seed>-<số thứ tự>`); không bật thì batch giống hệt baseline |
+
+**Đo phase B** (2026-12-21, trận 4 phút, seed 20261216, `--workers 2`). A/B cùng seed: một cầu thủ đội nhà ở đúng vị trí của style được style đó (bật) hoặc không (tắt), mọi thứ khác giống hệt. Script `pstyle-ab.js` trong scratchpad (đọc timeline công khai). Đơn vị: mỗi trận, của riêng cầu thủ đó; "khung" = frame mô phỏng; độ sâu = đv từ vạch nhà. Chỉ số đếm ít (cú sút ~1–2, đánh đầu ~0,2 mỗi trận) có nhiễu cỡ ±10–20 % ở 50 trận.
+
+| Style | Trận | Chỉ số đặc trưng (tắt → bật) | Kết luận |
+|---|---|---|---|
+| Tiền đạo cắm | 50 | việt vị 0,28 → 0,40 (+43 %); khung chạy sau lưng 62,5 → 64,9 (+4 %); độ sâu 59,3 → 59,7 | ✅ |
+| Tiền đạo mục tiêu | 50 | được chuyền bổng / dài / tạt tới 2,30 → 2,88 (+25 %); đánh đầu 0,22 → 0,10 (11 → 5 lần, quá ít để kết luận) | ✅ đích bóng bổng |
+| Cáo vòng cấm | 80 | sút trong vòng cấm 1,09 → 1,14 (+5 %); bàn của đội 1,01 → 1,07 | 🟡 đúng hướng, nhỏ |
+| Chạy chỗ nghi binh | 50 | khung chạy sau lưng / chéo 62,5 → 68,4 (+9 %); độ dời trung vệ đối phương 17,0 → 16,7 | 🟡 chạy nhiều hơn, chưa thấy kéo trung vệ |
+| Tiền đạo lùi sâu | 50 | bật tường 0,92 → 1,30 (+41 %); số đường chuyền 4,66 → 5,40 (+16 %); sút 2,02 → 1,58 | ✅ |
+| Băng khoảng trống | 50 | khung trong vòng cấm 11,0 → 12,2 (+11 %); chạy sau lưng 17,1 → 19,2 (+12 %); thể lực cuối 63,5 → 61,6 | ✅ |
+| Kiến tạo sáng tạo | 50 | đường chuyền tạo cú sút 0,66 → 0,72 (+9 %); chuyền 6,9 → 7,2; chọc khe 1,36 → 1,24 | 🟡 kiến tạo ✅, chọc khe chưa tăng |
+| Con thoi | 50 | khung trong vòng cấm đối phương 2,30 → 3,14 (+37 %); quãng chạy 1 081 → 1 102 m; thể lực cuối 67,0 → 65,5 | ✅ |
+| Nhạc trưởng | 50 | đổi cánh 0,56 → 1,00 (+79 %); chuyền 8,7 → 9,0; số lần có bóng 8,8 → 8,5 | ✅ |
+| Máy quét | 50 | tắc bóng 1,28 → 1,58 (+23 %); khung áp sát 22,9 → 24,0; phạm lỗi 0,04 → 0,16; thủng lưới 1,04 → 1,10 | ✅ (hở sau lưng thấy nhẹ) |
+| Mỏ neo | 50 | khoảng cách tới hàng trung vệ khi phòng ngự 11,1 → 10,6 (−4 %); độ sâu khi có bóng 38,4 → 37,3; áp sát 22,9 → 21,8; bàn của đội 1,08 → 0,96 | ✅ (ít tấn công đúng điểm yếu) |
+| Tiền đạo cánh săn bàn | 80 | sút 0,74 → 0,69; độ rộng 23,9 → 25,0 (+5 %); tạt 0,85 → 0,80 | ⚠️ rộng hơn, ít tạt, nhưng chưa sút nhiều hơn |
+| Cánh tự do | 50 | độ rộng 23,9 → 22,4 (−6 %); tạt 0,90 → 0,78 (−13 %) | ✅ |
+| Chuyên gia tạt | 50 | tạt 0,90 → 2,30 (+156 %); độ rộng 23,9 → 28,3 (+19 %) | ✅ |
+| Hậu vệ biên tấn công | 50 | khung đứng trước bóng 26,8 → 28,7 (+7 %); tạt 0,22 → 0,38 (+73 %) | ✅ |
+| Hậu vệ biên phòng ngự | 50 | độ sâu khi đội ở nửa sân đối phương 45,9 → 42,6 (−7 %); khung đứng trước bóng 26,8 → 23,3 (−13 %) | ✅ |
+| Hậu vệ biên dứt điểm | 50 | khung trong vòng cấm 0,94 → 1,28 (+36 %); độ rộng 24,1 → 23,6; sút 0 → 0,06 | ✅ |
+| Trung vệ triển khai | 50 | nhận bóng từ thủ môn 1,02 → 1,28 (+25 %); chuyền 4,50 → 4,70 | ✅ |
+| Thủ môn dâng cao | 50 | cách vạch khi đội có bóng 3,19 → 3,62 (+13 %); khi bị tấn công gần khung thành 2,22 → 2,31; quét bóng 0,04 → 0,04, bị lốp 0 → 0 | 🟡 vị trí ✅; quét / lốp quá hiếm để đo |
+| Thủ môn giữ khung | 50 | cách vạch khi đội có bóng 3,19 → 2,94 (−8 %); bàn / cú trúng đích ≤ 12 m 0,59 → 0,58 | 🟡 vị trí ✅; cứu gần: mẫu quá nhỏ |
+
+Batch thường 200 trận (sức mạnh lệch nhau, nửa số trận chiến thuật ngẫu nhiên):
+
+| Lệnh | Bàn / trận | Cú sút / đội | Trúng đích | Chuyền | Việt vị | Phạm lỗi | Thẻ vàng | Thẻ đỏ | Hoà | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `npm run sim:batch` | 2,040 | 4,74 | 0,573 | 0,820 | 1,22 | 4,45 | 1,10 | 0,04 | 0,295 | **Hash mọi trận giống hệt baseline** |
+| `--player-styles` | **2,210** | 4,72 | 0,579 | 0,821 | 1,23 | 4,03 | 0,96 | 0,06 | 0,275 | mọi cầu thủ có style suy ra |
+| `--styles mix,mix` | 2,090 | 4,80 | – | 0,820 | 1,24 | 4,23 | 0,98 | 0,08 | 0,320 | chỉ lối chơi HLV, để so |
+| `--player-styles --styles mix,mix` | 2,035 | 4,65 | 0,584 | 0,818 | 1,25 | 3,93 | 0,95 | 0,05 | 0,350 | cả hai; −0,055 so với dòng trên, trong nhiễu (σ trung bình ≈ 0,1) |
 
 ---
 
