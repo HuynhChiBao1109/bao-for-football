@@ -66,11 +66,13 @@ export function useReferenceClubPlayers(clubId: number | null, enabled: boolean)
 export function useCreateTeamByClubMutation() {
   const { token } = useAuth();
 
-  return useMutation<void, Error, { clubId: number }>({
-    mutationFn: async ({ clubId }) => {
+  return useMutation<void, Error, { clubId: number; name?: string }>({
+    mutationFn: async ({ clubId, name }) => {
       await apiClient(`/api/v1/teams/club/${clubId}`, {
         method: 'POST',
         token,
+        // logic.md 1.9 OB6: the FC name; left out, the server keeps the club's name.
+        body: name ? { name } : undefined,
       });
     },
   });

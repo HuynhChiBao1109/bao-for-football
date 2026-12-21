@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import './MatchView.css';
@@ -490,7 +490,7 @@ function skillCode(skill: number) {
   return 'SK';
 }
 
-function Scoreboard({
+export function Scoreboard({
   snapshot,
   status,
   homeTeamName,
@@ -1163,7 +1163,14 @@ function StadiumCrowd({ side }: { side: 'north' | 'south' }) {
   );
 }
 
-function MatchPitch({ snapshot }: { snapshot: RenderedMatchSnapshot }) {
+/** Also drives the scripted opening (onboarding/OnboardingPlay.tsx); `children` are extra pitch layers. */
+export function MatchPitch({
+  snapshot,
+  children,
+}: {
+  snapshot: RenderedMatchSnapshot;
+  children?: ReactNode;
+}) {
   const highlightedPlayerId = snapshot.highlight?.actorPlayerId;
   const mirrorY = snapshot.phase === 'second_half';
   const tunnelActive =
@@ -1254,6 +1261,7 @@ function MatchPitch({ snapshot }: { snapshot: RenderedMatchSnapshot }) {
             key={`stoppage-${snapshot.frameId ?? snapshot.tick ?? ''}`}
             info={getStoppageInfo(snapshot)}
           />
+          {children}
         </div>
         <div className="technical-area technical-area--away" aria-label="Khu kỹ thuật đội khách">
           <small className="technical-area__label">Đội khách</small>

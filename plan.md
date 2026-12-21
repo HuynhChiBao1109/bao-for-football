@@ -1001,6 +1001,16 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 | 1 | ✅ Đá phạt chuyền ngắn: người nhận không nhận được dù không gian thoáng (logic.md 25.13 F16–F18) | Đo các quả đá phạt chuyền ngắn (khoảng cách, người nhận, ai lấy được bóng, vì sao hỏng); sửa nguyên nhân (điểm chuyền, người nhận không di chuyển tới, bóng bị coi là bóng tự do…) |
 | 2 | ✅ Chân thuận 5 cấp độ, ảnh hưởng độ chính xác và lực sút; cầu thủ đưa bóng về chân thuận để dứt điểm (logic.md 25.38; tuổi chỉ để hiển thị, 5.0). Migration 1788096000000 chưa chạy | Chỉ số mới: chân thuận (trái / phải) + mức chân không thuận 5 cấp có tên; sút / chuyền bằng chân không thuận giảm độ chính xác và lực theo cấp; AI đẩy bóng về chân thuận trước khi sút khi có thời gian; DB, seed, UI hiển thị |
 
+## Phase 31 – Phần mở đầu cho tài khoản mới "Tiến đến đỉnh cao" (2026-12-21)
+
+> Yêu cầu: tạo tài khoản xong thì xem hội thoại "Tiến đến đỉnh cao" (Isagi, Loki và các ngôi sao), rồi vào sân ở phút 90, tỉ số 2–2: phản công, Isagi chuyền Eagle Eye loại cả hàng hậu vệ, Brask dùng Tank Tackle, Loki rê bóng bằng skill qua người, thủ môn Oren bật Iron Grip với hai cánh tay hiệu ứng dang rộng cả khung thành, Loki sút Thunder Shot làm vỡ cánh tay và ghi bàn; xong thì chọn đội khởi đầu và đặt tên FC. Đặc tả: logic.md 1.9 (OB1–OB6).
+
+- ✅ Web `apps/web/src/onboarding/`: `onboardingScript.ts` (lời thoại, tên, chú thích; người dùng sửa ở đây), `onboardingTimeline.ts` (khung hình dựng sẵn của pha bóng), `OnboardingPlay.tsx` (phát trên `MatchPitch` + `Scoreboard` của màn trận qua `useMatchMotion`), `IronGripArms.tsx` + `onboarding.css` (cánh tay Iron Grip và hiệu ứng vỡ), `OnboardingCinematic.tsx` (hội thoại → pha bóng → hội thoại kết), `onboardingSeen.ts` (đã xem, theo user id).
+- ✅ Trang chọn đội: tự mở phần mở đầu lần đầu, nút "Xem lại phần mở đầu", ô "Tên đội của bạn" (`lib/teamName.ts`); bảng chi tiết CLB nay đóng được bằng nút "Đóng" (trước đó vẫn hiện lại CLB đã chọn).
+- ✅ Server: `POST /api/v1/teams/club/:clubId` nhận body tuỳ chọn `{ name }` (`CreateTeamByClubBodyDTO`), `team-name.util.ts` kiểm tra và chuẩn hoá, lưu vào `teams.team_name`. Không đổi schema. Test: `node --test test/team-name.test.js`.
+- `MatchView.tsx`: `MatchPitch` và `Scoreboard` được export; `MatchPitch` nhận `children` (lớp vẽ thêm trên sân). `StoryDialogue` có thêm `onSkip` (nút "Bỏ qua" / Esc bỏ cả phần mở đầu).
+- Còn để ngỏ: "đã xem" chỉ lưu ở trình duyệt (đổi máy sẽ xem lại một lần); chưa có âm thanh (còi, tiếng đám đông) cho pha bóng.
+
 ---
 
 ## 8. Lộ trình đề xuất

@@ -9,6 +9,7 @@ import { ETeamType } from "./enums/team-type.enum";
 import { ETeamFormation } from "./enums/team-formation.enum";
 import { AuthUser } from "../auth/types";
 import { findDuplicateIdentities, resolveIdentityKey } from "../player/player-identity.util";
+import { resolveTeamName } from "./team-name.util";
 import {
   getLegacyTacticRatios,
   normalizeTeamTactics,
@@ -137,6 +138,12 @@ export class TeamService implements ITeamService {
       throw new BadRequestException("Club not found");
     }
 
+    // logic.md 1.9 OB6: the FC name the user typed, or the club's name.
+    const teamName = resolveTeamName(data.name, club.name);
+    if ("message" in teamName) {
+      throw new BadRequestException(teamName.message);
+    }
+
     const existingTeams = await this.repository.getListTeamByUserId(user.id);
     if (existingTeams.length > 0) {
       throw new BadRequestException("Can only create one team per user");
@@ -144,7 +151,7 @@ export class TeamService implements ITeamService {
 
     const createTeamData: Partial<TeamEntity> = {
       userId: user.id,
-      teamName: club.name,
+      teamName: teamName.name,
       imgUrl: club.slug ? `/clubs/${club.slug}.svg` : club.imgUrl,
       type: ETeamType.USER,
     };

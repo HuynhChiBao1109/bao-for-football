@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useAuth } from '../hooks/useAuth';
 import {
   useCreateTeamByClubMutation,
   useReferenceAllLeagues,
@@ -7,6 +8,14 @@ import {
 } from '../hooks/useReference';
 import { footShortLabel, preferredFootLabel, weakFootLabel } from '../lib/playerFoot';
 import { DEFAULT_CLUB_IMAGE, resolveClubImage } from '../lib/referenceImage';
+import {
+  TEAM_NAME_MAX_LENGTH,
+  cleanTeamName,
+  defaultTeamName,
+  teamNameError,
+} from '../lib/teamName';
+import { OnboardingCinematic } from '../onboarding/OnboardingCinematic';
+import { hasSeenOnboarding, markOnboardingSeen } from '../onboarding/onboardingSeen';
 import type { Club, ClubPlayerPreview } from '../types';
 
 function playerOverall(player: ClubPlayerPreview): number {
@@ -56,6 +65,10 @@ function statAverage(players: ClubPlayerPreview[], keys: Array<keyof ClubPlayerP
 }
 
 export function TeamSetupPage() {
+  const { session, isAdmin } = useAuth();
+  const userId = session?.user?.id ?? null;
+  // logic.md 1.9 OB1: a new account sees the opening once before choosing a team; admins never.
+  const [showOpening, setShowOpening] = useState(() => !isAdmin && !hasSeenOnboarding(userId));
   const [selectedLeagueId, setSelectedLeagueId] = useState<number | null>(null);
   const [selectedClubId, setSelectedClubId] = useState<number | null>(null);
   const [reviewClubId, setReviewClubId] = useState<number | null>(null);
@@ -96,15 +109,25 @@ export function TeamSetupPage() {
     setError('');
   }
 
-  async function confirmCreateTeam() {
+  function finishOpening() {
+    markOnboardingSeen(userId);
+    setShowOpening(false);
+  }
+
+  async function confirmCreateTeam(teamName: string) {
     if (!reviewClubId) {
       setError('Hãy mở chi tiết đội trước khi xác nhận.');
+      return;
+    }
+    const nameError = teamNameError(teamName);
+    if (nameError) {
+      setError(nameError);
       return;
     }
 
     setError('');
     try {
-      await createTeamMutation.mutateAsync({ clubId: reviewClubId });
+      await createTeamMutation.mutateAsync({ clubId: reviewClubId, name: cleanTeamName(teamName) });
       window.location.reload();
     } catch (err: unknown) {
       setError((err as Error).message);
@@ -113,6 +136,8 @@ export function TeamSetupPage() {
 
   return (
     <section className="team-setup-page team-setup-page--redlock">
+      {showOpening ? <OnboardingCinematic onFinish={finishOpening} /> : null}
+
       <header className="team-setup-page__hero game-panel game-panel--accent scan-line p-5 sm:p-7">
         <div className="game-panel__content">
           <p className="game-header-kicker">Bắt đầu sự nghiệp</p>
@@ -120,8 +145,18 @@ export function TeamSetupPage() {
             Chọn đội khởi đầu
           </h1>
           <p className="game-copy mt-3 max-w-3xl text-base sm:text-lg">
-            Chọn giải đấu, xem đội hình của từng CLB rồi xác nhận đội sẽ cùng bạn bước vào RedLock.
+            Chọn giải đấu, xem đội hình của từng CLB, đặt tên cho đội rồi xác nhận đội sẽ cùng bạn
+            bước vào RedLock.
           </p>
+          {!isAdmin ? (
+            <button
+              type="button"
+              className="game-button-ghost mt-4"
+              onClick={() => setShowOpening(true)}
+            >
+              Xem lại phần mở đầu
+            </button>
+          ) : null}
         </div>
       </header>
 
@@ -219,15 +254,21 @@ export function TeamSetupPage() {
         </article>
       </div>
 
-      {reviewClub ? (
+      {/* Only while a club is open: closing clears reviewClubId (the modal used to stay on screen). */}
+      {reviewClub && reviewClubId ? (
         <TeamReviewModal
+          key={reviewClub.id}
           club={reviewClub}
           players={reviewPlayers}
           loading={reviewPlayersQuery.isLoading}
           error={reviewPlayersQuery.error as Error | null}
+          submitError={error}
           confirming={createTeamMutation.isPending}
-          onClose={() => setReviewClubId(null)}
-          onConfirm={() => void confirmCreateTeam()}
+          onClose={() => {
+            setReviewClubId(null);
+            setError('');
+          }}
+          onConfirm={(teamName) => void confirmCreateTeam(teamName)}
         />
       ) : null}
     </section>
@@ -239,6 +280,7 @@ function TeamReviewModal({
   players,
   loading,
   error,
+  submitError,
   confirming,
   onClose,
   onConfirm,
@@ -247,10 +289,15 @@ function TeamReviewModal({
   players: ClubPlayerPreview[];
   loading: boolean;
   error?: Error | null;
+  /** Why the last "Chọn" failed (name rule or server). */
+  submitError?: string;
   confirming: boolean;
   onClose: () => void;
-  onConfirm: () => void;
+  onConfirm: (teamName: string) => void;
 }) {
+  // logic.md 1.9 OB6: the FC name, suggested from the club, editable.
+  const [teamName, setTeamName] = useState(() => defaultTeamName(club.name));
+  const nameError = teamNameError(teamName);
   const sortedPlayers = [...players].sort((a, b) => playerOverall(b) - playerOverall(a));
   const attack = statAverage(players, ['finish', 'heading', 'dribbling', 'speed', 'acceleration']);
   const buildUp = statAverage(players, ['lowPass', 'loftedPass', 'vision']);
@@ -310,14 +357,45 @@ function TeamReviewModal({
             ))}
           </div>
 
-          <button
-            type="button"
-            className="game-button-primary mt-5 w-full"
-            onClick={onConfirm}
-            disabled={confirming || loading || players.length === 0}
+          <form
+            className="team-review-name mt-5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!nameError) onConfirm(teamName);
+            }}
           >
-            {confirming ? 'Đang xác nhận...' : `Chọn ${club.name}`}
-          </button>
+            <label className="game-field-label" htmlFor="team-review-name-input">
+              Tên đội của bạn
+            </label>
+            <input
+              id="team-review-name-input"
+              className="game-input"
+              value={teamName}
+              maxLength={TEAM_NAME_MAX_LENGTH + 10}
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={Boolean(nameError)}
+              aria-describedby="team-review-name-hint"
+              onChange={(event) => setTeamName(event.target.value)}
+            />
+            <p
+              id="team-review-name-hint"
+              className={`team-review-name__hint ${nameError ? 'team-review-name__hint--error' : ''}`}
+            >
+              {nameError ?? `3–${TEAM_NAME_MAX_LENGTH} ký tự. Tên này hiện trên bảng tỉ số các trận của bạn.`}
+            </p>
+            {submitError && submitError !== nameError ? (
+              <p className="game-notice game-notice--error mt-3">{submitError}</p>
+            ) : null}
+
+            <button
+              type="submit"
+              className="game-button-primary mt-4 w-full"
+              disabled={confirming || loading || players.length === 0 || Boolean(nameError)}
+            >
+              {confirming ? 'Đang xác nhận...' : `Chọn ${club.name} và đặt tên đội`}
+            </button>
+          </form>
         </div>
       </section>
     </div>

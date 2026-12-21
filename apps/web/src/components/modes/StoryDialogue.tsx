@@ -27,6 +27,7 @@ export function StoryDialogue({
   teamName,
   finalLabel = 'Tiếp tục',
   onDone,
+  onSkip,
   onClose,
 }: {
   steps: StoryStep[];
@@ -34,8 +35,10 @@ export function StoryDialogue({
   teamName?: string | null;
   /** Label of the last click, e.g. "Vào trận". */
   finalLabel?: string;
-  /** After the last step, or "Bỏ qua". */
+  /** After the last step, or "Bỏ qua" when onSkip is missing. */
   onDone: () => void;
+  /** "Bỏ qua", when skipping should do more than finishing (the opening skips the whole flow). */
+  onSkip?: () => void;
   /** Closes without finishing (Escape, the close button). Missing: Escape = onDone. */
   onClose?: () => void;
 }) {
@@ -90,7 +93,7 @@ export function StoryDialogue({
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();
-    (onClose ?? onDone)();
+    (onClose ?? onSkip ?? onDone)();
   };
 
   const nextLabel = !complete ? 'Hiện hết đoạn này' : isLast ? finalLabel : 'Tiếp tục';
@@ -110,7 +113,7 @@ export function StoryDialogue({
         <span className="story-vn__progress" aria-label={`Đoạn ${index + 1} trên ${items.length}`}>
           {index + 1}/{items.length}
         </span>
-        <button type="button" className="story-vn__skip" onClick={onDone}>
+        <button type="button" className="story-vn__skip" onClick={onSkip ?? onDone}>
           Bỏ qua
         </button>
         {onClose ? (
