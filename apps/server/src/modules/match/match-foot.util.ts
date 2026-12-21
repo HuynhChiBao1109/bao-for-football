@@ -8,23 +8,27 @@
 
 export type StrikingFoot = "strong" | "weak";
 
-/** WF3 / WF5: per level, the aim-error and power multipliers and the AI's quality. */
+/**
+ * WF3 / WF5: per level, the aim-error and power multipliers and the AI's quality.
+ * WF4 passError is kept mild and centred on level 3 (most passers are 3–4), so the
+ * level spreads crossing quality without making lofted passes better on average.
+ */
 export const WEAK_FOOT_LEVELS: Readonly<
   Record<number, { name: string; error: number; power: number; quality: number; passError: number }>
 > = Object.freeze({
-  1: { name: "Một chân", error: 1.6, power: 0.8, quality: 0.4, passError: 1.6 },
-  2: { name: "Yếu", error: 1.4, power: 0.86, quality: 0.55, passError: 1.3 },
+  1: { name: "Một chân", error: 1.6, power: 0.8, quality: 0.4, passError: 1.3 },
+  2: { name: "Yếu", error: 1.4, power: 0.86, quality: 0.55, passError: 1.15 },
   3: { name: "Trung bình", error: 1.25, power: 0.92, quality: 0.7, passError: 1 },
-  4: { name: "Khá", error: 1.1, power: 0.97, quality: 0.85, passError: 0.65 },
-  5: { name: "Hai chân", error: 1, power: 1, quality: 1, passError: 0.3 },
+  4: { name: "Khá", error: 1.1, power: 0.97, quality: 0.85, passError: 0.9 },
+  5: { name: "Hai chân", error: 1, power: 1, quality: 1, passError: 0.8 },
 });
 
 export const FOOT_BALANCE = Object.freeze({
   /** WF1: chance the shot has to be struck with the weak foot. */
-  settledWeakShare: 0.22,
-  pressureWeakShare: 0.25,
-  firstTimeWeakShare: 0.25,
-  directionWeakShare: 0.18,
+  settledWeakShare: 0.14,
+  pressureWeakShare: 0.2,
+  firstTimeWeakShare: 0.2,
+  directionWeakShare: 0.16,
   minWeakShare: 0.05,
   maxWeakShare: 0.85,
   /** WF2: shifting the ball onto the strong foot before the shot. */

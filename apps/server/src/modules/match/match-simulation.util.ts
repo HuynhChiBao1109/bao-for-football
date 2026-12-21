@@ -3058,10 +3058,16 @@ export function generateNextMatchTick(input: {
     consumeSkillCharge(keeper, shotAction.keeperSkill ?? null);
     const ironGripSave = Boolean(shotAction.keeperSkill) && !shotAction.isGoal;
     // logic.md 25.38 WF2 / WF3: say when he set it onto his strong foot, or had to use the other.
-    const footNote = shotAction.shotMetadata?.strikingFoot === "weak" ? " bang chan khong thuan" : "";
+    // Said first, so it reads right whatever follows (miss, save, block).
+    const footNote =
+      shotAction.shotMetadata?.strikingFoot === "weak"
+        ? "dung chan khong thuan, "
+        : shotAction.shotMetadata?.footShift
+          ? "chinh bong sang chan thuan, "
+          : "";
     const shotLabel = shotAction.skillLabel
       ? `dung ${shotAction.skillLabel}`
-      : `${shotAction.shotMetadata?.footShift ? "chinh bong sang chan thuan, " : ""}${shotAction.label}${footNote}`;
+      : `${footNote}${shotAction.label}`;
     const keeperSkillLabel = shotAction.keeperSkill
       ? ironGripSave
         ? `, ${keeper.shortName} dung ${getSkillLabel(shotAction.keeperSkill)} cuu thua`

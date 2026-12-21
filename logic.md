@@ -2574,6 +2574,8 @@ Người đá chọn một trong ba cách. Tỉ lệ lấy từ bảng gốc the
 
 **Mục tiêu:** chuyền ngắn từ đá phạt tới người nhận ≥ 90 %, phối hợp ≥ 80 %.
 
+**Kết quả đo (2026-12-21, 14 trận, cùng seed):** tới đúng người nhận: chuyền ngắn 75 % → 86 % (12/14; 1 bóng tới đồng đội khác, 1 bóng tự do), phối hợp 65 % → 82 %. Đội giữ bóng: chuyền ngắn 80 % → 93 % (không lần nào mất cho đối thủ), phối hợp 71 % → 88 %. Người nhận lệch khỏi điểm chuyền 3,3–3,8 m → 0 m; đối thủ gần điểm nhận nhất (trung vị) 5,0 → 6,3 m (chuyền ngắn), 4,9 → 6,0 m (phối hợp). Bàn / trận (200 trận): 2,48 → 2,53, trong dao động.
+
 Chuyền ngắn luôn tới người đứng cạnh bóng (7–9 m) và đội giữ được bóng. Bàn từ đá phạt trực tiếp: 0,10 → 0,07 mỗi trận.
 
 ### 25.14 Ai được sút, và người cầm bóng nhìn thấy gì
@@ -3481,14 +3483,17 @@ Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới 
 
 | Mã | Luật |
 |---|---|
-| WF1 | **Chân nào chạm bóng** là một xác suất cho từng cú sút: cơ bản 0,22 (đã kịp chỉnh bóng thì thường sút bằng chân thuận) + 0,25 × mức áp sát + 0,25 nếu sút một chạm (bóng tới chân nào sút chân đó) + 0,18 × độ lệch hướng sút về phía chân không thuận; giới hạn 0,05–0,85. Đánh đầu không áp dụng |
-| WF2 | **Đưa bóng về chân thuận trước khi sút:** khi có thời gian (không sút một chạm), với xác suất 0,20 + 0,45 × rê bóng + 0,30 × bình tĩnh − 0,80 × mức áp sát (giới hạn 0,05–0,90), cầu thủ chỉnh một nhịp sang chân thuận: khả năng phải sút bằng chân không thuận chỉ còn 30 %. Nhãn ghi "chỉnh bóng sang chân thuận" |
-| WF3 | **Sút bằng chân không thuận:** bán kính sai số × theo cấp, tốc độ bóng × theo cấp (bảng trên); nhãn ghi "bằng chân không thuận". Sút chân thuận không đổi |
-| WF4 | **Chuyền:** phần sai số "phải chuyền về phía chân không thuận" của bóng bổng (LP1, weakFootFactor) nhân theo cấp: cấp 1 × 1,6, cấp 3 × 1,0, cấp 5 × 0,3 |
+| WF1 | **Chân nào chạm bóng** là một xác suất cho từng cú sút: cơ bản 0,14 (đã kịp chỉnh bóng thì thường sút bằng chân thuận) + 0,20 × mức áp sát + 0,20 nếu sút một chạm (bóng tới chân nào sút chân đó) + 0,16 × độ lệch hướng sút về phía chân không thuận; giới hạn 0,05–0,85. Đánh đầu không áp dụng |
+| WF2 | **Đưa bóng về chân thuận trước khi sút:** khi có thời gian (không sút một chạm), với xác suất 0,20 + 0,45 × rê bóng + 0,30 × bình tĩnh − 0,80 × mức áp sát (giới hạn 0,05–0,90), cầu thủ chỉnh một nhịp sang chân thuận: khả năng phải sút bằng chân không thuận chỉ còn 30 %. Nhãn mở đầu bằng "chỉnh bóng sang chân thuận" (nếu vẫn phải dùng chân không thuận thì nhãn WF3 thay thế) |
+| WF3 | **Sút bằng chân không thuận:** bán kính sai số × theo cấp, tốc độ bóng × theo cấp (bảng trên); nhãn mở đầu bằng "dùng chân không thuận" (đứng trước kết quả: ra ngoài, bị cản, thủ môn cứu). Sút chân thuận không đổi |
+| WF4 | **Chuyền:** phần sai số "phải chuyền về phía chân không thuận" của bóng bổng (LP1, weakFootFactor) nhân theo cấp: 1,30 / 1,15 / 1,00 / 0,90 / 0,80 (cấp 1 → 5). Giữ nhẹ và lấy cấp 3 làm mốc vì đa số người chuyền ở cấp 3–4: bản đầu (1,6 … 0,3) làm bóng bổng chính xác hơn trung bình và tăng ~0,23 bàn / trận |
 | WF5 | **AI dùng cùng mô hình:** độ hợp chân của cú sút (footFit, vào xG) = 1 − khả năng phải dùng chân không thuận × (1 − chất lượng chân không thuận theo cấp: 0,40 / 0,55 / 0,70 / 0,85 / 1,00). Người một chân ở thế phải sút chân không thuận thì AI thấy cú sút kém hơn, nên dẫn bóng chỉnh chân hoặc chuyền nhiều hơn |
 | WF6 | Cầu thủ chưa có dữ liệu: chân thuận và cấp suy ra cố định theo vị trí, chỉ số và id (5.0) |
+| WF7 | **Dữ liệu:** cột `players.preferred_foot` (VARCHAR(5)), `weak_foot` (INT), `age` (INT), đều cho phép trống. Engine nhận chân qua trường `feet` riêng của cầu thủ trong đội hình, **không** nằm trong `stats`: `stats` chỉ gồm chỉ số đánh giá, nên mọi phép lấy trung bình chỉ số (sức mạnh đội tự sinh, OVR) không bị ảnh hưởng. `age` không được gửi vào engine |
 
 **Kỳ vọng:** khoảng 20–30 % cú sút bằng chân không thuận; tỉ lệ vào của chúng thấp hơn rõ ở cấp 1–2, gần như bằng chân thuận ở cấp 5; bàn / trận không đổi quá ±0,1.
+
+**Kết quả đo (2026-12-21).** 16 trận: 30 % cú sút bằng chân (không tính đánh đầu, skill) là chân không thuận; 17 % cú sút có "chỉnh bóng sang chân thuận" trước. Vào lưới: chân không thuận 8,6 %, chân thuận 24 %, sau khi chỉnh bóng 31 %. Trúng đích: chân không thuận 51 %, chân thuận 54 %. 200 trận, so với bản chỉ có sửa đá phạt: bàn / trận 2,53 → 2,53, cú sút 11,8 → 12,2, bàn / cú sút 0,213 → 0,207, tỉ lệ trúng đích 0,60 → 0,57. Các hệ số WF1 sau khi đo (bản đầu 0,22 / 0,25 / 0,25 / 0,18 cho 40 % chân không thuận, quá cao).
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

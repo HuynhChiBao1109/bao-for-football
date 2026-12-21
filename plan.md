@@ -998,8 +998,8 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 
 | # | Vấn đề | Hướng sửa |
 |---|---|---|
-| 1 | Đá phạt chuyền ngắn: người nhận không nhận được dù không gian thoáng | Đo các quả đá phạt chuyền ngắn (khoảng cách, người nhận, ai lấy được bóng, vì sao hỏng); sửa nguyên nhân (điểm chuyền, người nhận không di chuyển tới, bóng bị coi là bóng tự do…) |
-| 2 | Chân thuận 5 cấp độ, ảnh hưởng độ chính xác và lực sút; cầu thủ đưa bóng về chân thuận để dứt điểm | Chỉ số mới: chân thuận (trái / phải) + mức chân không thuận 5 cấp có tên; sút / chuyền bằng chân không thuận giảm độ chính xác và lực theo cấp; AI đẩy bóng về chân thuận trước khi sút khi có thời gian; DB, seed, UI hiển thị |
+| 1 | ✅ Đá phạt chuyền ngắn: người nhận không nhận được dù không gian thoáng (logic.md 25.13 F16–F18) | Đo các quả đá phạt chuyền ngắn (khoảng cách, người nhận, ai lấy được bóng, vì sao hỏng); sửa nguyên nhân (điểm chuyền, người nhận không di chuyển tới, bóng bị coi là bóng tự do…) |
+| 2 | ✅ Chân thuận 5 cấp độ, ảnh hưởng độ chính xác và lực sút; cầu thủ đưa bóng về chân thuận để dứt điểm (logic.md 25.38; tuổi chỉ để hiển thị, 5.0). Migration 1788096000000 chưa chạy | Chỉ số mới: chân thuận (trái / phải) + mức chân không thuận 5 cấp có tên; sút / chuyền bằng chân không thuận giảm độ chính xác và lực theo cấp; AI đẩy bóng về chân thuận trước khi sút khi có thời gian; DB, seed, UI hiển thị |
 
 ---
 
