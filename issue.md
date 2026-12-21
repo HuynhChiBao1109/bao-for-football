@@ -12,4 +12,4 @@
 19-12-2026
 
 - đá phạt chuyền ngắn mà cầu thủ nhận không nhận được dù không gian đang thoáng
-- thêm logic và chỉ số chân thuận theo 5 cấp độ (tự đặt tên), thêm logic đưa banh sang chân thuận hoặc nghiêng người rồi mới sút bóng và khi dẫn banh
+- thêm logic và chỉ số chân thuận theo 5 cấp độ (tự đặt tên), thêm logic sút bóng bằng chân thuận hay không thuận ảnh hưởng độ chính xác và lực sút => từ đó update logic cầu thủ đưa banh vào chân thuận nếu có thể để dứt điểm
