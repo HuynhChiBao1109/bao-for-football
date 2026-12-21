@@ -1112,14 +1112,6 @@ export function scoreAttackingOptions(
       carryOption.baseScore = Math.max(carryOption.baseScore, Math.min(94, bestShot));
     }
   }
-  const bestPassScore = Math.max(
-    ...scored.filter((option) => option.kind === "pass").map((option) => option.baseScore),
-    0,
-  );
-  const bestCarryScore = Math.max(
-    ...scored.filter((option) => option.kind === "carry_ball").map((option) => option.baseScore),
-    0,
-  );
   const bestShortBuildUpScore = Math.max(
     ...scored
       .filter(

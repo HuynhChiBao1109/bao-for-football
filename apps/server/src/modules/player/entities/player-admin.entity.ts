@@ -8,7 +8,6 @@ import {
   Unique,
 } from "typeorm";
 import { EPlayerBody } from "../enum/player-body.enum";
-import { EPlayerPosition } from "../enum/player-position.enum";
 import { IsEnum } from "class-validator";
 import { EPlayerSkill } from "../enum/player-skill.enum";
 import { EPlayerSeason } from "../enum/player-season.enum";

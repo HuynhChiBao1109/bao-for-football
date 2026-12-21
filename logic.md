@@ -2523,13 +2523,17 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 
 ### 24.2 Code chết (không được gọi)
 
-- `simulateMatch`, `playSimpleAction`, `pushActionFrames`, `makeAction`, `finishAction`, `finalizeRatings`, `createSeededRandom`.
-- `resolveDebugPossessionTempoAction` cùng `evaluateAttackingCombinationWindow`, `carryBallTarget`, `repositionBallTarget`. Vì vậy `MIN_OWNER_POSSESSION_TICKS`, `MIN_TEAM_POSSESSION_TICKS`, `PASS_CADENCE_TICKS` không còn tác dụng.
-- `getAttackingTarget`, `getDefensiveTarget`, `getPressTarget` và `getRoleMoveFactor` trong MSU (bản ở movement mới là bản đang dùng).
-- `updateSimulation`, `createIntervalLoop`, `createAccumulatorLoop`, `applySameTargetOffsets` trong movement.
-- `MATCH_DURATION_TICKS`, `ACTIONS_PER_HALF`. Enum `FIRST/SECOND_HALF_STOPPAGE`. matchStep `goal_reset`.
-- Các trường `normalPresserLimit` / `activePressPresserLimit` trong defensive AI.
-- `MatchRepository.savePlayerStats`.
+**Đã xoá (plan.md Phase 4.1, 2026-12-21):** mọi mục dưới đây đã được gỡ. Kiểm tra: `tsc --noUnusedLocals` sạch ở module match, test engine 447/447, batch 200 trận **hash giống hệt** baseline, và batch bật cả hai lớp style (`--player-styles --styles mix,mix`) cũng giống hệt bản tham chiếu chụp trước khi xoá.
+
+- ~~`simulateMatch`, `playSimpleAction`, `pushActionFrames`, `makeAction`, `finishAction`, `finalizeRatings`, `createSeededRandom`~~, kéo theo bộ đếm thống kê kiểu cũ (`createEmptyStats`, `addPass` / `addShot` / `addGoal` / `addTackle` / `addInterception` / `addDribble`, `pickAttacker` / `pickPartner` / `pickDefender`, `pushSkillEvent`, `pushEvent`, kiểu `ResolvedAction`, `PlayActionType`, `SimulationPlayerStatsDraft`, `MatchSimulationResult`).
+- ~~`resolveDebugPossessionTempoAction`, `evaluateAttackingCombinationWindow`, `carryBallTarget`, `repositionBallTarget`, `MIN_OWNER_POSSESSION_TICKS`, `MIN_TEAM_POSSESSION_TICKS`, `PASS_CADENCE_TICKS`~~, cùng `countConsecutiveOwnerTicks`, `getActionIntentVariant`, `getDribbleTrait`.
+- ~~`getAttackingTarget`, `getDefensiveTarget`, `getPressTarget`, `getRoleMoveFactor` trong MSU~~ (bản ở movement / defensive AI vẫn dùng).
+- ~~`updateSimulation`, `updatePlayerAI`, `updateBall`, `followBallCarrier`, `createIntervalLoop`, `createAccumulatorLoop`, `applySameTargetOffsets`, `passBall`, `leadReceiver`, `getWideLaneDirection` trong movement~~.
+- ~~`MATCH_DURATION_TICKS`, `TICKS_PER_MINUTE`, `ACTIONS_PER_HALF`, `BALL_CONTROL_DISTANCE`, `PLAYER_SPEED_UNITS_PER_TICK`, matchStep `goal_reset` (server và kiểu ở web)~~; thêm `movePlayerForTick`, `moveTowardLoose`, `buildBallPath`, `buildKickoffPath`, `isEagleEyeWorthyPass`, `dangerLevel`, `SKILL_CHARGE_BALANCE` (không ai đọc), `buildThunderShotTrajectory` (skills), `isCoachPlayStyle` (play style), biến thừa `direction` (×2), `retreatTarget`, `bestPassScore`, `bestCarryScore` (đều là tính toán thuần, không dùng số ngẫu nhiên).
+- ~~Các trường `normalPresserLimit` / `activePressPresserLimit`~~: nằm trong `DEFAULT_DEFENSIVE_TACTICS` không ai đọc, đã xoá cả hằng.
+- **Giữ lại có lý do:**
+  - `MatchRepository.savePlayerStats`: bảng `match_player_stats` vẫn được đọc nhưng không có chỗ nào ghi. Đây là phần ghi bị thiếu (thống kê cầu thủ theo trận), không phải code chết.
+  - `FIRST_HALF_STOPPAGE` / `SECOND_HALF_STOPPAGE`: mã sự kiện lưu số trong `match_events`, web vẫn hiển thị được dữ liệu cũ.
 
 ### 24.3 Metagame chưa làm
 

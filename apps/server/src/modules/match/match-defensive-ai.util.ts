@@ -166,14 +166,6 @@ export type DefensivePlan = {
 /** logic.md 5.10 PB3: distance units one step of the style's press weight is worth. */
 const STYLE_PRESS_UNITS = 6;
 
-export const DEFAULT_DEFENSIVE_TACTICS: DefensiveTactics = {
-  defensiveLine: 0.5,
-  pressingIntensity: 0.5,
-  compactness: 0.58,
-  markingStyle: "hybrid",
-  riskTolerance: 0.45,
-  counterPress: 0.5,
-};
 
 export const DEFENSIVE_AI_CONFIG = {
   predictionSeconds: 0.55,
@@ -646,7 +638,6 @@ export function scoreDefensiveActions(input: {
   );
   const assignedThreat = threats.find((threat) => threat.attackerId === responsibility.opponentId);
   const shapeTarget = getShapeTarget(situation, defender);
-  const retreatTarget = getRetreatTarget(situation, defender);
   const roleLineBonus = role === "CB" || role === "FB" ? 0.18 : 0.08;
   const triggerStrength = clamp01(situation.pressTriggers.length / 3);
   const formationDisplacement = clamp01(distance(defender.position, shapeTarget) / 18);
@@ -2381,9 +2372,6 @@ function seededUnit(tick: number, id: number, salt: number) {
   return value - Math.floor(value);
 }
 
-function isNumber(value: number | undefined): value is number {
-  return typeof value === "number";
-}
 
 function lerp(from: number, to: number, amount: number) {
   return from + (to - from) * amount;

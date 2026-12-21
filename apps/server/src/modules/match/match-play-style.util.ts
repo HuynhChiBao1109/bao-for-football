@@ -196,10 +196,6 @@ export function styleQuality(value: number | null | undefined, fallback = 65): n
   return clamp((numeric - 55) / 40, 0, 1);
 }
 
-export function isCoachPlayStyle(value: unknown): value is CoachPlayStyle {
-  return typeof value === "string" && value in COACH_STYLE_TUNING;
-}
-
 export type StyleShapePoint = { x: number; y: number };
 
 /**

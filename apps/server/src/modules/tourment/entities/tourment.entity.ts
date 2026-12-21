@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryGeneratedColumn } from "typeorm";
+import { Entity, PrimaryGeneratedColumn } from "typeorm";
 import { AbstractEntity } from "src/database/database.abjact";
 
 @Entity("tourments")

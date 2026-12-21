@@ -191,32 +191,6 @@ type MovementContext = {
   tactics: TeamTactics;
 };
 
-export function updateSimulation(deltaTime: number, gameState: GameState) {
-  gameState.deltaTime = deltaTime;
-  updateBall(gameState.ball, [...gameState.homePlayers, ...gameState.awayPlayers], deltaTime);
-
-  const allPlayers = [...gameState.homePlayers, ...gameState.awayPlayers];
-  allPlayers.forEach((player) => updatePlayerAI(player, gameState));
-
-  applySameTargetOffsets(gameState.homePlayers);
-  applySameTargetOffsets(gameState.awayPlayers);
-
-  allPlayers.forEach((player) => updatePlayerMovement(player, deltaTime));
-
-  const owner = allPlayers.find((player) => player.id === gameState.ball.ownerPlayerId);
-  if (owner) {
-    followBallCarrier(gameState.ball, owner);
-  }
-
-  gameState.tick += 1;
-}
-
-export function updatePlayerAI(player: Player, gameState: GameState) {
-  const tactical = getTacticalTarget(player, gameState);
-  player.state = tactical.state;
-  player.targetPosition = tactical.targetPosition;
-}
-
 export function updatePlayerMovement(player: Player, deltaTime: number, speedMultiplier = 1) {
   const current = clampPoint(player.position);
   const target = clampPoint(player.targetPosition);
@@ -1726,86 +1700,6 @@ export function predictBallIntercept(player: Player, ball: Ball, playerSpeedMult
   return target ?? projectBallAt(predictionLimit);
 }
 
-export function passBall(ball: Ball, from: Player, receiver: Player, passTarget?: Vec2) {
-  const target = passTarget ?? leadReceiver(receiver, from.side);
-  const direction = normalize(sub(target, from.position));
-  ball.ownerPlayerId = null;
-  ball.intendedReceiverId = receiver.id;
-  ball.targetPosition = clampPoint(target);
-  ball.position = { ...from.position };
-  ball.velocity = scale(direction, MOVEMENT.passSpeed);
-  receiver.receivingPass = true;
-  receiver.state = "RECEIVE_PASS";
-  receiver.targetPosition = predictBallIntercept(receiver, ball);
-}
-
-export function createAccumulatorLoop(
-  gameState: GameState,
-  render: (state: GameState, alpha: number) => void,
-) {
-  let accumulator = 0;
-  let previousTime = performance.now();
-  let frameId = 0;
-
-  const frame = (now: number) => {
-    accumulator += Math.min(250, now - previousTime);
-    previousTime = now;
-
-    while (accumulator >= SIM_TICK_MS) {
-      updateSimulation(SIM_TICK_SECONDS, gameState);
-      accumulator -= SIM_TICK_MS;
-    }
-
-    render(gameState, accumulator / SIM_TICK_MS);
-    frameId = requestAnimationFrame(frame);
-  };
-
-  frameId = requestAnimationFrame(frame);
-  return () => cancelAnimationFrame(frameId);
-}
-
-export function createIntervalLoop(gameState: GameState, publish: (state: GameState) => void) {
-  const id = setInterval(() => {
-    updateSimulation(SIM_TICK_SECONDS, gameState);
-    publish(gameState);
-  }, SIM_TICK_MS);
-
-  return () => clearInterval(id);
-}
-
-function updateBall(ball: Ball, players: Player[], deltaTime: number) {
-  const owner = players.find((player) => player.id === ball.ownerPlayerId);
-  if (owner) {
-    followBallCarrier(ball, owner);
-    return;
-  }
-
-  ball.position = clampPoint(add(ball.position, scale(ball.velocity, deltaTime)));
-  const speed = length(ball.velocity);
-  const nextSpeed = Math.max(0, speed - MOVEMENT.ballFriction * deltaTime);
-  ball.velocity = speed > 0 ? scale(ball.velocity, nextSpeed / speed) : { x: 0, y: 0 };
-
-  const receiver = players.find((player) => player.id === ball.intendedReceiverId);
-  if (receiver && distance(receiver.position, ball.position) <= MOVEMENT.ballControlRadius) {
-    ball.ownerPlayerId = receiver.id;
-    ball.intendedReceiverId = null;
-    ball.targetPosition = null;
-    ball.velocity = { x: 0, y: 0 };
-    receiver.hasBall = true;
-    receiver.receivingPass = false;
-  }
-}
-
-function followBallCarrier(ball: Ball, owner: Player) {
-  const moveDirection =
-    length(owner.velocity) > 0.02
-      ? normalize(owner.velocity)
-      : { x: 0, y: attackDirection(owner.side) };
-  const offset = scale(moveDirection, 0.65);
-  ball.position = clampPoint(add(owner.position, offset));
-  ball.velocity = owner.velocity;
-}
-
 function getPlayerMaxSpeed(player: Player) {
   const statScale = clamp(Number(player.stats?.speed ?? 70) / 100, 0.78, 1.12);
   // logic.md 25.36 MS7: in the play, fatigue costs a few per cent of top speed,
@@ -1872,32 +1766,6 @@ function getPlayerMaxSpeed(player: Player) {
 function getPlayerAcceleration(player: Player) {
   const statScale = clamp(Number(player.stats?.acceleration ?? 70) / 100, 0.8, 1.12);
   return MOVEMENT.acceleration * statScale;
-}
-
-function applySameTargetOffsets(players: Player[]) {
-  const groups = new Map<string, Player[]>();
-  players.forEach((player) => {
-    const key = `${Math.round(player.targetPosition.x / 4)}:${Math.round(player.targetPosition.y / 4)}`;
-    groups.set(key, [...(groups.get(key) ?? []), player]);
-  });
-
-  groups.forEach((group) => {
-    if (group.length < 2) return;
-    group.forEach((player, index) => {
-      const role = normalizeRole(player.role);
-      const laneSign =
-        role === "CB" || role === "CM" || role === "DM"
-          ? Math.sign(getCentralLaneX(player) - 50) || (index % 2 === 0 ? -1 : 1)
-          : index % 2 === 0
-            ? -1
-            : 1;
-      const depthSign = index % 2 === 0 ? -1 : 1;
-      player.targetPosition = clampToRoleZone(player, {
-        x: player.targetPosition.x + laneSign * MOVEMENT.sameTargetOffset,
-        y: player.targetPosition.y + depthSign * MOVEMENT.sameTargetOffset * 0.55,
-      });
-    });
-  });
 }
 
 function isCounterPresser(player: Player, context: MovementContext) {
@@ -3105,10 +2973,6 @@ function getWideLaneX(player: Player) {
   return player.homePosition.x < 50 ? 10 : 90;
 }
 
-function getWideLaneDirection(player: Player) {
-  return getWideLaneX(player) < 50 ? -1 : 1;
-}
-
 /**
  * The keeper's base line, 4 units in front of the real goal line (y = 96 / 4).
  * Not the goal line itself (plan.md 1.4).
@@ -3166,13 +3030,6 @@ function getRecoveryDrop(role: PlayerRole) {
   if (role === "FB" || role === "DM") return 5;
   if (role === "CM") return 6;
   return 7;
-}
-
-function leadReceiver(receiver: Player, side: Side) {
-  return clampPoint({
-    x: receiver.position.x + receiver.velocity.x * 0.45,
-    y: receiver.position.y + attackDirection(side) * 3 + receiver.velocity.y * 0.45,
-  });
 }
 
 export function normalizeRole(role: string): PlayerRole {

@@ -84,7 +84,7 @@ export class AuthService implements IAuthService {
   }
 
   async me(claims: AuthUser): Promise<{ user: AuthUser; team: TeamEntity }> {
-    const { id, userName, isAdmin } = claims;
+    const { id, isAdmin } = claims;
     const user = await this.repository.findUserById(id);
     if (!user) {
       throw new UnauthorizedException("user not found");

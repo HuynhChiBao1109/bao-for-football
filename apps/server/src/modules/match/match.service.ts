@@ -18,7 +18,6 @@ import {
   MatchSnapshot,
   prepareMatchKickoffLineups,
   SimulationRosterPlayer,
-  SimulationTeamInput,
 } from "./match-simulation.util";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";

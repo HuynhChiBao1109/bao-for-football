@@ -598,31 +598,6 @@ export function resolveSkillActivation(
   };
 }
 
-export function buildThunderShotTrajectory(
-  fromX: number,
-  fromY: number,
-  goalY: number,
-  side: "home" | "away",
-  segments: number,
-  random: () => number,
-): TrajectoryPoint[] {
-  const points: TrajectoryPoint[] = [{ x: fromX, y: fromY }];
-  const totalSteps = Math.max(4, segments);
-  const targetX = clamp(50 + (random() - 0.5) * 10, 42, 58);
-  const lightningPhase = random() * Math.PI;
-
-  for (let index = 1; index <= totalSteps; index += 1) {
-    const progress = index / totalSteps;
-    const zigzag = Math.sin(progress * Math.PI * 5 + lightningPhase) * (1 - progress) * 1.8;
-    const x = clamp(lerp(fromX, targetX, progress) + zigzag, 8, 92);
-    const y = clamp(fromY + (goalY - fromY) * progress, 6, 94);
-    points.push({ x, y });
-  }
-
-  points[points.length - 1] = { x: targetX, y: clamp(goalY, 6, 94) };
-  return points;
-}
-
 /**
  * logic.md 8.3 DS1–DS8. Every number here is the end of a range: where in the
  * range a move lands depends on the two players' stats and a seeded roll.

@@ -75,7 +75,6 @@ export class GachaRepository {
   }
 
   async getProgress(userId: number, bannerCode: string) {
-    const key = `${userId}:${bannerCode}`;
     const totalRolls = await this.gachaLogRepository.count({
       where: { userId: String(userId), bannerCode },
     });

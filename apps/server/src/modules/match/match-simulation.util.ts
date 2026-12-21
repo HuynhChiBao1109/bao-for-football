@@ -94,7 +94,6 @@ import {
   buildEagleEyePassTrajectory,
   buildMagicDribbleTrajectory,
   buildSkillDribbleTrajectory,
-  buildThunderShotTrajectory,
   ARC_CROSS_BALANCE,
   CRESCENT_SHOT_BALANCE,
   getArcCrossSpreadShare,
@@ -248,8 +247,6 @@ export const MATCH_REAL_DURATION_MS = MATCH_ACTIVE_DURATION_MS;
 export const MATCH_CLOCK_SECONDS = MATCH_REAL_DURATION_MS / 1000;
 export const MATCH_TICK_MS = SIM_TICK_MS;
 export const TICKS_PER_SECOND = SIM_TICKS_PER_SECOND;
-export const TICKS_PER_MINUTE = 60 * TICKS_PER_SECOND;
-export const MATCH_DURATION_TICKS = MATCH_CLOCK_SECONDS * TICKS_PER_SECOND;
 export const DEBUG_TICK_STEP = 1;
 export const FRAME_DURATION_MS = MATCH_TICK_MS;
 export const AUTO_TICK_INTERVAL_MS = MATCH_TICK_MS;
@@ -281,34 +278,9 @@ const HALF_TIME_TUNNEL_DURATION_MS = 1_200;
 const SECOND_HALF_KICKOFF_DURATION_MS = 1_400;
 const GOAL_CELEBRATION_DURATION_MS = 3_000;
 const KICKOFF_WHISTLE_DURATION_MS = 1_000;
-const MIN_OWNER_POSSESSION_TICKS = Math.max(2, Math.round(0.8 * TICKS_PER_SECOND));
-const MIN_TEAM_POSSESSION_TICKS = Math.max(1, Math.round(0.4 * TICKS_PER_SECOND));
 export const POST_CHALLENGE_CONTROL_MS = 1_600;
-const PASS_CADENCE_TICKS = Math.max(4, Math.round(2.2 * TICKS_PER_SECOND));
 const SHOT_CADENCE_TICKS = Math.max(1, Math.round(0.8 * TICKS_PER_SECOND));
 const TRANSITION_PHASE_TICKS = Math.max(4, Math.round(2.2 * TICKS_PER_SECOND));
-const BALL_CONTROL_DISTANCE = 2.4;
-const PLAYER_SPEED_UNITS_PER_TICK: Record<PlayerMoveIntent, number> = {
-  anchor: 1.25,
-  kickoff: 2.6,
-  cover: 2.8,
-  cover_space: 2.95,
-  hold_depth: 1.7,
-  hold_line: 1.7,
-  hold_width: 2.15,
-  mark: 3.1,
-  track: 3.7,
-  recover: 3.45,
-  support: 3.6,
-  pass_support: 3.6,
-  chase: 4.1,
-  run: 4.6,
-  attack_space: 4.8,
-  overlap: 4.85,
-  underlap: 4.75,
-  cut_inside: 4.7,
-  press: 4.75,
-};
 const PASS_SPEED_UNITS_PER_TICK = MOVEMENT.passSpeed * SIM_TICK_SECONDS * 0.78;
 const SHOT_SPEED_UNITS_PER_TICK = MOVEMENT.shotSpeed * SIM_TICK_SECONDS * 1.18;
 const PLAYER_MOVEMENT_TEMPO_MULTIPLIER = 1.3;
@@ -317,18 +289,15 @@ const LOOSE_BALL_CHASE_MULTIPLIER = 1.5;
 const URGENT_SUPPORT_MULTIPLIER = 1.25;
 const PASS_RECEIVE_WINDOW_SECONDS = PASS_FRAME_DURATION_MS / 1000;
 export const FRAMES_PER_ACTION = 7;
-export const ACTIONS_PER_HALF = 14;
 
 type Side = "home" | "away";
 type MatchStep =
   | "first_half_start"
   | "play"
   | "goal_celebration"
-  | "goal_reset"
   | "half_time"
   | "second_half_start"
   | "full_time";
-type PlayActionType = "pass" | "shoot" | "block" | "goal" | "save";
 type PossessionTempoKind = "pass" | "hold" | "carry" | "reposition";
 type PassStyle = AttackingPassStyle | "lob";
 type MatchCombination = {
@@ -828,38 +797,6 @@ export type SimulationEventDraft = {
   payload: Record<string, unknown> | null;
 };
 
-export type SimulationPlayerStatsDraft = {
-  playerId: number;
-  goals: number;
-  assists: number;
-  yellowCards: number;
-  redCards: number;
-  passes: number;
-  passAccuracy: number;
-  tackles: number;
-  tackleAccuracy: number;
-  interceptions: number;
-  minutesPlayed: number;
-  shots: number;
-  shotAccuracy: number;
-  dribbles: number;
-  dribbleAccuracy: number;
-  foulsCommitted: number;
-  foulsSuffered: number;
-  offsides: number;
-  rating: number;
-};
-
-export type MatchSimulationResult = {
-  timeline: MatchSnapshot[];
-  events: SimulationEventDraft[];
-  playerStats: SimulationPlayerStatsDraft[];
-  homeLineup: MatchRenderPlayer[];
-  awayLineup: MatchRenderPlayer[];
-  homeScore: number;
-  awayScore: number;
-};
-
 export type MatchNextTickResult = {
   snapshot: MatchSnapshot;
   event: SimulationEventDraft;
@@ -1043,20 +980,6 @@ function updateMatchSummary(input: {
   return summary;
 }
 
-type ResolvedAction = {
-  type: PlayActionType;
-  event: EMatchEvent;
-  label: string;
-  possession: Side;
-  actor: InternalLineupPlayer;
-  partner: InternalLineupPlayer | null;
-  defender: InternalLineupPlayer;
-  keeper: InternalLineupPlayer;
-  isGoal: boolean;
-  skill: EPlayerSkill | null;
-  skillLabel: string | null;
-};
-
 export const FORMATION_LAYOUTS: Record<number, FormationSlot[]> = {
   [ETeamFormation.F433]: [
     { slotId: "gk", role: "GK", label: "GK", x: 50, y: 92 },
@@ -1168,142 +1091,6 @@ export function prepareMatchKickoffLineups(
   return {
     homeLineup: stripInternalLineup(homeLineup),
     awayLineup: stripInternalLineup(awayLineup),
-  };
-}
-
-export function simulateMatch(
-  homeTeam: SimulationTeamInput,
-  awayTeam: SimulationTeamInput,
-  _seedValue: number,
-): MatchSimulationResult {
-  const homeLineup = selectLineup(homeTeam, "home");
-  const awayLineup = selectLineup(awayTeam, "away");
-  const statsMap = new Map<number, SimulationPlayerStatsDraft>();
-
-  [...homeLineup, ...awayLineup].forEach((player) => {
-    statsMap.set(player.userPlayerId, createEmptyStats(player.userPlayerId));
-  });
-
-  const timeline: MatchSnapshot[] = [];
-  const events: SimulationEventDraft[] = [];
-  const homeScore = 0;
-  const awayScore = 0;
-  let frameId = 0;
-  let positionState = createInitialPositionState(homeLineup, awayLineup);
-
-  const pushFrames = (input: {
-    count: number;
-    tick?: number;
-    minute: number;
-    matchStep: MatchStep;
-    phase: MatchSnapshot["phase"];
-    possession: Side;
-    ballOwner: InternalLineupPlayer;
-    ballPath: TrajectoryPoint[];
-    highlight: MatchSnapshot["highlight"];
-    activeSkill?: EPlayerSkill | null;
-    focusId?: number | null;
-    pressId?: number | null;
-  }) => {
-    for (let tick = 0; tick < input.count; tick += 1) {
-      const renderTick = (input.tick ?? frameId) + tick;
-      const ball = input.ballPath[Math.min(tick, input.ballPath.length - 1)] ?? {
-        x: input.ballOwner.x,
-        y: input.ballOwner.y,
-      };
-      const snapshot = buildSnapshot({
-        frameId,
-        minute: input.minute,
-        second: input.minute * 60 + Math.floor(renderTick / TICKS_PER_SECOND),
-        tick: renderTick,
-        matchStep: input.matchStep,
-        phase: input.phase,
-        homeScore,
-        awayScore,
-        possession: input.possession,
-        homeLineup,
-        awayLineup,
-        ballOwner: input.ballOwner,
-        ball,
-        ballPath: input.ballPath,
-        highlight: input.highlight,
-        activeSkill: input.activeSkill ?? null,
-        focusId: input.focusId ?? input.ballOwner.userPlayerId,
-        pressId: input.pressId ?? null,
-        positionState,
-      });
-      positionState = extractPositionState(snapshot);
-      timeline.push(snapshot);
-      frameId += 1;
-    }
-  };
-
-  applyKickoffShape(homeLineup, awayLineup);
-  const { homeKickoff, homeKickoffPartner } = applyHomeKickoffPair(homeLineup);
-  positionState = createInitialPositionState(homeLineup, awayLineup);
-
-  pushEvent(events, EMatchEvent.FIRST_HALF_START, 0, homeTeam.id, homeKickoff.userPlayerId, null, {
-    label: "Tick 0: start hiep 1",
-  });
-  pushFrames({
-    count: 1,
-    tick: 0,
-    minute: 0,
-    matchStep: "first_half_start",
-    phase: "first_half",
-    possession: "home",
-    ballOwner: homeKickoff,
-    ballPath: fixedBallPath(homeKickoff.x, homeKickoff.y),
-    highlight: createHighlight(
-      EMatchEvent.FIRST_HALF_START,
-      "Tick 0: start hiep 1",
-      "home",
-      homeKickoff.userPlayerId,
-      homeKickoffPartner.userPlayerId,
-      null,
-    ),
-  });
-
-  addPass(statsMap, homeKickoff.userPlayerId, true);
-  pushEvent(
-    events,
-    EMatchEvent.PASS,
-    0,
-    homeTeam.id,
-    homeKickoff.userPlayerId,
-    homeKickoffPartner.userPlayerId,
-    {
-      label: "Tick 2: pass giao bong",
-    },
-  );
-  pushFrames({
-    count: 1,
-    tick: DEBUG_TICK_STEP,
-    minute: 0,
-    matchStep: "play",
-    phase: "first_half",
-    possession: "home",
-    ballOwner: homeKickoffPartner,
-    ballPath: fixedBallPath(homeKickoffPartner.anchors.x, homeKickoffPartner.anchors.y),
-    highlight: createHighlight(
-      EMatchEvent.PASS,
-      "Tick 2: pass giao bong",
-      "home",
-      homeKickoff.userPlayerId,
-      homeKickoffPartner.userPlayerId,
-      null,
-    ),
-  });
-
-  finalizeRatings(statsMap);
-  return {
-    timeline,
-    events,
-    playerStats: Array.from(statsMap.values()),
-    homeLineup: stripInternalLineup(homeLineup),
-    awayLineup: stripInternalLineup(awayLineup),
-    homeScore,
-    awayScore,
   };
 }
 
@@ -4160,388 +3947,6 @@ export function generateNextMatchTick(input: {
   };
 }
 
-function pushActionFrames(
-  pushFrames: (input: {
-    count: number;
-    minute: number;
-    matchStep: MatchStep;
-    phase: MatchSnapshot["phase"];
-    possession: Side;
-    ballOwner: InternalLineupPlayer;
-    ballPath: TrajectoryPoint[];
-    highlight: MatchSnapshot["highlight"];
-    activeSkill?: EPlayerSkill | null;
-    focusId?: number | null;
-    pressId?: number | null;
-  }) => void,
-  result: { action: ResolvedAction; ballPath: TrajectoryPoint[] },
-  phase: MatchSnapshot["phase"],
-  minute: number,
-) {
-  pushFrames({
-    count: FRAMES_PER_ACTION,
-    minute,
-    matchStep: "play",
-    phase,
-    possession: result.action.possession,
-    ballOwner: result.action.actor,
-    ballPath: result.ballPath,
-    highlight: createHighlight(
-      result.action.event,
-      result.action.label,
-      result.action.possession,
-      result.action.actor.userPlayerId,
-      result.action.partner?.userPlayerId ?? result.action.defender.userPlayerId,
-      result.action.skill,
-    ),
-    activeSkill: result.action.skill,
-    focusId: result.action.actor.userPlayerId,
-    pressId: result.action.defender.userPlayerId,
-  });
-}
-
-function playSimpleAction(input: {
-  minute: number;
-  homeTeam: SimulationTeamInput;
-  awayTeam: SimulationTeamInput;
-  homeLineup: InternalLineupPlayer[];
-  awayLineup: InternalLineupPlayer[];
-  homeScore: number;
-  awayScore: number;
-  statsMap: Map<number, SimulationPlayerStatsDraft>;
-  events: SimulationEventDraft[];
-  random: () => number;
-}) {
-  const possession: Side = input.random() > 0.5 ? "home" : "away";
-  const attacking = possession === "home" ? input.homeLineup : input.awayLineup;
-  const defending = possession === "home" ? input.awayLineup : input.homeLineup;
-  const attackingTeam = possession === "home" ? input.homeTeam : input.awayTeam;
-  const defendingTeam = possession === "home" ? input.awayTeam : input.homeTeam;
-  const actor = pickAttacker(attacking, input.random);
-  const partner = pickPartner(attacking, actor.userPlayerId, input.random);
-  const defender = pickDefender(defending, input.random);
-  const keeper = defending.find((p) => p.role === "GK") ?? defending[0];
-  const passBias = clamp((attackingTeam.passRatio ?? 50) / 100, 0.2, 0.85);
-  const shotBias = clamp((attackingTeam.shotRatio ?? 50) / 100, 0.2, 0.85);
-  const roll = input.random();
-  let homeScore = input.homeScore;
-  let awayScore = input.awayScore;
-  let action: ResolvedAction;
-
-  if (roll < 0.22 + passBias * 0.1) {
-    const receiver = partner ?? actor;
-    const completed =
-      actor.raw.stats.lowPass + actor.raw.stats.vision * 0.35 + input.random() * 25 >=
-      (defender.raw.stats.tackle + defender.raw.stats.speed * 0.2) * 0.72;
-    addPass(input.statsMap, actor.userPlayerId, completed);
-    if (!completed) {
-      addInterception(input.statsMap, defender.userPlayerId);
-      action = makeAction(
-        "block",
-        EMatchEvent.INTERCEPTION,
-        `${defender.shortName} cat duong chuyen`,
-        possession,
-        actor,
-        receiver,
-        defender,
-        keeper,
-        null,
-      );
-      pushEvent(
-        input.events,
-        EMatchEvent.INTERCEPTION,
-        input.minute,
-        defendingTeam.id,
-        defender.userPlayerId,
-        actor.userPlayerId,
-        { label: action.label },
-      );
-      return finishAction(input, action, homeScore, awayScore);
-    }
-    action = makeAction(
-      "pass",
-      EMatchEvent.PASS,
-      `${actor.shortName} chuyen bong`,
-      possession,
-      actor,
-      receiver,
-      defender,
-      keeper,
-      null,
-    );
-    pushEvent(
-      input.events,
-      EMatchEvent.PASS,
-      input.minute,
-      attackingTeam.id,
-      actor.userPlayerId,
-      receiver.userPlayerId,
-      { label: action.label },
-    );
-  } else if (roll < 0.5) {
-    const skill = getChargedSkill(actor, "dribble");
-    const activation = skill
-      ? resolveSkillActivation(skill, createSkillContext(actor, defender, keeper, input.random))
-      : null;
-    const success =
-      activation?.dribbleSuccess ??
-      actor.raw.stats.dribbling +
-        actor.raw.stats.balance * 0.25 +
-        (activation?.attackBonus ?? 0) +
-        input.random() * 24 >
-        defender.raw.stats.tackle +
-          defender.raw.stats.speed * 0.2 -
-          (activation?.defensePenalty ?? 0) +
-          4;
-
-    addDribble(input.statsMap, actor.userPlayerId, success);
-    if (!success) addTackle(input.statsMap, defender.userPlayerId);
-    action = makeAction(
-      success ? "pass" : "block",
-      skill ? EMatchEvent.SKILL_USED : EMatchEvent.DRIBBLE,
-      skill ? `${actor.shortName} dung ${getSkillLabel(skill)}` : `${actor.shortName} qua nguoi`,
-      possession,
-      actor,
-      success ? partner : null,
-      defender,
-      keeper,
-      skill,
-    );
-    if (skill)
-      pushSkillEvent(
-        input.events,
-        input.minute,
-        attackingTeam.id,
-        actor.userPlayerId,
-        defender.userPlayerId,
-        action,
-      );
-    consumeSkillCharge(actor, skill);
-    pushEvent(
-      input.events,
-      EMatchEvent.DRIBBLE,
-      input.minute,
-      attackingTeam.id,
-      actor.userPlayerId,
-      defender.userPlayerId,
-      {
-        label: action.label,
-        success,
-        skill,
-        skillLabel: action.skillLabel,
-      },
-    );
-  } else if (roll < 0.9 + shotBias * 0.08) {
-    addSkillCharge(actor, EPlayerSkill.SHOOT_THUNDER, 25);
-    addSkillCharge(actor, EPlayerSkill.KAISER_SHOT, 22);
-    const skill = getChargedSkill(actor, "shoot");
-    const activation = skill
-      ? resolveSkillActivation(skill, createSkillContext(actor, defender, keeper, input.random))
-      : null;
-    const shotSuccess =
-      actor.raw.stats.finish +
-        actor.raw.stats.dribbling * 0.3 +
-        (activation?.attackBonus ?? 0) +
-        input.random() * 30 >
-      defender.raw.stats.tackle * 0.45 +
-        keeper.raw.stats.gkKeeping +
-        keeper.raw.stats.gkReflex * 0.35 -
-        (activation?.defensePenalty ?? 0) +
-        10;
-
-    addShot(input.statsMap, actor.userPlayerId, shotSuccess);
-    if (skill)
-      pushSkillEvent(
-        input.events,
-        input.minute,
-        attackingTeam.id,
-        actor.userPlayerId,
-        keeper.userPlayerId,
-        makeAction(
-          "shoot",
-          EMatchEvent.SKILL_USED,
-          `${actor.shortName} dung ${getSkillLabel(skill)}`,
-          possession,
-          actor,
-          partner,
-          defender,
-          keeper,
-          skill,
-        ),
-      );
-    consumeSkillCharge(actor, skill);
-
-    if (
-      shotSuccess &&
-      input.random() >
-        (skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT ? 0.42 : 0.55)
-    ) {
-      if (possession === "home") homeScore += 1;
-      else awayScore += 1;
-      addGoal(input.statsMap, actor.userPlayerId, partner?.userPlayerId ?? null);
-      action = makeAction(
-        "goal",
-        EMatchEvent.GOAL,
-        `${actor.shortName} ghi ban!`,
-        possession,
-        actor,
-        partner,
-        defender,
-        keeper,
-        skill,
-      );
-      pushEvent(
-        input.events,
-        EMatchEvent.GOAL,
-        input.minute,
-        attackingTeam.id,
-        actor.userPlayerId,
-        partner?.userPlayerId ?? null,
-        {
-          label: action.label,
-          homeScore,
-          awayScore,
-          skill,
-          skillLabel: action.skillLabel,
-        },
-      );
-    } else if (input.random() > 0.5) {
-      action = makeAction(
-        "save",
-        EMatchEvent.GOALKEEPER_SAVE,
-        `${keeper.shortName} cuu thua`,
-        possession,
-        actor,
-        partner,
-        defender,
-        keeper,
-        skill,
-      );
-      pushEvent(
-        input.events,
-        EMatchEvent.GOALKEEPER_SAVE,
-        input.minute,
-        defendingTeam.id,
-        keeper.userPlayerId,
-        actor.userPlayerId,
-        {
-          label: action.label,
-          skill,
-          skillLabel: action.skillLabel,
-        },
-      );
-    } else {
-      addTackle(input.statsMap, defender.userPlayerId);
-      action = makeAction(
-        "block",
-        EMatchEvent.BLOCK,
-        `${defender.shortName} chan bong`,
-        possession,
-        actor,
-        partner,
-        defender,
-        keeper,
-        skill,
-      );
-      pushEvent(
-        input.events,
-        EMatchEvent.BLOCK,
-        input.minute,
-        defendingTeam.id,
-        defender.userPlayerId,
-        actor.userPlayerId,
-        {
-          label: action.label,
-          skill,
-          skillLabel: action.skillLabel,
-        },
-      );
-    }
-    pushEvent(
-      input.events,
-      EMatchEvent.SHOOT,
-      input.minute,
-      attackingTeam.id,
-      actor.userPlayerId,
-      null,
-      {
-        label: `${actor.shortName} sut`,
-        skill,
-        skillLabel: action.skillLabel,
-      },
-    );
-  } else {
-    const receiver = partner ?? actor;
-    addPass(input.statsMap, actor.userPlayerId, true);
-    action = makeAction(
-      "pass",
-      EMatchEvent.PASS,
-      `${actor.shortName} giu nhip va chuyen bong`,
-      possession,
-      actor,
-      receiver,
-      defender,
-      keeper,
-      null,
-    );
-    pushEvent(
-      input.events,
-      EMatchEvent.PASS,
-      input.minute,
-      attackingTeam.id,
-      actor.userPlayerId,
-      receiver.userPlayerId,
-      { label: action.label },
-    );
-  }
-
-  return finishAction(input, action, homeScore, awayScore);
-}
-
-function makeAction(
-  type: PlayActionType,
-  event: EMatchEvent,
-  label: string,
-  possession: Side,
-  actor: InternalLineupPlayer,
-  partner: InternalLineupPlayer | null,
-  defender: InternalLineupPlayer,
-  keeper: InternalLineupPlayer,
-  skill: EPlayerSkill | null,
-): ResolvedAction {
-  return {
-    type,
-    event,
-    label,
-    possession,
-    actor,
-    partner,
-    defender,
-    keeper,
-    isGoal: type === "goal",
-    skill,
-    skillLabel: skill ? getSkillLabel(skill) : null,
-  };
-}
-
-function finishAction(
-  input: {
-    homeLineup: InternalLineupPlayer[];
-    awayLineup: InternalLineupPlayer[];
-    statsMap: Map<number, SimulationPlayerStatsDraft>;
-    random: () => number;
-  },
-  action: ResolvedAction,
-  homeScore: number,
-  awayScore: number,
-) {
-  [...input.homeLineup, ...input.awayLineup].forEach((player) => {
-    const row = input.statsMap.get(player.userPlayerId);
-    if (row) row.minutesPlayed += 3;
-  });
-  return { action, ballPath: buildBallPath(action, input.random), homeScore, awayScore };
-}
-
 /**
  * Removes red-carded players and patches the shape (plan.md 1.1):
  * - keeper sent off: the centre back nearest the goal takes the gloves, and a
@@ -5486,391 +4891,6 @@ function serializeAttackingDecision(decision: AttackingDecision) {
   };
 }
 
-function resolveDebugPossessionTempoAction(input: {
-  previousTicks: ReadonlyArray<MatchHistoryFrame>;
-  latestEvent: EMatchEvent | null;
-  actor: InternalLineupPlayer;
-  attacking: InternalLineupPlayer[];
-  defending: InternalLineupPlayer[];
-  previousPositionState: PositionState;
-  ball: TrajectoryPoint;
-  nextTick: number;
-  possession: Side;
-  forceCombinationPass?: boolean;
-}): {
-  kind: PossessionTempoKind;
-  label: string;
-  ballTarget: TrajectoryPoint;
-  pressDefender: InternalLineupPlayer | null;
-} {
-  const teamTicks = countConsecutivePossessionTicks(input.previousTicks, input.possession);
-  const ownerTicks = countConsecutiveOwnerTicks(input.previousTicks, input.actor.userPlayerId);
-  const restartPass =
-    input.latestEvent === EMatchEvent.FIRST_HALF_START ||
-    input.latestEvent === EMatchEvent.SECOND_HALF_START;
-  const latestWasPass = input.latestEvent === EMatchEvent.PASS;
-  const pressure = evaluateBallPressure({
-    actor: input.actor,
-    defending: input.defending,
-    ball: input.ball,
-    possession: input.possession,
-    previousPositionState: input.previousPositionState,
-  });
-  const forwardSpace = evaluateForwardCarrySpace({
-    actor: input.actor,
-    defending: input.defending,
-    ball: input.ball,
-    possession: input.possession,
-    previousPositionState: input.previousPositionState,
-  });
-  const goalDistance = distanceToAttackingGoal(input.possession, input.ball);
-  const role = normalizeRole(input.actor.role);
-  const combinationWindow = evaluateAttackingCombinationWindow({
-    actor: input.actor,
-    attacking: input.attacking,
-    defending: input.defending,
-    ball: input.ball,
-    possession: input.possession,
-    previousPositionState: input.previousPositionState,
-  });
-  const passBias = getClampedPlayerAiTendency(input.actor, "passBias", 1, 0.45, 1.4);
-  const dribbleBias = getClampedPlayerAiTendency(input.actor, "dribbleBias", 1, 0.65, 1.75);
-  const flairBias = getClampedPlayerAiTendency(input.actor, "flairBias", 0, 0, 1);
-  const riskTaking = getClampedPlayerAiTendency(input.actor, "riskTaking", 0.5, 0, 1);
-  if (role === "GK") {
-    return {
-      kind: "pass",
-      label: "thu mon phat bong nhanh",
-      ballTarget: input.ball,
-      pressDefender: null,
-    };
-  }
-
-  const releaseRoll =
-    ((input.nextTick * 19 + input.actor.userPlayerId * 11 + teamTicks * 7) % 100) / 100;
-  const hasChargedShootSkill = Boolean(getChargedSkill(input.actor, "shoot"));
-  const inShotZone = goalDistance <= getRoleMaxShotDistance(role, hasChargedShootSkill) + 1.5;
-  const preferredFinishingDistance =
-    (role === "ST" ? 13.5 : role === "W" ? 15 : 14.5) + (hasChargedShootSkill ? 2.5 : 0);
-  const openGoalApproach =
-    !restartPass &&
-    goalDistance > preferredFinishingDistance + 1.5 &&
-    forwardSpace >= 0.46 &&
-    pressure.frontDistance >= 6 &&
-    pressure.frontNearbyCount <= 1;
-  const counterAttackWindow = teamTicks <= Math.max(5, Math.round(4 * TICKS_PER_SECOND));
-  const openForwardLane = forwardSpace >= 0.62 && pressure.frontDistance >= 9;
-  const openCarryWindowTicks = Math.max(3, Math.round(1.45 * TICKS_PER_SECOND));
-  const shouldKeepDrivingIntoSpace =
-    openForwardLane &&
-    ownerTicks < openCarryWindowTicks &&
-    goalDistance > preferredFinishingDistance + 4;
-  const chasedFromBehind = pressure.rearDistance <= 7 && pressure.frontDistance >= 8;
-  const counterAttackCarry =
-    !restartPass &&
-    ownerTicks >= 1 &&
-    pressure.frontNearbyCount <= 1 &&
-    ((!inShotZone && openForwardLane) ||
-      openGoalApproach ||
-      (counterAttackWindow && forwardSpace >= 0.48 && pressure.frontDistance >= 7.5));
-  const dribbleTrait = getDribbleTrait(input.actor);
-  const hasTakeOnSkill =
-    input.actor.raw.skills.includes(EPlayerSkill.DRIBBLE_MAGIC) ||
-    input.actor.raw.skills.includes(EPlayerSkill.LIGHTNING_DRIBBLE);
-  const takeOnRoleBonus = role === "W" || role === "ST" ? 0.13 : role === "CM" ? 0.08 : 0;
-  const pressureTakeOnWindow = pressure.distance >= 1.4 && pressure.distance <= 7.2;
-  const takeOnBias = clamp(
-    (dribbleTrait - 0.72) * 0.42 +
-      (hasTakeOnSkill ? 0.16 : 0) +
-      takeOnRoleBonus +
-      (dribbleBias - 1) * 0.2 +
-      flairBias * 0.12 +
-      (riskTaking - 0.5) * 0.08,
-    0,
-    0.56,
-  );
-  const mustSettle =
-    !restartPass &&
-    (teamTicks < MIN_TEAM_POSSESSION_TICKS ||
-      (latestWasPass && ownerTicks < MIN_OWNER_POSSESSION_TICKS && pressure.distance > 4.5));
-  const passScore = clamp(
-    (pressure.score * (inShotZone ? 0.24 : 0.42) +
-      clamp((ownerTicks - 1) / PASS_CADENCE_TICKS, 0, 0.32) +
-      clamp((goalDistance - 18) / 42, 0, inShotZone ? 0.06 : 0.18) +
-      (role === "CB" || role === "FB" ? 0.08 : 0) +
-      releaseRoll * (inShotZone ? 0.06 : 0.14) -
-      (inShotZone ? 0.18 : 0) -
-      (counterAttackCarry ? 0.28 : 0) -
-      (openGoalApproach ? 0.34 : 0) -
-      (chasedFromBehind ? 0.14 : 0) -
-      takeOnBias) *
-      passBias -
-      (dribbleBias - 1) * 0.08 -
-      flairBias * 0.05,
-    0,
-    1,
-  );
-  const carryScore = clamp(
-    (forwardSpace * 0.5 +
-      clamp((pressure.distance - 5) / 18, 0, 0.26) +
-      dribbleTrait * 0.18 +
-      (pressureTakeOnWindow ? 0.12 + takeOnBias : 0) +
-      (role === "W" || role === "ST" ? 0.12 : role === "CM" ? 0.08 : 0) +
-      (counterAttackCarry ? 0.28 : 0) +
-      (openGoalApproach ? 0.36 : 0) +
-      (chasedFromBehind ? 0.16 : 0) +
-      (latestWasPass ? 0.08 : 0)) *
-      dribbleBias +
-      flairBias * 0.07 +
-      (riskTaking - 0.5) * 0.06,
-    0,
-    1,
-  );
-  const forceTakeOn =
-    !restartPass &&
-    pressureTakeOnWindow &&
-    forwardSpace >= 0.2 &&
-    ownerTicks >= 1 &&
-    (hasTakeOnSkill || dribbleTrait >= 0.82 || dribbleBias >= 1.25) &&
-    (role === "W" || role === "ST" || role === "CM");
-  const pressureReleaseDistance = passBias < 0.8 && dribbleBias > 1.2 ? 2.8 : 3.8;
-  const passReleaseMargin = 0.12 + clamp((dribbleBias - 1) * 0.08, 0, 0.08);
-  const tightPassReleaseMargin = 0.2 + clamp((dribbleBias - 1) * 0.1, 0, 0.12);
-  const combinationRoll =
-    ((input.nextTick * 29 +
-      input.actor.userPlayerId * 13 +
-      Math.round(input.ball.x * 5) +
-      ownerTicks * 7) %
-      100) /
-    100;
-  const shouldCombineInAttack =
-    combinationWindow.score >= 0.54 &&
-    ownerTicks >= MIN_OWNER_POSSESSION_TICKS &&
-    !shouldKeepDrivingIntoSpace &&
-    (pressure.frontDistance <= 8.5 ||
-      ownerTicks >= Math.max(4, Math.round(1.75 * TICKS_PER_SECOND)) ||
-      combinationRoll <= combinationWindow.score * 0.72);
-  const shouldRelease =
-    restartPass ||
-    Boolean(input.forceCombinationPass) ||
-    shouldCombineInAttack ||
-    (!mustSettle &&
-      !forceTakeOn &&
-      !counterAttackCarry &&
-      !openGoalApproach &&
-      (pressure.frontDistance <= pressureReleaseDistance ||
-        (ownerTicks >= PASS_CADENCE_TICKS && !openForwardLane) ||
-        (!inShotZone && goalDistance <= 22 && pressure.frontDistance <= 7) ||
-        (!inShotZone && passScore > carryScore + passReleaseMargin) ||
-        (inShotZone &&
-          pressure.frontDistance <= 2.8 &&
-          passScore > carryScore + tightPassReleaseMargin)));
-
-  if (shouldRelease) {
-    return {
-      kind: "pass",
-      label: input.forceCombinationPass
-        ? "tiep tuc pha phoi hop nhanh"
-        : shouldCombineInAttack
-          ? combinationWindow.hasTriangle
-            ? "mo pha phoi hop tam giac"
-            : "bat tuong voi dong doi phia tren"
-          : pressure.frontDistance <= 3.8
-            ? "xa ap luc phia truoc bang duong chuyen"
-            : "tim duong chuyen",
-      ballTarget: input.ball,
-      pressDefender: null,
-    };
-  }
-
-  const pressDefender =
-    findNearestPlayer(
-      input.defending,
-      input.ball,
-      (player) => player.role !== "GK",
-      input.previousPositionState,
-    ) ??
-    input.defending[0] ??
-    null;
-  const roll = (input.nextTick + input.actor.userPlayerId + teamTicks + ownerTicks) % 4;
-
-  if (openGoalApproach) {
-    return {
-      kind: "carry",
-      label: "dan bong vao khoang trong de tien gan khung thanh",
-      ballTarget: carryBallTarget({
-        actor: input.actor,
-        defending: input.defending,
-        previousPositionState: input.previousPositionState,
-        ball: input.ball,
-        possession: input.possession,
-        nextTick: input.nextTick,
-      }),
-      pressDefender,
-    };
-  }
-
-  if (forceTakeOn || counterAttackCarry) {
-    return {
-      kind: "carry",
-      label: counterAttackCarry
-        ? chasedFromBehind
-          ? "thoat nguoi bam duoi va tang toc phan cong"
-          : "day bong vao khoang trong phia truoc"
-        : pressure.distance <= 3.2
-          ? "doi mat pressing va qua nguoi"
-          : "keo bong tan cong 1v1",
-      ballTarget: carryBallTarget({
-        actor: input.actor,
-        defending: input.defending,
-        previousPositionState: input.previousPositionState,
-        ball: input.ball,
-        possession: input.possession,
-        nextTick: input.nextTick,
-      }),
-      pressDefender,
-    };
-  }
-
-  if (pressure.distance < 6 && forwardSpace < 0.42 && !forceTakeOn) {
-    return {
-      kind: "reposition",
-      label: "che bong doi goc thoat pressing",
-      ballTarget: repositionBallTarget({
-        actor: input.actor,
-        ball: input.ball,
-        possession: input.possession,
-        nextTick: input.nextTick,
-      }),
-      pressDefender,
-    };
-  }
-
-  if (forwardSpace >= 0.36 || roll <= 1) {
-    return {
-      kind: "carry",
-      label: forwardSpace >= 0.58 ? "tang toc dan bong len" : "keo bong giu nhip",
-      ballTarget: carryBallTarget({
-        actor: input.actor,
-        defending: input.defending,
-        previousPositionState: input.previousPositionState,
-        ball: input.ball,
-        possession: input.possession,
-        nextTick: input.nextTick,
-      }),
-      pressDefender,
-    };
-  }
-
-  if (roll === 2) {
-    return {
-      kind: "hold",
-      label: "giu bong cho doi hinh len",
-      ballTarget: settleBallNearOwner(input.actor, input.ball, 0.18),
-      pressDefender,
-    };
-  }
-
-  return {
-    kind: "reposition",
-    label: "doi nhip va tim goc chuyen",
-    ballTarget: repositionBallTarget({
-      actor: input.actor,
-      ball: input.ball,
-      possession: input.possession,
-      nextTick: input.nextTick,
-    }),
-    pressDefender,
-  };
-}
-
-function evaluateAttackingCombinationWindow(input: {
-  actor: InternalLineupPlayer;
-  attacking: InternalLineupPlayer[];
-  defending: InternalLineupPlayer[];
-  ball: TrajectoryPoint;
-  possession: Side;
-  previousPositionState: PositionState;
-}) {
-  const actorRole = normalizeRole(input.actor.role);
-  const finalThird = isFinalThird(input.possession, input.ball.y);
-  const attackProgress = getAttackingProgress(input.possession, input.ball);
-  if (attackProgress < 54 || (actorRole !== "ST" && actorRole !== "W" && actorRole !== "CM")) {
-    return { score: 0, hasTriangle: false };
-  }
-
-  const direction = attackDirection(input.possession);
-  const candidates = input.attacking
-    .filter((player) => {
-      if (player.userPlayerId === input.actor.userPlayerId) return false;
-      const role = normalizeRole(player.role);
-      return role === "ST" || role === "W" || role === "CM";
-    })
-    .map((player) => {
-      const role = normalizeRole(player.role);
-      const position = getPlayerPosition(input.previousPositionState, player);
-      const passDistance = distance(input.ball, position);
-      const forwardProgress = (position.y - input.ball.y) * direction;
-      const lane = evaluatePassLane({
-        from: input.ball,
-        to: position,
-        defending: input.defending,
-        previousPositionState: input.previousPositionState,
-      });
-      const offside = evaluateOffside({
-        receiver: player,
-        receiverPosition: position,
-        ball: input.ball,
-        defending: input.defending,
-        possession: input.possession,
-        previousPositionState: input.previousPositionState,
-      });
-      const frontPair =
-        (actorRole === "ST" || actorRole === "W") && (role === "ST" || role === "W");
-      const distanceFit = clamp(1 - Math.abs(passDistance - 12) / 16, 0, 1);
-      const forwardFit = clamp((forwardProgress + 8) / 18, 0, 1);
-
-      return {
-        player,
-        position,
-        passDistance,
-        offside,
-        score: offside.isOffside
-          ? 0
-          : clamp(
-              lane.score * 0.32 +
-                distanceFit * 0.28 +
-                forwardFit * 0.14 +
-                (frontPair ? 0.2 : 0.08) +
-                (finalThird ? 0.12 : 0),
-              0,
-              1,
-            ),
-      };
-    })
-    .filter((item) => item.passDistance >= 4.5 && item.passDistance <= 27)
-    .sort((left, right) => right.score - left.score);
-  const wallOption = candidates[0] ?? null;
-  if (!wallOption) {
-    return { score: 0, hasTriangle: false };
-  }
-
-  const thirdRunner = candidates.find((item) => {
-    if (item.player.userPlayerId === wallOption.player.userPlayerId) return false;
-    const wallToThird = distance(wallOption.position, item.position);
-    const triangleArea = Math.abs(
-      (wallOption.position.x - input.ball.x) * (item.position.y - input.ball.y) -
-        (wallOption.position.y - input.ball.y) * (item.position.x - input.ball.x),
-    );
-    return wallToThird >= 7 && wallToThird <= 29 && triangleArea >= 22 && !item.offside.isOffside;
-  });
-
-  return {
-    score: clamp(wallOption.score + (thirdRunner ? 0.16 : 0), 0, 1),
-    hasTriangle: Boolean(thirdRunner),
-  };
-}
-
 function getActiveMatchCombination(
   latestTick: MatchSnapshot,
   actor: InternalLineupPlayer,
@@ -5981,18 +5001,6 @@ function countConsecutivePossessionTicks(
   return count;
 }
 
-function countConsecutiveOwnerTicks(
-  previousTicks: ReadonlyArray<MatchHistoryFrame>,
-  ownerId: number,
-) {
-  let count = 0;
-  for (let index = previousTicks.length - 1; index >= 0; index -= 1) {
-    if (Number(previousTicks[index]?.ball?.ownerPlayerId) !== ownerId) break;
-    count += 1;
-  }
-  return count;
-}
-
 function settleBallNearOwner(
   actor: InternalLineupPlayer,
   ball: TrajectoryPoint,
@@ -6002,101 +5010,6 @@ function settleBallNearOwner(
     x: clamp(lerp(ball.x, actor.anchors.x, ownerPull), 5, 95),
     y: clamp(lerp(ball.y, actor.anchors.y, ownerPull), 5, 95),
   };
-}
-
-function getActionIntentVariant(
-  tick: number,
-  playerId: number,
-  variants: number,
-  holdSeconds: number,
-) {
-  const ticksPerIntent = Math.max(1, Math.round(holdSeconds * TICKS_PER_SECOND));
-  const stagger = Math.abs(playerId * 11) % ticksPerIntent;
-  const intentEpoch = Math.floor((Math.max(0, tick) + stagger) / ticksPerIntent);
-  return Math.abs(intentEpoch + playerId * 13) % Math.max(1, variants);
-}
-
-function carryBallTarget(input: {
-  actor: InternalLineupPlayer;
-  defending: InternalLineupPlayer[];
-  previousPositionState: PositionState;
-  ball: TrajectoryPoint;
-  possession: Side;
-  nextTick: number;
-}): TrajectoryPoint {
-  const direction = attackDirection(input.possession);
-  const role = normalizeRole(input.actor.role);
-  const wideLaneX = getWideLaneX(input.actor);
-  const halfSpaceX = wideLaneX < 50 ? 30 : 70;
-  const nearTouchline = input.ball.x <= 12 || input.ball.x >= 88;
-  const finalThird = isFinalThird(input.possession, input.ball.y);
-  const openLane = evaluateForwardCarryLane({
-    actor: input.actor,
-    defending: input.defending,
-    ball: input.ball,
-    possession: input.possession,
-    previousPositionState: input.previousPositionState,
-  });
-  const wobble =
-    (getActionIntentVariant(input.nextTick, input.actor.userPlayerId, 5, 1.2) - 2) * 0.5;
-
-  if (openLane.score >= 0.58) {
-    return moveToward(
-      input.ball,
-      {
-        x: clamp(openLane.target.x + wobble * 0.35, 6, 94),
-        y: openLane.target.y,
-      },
-      PLAYER_SPEED_UNITS_PER_TICK.run * (openLane.score >= 0.78 ? 1.12 : 1),
-    );
-  }
-
-  if (role === "FB" || role === "W") {
-    const variant = getActionIntentVariant(input.nextTick, input.actor.userPlayerId, 4, 1.6);
-    const touchlineOverrun =
-      nearTouchline &&
-      getActionIntentVariant(input.nextTick, input.actor.userPlayerId, 7, 2.2) === 0;
-    const shouldCutInside = nearTouchline || role === "W" || variant <= 1;
-    const desiredX = shouldCutInside
-      ? touchlineOverrun
-        ? input.ball.x < 50
-          ? -2.5
-          : 102.5
-        : lerp(input.ball.x, halfSpaceX, finalThird ? 0.55 : 0.72)
-      : lerp(input.ball.x, wideLaneX, 0.2);
-    const desired = {
-      x: clamp(desiredX + wobble, touchlineOverrun ? -4 : 7, touchlineOverrun ? 104 : 93),
-      y: clamp(input.ball.y + direction * (finalThird ? 4.5 : 7), 6, 94),
-    };
-
-    return touchlineOverrun
-      ? moveTowardLoose(input.ball, desired, PLAYER_SPEED_UNITS_PER_TICK.run * 1.2)
-      : moveToward(input.ball, desired, PLAYER_SPEED_UNITS_PER_TICK.run);
-  }
-
-  const desired = {
-    x: clamp(input.ball.x + clamp((50 - input.ball.x) * 0.08, -2.5, 2.5) + wobble, 6, 94),
-    y: clamp(input.ball.y + direction * 7, 6, 94),
-  };
-
-  return moveToward(input.ball, desired, PLAYER_SPEED_UNITS_PER_TICK.run);
-}
-
-function repositionBallTarget(input: {
-  actor: InternalLineupPlayer;
-  ball: TrajectoryPoint;
-  possession: Side;
-  nextTick: number;
-}): TrajectoryPoint {
-  const direction = attackDirection(input.possession);
-  const sideStep =
-    getActionIntentVariant(input.nextTick, input.actor.userPlayerId, 2, 1.4) === 0 ? -3 : 3;
-  const desired = {
-    x: clamp(lerp(input.ball.x, input.actor.anchors.x, 0.24) + sideStep, 7, 93),
-    y: clamp(lerp(input.ball.y, input.actor.anchors.y + direction * 4, 0.2), 7, 93),
-  };
-
-  return moveToward(input.ball, desired, PLAYER_SPEED_UNITS_PER_TICK.support);
 }
 
 function getAttackingProgress(possession: Side, ball: TrajectoryPoint) {
@@ -6863,7 +5776,6 @@ function resolveEagleEyePassAction(input: {
   nextTick: number;
   possession: Side;
 }) {
-  const direction = attackDirection(input.possession);
   type EagleEyePassCandidate = {
     player: InternalLineupPlayer;
     ballTarget: TrajectoryPoint;
@@ -8309,7 +7221,6 @@ function evaluateOffside(input: {
   distanceToLine: number;
   lineInfo: OffsideLineInfo;
 } {
-  const direction = attackDirection(input.possession);
   const lineInfo = getOffsideLine(
     input.possession,
     input.defending,
@@ -9653,27 +8564,6 @@ function resolveDebugShotAction(
       goalkeeperTarget: keeperAction.target,
     },
   };
-}
-
-export const SKILL_CHARGE_BALANCE = Object.freeze({
-  /** Passive build-up of shooting skills (charge points per second, ≈ a third of a match to fill). */
-  passiveShootChargePerSecond: 1.2,
-  /** Passive build-up of Tank Tackle; committed tackles add 25 more each. */
-  // logic.md 8.5 TT1: a tank is ready about every 80 s of the 5-minute match.
-  passiveTackleChargePerSecond: 1.2,
-  /** Forward progress (pitch units) that makes a short pass worth an Eagle Eye. */
-  eagleEyeMinProgress: 12,
-});
-
-function isEagleEyeWorthyPass(input: {
-  passStyle: PassStyle;
-  from: TrajectoryPoint;
-  to: TrajectoryPoint;
-  possession: Side;
-}) {
-  if (["through", "long", "switch", "lob", "cross"].includes(input.passStyle)) return true;
-  const progress = (input.to.y - input.from.y) * attackDirection(input.possession);
-  return progress >= SKILL_CHARGE_BALANCE.eagleEyeMinProgress;
 }
 
 /** logic.md 8.3 KS1–KS4: when a shooting skill fires and what it does. */
@@ -12554,61 +11444,6 @@ function moveToward(
   };
 }
 
-function moveTowardLoose(
-  from: TrajectoryPoint,
-  to: TrajectoryPoint,
-  maxDistance: number,
-): TrajectoryPoint {
-  const totalDistance = distance(from, to);
-  if (totalDistance <= maxDistance || totalDistance <= 0) {
-    return { x: clamp(to.x, -6, 106), y: clamp(to.y, -6, 106) };
-  }
-
-  const ratio = maxDistance / totalDistance;
-  return {
-    x: clamp(lerp(from.x, to.x, ratio), -6, 106),
-    y: clamp(lerp(from.y, to.y, ratio), -6, 106),
-  };
-}
-
-function movePlayerForTick(input: {
-  current: TrajectoryPoint;
-  target: TrajectoryPoint;
-  maxDistance: number;
-  intent: PlayerMoveIntent;
-}): { x: number; y: number; move: PlayerMotion } {
-  const target = {
-    x: clamp(input.target.x, 0, 100),
-    y: clamp(input.target.y, 0, 100),
-  };
-  const current = {
-    x: clamp(input.current.x, 0, 100),
-    y: clamp(input.current.y, 0, 100),
-  };
-  const next = moveToward(current, target, Math.max(0, input.maxDistance));
-  const dx = target.x - current.x;
-  const dy = target.y - current.y;
-  const length = Math.hypot(dx, dy);
-  const directionX = length > 0 ? Number((dx / length).toFixed(4)) : 0;
-  const directionY = length > 0 ? Number((dy / length).toFixed(4)) : 0;
-
-  return {
-    x: next.x,
-    y: next.y,
-    move: {
-      fromX: current.x,
-      fromY: current.y,
-      toX: next.x,
-      toY: next.y,
-      intent: input.intent,
-      directionX,
-      directionY,
-      targetX: target.x,
-      targetY: target.y,
-    },
-  };
-}
-
 function createPlayerMotion(input: {
   current: TrajectoryPoint;
   next: TrajectoryPoint;
@@ -12766,19 +11601,6 @@ function evaluateForwardCarryLane(input: {
       score: 0,
     }
   );
-}
-
-function getDribbleTrait(player: InternalLineupPlayer) {
-  const dribbleBias = getClampedPlayerAiTendency(player, "dribbleBias", 1, 0.65, 1.75);
-  const flairBias = getClampedPlayerAiTendency(player, "flairBias", 0, 0, 1);
-  const base =
-    (player.raw.stats.dribbling * 0.42 +
-      player.raw.stats.speed * 0.26 +
-      player.raw.stats.acceleration * 0.22 +
-      player.raw.stats.balance * 0.1) /
-    100;
-
-  return clamp(base * dribbleBias + flairBias * 0.08, 0, 1.35);
 }
 
 function evaluateDribbleDuelContext(input: {
@@ -15311,88 +14133,12 @@ function createSkillContext(
   };
 }
 
-function buildBallPath(action: ResolvedAction, random: () => number): TrajectoryPoint[] {
-  const actorPos = { x: action.actor.anchors.x, y: action.actor.anchors.y };
-  const goalY = action.possession === "home" ? 14 : 86;
-
-  if (action.skill === EPlayerSkill.SHOOT_THUNDER) {
-    return buildThunderShotTrajectory(
-      actorPos.x,
-      actorPos.y,
-      goalY,
-      action.possession,
-      FRAMES_PER_ACTION,
-      random,
-    ).slice(1);
-  }
-  if (action.skill === EPlayerSkill.KAISER_SHOT) {
-    return pathBetween(actorPos, {
-      x: 50,
-      y: action.possession === "home" ? 8 : 92,
-    });
-  }
-  if (action.skill === EPlayerSkill.DRIBBLE_MAGIC) {
-    const target = action.partner?.anchors ?? {
-      x: clamp(actorPos.x + (random() > 0.5 ? 12 : -12), 8, 92),
-      y: clamp(actorPos.y + (action.possession === "home" ? -12 : 12), 8, 92),
-    };
-    return buildMagicDribbleTrajectory(
-      actorPos.x,
-      actorPos.y,
-      target.x,
-      target.y,
-      FRAMES_PER_ACTION,
-      random,
-    ).slice(1);
-  }
-  if (action.skill === EPlayerSkill.LIGHTNING_DRIBBLE) {
-    const target = action.partner?.anchors ?? {
-      x: clamp(actorPos.x + (random() > 0.5 ? 14 : -14), 8, 92),
-      y: clamp(actorPos.y + (action.possession === "home" ? -15 : 15), 8, 92),
-    };
-    return buildLightningDribbleTrajectory(
-      actorPos.x,
-      actorPos.y,
-      target.x,
-      target.y,
-      FRAMES_PER_ACTION,
-      random,
-    ).slice(1);
-  }
-  if (action.type === "pass" && action.partner) {
-    return pathBetween(actorPos, action.partner.anchors);
-  }
-  if (
-    action.type === "goal" ||
-    action.type === "save" ||
-    action.type === "block" ||
-    action.type === "shoot"
-  ) {
-    const stopY = action.type === "goal" ? goalY : lerp(actorPos.y, goalY, 0.72);
-    const stopX =
-      action.type === "block"
-        ? lerp(actorPos.x, action.defender.anchors.x, 0.75)
-        : action.type === "save"
-          ? lerp(actorPos.x, 50, 0.7)
-          : lerp(actorPos.x, 50, 0.88);
-    return pathBetween(actorPos, { x: stopX, y: stopY });
-  }
-  return pathBetween(actorPos, {
-    x: actorPos.x,
-    y: actorPos.y + (action.possession === "home" ? -7 : 7),
-  });
-}
-
 function pathBetween(from: TrajectoryPoint, to: TrajectoryPoint): TrajectoryPoint[] {
   return Array.from({ length: FRAMES_PER_ACTION }, (_, index) => {
     const progress = (index + 1) / FRAMES_PER_ACTION;
     const t = progress * progress * (3 - 2 * progress);
     return { x: clamp(lerp(from.x, to.x, t), 4, 96), y: clamp(lerp(from.y, to.y, t), 4, 96) };
   });
-}
-
-function buildKickoffPath(player: InternalLineupPlayer): TrajectoryPoint[] {
-  return pathBetween({ x: 50, y: 50 }, { x: player.anchors.x, y: player.anchors.y });
 }
 
 function fixedBallPath(x: number, y: number): TrajectoryPoint[] {
@@ -16593,10 +15339,6 @@ function projectPlayers(input: {
       target = hasBall ? { x: input.ball.x, y: input.ball.y } : { x: player.x, y: player.y };
       intent = hasBall ? "kickoff" : "anchor";
       aiState = hasBall ? "DRIBBLE" : "HOLD_POSITION";
-    } else if (input.matchStep === "goal_reset") {
-      target = { x: player.x, y: player.y };
-      intent = "anchor";
-      aiState = "HOLD_POSITION";
     } else if (input.matchStep === "goal_celebration") {
       const role = normalizeRole(player.role);
       if (onAttack && role !== "GK") {
@@ -17412,181 +16154,6 @@ function normalizeRunTimingState(state: PlayerAIState): RunTimingState {
   return "STAY_ONSIDE";
 }
 
-function getAttackingTarget(
-  player: InternalLineupPlayer,
-  ball: TrajectoryPoint,
-): { target: TrajectoryPoint; intent: PlayerMoveIntent } {
-  const role = normalizeRole(player.role);
-  const direction = attackDirection(player.side);
-  const sameFlank = isSameFlank(player.anchors.x, ball.x);
-
-  if (role === "GK") {
-    return {
-      target: {
-        x: clamp(lerp(player.anchors.x, ball.x, 0.1), 42, 58),
-        y: ownGoalY(player.side) - direction * 4,
-      },
-      intent: "anchor",
-    };
-  }
-
-  if (role === "CB") {
-    return {
-      target: {
-        x: clamp(lerp(player.anchors.x, ball.x, 0.12), player.anchors.x - 8, player.anchors.x + 8),
-        y: clamp(player.anchors.y + direction * 8, 18, 82),
-      },
-      intent: "cover",
-    };
-  }
-
-  if (role === "FB") {
-    return {
-      target: {
-        x: clamp(
-          player.anchors.x +
-            (sameFlank ? (player.anchors.x < 50 ? -2 : 2) : (50 - player.anchors.x) * 0.16),
-          8,
-          92,
-        ),
-        y: clamp(player.anchors.y + direction * (sameFlank ? 18 : 8), 14, 86),
-      },
-      intent: sameFlank ? "overlap" : "support",
-    };
-  }
-
-  if (role === "CM") {
-    return {
-      target: {
-        x: clamp(lerp(player.anchors.x, ball.x, 0.34), 24, 76),
-        y: clamp(lerp(player.anchors.y, ball.y - direction * 8, 0.34), 22, 78),
-      },
-      intent: "support",
-    };
-  }
-
-  if (role === "W") {
-    const wideX = getWideLaneX(player);
-    return {
-      target: {
-        x: clamp(sameFlank ? wideX : lerp(wideX, 50, 0.18), 8, 92),
-        y: clamp(sameFlank ? ball.y + direction * 13 : ball.y + direction * 18, 8, 92),
-      },
-      intent: sameFlank ? "run" : "support",
-    };
-  }
-
-  return {
-    target: {
-      x: clamp(lerp(player.anchors.x, ball.x, 0.28), 34, 66),
-      y: clamp(
-        direction < 0
-          ? Math.min(player.anchors.y, ball.y + direction * 16)
-          : Math.max(player.anchors.y, ball.y + direction * 16),
-        7,
-        93,
-      ),
-    },
-    intent: "run",
-  };
-}
-
-function getDefensiveTarget(
-  player: InternalLineupPlayer,
-  ball: TrajectoryPoint,
-): { target: TrajectoryPoint; intent: PlayerMoveIntent } {
-  const role = normalizeRole(player.role);
-  const direction = attackDirection(player.side);
-  const ownY = ownGoalY(player.side);
-  const danger = dangerLevel(player.side, ball.y);
-  const sameFlank = isSameFlank(player.anchors.x, ball.x);
-
-  if (role === "GK") {
-    return {
-      target: {
-        x: clamp(lerp(50, ball.x, danger > 0.55 ? 0.28 : 0.16), 37, 63),
-        y: clamp(ownY - direction * (danger > 0.62 ? 4 : 2), 8, 92),
-      },
-      intent: "chase",
-    };
-  }
-
-  if (role === "CB") {
-    return {
-      target: {
-        x: clamp(lerp(player.anchors.x, ball.x, sameFlank ? 0.32 : 0.18), 25, 75),
-        y: clamp(
-          lerp(player.anchors.y, ball.y + direction * 13, danger > 0.55 ? 0.42 : 0.24),
-          14,
-          86,
-        ),
-      },
-      intent: "cover",
-    };
-  }
-
-  if (role === "FB") {
-    return {
-      target: {
-        x: clamp(
-          sameFlank
-            ? lerp(player.anchors.x, ball.x, 0.42)
-            : player.anchors.x + (50 - player.anchors.x) * 0.16,
-          7,
-          93,
-        ),
-        y: clamp(lerp(player.anchors.y, ball.y + direction * 10, sameFlank ? 0.36 : 0.18), 12, 88),
-      },
-      intent: sameFlank ? "mark" : "cover",
-    };
-  }
-
-  if (role === "CM") {
-    return {
-      target: {
-        x: clamp(lerp(player.anchors.x, ball.x, 0.36), 22, 78),
-        y: clamp(lerp(player.anchors.y, ball.y + direction * 8, 0.34), 18, 82),
-      },
-      intent: "mark",
-    };
-  }
-
-  if (role === "W") {
-    const wideX = getWideLaneX(player);
-    return {
-      target: {
-        x: clamp(sameFlank ? lerp(wideX, ball.x, 0.28) : lerp(wideX, 50, 0.2), 8, 92),
-        y: clamp(player.anchors.y - direction * 10, 16, 84),
-      },
-      intent: sameFlank ? "mark" : "cover",
-    };
-  }
-
-  return {
-    target: {
-      x: clamp(lerp(player.anchors.x, ball.x, 0.22), 32, 68),
-      y: clamp(player.anchors.y - direction * 7, 16, 84),
-    },
-    intent: "cover",
-  };
-}
-
-function getPressTarget(player: InternalLineupPlayer, ball: TrajectoryPoint): TrajectoryPoint {
-  const role = normalizeRole(player.role);
-  if (role === "GK") {
-    return {
-      x: clamp(lerp(player.anchors.x, ball.x, 0.24), 35, 65),
-      y: ownGoalY(player.side) - attackDirection(player.side) * 4,
-    };
-  }
-
-  const maxStep = role === "CB" ? 18 : role === "FB" ? 22 : 26;
-  return {
-    x: clamp(ball.x, player.anchors.x - maxStep, player.anchors.x + maxStep),
-    y: clamp(ball.y, player.anchors.y - maxStep, player.anchors.y + maxStep),
-  };
-}
-
 const MOVEMENT_URGENCY_BALANCE = Object.freeze({
   /** Out-of-position players jog rather than stroll back into shape. */
   jogDistance: 4,
@@ -17862,29 +16429,6 @@ function getMovementDeltaScale(input: {
   return input.isUrgentSupport ? URGENT_SUPPORT_MULTIPLIER : 1;
 }
 
-function getRoleMoveFactor(player: InternalLineupPlayer, intent: PlayerMoveIntent): number {
-  const role = normalizeRole(player.role);
-  const athletic = clamp(
-    (player.raw.stats.speed + player.raw.stats.acceleration) / 220,
-    0.45,
-    1.05,
-  );
-  const roleMultiplier =
-    role === "GK"
-      ? 0.52
-      : role === "CB"
-        ? 0.84
-        : role === "FB"
-          ? 1.02
-          : role === "CM"
-            ? 0.98
-            : role === "W"
-              ? 1.14
-              : 1.08;
-  const intentSpeed = PLAYER_SPEED_UNITS_PER_TICK[intent] ?? PLAYER_SPEED_UNITS_PER_TICK.anchor;
-  return clamp(intentSpeed * roleMultiplier * athletic, 0.5, 8.2);
-}
-
 function normalizeRole(role: string): "GK" | "CB" | "FB" | "DM" | "CM" | "W" | "ST" {
   return toCoreMatchRole(role);
 }
@@ -17895,10 +16439,6 @@ function attackDirection(side: Side) {
 
 function ownGoalY(side: Side) {
   return side === "home" ? 92 : 8;
-}
-
-function dangerLevel(side: Side, ballY: number) {
-  return side === "home" ? clamp((ballY - 50) / 42, 0, 1) : clamp((50 - ballY) / 42, 0, 1);
 }
 
 function isSameFlank(playerX: number, ballX: number) {
@@ -18485,132 +17025,6 @@ function playerFitScore(player: SimulationRosterPlayer, slot: FormationSlot): nu
   );
 }
 
-function pickAttacker(lineup: InternalLineupPlayer[], random: () => number) {
-  const pool = lineup.filter((player) => player.role !== "GK");
-  const weighted = pool.flatMap((player) => {
-    const weight =
-      player.role.includes("ST") || player.role.includes("W")
-        ? 3
-        : player.role.includes("M")
-          ? 2
-          : 1;
-    return Array.from({ length: weight }, () => player);
-  });
-  return weighted[Math.floor(random() * weighted.length)] ?? pool[0] ?? lineup[0];
-}
-
-function pickPartner(lineup: InternalLineupPlayer[], excludeId: number, random: () => number) {
-  const pool = lineup.filter((player) => player.userPlayerId !== excludeId && player.role !== "GK");
-  return pool[Math.floor(random() * pool.length)] ?? null;
-}
-
-function pickDefender(lineup: InternalLineupPlayer[], random: () => number) {
-  const pool = lineup.filter((player) => player.role !== "GK");
-  const weighted = pool.flatMap((player) =>
-    Array.from(
-      { length: player.role.includes("B") || player.role.includes("CB") ? 3 : 1 },
-      () => player,
-    ),
-  );
-  return weighted[Math.floor(random() * weighted.length)] ?? lineup[0];
-}
-
-function createEmptyStats(playerId: number): SimulationPlayerStatsDraft {
-  return {
-    playerId,
-    goals: 0,
-    assists: 0,
-    yellowCards: 0,
-    redCards: 0,
-    passes: 0,
-    passAccuracy: 0,
-    tackles: 0,
-    tackleAccuracy: 0,
-    interceptions: 0,
-    minutesPlayed: 0,
-    shots: 0,
-    shotAccuracy: 0,
-    dribbles: 0,
-    dribbleAccuracy: 0,
-    foulsCommitted: 0,
-    foulsSuffered: 0,
-    offsides: 0,
-    rating: 6,
-  };
-}
-
-function addPass(stats: Map<number, SimulationPlayerStatsDraft>, id: number, ok: boolean) {
-  const row = stats.get(id);
-  if (row) {
-    row.passes += 1;
-    row.passAccuracy += ok ? 1 : 0;
-  }
-}
-
-function addShot(stats: Map<number, SimulationPlayerStatsDraft>, id: number, ok: boolean) {
-  const row = stats.get(id);
-  if (row) {
-    row.shots += 1;
-    row.shotAccuracy += ok ? 1 : 0;
-  }
-}
-
-function addGoal(
-  stats: Map<number, SimulationPlayerStatsDraft>,
-  scorerId: number,
-  assistId: number | null,
-) {
-  const scorer = stats.get(scorerId);
-  if (scorer) scorer.goals += 1;
-  if (assistId) {
-    const assist = stats.get(assistId);
-    if (assist) assist.assists += 1;
-  }
-}
-
-function addTackle(stats: Map<number, SimulationPlayerStatsDraft>, id: number) {
-  const row = stats.get(id);
-  if (row) {
-    row.tackles += 1;
-    row.tackleAccuracy += 1;
-  }
-}
-
-function addInterception(stats: Map<number, SimulationPlayerStatsDraft>, id: number) {
-  const row = stats.get(id);
-  if (row) row.interceptions += 1;
-}
-
-function addDribble(stats: Map<number, SimulationPlayerStatsDraft>, id: number, ok: boolean) {
-  const row = stats.get(id);
-  if (row) {
-    row.dribbles += 1;
-    row.dribbleAccuracy += ok ? 1 : 0;
-  }
-}
-
-function finalizeRatings(stats: Map<number, SimulationPlayerStatsDraft>) {
-  stats.forEach((row) => {
-    row.minutesPlayed = Math.min(90, row.minutesPlayed);
-    row.rating = Number(
-      Math.max(
-        5.8,
-        Math.min(
-          10,
-          6 +
-            row.goals * 1.4 +
-            row.assists * 0.8 +
-            row.passAccuracy * 0.04 +
-            row.shotAccuracy * 0.12 +
-            row.dribbleAccuracy * 0.08 +
-            row.tackleAccuracy * 0.07 +
-            row.interceptions * 0.06,
-        ),
-      ).toFixed(2),
-    );
-  });
-}
-
 function createHighlight(
   event: EMatchEvent | null,
   label: string,
@@ -18638,33 +17052,6 @@ function createHighlight(
   };
 }
 
-function pushSkillEvent(
-  events: SimulationEventDraft[],
-  minute: number,
-  teamId: number,
-  actorPlayerId: number,
-  secondaryPlayerId: number | null,
-  action: ResolvedAction,
-) {
-  pushEvent(events, EMatchEvent.SKILL_USED, minute, teamId, actorPlayerId, secondaryPlayerId, {
-    label: action.label,
-    skill: action.skill,
-    skillLabel: action.skillLabel,
-  });
-}
-
-function pushEvent(
-  events: SimulationEventDraft[],
-  event: EMatchEvent,
-  minute: number,
-  teamId: number | null,
-  actorPlayerId: number | null,
-  secondaryPlayerId: number | null,
-  payload: Record<string, unknown> | null,
-) {
-  events.push({ event, minute, teamId, actorPlayerId, secondaryPlayerId, payload });
-}
-
 function shortenName(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length <= 1) return name;
@@ -18679,11 +17066,3 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, Number(value.toFixed(2))));
 }
 
-function createSeededRandom(seed: number) {
-  let value = seed % 2147483647;
-  if (value <= 0) value += 2147483646;
-  return () => {
-    value = (value * 16807) % 2147483647;
-    return (value - 1) / 2147483646;
-  };
-}

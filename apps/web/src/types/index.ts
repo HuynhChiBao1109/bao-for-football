@@ -660,7 +660,6 @@ export type MatchSnapshot = {
     | 'first_half_start'
     | 'play'
     | 'goal_celebration'
-    | 'goal_reset'
     | 'half_time'
     | 'second_half_start'
     | 'full_time';
