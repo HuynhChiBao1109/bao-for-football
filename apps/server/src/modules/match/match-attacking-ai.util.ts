@@ -3382,6 +3382,11 @@ export function getPlayerStyleOptionTerm(situation: AttackingSituation, option: 
             receiver.stats.balance * 0.2,
         );
         term += balance.targetManAerial * strength * aerial;
+      } else if (
+        receiver.playStyle === "fox_in_the_box" &&
+        metersBetween(option.target, situation.goal) <= balance.foxBoxMeters
+      ) {
+        term += balance.foxBoxDelivery * strength * playerStyleQuality(receiver.stats.attackAwareness);
       } else if (receiver.playStyle === "goal_poacher" && (style === "through" || style === "lob")) {
         term += balance.poacherThrough * strength * playerStyleQuality(receiver.stats.speed);
       } else if (receiver.playStyle === "build_up" && normalizeRole(carrier.role) === "GK") {
@@ -3397,6 +3402,15 @@ export function getPlayerStyleOptionTerm(situation: AttackingSituation, option: 
     metersBetween(carrier.position, situation.goal) <= balance.foxBoxMeters
   ) {
     term += balance.foxBoxShot * strength * playerStyleQuality(carrier.stats.finish);
+  } else if (carrier.playStyle === "prolific_winger" && (option.kind === "shoot" || option.kind === "carry_ball")) {
+    // Final third only: he goes for goal, or carries in toward the centre to.
+    if (metersBetween(carrier.position, situation.goal) <= 35) {
+      if (option.kind === "shoot") {
+        term += balance.prolificShot * strength * playerStyleQuality(carrier.stats.finish);
+      } else if (Math.abs(option.target.x - 50) < Math.abs(carrier.position.x - 50) - 2) {
+        term += balance.prolificCutInside * strength * playerStyleQuality(carrier.stats.dribbling);
+      }
+    }
   } else if (option.kind === "pass") {
     const style = option.passStyle;
     if (carrier.playStyle === "creative_playmaker" && (style === "through" || style === "lob")) {

@@ -1056,7 +1056,7 @@ export function getSpaceReadError(player: RunTimingPlayer, tick: number, state: 
  * offside risk and the lane open, so a style tilts the choice, never forces it.
  */
 export const STYLE_RUN_BONUS: Readonly<Record<string, Partial<Record<string, number>>>> = Object.freeze({
-  goal_poacher: { TriggerRun: 9, CurveRun: 4, PrepareRun: 6, OfferSupport: -8, CheckBack: -3 },
+  goal_poacher: { TriggerRun: 14, CurveRun: 5, PrepareRun: 8, OfferSupport: -10, CheckBack: -3 },
   dummy_runner: { CurveRun: 10, TriggerRun: 4, OfferSupport: -4 },
   deep_lying_forward: { OfferSupport: 12, TriggerRun: -6, PrepareRun: -3 },
   fox_in_the_box: { PrepareRun: 5, HoldPosition: 4, OfferSupport: -10, CheckBack: -4 },
@@ -1069,7 +1069,7 @@ export const STYLE_RUN_BONUS: Readonly<Record<string, Partial<Record<string, num
   offensive_fullback: { TriggerRun: 6, CurveRun: 4 },
   defensive_fullback: { TriggerRun: -12, CurveRun: -8, HoldPosition: 6 },
   fullback_finisher: { CurveRun: 9, TriggerRun: 3 },
-  anchor_man: { TriggerRun: -10, CurveRun: -8, HoldPosition: 5 },
+  anchor_man: { TriggerRun: -6, CurveRun: -5, HoldPosition: 4 },
   orchestrator: { OfferSupport: 6, TriggerRun: -5 },
 });
 

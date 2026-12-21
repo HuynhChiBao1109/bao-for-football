@@ -156,6 +156,27 @@ test("PB5: attacking AI points for passes to / by a player of a style", () => {
   assert.ok(getPlayerStyleOptionTerm({ carrier: fox, teammates: [fox], goal: { x: 50, y: 0 } }, { kind: "shoot", target: { x: 50, y: 0 } }) > 0);
   const farFox = { ...fox, position: { x: 50, y: 40 } };
   assert.equal(getPlayerStyleOptionTerm({ carrier: farFox, teammates: [farFox], goal: { x: 50, y: 0 } }, { kind: "shoot", target: { x: 50, y: 0 } }), 0, "outside the box: nothing");
+  // A pass reaching the Fox inside the box.
+  const toFox = { carrier, teammates: [carrier, fox], goal: { x: 50, y: 0 } };
+  assert.ok(getPlayerStyleOptionTerm(toFox, { kind: "pass", receiverId: 4, passStyle: "short", target: { x: 50, y: 10 } }) > 0);
+  assert.equal(getPlayerStyleOptionTerm(toFox, { kind: "pass", receiverId: 4, passStyle: "short", target: { x: 50, y: 40 } }), 0);
+  // Prolific Winger: a shot in the final third, a carry toward the centre.
+  const winger = aiPlayer(5, { role: "LW", playStyle: "prolific_winger", playStyleStrength: 1, position: { x: 20, y: 22 } });
+  const wingerSituation = { carrier: winger, teammates: [winger], goal: { x: 50, y: 0 } };
+  assert.ok(getPlayerStyleOptionTerm(wingerSituation, { kind: "shoot", target: { x: 50, y: 0 } }) > 0);
+  assert.ok(getPlayerStyleOptionTerm(wingerSituation, { kind: "carry_ball", target: { x: 30, y: 20 } }) > 0, "cuts inside");
+  assert.equal(getPlayerStyleOptionTerm(wingerSituation, { kind: "carry_ball", target: { x: 12, y: 18 } }), 0, "down the line: nothing");
+});
+
+test("PB9: run and box-runner tables only touch players with a style", () => {
+  const runs = src("modules/match/match-attacking-runs.util.ts");
+  assert.ok(runs.STYLE_RUN_BONUS.goal_poacher.TriggerRun > 0);
+  assert.ok(runs.STYLE_RUN_BONUS.deep_lying_forward.OfferSupport > 0);
+  assert.ok(runs.STYLE_RUN_BONUS.defensive_fullback.TriggerRun < 0);
+  assert.ok(runs.STYLE_BOX_WEIGHT.fox_in_the_box > 1 && runs.STYLE_BOX_WEIGHT.anchor_man < 1);
+  for (const table of Object.values(runs.STYLE_RUN_BONUS)) {
+    for (const value of Object.values(table)) assert.ok(Math.abs(value) <= 14, "a tilt, never an order");
+  }
 });
 
 test("PB8: sim rosters get styles only with the option; generated teams always, from the seed", () => {

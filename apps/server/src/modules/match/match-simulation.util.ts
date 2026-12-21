@@ -16150,13 +16150,18 @@ function toRacePlayers(
 ): RacePlayer[] {
   return lineups.flat().map((player) => {
     const state = positionState.players.get(player.userPlayerId);
+    const position = state ? { x: state.x, y: state.y } : { x: player.anchors.x, y: player.anchors.y };
     return {
       id: player.userPlayerId,
       side: player.side,
       isGoalkeeper: normalizeRole(player.role) === "GK",
-      position: state ? { x: state.x, y: state.y } : { x: player.anchors.x, y: player.anchors.y },
+      position,
       velocity: { x: Number(state?.vx ?? 0), y: Number(state?.vy ?? 0) },
-      speed: player.raw.stats.speed,
+      // logic.md 5.10 PB11: a Fox in the Box reads loose balls in the box first.
+      speed:
+        player.playStyle === "fox_in_the_box" && isInPenaltyArea(position, player.side)
+          ? player.raw.stats.speed + FOX_LOOSE_BALL_PACE * Number(player.playStyleStrength ?? 0.75)
+          : player.raw.stats.speed,
       stamina: player.stamina,
       tackle: player.raw.stats.tackle,
       balance: player.raw.stats.balance,
@@ -16169,6 +16174,9 @@ function toRacePlayers(
     };
   });
 }
+
+/** logic.md 5.10 PB11: speed points the Fox in the Box gains in a loose-ball race in the box. */
+const FOX_LOOSE_BALL_PACE = 8;
 
 /** Sprint orders for a frame in which nobody controls the ball (logic.md 25.2, 25.4). */
 function planSnapshotBallRace(input: {

@@ -59,7 +59,7 @@ export const PLAYER_STYLE_TENDENCIES: Readonly<Record<PlayerStyleKey, TendencyCh
     add: { boxInfiltrationBias: 0.35 },
   },
   anchor_man: {
-    mul: { offBallRunBias: 0.6, passBias: 1.1, boxInfiltrationBias: 0 },
+    mul: { offBallRunBias: 0.75, passBias: 1.1, boxInfiltrationBias: 0 },
     add: { riskTaking: -0.1 },
   },
   box_to_box: { mul: { offBallRunBias: 1.25, defensiveWorkRate: 1.2 }, add: { boxInfiltrationBias: 0.3 } },
@@ -100,9 +100,9 @@ export const PLAYER_STYLE_BALANCE = Object.freeze({
   // Shape shifts (units, attack phase, same players applyAttackingWidth moves).
   deepLyingDrop: 8,
   poacherPush: 3,
-  foxPush: 4,
+  foxPush: 6,
   holePush: 3,
-  anchorDrop: 4,
+  anchorDrop: 3,
   orchestratorDrop: 3,
   /** Ball this close to the own goal line (units): build-up phase. */
   buildUpDepth: 38,
@@ -119,21 +119,26 @@ export const PLAYER_STYLE_BALANCE = Object.freeze({
   defensiveFullbackDrop: 5,
   finisherInward: 5,
   buildUpSplit: 3,
-  buildUpDrop: 2,
+  buildUpDrop: 0,
   targetManCentre: 3,
   touchlineMargin: 4,
   /** SS anchor this much deeper than the ST slot (ST7). */
   secondStrikerDepth: 6,
 
   // Attacking AI points (PB7).
-  targetManAerial: 6,
-  poacherThrough: 3,
-  foxBoxShot: 4,
+  targetManAerial: 8,
+  poacherThrough: 4,
+  foxBoxShot: 5,
   foxBoxMeters: 16.5,
-  playmakerThrough: 4,
+  playmakerThrough: 5,
+  /** Prolific Winger: a shot from the final third, and a carry toward the centre. */
+  prolificShot: 5,
+  prolificCutInside: 3,
+  /** Fox in the Box: a pass that reaches him inside the box. */
+  foxBoxDelivery: 4,
   orchestratorSwitch: 3,
   orchestratorShort: 1.5,
-  buildUpOutlet: 3,
+  buildUpOutlet: 6,
 
   // Keepers (G5 / G6 / 11.3 / 15).
   offensiveSweepDepth: 1.25,
