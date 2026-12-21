@@ -1,6 +1,8 @@
-import type { MatchPitchPlayer, MatchSnapshot, PlayerMoveIntent } from '../types';
+import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot, PlayerMoveIntent } from '../types';
 
 type RawPlayer = Record<string, unknown>;
+
+const SHOT_HEIGHTS: ReadonlySet<string> = new Set(['low', 'mid', 'high', 'over', 'chip']);
 
 function clampPercent(value: unknown, fallback: number) {
   const numeric = Number(value);
@@ -143,6 +145,9 @@ export function normalizeSnapshot(
       kickoffWhistle: Boolean(snapshot?.highlight?.kickoffWhistle),
       restartHoldMs: Number(snapshot?.highlight?.restartHoldMs ?? 0) || null,
       runUpMs: Number(snapshot?.highlight?.runUpMs ?? 0) || null,
+      shotHeight: SHOT_HEIGHTS.has(String(snapshot?.highlight?.shotHeight))
+        ? (snapshot?.highlight?.shotHeight as MatchShotHeight)
+        : null,
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>
       toPitchPlayer(player, ballOwnerId, 'home', index),

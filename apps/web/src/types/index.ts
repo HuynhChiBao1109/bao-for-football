@@ -651,6 +651,9 @@ export type MatchSummary = {
   scorers: MatchGoalScorer[];
 };
 
+/** logic.md 25.40 GK2: how high a shot is when it reaches the goal. */
+export type MatchShotHeight = 'low' | 'mid' | 'high' | 'over' | 'chip';
+
 export type MatchSnapshot = {
   simulationRunId?: string;
   frameId?: number;
@@ -698,6 +701,8 @@ export type MatchSnapshot = {
     restartHoldMs?: number | null;
     /** logic.md 25.9 T12: the taker's run-up at the start of a set kick (ms). */
     runUpMs?: number | null;
+    /** logic.md 25.40 GK2: how high a shot goes in (unset: drawn as before). */
+    shotHeight?: MatchShotHeight | null;
   };
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];

@@ -1,0 +1,809 @@
+/**
+ * generateNextMatchTick steps for the ball carrier: clearance, shot and carry / dribble (plan.md Phase 4.2).
+ */
+import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
+import {
+  getClearanceBounceKeep,
+  getKickedClearanceDurationMs,
+  metersBetween as ballFlightMeters,
+} from "./match-ball-flight.util";
+import { EMatchEvent } from "./enums";
+import {
+  DRIBBLE_SKILLS,
+  SKILL_CHARGE_RULES,
+  getSkillDribbleEvadeChance,
+  getSkillLabel,
+} from "./match-skills.util";
+import { TANK_TACKLE_REACH_UNITS } from "./match-tackle.util";
+import { getMatchActionDurationMs, getMatchPassPresentation } from "./match-flow.util";
+import type { Side, SetPiecePlayerTarget, MatchNextTickResult } from "./match-types";
+import { FRAMES_PER_ACTION } from "./match-constants";
+import { createDeterministicSkillRandom } from "./match-random.util";
+import { getPlayerPosition, distance, attackDirection } from "./match-geometry.util";
+import { addSkillCharge, consumeSkillCharge, getChargedSkill } from "./match-player.util";
+import { hasPostChallengeControlProtection } from "./match-clock.util";
+import { createHighlight } from "./match-stats.util";
+import { pathBetween } from "./match-ball.util";
+import {
+  resolveDebugDefensiveAction,
+  getTacklePlayerTargets,
+  TAKE_ON_BALANCE,
+  evaluateDribbleDuelContext,
+  resolveDribbleSkill,
+  getSkillDribbleDuelContext,
+  buildSkillDribbleFrame,
+  buildDribbleBallPath,
+  resolveTakeOnOutcome,
+} from "./match-duel.util";
+import { resolveDebugShotAction } from "./match-shot-action.util";
+import {
+  mergeAttackingTargets,
+  getCarrierActionTargets,
+  serializeAttackingDecision,
+} from "./match-decision.util";
+import { buildSnapshot } from "./match-snapshot.util";
+import type { TickPlayState, TickTempoState } from "./match-tick-context";
+
+/** The carrier clears the ball. */
+export function resolveClearanceTick(tick: TickPlayState): MatchNextTickResult | undefined {
+  const {
+    clearance,
+    latestTick,
+    actionTick,
+    actor,
+    frameId,
+    minute,
+    second,
+    nextTickValue,
+    phase,
+    possession,
+    homeLineup,
+    awayLineup,
+    preActionDefensivePlan,
+    attackingDecision,
+    previousPositionState,
+  } = tick;
+  if (clearance) {
+    const from = { x: latestTick.ball.x, y: latestTick.ball.y };
+    const presentation = getMatchPassPresentation({
+      from,
+      intendedTarget: clearance.target,
+      style: "long",
+      frames: FRAMES_PER_ACTION,
+      curveSign: ((actionTick + actor.userPlayerId) % 2) * 2 - 1,
+    });
+    // logic.md 25.23 BF3 / BF6: it flies at its own speed and runs on after landing.
+    const clearanceMeters = ballFlightMeters(from, clearance.target);
+    const clearanceRollSpeed =
+      clearance.speed *
+      getClearanceBounceKeep(createDeterministicSkillRandom(actionTick * 53 + 3, actor.userPlayerId));
+    const snapshot = buildSnapshot({
+      frameId,
+      minute,
+      second,
+      tick: nextTickValue,
+      matchStep: "play",
+      phase,
+      homeScore: Number(latestTick.homeScore ?? 0),
+      awayScore: Number(latestTick.awayScore ?? 0),
+      possession,
+      homeLineup,
+      awayLineup,
+      ballOwner: actor,
+      ball: clearance.target,
+      ballPath: presentation.trajectory,
+      highlight: createHighlight(
+        EMatchEvent.PASS,
+        `Tick ${nextTickValue}: ${actor.shortName} ${clearance.label}`,
+        possession,
+        actor.userPlayerId,
+        null,
+        null,
+        { outcome: clearance.code },
+      ),
+      activeSkill: null,
+      focusId: actor.userPlayerId,
+      pressId: preActionDefensivePlan.primaryPresserId,
+      forceLooseBall: true,
+      loose: { source: "clearance", side: possession, rollSpeed: clearanceRollSpeed },
+      lastTouchSide: possession,
+      passCredit: { side: possession, attempted: 0, completed: 0 },
+      committedIds: [actor.userPlayerId],
+      durationMsOverride: getKickedClearanceDurationMs(clearanceMeters, clearance.speed),
+      attackingDecision,
+      positionState: previousPositionState,
+    });
+    return {
+      snapshot,
+      event: {
+        event: EMatchEvent.PASS,
+        minute,
+        teamId: actor.teamId,
+        actorPlayerId: actor.userPlayerId,
+        secondaryPlayerId: null,
+        payload: {
+          label: snapshot.highlight.label,
+          clearance: true,
+          outcome: clearance.code,
+          result: clearance.result,
+          from,
+          to: clearance.target,
+          attackingDecision: serializeAttackingDecision(attackingDecision),
+        },
+      },
+    };
+  }
+  return undefined;
+}
+
+/** The carrier shoots. */
+export function resolveShotTick(tick: TickTempoState): MatchNextTickResult | undefined {
+  const {
+    attackingDecision,
+    actor,
+    attacking,
+    defending,
+    possession,
+    latestTick,
+    previousPositionState,
+    actionTick,
+    frameId,
+    minute,
+    second,
+    nextTickValue,
+    phase,
+    homeLineup,
+    awayLineup,
+  } = tick;
+  const shotAction =
+    attackingDecision.selected.kind === "shoot"
+      ? resolveDebugShotAction(
+          {
+            shooter: actor,
+            attacking,
+            defending,
+            possession,
+            ball: latestTick.ball,
+            previousPositionState,
+            nextTick: actionTick,
+            latestEvent: latestTick.highlight?.event ?? null,
+            forcedShotStyle: attackingDecision.selected.shotStyle,
+            forcedExpectedGoal: attackingDecision.selected.shot?.expectedGoalValue,
+          },
+          true,
+        )
+      : null;
+
+  if (shotAction) {
+    const homeScore =
+      Number(latestTick.homeScore ?? 0) + (shotAction.isGoal && possession === "home" ? 1 : 0);
+    const awayScore =
+      Number(latestTick.awayScore ?? 0) + (shotAction.isGoal && possession === "away" ? 1 : 0);
+    const keeper = shotAction.keeper;
+    const blocker = shotAction.blocker;
+    const nextOwner = shotAction.isGoal ? actor : (blocker?.player ?? keeper);
+    const shotTargets =
+      mergeAttackingTargets(
+        attackingDecision.intentions,
+        getCarrierActionTargets(attackingDecision, actor),
+      ) ?? new Map<number, SetPiecePlayerTarget>();
+    if (blocker) {
+      // He lunges into the line of the shot.
+      shotTargets.set(blocker.player.userPlayerId, {
+        target: blocker.contact,
+        intent: "press",
+        aiState: "PRESS_BALL",
+      });
+    }
+    consumeSkillCharge(actor, shotAction.skill);
+    // logic.md 8.5 IG6: the keeper's Iron Grip is spent once he goes for it.
+    consumeSkillCharge(keeper, shotAction.keeperSkill ?? null);
+    const ironGripSave = Boolean(shotAction.keeperSkill) && !shotAction.isGoal;
+    // logic.md 25.38 WF2 / WF3: say when he set it onto his strong foot, or had to use the other.
+    // Said first, so it reads right whatever follows (miss, save, block).
+    const footNote =
+      shotAction.shotMetadata?.strikingFoot === "weak"
+        ? "dung chan khong thuan, "
+        : shotAction.shotMetadata?.footShift
+          ? "chinh bong sang chan thuan, "
+          : "";
+    const shotLabel = shotAction.skillLabel
+      ? `dung ${shotAction.skillLabel}`
+      : `${footNote}${shotAction.label}`;
+    const keeperSkillLabel = shotAction.keeperSkill
+      ? ironGripSave
+        ? `, ${keeper.shortName} dung ${getSkillLabel(shotAction.keeperSkill)} cuu thua`
+        : `, ${getSkillLabel(shotAction.keeperSkill)} cua ${keeper.shortName} khong can noi`
+      : "";
+    const snapshot = buildSnapshot({
+      frameId,
+      minute,
+      second,
+      tick: nextTickValue,
+      matchStep: "play",
+      phase,
+      homeScore,
+      awayScore,
+      possession: shotAction.isGoal ? possession : possession === "home" ? "away" : "home",
+      homeLineup,
+      awayLineup,
+      ballOwner: nextOwner,
+      ball: shotAction.target,
+      ballPath: shotAction.ballPath,
+      highlight: createHighlight(
+        shotAction.event,
+        `Tick ${nextTickValue}: ${actor.shortName} ${shotLabel}${keeperSkillLabel}`,
+        possession,
+        actor.userPlayerId,
+        (blocker?.player ?? keeper).userPlayerId,
+        ironGripSave ? shotAction.keeperSkill! : shotAction.skill,
+        { outcome: shotAction.outcome },
+      ),
+      activeSkill: shotAction.skill,
+      focusId: actor.userPlayerId,
+      pressId: keeper.userPlayerId,
+      keeperAction: shotAction.keeperAction,
+      forceLooseBall:
+        Boolean(shotAction.forceLooseBall) ||
+        (shotAction.event === EMatchEvent.GOALKEEPER_SAVE &&
+          shotAction.shotMetadata.goalkeeperAction === "parry"),
+      forceAttachBall: shotAction.forceAttachBall,
+      durationMsOverride: shotAction.durationMsOverride,
+      setPieceTargetsOverride: shotTargets,
+      loose: { source: "shot", side: possession },
+      committedIds: blocker ? [blocker.player.userPlayerId] : [],
+      attackingDecision,
+      positionState: previousPositionState,
+    });
+
+    return {
+      snapshot,
+      event: {
+        event: shotAction.event,
+        minute,
+        teamId: actor.teamId,
+        actorPlayerId: actor.userPlayerId,
+        secondaryPlayerId: keeper.userPlayerId,
+        payload: {
+          label: snapshot.highlight.label,
+          from: { x: latestTick.ball.x, y: latestTick.ball.y },
+          to: shotAction.target,
+          ballPath: shotAction.ballPath,
+          shotQuality: shotAction.shotQuality,
+          distanceToGoal: shotAction.distanceToGoal,
+          isGoal: shotAction.isGoal,
+          outcome: shotAction.outcome ?? null,
+          shotMetadata: shotAction.shotMetadata,
+          shotStyle: attackingDecision.selected.shotStyle ?? null,
+          attackingDecision: serializeAttackingDecision(attackingDecision),
+          goalkeeperAction: shotAction.shotMetadata.goalkeeperAction,
+          goalkeeperTarget: shotAction.shotMetadata.goalkeeperTarget,
+          skill: shotAction.skill,
+          skillLabel: shotAction.skillLabel,
+          homeScore,
+          awayScore,
+        },
+      },
+    };
+  }
+  return undefined;
+}
+
+/** The carrier carries or dribbles, or a presser challenges before the release. */
+export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | undefined {
+  const {
+    tempoDecision,
+    previousTicks,
+    actor,
+    previousPositionState,
+    latestTick,
+    actionTick,
+    defending,
+    possession,
+    attackingDecision,
+    frameId,
+    minute,
+    second,
+    nextTickValue,
+    phase,
+    homeLineup,
+    awayLineup,
+  } = tick;
+  // plan.md 1.6: a presser tight on a passer sometimes gets to the ball (or
+  // fouls) before the release. A beaten challenge lets the pass go normally.
+  const releaseChallenge = (() => {
+    const presser = tempoDecision.pressDefender;
+    if (tempoDecision.kind !== "pass" || !presser) return null;
+    if (hasPostChallengeControlProtection(previousTicks, actor.userPlayerId)) return null;
+    const presserPosition = getPlayerPosition(previousPositionState, presser);
+    if (distance(presserPosition, latestTick.ball) > TAKE_ON_BALANCE.releaseChallengeDistanceUnits) {
+      return null;
+    }
+    const roll = createDeterministicSkillRandom(
+      actionTick * 7 + 5,
+      actor.userPlayerId * 31 + presser.userPlayerId,
+    )();
+    if (roll >= TAKE_ON_BALANCE.releaseChallengeChance) return null;
+    const decision = resolveDebugDefensiveAction({
+      defender: presser,
+      actor,
+      ball: latestTick.ball,
+      ballTarget: tempoDecision.ballTarget,
+      previousPositionState,
+      nextTick: actionTick,
+      forceChallenge: true,
+      // logic.md 25.22 TF2: tight on the passer, he may still just contain.
+      optionalChallenge: true,
+      defending,
+    });
+    return decision && decision.outcome !== "beaten" ? decision : null;
+  })();
+
+  if (tempoDecision.kind !== "pass" || releaseChallenge) {
+    const dribbleDuel = evaluateDribbleDuelContext({
+      actor,
+      defending,
+      ball: latestTick.ball,
+      target: tempoDecision.ballTarget,
+      possession,
+      previousPositionState,
+      pressDefender: tempoDecision.pressDefender,
+    });
+    // plan.md 1.6: a take-on, or a carry straight into a facing defender at
+    // close range, is a real duel. The facing defender must contest it; the
+    // tackle model decides won / beaten / loose ball / foul.
+    const duelDefender = dribbleDuel.defender;
+    const duelDefenderPosition = duelDefender
+      ? getPlayerPosition(previousPositionState, duelDefender)
+      : null;
+    const forceChallenge = Boolean(
+      duelDefender &&
+        duelDefenderPosition &&
+        distance(duelDefenderPosition, latestTick.ball) <= TAKE_ON_BALANCE.duelDistanceUnits &&
+        (attackingDecision.selected.kind === "dribble" ||
+          (attackingDecision.selected.kind === "carry_ball" &&
+            (duelDefenderPosition.y - latestTick.ball.y) * attackDirection(possession) >= -1)),
+    );
+    // A ready dribble skill fires in a take-on or in a forced duel (plan.md 1.2).
+    const dribbleSkill =
+      attackingDecision.selected.kind === "dribble" || forceChallenge
+        ? resolveDribbleSkill(actor, {
+            canUseSkill: dribbleDuel.canUseSkill,
+          })
+        : // logic.md 8.2 LD1: Lightning also bursts past a close defender on a carry.
+          attackingDecision.selected.kind === "carry_ball" &&
+            dribbleDuel.canUseSkill &&
+            getChargedSkill(actor, "dribble") === EPlayerSkill.LIGHTNING_DRIBBLE
+          ? EPlayerSkill.LIGHTNING_DRIBBLE
+          : null;
+    // logic.md 8.2 SK3: every take-on or forced duel builds the dribble skills up.
+    if (!dribbleSkill && (attackingDecision.selected.kind === "dribble" || forceChallenge)) {
+      for (const skill of DRIBBLE_SKILLS) {
+        addSkillCharge(actor, skill, SKILL_CHARGE_RULES.takeOnCharge);
+      }
+    }
+    const takeOn = resolveTakeOnOutcome({
+      actor,
+      defender: dribbleDuel.defender,
+      skill: dribbleSkill,
+      duel: dribbleDuel,
+      random: createDeterministicSkillRandom(actionTick + 3, actor.userPlayerId),
+    });
+    // logic.md 8.3 DS8: an easy duel (defender far, wrong-footed or getting
+    // up) lets almost anyone through; the skill's own roll decides the rest.
+    const skillDuel =
+      dribbleSkill && dribbleDuel.defender
+        ? getSkillDribbleDuelContext({
+            actor,
+            defender: dribbleDuel.defender,
+            ball: latestTick.ball,
+            positionState: previousPositionState,
+          })
+        : null;
+    // P(success) = p + (1 − p) · ease (applySkillDribbleEase).
+    const skillTakeOnSuccess = Boolean(
+      dribbleSkill &&
+        (takeOn.success ||
+          createDeterministicSkillRandom(actionTick + 29, actor.userPlayerId)() <
+            (skillDuel?.ease ?? 0)),
+    );
+    const magicEvadeRoll =
+      ((actionTick * 13 +
+        actor.userPlayerId * 5 +
+        (tempoDecision.pressDefender?.userPlayerId ?? 0)) %
+        100) /
+      100;
+    // DS6: the beaten defender cannot tackle in this frame; a second presser
+    // may still try, more often against a weaker dribbler.
+    const skillPresser = forceChallenge ? duelDefender : tempoDecision.pressDefender;
+    const magicEvadesPressure = Boolean(
+      dribbleSkill &&
+        skillTakeOnSuccess &&
+        (skillPresser == null ||
+          skillPresser.userPlayerId === dribbleDuel.defender?.userPlayerId ||
+          magicEvadeRoll <
+            getSkillDribbleEvadeChance({
+              skill: dribbleSkill as EPlayerSkill.DRIBBLE_MAGIC | EPlayerSkill.LIGHTNING_DRIBBLE,
+              carrier: actor.raw.stats,
+              presser: skillPresser.raw.stats,
+            })),
+    );
+    const hasProtectedControl = hasPostChallengeControlProtection(
+      previousTicks,
+      actor.userPlayerId,
+    );
+    // A presser already at the carrier (any angle) also has to make a
+    // challenge; challenges from behind carry the higher foul risk.
+    const presserPosition = tempoDecision.pressDefender
+      ? getPlayerPosition(previousPositionState, tempoDecision.pressDefender)
+      : null;
+    // logic.md 8.5 TT1: a charged tank closes the last metres in one stride.
+    const presserTankReady =
+      tempoDecision.pressDefender != null &&
+      getChargedSkill(tempoDecision.pressDefender, "tackle") === EPlayerSkill.TANK_TACKLE;
+    const presserChallenge = Boolean(
+      !forceChallenge &&
+        presserPosition &&
+        distance(presserPosition, latestTick.ball) <=
+          TAKE_ON_BALANCE.presserDuelDistanceUnits +
+            (presserTankReady ? TANK_TACKLE_REACH_UNITS : 0),
+    );
+    const challenger = forceChallenge ? duelDefender : tempoDecision.pressDefender;
+    const tackleDecision = releaseChallenge
+      ? releaseChallenge
+      : challenger != null && !magicEvadesPressure && !hasProtectedControl
+        ? resolveDebugDefensiveAction({
+            defender: challenger,
+            actor,
+            ball: latestTick.ball,
+            ballTarget: tempoDecision.ballTarget,
+            previousPositionState,
+            nextTick: actionTick,
+            forceChallenge: forceChallenge || presserChallenge,
+            // TF2 / TF3: a take-on must be contested; a presser who is only
+            // close may contain instead.
+            optionalChallenge: !forceChallenge && presserChallenge,
+            defending,
+          })
+        : null;
+
+    if (tackleDecision) {
+      const tackleDurationMs = getMatchActionDurationMs({
+        kind: "tackle",
+        distance: tackleDecision.distanceToCarrierMeters,
+        hasSkill: tackleDecision.skill != null,
+      });
+      const tacklePlayerTargets = getTacklePlayerTargets({
+        defender: challenger,
+        actor,
+        ball: latestTick.ball,
+        positionState: previousPositionState,
+        resolution: tackleDecision,
+        // logic.md 25.35 DR5: a take-on that beats him ends behind him.
+        takeOnTarget:
+          attackingDecision.selected.kind === "dribble" && !dribbleSkill
+            ? attackingDecision.selected.target
+            : undefined,
+      });
+      if (tackleDecision.isFoul) {
+        const snapshot = buildSnapshot({
+          frameId,
+          minute,
+          second,
+          tick: nextTickValue,
+          matchStep: "play",
+          phase,
+          homeScore: Number(latestTick.homeScore ?? 0),
+          awayScore: Number(latestTick.awayScore ?? 0),
+          possession,
+          homeLineup,
+          awayLineup,
+          ballOwner: actor,
+          ball: tackleDecision.target,
+          ballPath: pathBetween(
+            { x: latestTick.ball.x, y: latestTick.ball.y },
+            tackleDecision.target,
+          ),
+          highlight: createHighlight(
+            EMatchEvent.FOUL,
+            `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label} voi ${actor.shortName}`,
+            possession,
+            actor.userPlayerId,
+            challenger.userPlayerId,
+            null,
+          ),
+          activeSkill: null,
+          focusId: actor.userPlayerId,
+          pressId: challenger.userPlayerId,
+          durationMsOverride: tackleDurationMs,
+          forceLooseBall: true,
+          setPieceTargetsOverride: tacklePlayerTargets,
+          attackingDecision,
+          positionState: previousPositionState,
+        });
+
+        return {
+          snapshot,
+          event: {
+            event: EMatchEvent.FOUL,
+            minute,
+            teamId: actor.teamId,
+            actorPlayerId: actor.userPlayerId,
+            secondaryPlayerId: challenger.userPlayerId,
+            payload: {
+              label: snapshot.highlight.label,
+              foulByPlayerId: challenger.userPlayerId,
+              fouledPlayerId: actor.userPlayerId,
+              freeKickSide: possession,
+              from: { x: latestTick.ball.x, y: latestTick.ball.y },
+              to: tackleDecision.target,
+              tackleStyle: tackleDecision.style,
+              tackleOutcome: tackleDecision.outcome,
+              card: tackleDecision.card,
+              distanceToCarrierMeters: tackleDecision.distanceToCarrierMeters,
+              ballDistanceAtChallenge: tackleDecision.ballDistanceAtChallenge,
+              approachDot: tackleDecision.approachDot,
+              closingSpeedMetersPerSecond: tackleDecision.closingSpeedMetersPerSecond,
+              successChance: tackleDecision.successChance,
+              foulChance: tackleDecision.foulChance,
+              attackingDecision: serializeAttackingDecision(attackingDecision),
+            },
+          },
+        };
+      }
+
+      if (tackleDecision.outcome === "beaten") {
+        const snapshot = buildSnapshot({
+          frameId,
+          minute,
+          second,
+          tick: nextTickValue,
+          matchStep: "play",
+          phase,
+          homeScore: Number(latestTick.homeScore ?? 0),
+          awayScore: Number(latestTick.awayScore ?? 0),
+          possession,
+          homeLineup,
+          awayLineup,
+          ballOwner: actor,
+          ball: tackleDecision.target,
+          ballPath: pathBetween(
+            { x: latestTick.ball.x, y: latestTick.ball.y },
+            tackleDecision.target,
+          ),
+          highlight: createHighlight(
+            EMatchEvent.DRIBBLE,
+            `Tick ${nextTickValue}: ${actor.shortName} vuot qua pha ${
+              tackleDecision.style === "sliding" ? "xoac bong" : "tac bong"
+            } cua ${challenger.shortName}`,
+            possession,
+            actor.userPlayerId,
+            challenger.userPlayerId,
+            null,
+          ),
+          activeSkill: null,
+          focusId: actor.userPlayerId,
+          pressId: null,
+          durationMsOverride: tackleDurationMs,
+          forceAttachBall: true,
+          setPieceTargetsOverride: tacklePlayerTargets,
+          attackingDecision,
+          positionState: previousPositionState,
+        });
+
+        return {
+          snapshot,
+          event: {
+            event: EMatchEvent.DRIBBLE,
+            minute,
+            teamId: actor.teamId,
+            actorPlayerId: actor.userPlayerId,
+            secondaryPlayerId: challenger.userPlayerId,
+            payload: {
+              label: snapshot.highlight.label,
+              from: { x: latestTick.ball.x, y: latestTick.ball.y },
+              to: tackleDecision.target,
+              tackleStyle: tackleDecision.style,
+              tackleOutcome: tackleDecision.outcome,
+              defenderRecoveryUntilTick:
+                challenger.tackleState?.recoveryUntilTick ?? null,
+              distanceToCarrierMeters: tackleDecision.distanceToCarrierMeters,
+              ballDistanceAtChallenge: tackleDecision.ballDistanceAtChallenge,
+              approachDot: tackleDecision.approachDot,
+              closingSpeedMetersPerSecond: tackleDecision.closingSpeedMetersPerSecond,
+              successChance: tackleDecision.successChance,
+              foulChance: tackleDecision.foulChance,
+              attackingDecision: serializeAttackingDecision(attackingDecision),
+            },
+          },
+        };
+      }
+
+      const newPossession: Side = possession === "home" ? "away" : "home";
+      const snapshot = buildSnapshot({
+        frameId,
+        minute,
+        second,
+        tick: nextTickValue,
+        matchStep: "play",
+        phase,
+        homeScore: Number(latestTick.homeScore ?? 0),
+        awayScore: Number(latestTick.awayScore ?? 0),
+        possession: newPossession,
+        homeLineup,
+        awayLineup,
+        ballOwner: challenger,
+        ball: tackleDecision.target,
+        ballPath: pathBetween(
+          { x: latestTick.ball.x, y: latestTick.ball.y },
+          tackleDecision.target,
+        ),
+        highlight: createHighlight(
+          tackleDecision.event,
+          `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label}`,
+          newPossession,
+          challenger.userPlayerId,
+          actor.userPlayerId,
+          tackleDecision.skill ?? null,
+        ),
+        activeSkill: tackleDecision.skill ?? null,
+        focusId: challenger.userPlayerId,
+        pressId: actor.userPlayerId,
+        durationMsOverride: tackleDurationMs,
+        forceLooseBall: tackleDecision.outcome === "loose_ball",
+        forceAttachBall: tackleDecision.outcome === "won",
+        setPieceTargetsOverride: tacklePlayerTargets,
+        committedIds: [...tacklePlayerTargets.keys()],
+        attackingDecision,
+        positionState: previousPositionState,
+      });
+
+      return {
+        snapshot,
+        event: {
+          event: tackleDecision.event,
+          minute,
+          teamId: challenger.teamId,
+          actorPlayerId: challenger.userPlayerId,
+          secondaryPlayerId: actor.userPlayerId,
+          payload: {
+            label: snapshot.highlight.label,
+            from: { x: latestTick.ball.x, y: latestTick.ball.y },
+            to: tackleDecision.target,
+            recoveredPossession: newPossession,
+            skill: tackleDecision.skill ?? null,
+            skillLabel: tackleDecision.skillLabel ?? null,
+            isDeflection: tackleDecision.outcome === "loose_ball",
+            tackleStyle: tackleDecision.style,
+            tackleOutcome: tackleDecision.outcome,
+            distanceToCarrierMeters: tackleDecision.distanceToCarrierMeters,
+            ballDistanceAtChallenge: tackleDecision.ballDistanceAtChallenge,
+            approachDot: tackleDecision.approachDot,
+            closingSpeedMetersPerSecond: tackleDecision.closingSpeedMetersPerSecond,
+            successChance: tackleDecision.successChance,
+            foulChance: tackleDecision.foulChance,
+            attackingDecision: serializeAttackingDecision(attackingDecision),
+          },
+        },
+      };
+    }
+
+    // DS1: the "skill past the man" frame only for a take-on that worked; a
+    // failed one the defender could not reach is an ordinary carry (charge kept).
+    const skill = skillTakeOnSuccess ? dribbleSkill : null;
+    const skillDribble = skill
+      ? buildSkillDribbleFrame({
+          skill: skill as EPlayerSkill.DRIBBLE_MAGIC | EPlayerSkill.LIGHTNING_DRIBBLE,
+          actor,
+          defender: dribbleDuel.defender,
+          possession,
+          ball: latestTick.ball,
+          aim: tempoDecision.ballTarget,
+          positionState: previousPositionState,
+          ease: skillDuel?.ease ?? 0,
+          actionTick,
+        })
+      : null;
+    const dribbleTarget = skillDribble?.move.end ?? tempoDecision.ballTarget;
+    // logic.md 25.35 DR6: a take-on at a defender in range who cannot go in
+    // this frame is settled by the dribble roll; won, he is gone past (DR5).
+    const uncontestedTakeOnTargets =
+      !dribbleSkill &&
+      attackingDecision.selected.kind === "dribble" &&
+      forceChallenge &&
+      duelDefender &&
+      takeOn.success
+        ? getTacklePlayerTargets({
+            defender: duelDefender,
+            actor,
+            ball: latestTick.ball,
+            positionState: previousPositionState,
+            resolution: { outcome: "beaten", style: "standing", target: dribbleTarget },
+            takeOnTarget: attackingDecision.selected.target,
+          })
+        : null;
+    const ballPath = skillDribble
+      ? skillDribble.ballPath
+      : buildDribbleBallPath({
+          skill,
+          from: { x: latestTick.ball.x, y: latestTick.ball.y },
+          to: dribbleTarget,
+          random: createDeterministicSkillRandom(actionTick, actor.userPlayerId),
+        });
+    const carryDurationMs = getMatchActionDurationMs({
+      kind: "carry",
+      distance: distance({ x: latestTick.ball.x, y: latestTick.ball.y }, dribbleTarget),
+      hasSkill: skill != null,
+    });
+    consumeSkillCharge(actor, skill);
+    const snapshot = buildSnapshot({
+      frameId,
+      minute,
+      second,
+      tick: nextTickValue,
+      matchStep: "play",
+      phase,
+      homeScore: Number(latestTick.homeScore ?? 0),
+      awayScore: Number(latestTick.awayScore ?? 0),
+      possession,
+      homeLineup,
+      awayLineup,
+      ballOwner: actor,
+      ball: dribbleTarget,
+      ballPath,
+      highlight: createHighlight(
+        skill ? EMatchEvent.SKILL_USED : EMatchEvent.DRIBBLE,
+        `Tick ${nextTickValue}: ${actor.shortName} ${
+          skill
+            ? `dung ${getSkillLabel(skill)} ${
+                dribbleDuel.isOneOnMany ? "vuot vong vay" : "qua nguoi"
+              }`
+            : tempoDecision.label
+        }`,
+        possession,
+        actor.userPlayerId,
+        dribbleDuel.defender?.userPlayerId ?? null,
+        skill,
+      ),
+      activeSkill: skill,
+      focusId: actor.userPlayerId,
+      pressId:
+        dribbleDuel.defender?.userPlayerId ?? tempoDecision.pressDefender?.userPlayerId ?? null,
+      setPieceTargetsOverride: mergeAttackingTargets(
+        attackingDecision.intentions,
+        skillDribble?.targets ??
+          uncontestedTakeOnTargets ??
+          getCarrierActionTargets(attackingDecision, actor),
+      ),
+      attackingDecision,
+      durationMsOverride: carryDurationMs,
+      positionState: previousPositionState,
+    });
+
+    return {
+      snapshot,
+      event: {
+        event: skill ? EMatchEvent.SKILL_USED : EMatchEvent.DRIBBLE,
+        minute,
+        teamId: actor.teamId,
+        actorPlayerId: actor.userPlayerId,
+        secondaryPlayerId: dribbleDuel.defender?.userPlayerId ?? null,
+        payload: {
+          label: snapshot.highlight.label,
+          action: dribbleDuel.canUseSkill ? "take_on" : tempoDecision.kind,
+          success: true,
+          from: { x: latestTick.ball.x, y: latestTick.ball.y },
+          to: dribbleTarget,
+          skill,
+          skillLabel: skill ? getSkillLabel(skill) : null,
+          dribbleChance: takeOn.chance,
+          skillEase: skillDuel?.ease ?? null,
+          skillCleanness: skillDribble?.cleanness ?? null,
+          duelType: dribbleDuel.isOneOnMany ? "1-n" : dribbleDuel.canUseSkill ? "1-1" : "carry",
+          attackingDecision: serializeAttackingDecision(attackingDecision),
+        },
+      },
+    };
+  }
+  return undefined;
+}

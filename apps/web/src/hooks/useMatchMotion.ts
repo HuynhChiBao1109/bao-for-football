@@ -175,6 +175,32 @@ function arc(progress: number) {
   return 4 * value * (1 - value);
 }
 
+/** logic.md 25.40 GK6: height of each kind of shot when it reaches the goal (m). */
+const SHOT_HEIGHT_AT_GOAL_M = { low: 0, mid: 1, high: 2.2, over: 3.2, chip: 1.8 };
+
+/**
+ * logic.md 25.40 GK6: a shot that goes in or misses is drawn at the height the
+ * engine gives it (`shotHeight`), still that high when it reaches the goal: a
+ * ball into the top corner flies over the keeper's hands, a chip drops in
+ * behind him. Null: no such shot (or one off the woodwork), drawn as before.
+ */
+function getShotHeight(snapshot: MatchSnapshot, from: { x: number; y: number }, progress: number) {
+  const event = snapshot.highlight?.event;
+  const height = snapshot.highlight?.shotHeight;
+  const outcome = String(snapshot.highlight?.outcome ?? '');
+  if (!height || (event !== GOAL_EVENT && event !== SHOOT_EVENT)) return null;
+  if (snapshot.ball.ownerPlayerId || outcome === 'S18' || outcome === 'S19') return null;
+  const share = clamp(progress, 0, 1);
+  if (height === 'low') return 0.35 * arc(share);
+  if (height === 'chip') {
+    const flightMetres = metresBetween(from, snapshot.ball);
+    return SHOT_HEIGHT_AT_GOAL_M.chip * share + clamp(flightMetres * 0.2, 4, 6) * arc(share);
+  }
+  // Climbs early and levels off as it reaches the goal.
+  const rise = 1 - (1 - share) * (1 - share);
+  return SHOT_HEIGHT_AT_GOAL_M[height] * rise + 0.4 * arc(share);
+}
+
 /** The ball comes off a defender, the keeper or the woodwork during this frame. */
 function isReboundSnapshot(snapshot: MatchSnapshot) {
   if (!snapshot.ball.trajectory?.length) return false;
@@ -477,8 +503,11 @@ function isRunOnFlightSnapshot(snapshot: MatchSnapshot) {
 const RECEIVE_EVENT = 39;
 /** logic.md 25.37 LB4: the taker holds the ball at his feet only once he is this close. */
 const COLLECT_ATTACH_GAP_M = 1.3;
-/** LB6: the save dive reaches full stretch about this long after it starts (keeperDive*). */
-const KEEPER_DIVE_LEAD_MS = 250;
+/**
+ * LB6, 25.40 GK3: the dive reaches full stretch this long after it starts: the
+ * 58 % keyframe of the 0.58 s keeperDive* animations (MatchView.css).
+ */
+const KEEPER_DIVE_LEAD_MS = 336;
 
 /**
  * logic.md 25.37 LB4: somebody takes a ball that was travelling or loose. The
@@ -558,6 +587,73 @@ function getContactTiming(
 }
 
 /**
+ * logic.md 25.40 GK3: a shot the keeper dives for and does not touch (a goal,
+ * a miss): he gets to where the engine put him as the ball passes his depth,
+ * not at the end of the frame, and his dive is timed to that moment.
+ */
+function getUntouchedDiveTiming(
+  next: MatchSnapshot,
+  sampleBall: (share: number) => { x: number; y: number },
+): ContactTiming | null {
+  const event = next.highlight?.event;
+  if (event !== GOAL_EVENT && event !== SHOOT_EVENT) return null;
+  const keeper = [...next.homePlayers, ...next.awayPlayers].find(
+    (player) => player.aiState === 'KEEPER_DIVE',
+  );
+  if (!keeper) return null;
+  const direction = Math.sign(sampleBall(1).y - sampleBall(0).y);
+  if (direction === 0) return null;
+  const steps = 60;
+  let alpha = 1;
+  for (let step = 1; step <= steps; step += 1) {
+    if ((sampleBall(step / steps).y - keeper.y) * direction >= 0) {
+      alpha = step / steps;
+      break;
+    }
+  }
+  return { toucherId: String(keeper.id), alpha, point: null, bodyMeters: 0 };
+}
+
+/** The search above walks the path; a frame's path is fixed, so do it once per frame. */
+const untouchedDiveTimingCache = new WeakMap<MatchSnapshot, ContactTiming | null>();
+
+function getCachedUntouchedDiveTiming(
+  next: MatchSnapshot,
+  sampleBall: (share: number) => { x: number; y: number },
+) {
+  if (untouchedDiveTimingCache.has(next)) return untouchedDiveTimingCache.get(next) ?? null;
+  const timing = getUntouchedDiveTiming(next, sampleBall);
+  untouchedDiveTimingCache.set(next, timing);
+  return timing;
+}
+
+/**
+ * logic.md 25.40 GK3: the ball's own clock in a frame. Its progress starts
+ * after a skill charge and a set kick's run-up, and the ball often arrives
+ * before the frame ends.
+ */
+type BallClock = { startMs: number; durationMs: number };
+
+/** Milliseconds into the frame at which the ball is at this share of its progress. */
+function getBallTimeMs(
+  next: MatchSnapshot,
+  progressShare: number,
+  clock: BallClock | undefined,
+  presentationDurationMs: number,
+) {
+  if (!clock) return progressShare * presentationDurationMs;
+  // getBallProgressAlpha eases the ball's clock; it only ever rises, so invert it.
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < 24; step += 1) {
+    const middle = (low + high) / 2;
+    if (getBallProgressAlpha(next, middle) < progressShare) low = middle;
+    else high = middle;
+  }
+  return clock.startMs + high * clock.durationMs;
+}
+
+/**
  * LB6: the player who meets the ball gets to the contact exactly when the
  * ball does (by the ball's clock), then stays where the engine put him; his
  * save dive is timed to that moment.
@@ -568,7 +664,7 @@ function withContactTiming(
   nextPlayers: MatchPitchPlayer[],
   contact: ContactTiming,
   ballAlpha: number,
-  presentationDurationMs: number,
+  contactTimeMs: number,
 ) {
   const progress = Math.min(1, ballAlpha / Math.max(0.05, contact.alpha));
   return players.map((player) => {
@@ -593,7 +689,7 @@ function withContactTiming(
       // He stays there until the frame ends; the next frame starts from here.
       x: lerp(from.x, place.x, progress),
       y: lerp(from.y, place.y, progress),
-      diveDelayMs: Math.max(0, contact.alpha * presentationDurationMs - KEEPER_DIVE_LEAD_MS),
+      diveDelayMs: Math.max(0, contactTimeMs - KEEPER_DIVE_LEAD_MS),
     };
   });
 }
@@ -842,6 +938,7 @@ function interpolateSnapshot(
   playerAlpha: number,
   ballAlpha: number,
   presentationDurationMs: number,
+  ballClock?: BallClock,
 ): RenderedMatchSnapshot {
   const previousBall = previous?.ball;
   const ballFromX = previousBall?.x ?? next.ball.fromX ?? next.ball.x;
@@ -919,7 +1016,9 @@ function interpolateSnapshot(
     ? Math.min(1, flightProgress / RUN_ON_LANDING_SHARE)
     : flightProgress;
   const ballHeight =
-    headedClearanceHeight ?? (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
+    headedClearanceHeight ??
+    getShotHeight(next, { x: ballFromX, y: ballFromY }, flightProgress) ??
+    (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
   const previousDisplaySecond = getDisplaySecond(previous);
   const nextDisplaySecond = getDisplaySecond(next);
   const shouldInterpolateClock =
@@ -952,8 +1051,18 @@ function interpolateSnapshot(
   const dribbledAwayPlayers = skillDribblePath
     ? followSkillDribbleBall(linearAwayPlayers, next, skillDribblePath, easedBallAlpha)
     : linearAwayPlayers;
-  // logic.md 25.37 LB6: whoever meets the ball is there when it arrives.
-  const contact = getContactTiming(next, ballPath, timedReboundPath);
+  // logic.md 25.37 LB6: whoever meets the ball is there when it arrives;
+  // 25.40 GK3: a keeper who dives and is beaten too.
+  const contact =
+    getContactTiming(next, ballPath, timedReboundPath) ??
+    getCachedUntouchedDiveTiming(next, (share) =>
+      ballPath
+        ? interpolatePathByDistance(ballPath, share, !isReboundSnapshot(next))
+        : { x: lerp(ballFromX, next.ball.x, share), y: lerp(ballFromY, next.ball.y, share) },
+    );
+  const contactTimeMs = contact
+    ? getBallTimeMs(next, contact.alpha, ballClock, presentationDurationMs)
+    : 0;
   const homePlayers = contact
     ? withContactTiming(
         dribbledHomePlayers,
@@ -961,7 +1070,7 @@ function interpolateSnapshot(
         next.homePlayers,
         contact,
         easedBallAlpha,
-        presentationDurationMs,
+        contactTimeMs,
       )
     : dribbledHomePlayers;
   const awayPlayers = contact
@@ -971,7 +1080,7 @@ function interpolateSnapshot(
         next.awayPlayers,
         contact,
         easedBallAlpha,
-        presentationDurationMs,
+        contactTimeMs,
       )
     : dribbledAwayPlayers;
 
@@ -1327,11 +1436,35 @@ export function useMatchMotion(
       Math.max(16, promotionDuration + 32 + chargeMs),
     );
 
+    /**
+     * The ball's clock in this frame (logic.md 25.9 T10, T12; 25.40 GK3): set-up
+     * frames end with a hold, a set kick opens with the run-up, a skill shot
+     * with its charge.
+     */
+    const getFrameBallClock = (next: MatchSnapshot) => {
+      const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
+      const frameMs = Number(next.durationMs ?? 0);
+      const runShare = holdMs > 0 && frameMs > holdMs ? (frameMs - holdMs) / frameMs : 1;
+      const runUpMs = Math.min(Number(next.highlight?.runUpMs ?? 0), durationRef.current * 0.6);
+      const clock: BallClock =
+        runUpMs > 0
+          ? {
+              startMs: chargeMs + runUpMs,
+              durationMs: Math.max(
+                120,
+                Math.min(ballDurationRef.current, durationRef.current - runUpMs),
+              ),
+            }
+          : { startMs: chargeMs, durationMs: ballDurationRef.current * runShare };
+      return { runShare, runUpMs, clock };
+    };
+
     const animate = (now: number) => {
       const next = nextRef.current;
       if (!next) {
         return;
       }
+      const { runShare, runUpMs, clock: ballClock } = getFrameBallClock(next);
 
       // rAF time can be a little earlier than the start stamp taken above.
       const sinceStart = Math.max(0, now - startRef.current);
@@ -1343,6 +1476,7 @@ export function useMatchMotion(
           0,
           0,
           playerMotionDurationRef.current,
+          ballClock,
         );
         setRendered(
           withSkillCast(held, next, chargingSkill, 'charge', sinceStart / chargeMs),
@@ -1354,20 +1488,12 @@ export function useMatchMotion(
       const elapsed = sinceStart - chargeMs;
       // Set-up frames end with a pause (restartHoldMs): players get to their
       // places first, then stand still until the whistle (logic.md 25.9 T10).
-      const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
-      const frameMs = Number(next.durationMs ?? 0);
-      const runShare = holdMs > 0 && frameMs > holdMs ? (frameMs - holdMs) / frameMs : 1;
       const playerProgress = Math.min(1, elapsed / (durationRef.current * runShare));
       // T12: a set kick opens with the taker's run-up; the ball waits on the spot.
-      const runUpMs = Math.min(Number(next.highlight?.runUpMs ?? 0), durationRef.current * 0.6);
-      const ballProgress =
-        runUpMs > 0
-          ? Math.min(
-              1,
-              Math.max(0, elapsed - runUpMs) /
-                Math.max(120, Math.min(ballDurationRef.current, durationRef.current - runUpMs)),
-            )
-          : Math.min(1, elapsed / (ballDurationRef.current * runShare));
+      const ballProgress = Math.min(
+        1,
+        Math.max(0, sinceStart - ballClock.startMs) / ballClock.durationMs,
+      );
       const moved = withBallTrail(
         keepBallAtCarrierFeet(
           withRestartRunUp(
@@ -1377,6 +1503,7 @@ export function useMatchMotion(
               playerProgress,
               ballProgress,
               playerMotionDurationRef.current,
+              ballClock,
             ),
             previousRef.current,
             next,

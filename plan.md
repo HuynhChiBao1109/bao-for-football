@@ -1108,6 +1108,28 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - ✅ Người dùng chốt danh sách (2026-12-21): LM / RM giữ nguyên; SS = Hole Player, Creative Playmaker, Dummy Runner, Deep-Lying Forward (bỏ Goal Poacher); CDM = Destroyer, Anchor Man, Orchestrator (mức điển hình 79,1). Đã sửa cả ba bản (server, seed, web), test và logic.md 5.10; bốc lại style cho 6 CDM thường (sao lưu `db-backup-before-cdm-restyle.json` trong scratchpad): 2 Destroyer, 3 Anchor Man, 1 Orchestrator (Eclipse Minato).
 - ✅ Popup "Đội hình đã lưu" trước trận (`TacticsPopup` trong `TacticsPage.tsx`): huy hiệu style ở từng ô trên sân và ở danh sách đội hình xuất phát, mờ khi vị trí đã lưu của ô không có style đó; nhãn vị trí lấy từ đội hình đã lưu nên SS hiện đúng. Đã chụp màn hình kiểm tra trên FE 5173. (Component `TacticsPage` trong cùng file không gắn route nào: code thừa, chưa sửa.)
 
+## Phase 36 – Việt vị thổi khi chạm bóng; thủ môn bị đánh bại vẽ cho rõ (2026-12-21)
+
+> Yêu cầu: (1) "sau khi cầu thủ chạm banh mới thổi việt vị → rồi mới đá phạt"; (2) "thấy thủ môn đổ người đúng hướng trái banh nhưng trái banh vẫn phụt qua và vào". Đặc tả: logic.md 25.39 (OF1–OF6), 25.40 (GK1–GK6).
+
+- Phần engine làm **sau khi Phase 4.2 xong** (4.2 đang tách `match-simulation.util.ts`, cổng kiểm tra của nó là hash trận không đổi; mọi đổi luật ở engine trong lúc đó sẽ làm hỏng cổng ấy).
+- ✅ Web, không phụ thuộc engine: GK3 hẹn giờ bay người ở mọi khung sút (`useMatchMotion`: `getUntouchedDiveTiming`, đồng hồ bóng `BallClock` tính cả gồng skill, chạy đà, thời gian bay; `KEEPER_DIVE_LEAD_MS` 250 → 336 cho đúng keyframe 58 % của hoạt ảnh 0,58 s). Đo 12 trận, chạy mã web thật trên khung engine, "lúc duỗi hết người − lúc bóng tới", trung vị trước → sau:
+
+  | Loại | Trước | Sau |
+  |---|---|---|
+  | Bàn thắng | +16 ms | +16 ms |
+  | Bàn thắng penalty | −752 ms | +6 ms |
+  | Bàn thắng bằng skill | −1 118 ms | +1 ms |
+  | Sút ra ngoài | −62 ms | +7 ms |
+  | Cứu thua | +206 ms | 0 ms |
+  | Cứu thua cú sút skill | −547 ms | 0 ms |
+
+  Còn ~10 % cú sút trễ 85–135 ms: bóng tới sớm hơn 336 ms sau cú sút, thủ môn không kịp duỗi hết người (bị đánh bại vì tốc độ).
+- Web đã sẵn cho GK6: trường `highlight.shotHeight` (`low` / `mid` / `high` / `over` / `chip`, thêm `over` cho bóng vọt xà) và hàm `getShotHeight`. Khi engine chưa gửi trường này, bóng vẫn vẽ như cũ.
+- Engine: OF1–OF6 (khung chuyền bình thường → khung việt vị lúc chạm bóng → đá phạt ở chỗ chạm; cắt bóng xét trước việt vị); GK2, GK4, GK5 (độ cao cú sút, chỗ thủ môn ở khung bàn thắng, nhãn).
+- Web: OF3 (còi, bảng thông báo khi chạm bóng), GK6 (vẽ độ cao, bóng đè lên thủ môn).
+- Đo: số việt vị / trận, khoảng cách bóng–chân lúc thổi; khoảng cách thủ môn–đường bóng ở bàn thắng; batch 200 trận (đổi luật việt vị nên hash đổi, cần ghi baseline mới).
+
 ---
 
 ## 8. Lộ trình đề xuất

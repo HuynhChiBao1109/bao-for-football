@@ -2029,7 +2029,7 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
   2. **Chụp lại lúc chuyền** (`captureOffsideSnapshot`):
      - Thời gian nhả bóng: chọc khe với người đã cam kết chạy 0.38 s, chọc khe khác 0.30 s, vào chân 0.14 s.
      - Dự đoán vị trí bóng, hậu vệ và người nhận tại thời điểm đó.
-  3. **Khi nhận bóng:** nếu ảnh chụp cho thấy việt vị → event OFFSIDE, bóng đặt ở vị trí người nhận lúc chuyền (clamp 6–94), đối phương đá phạt gián tiếp.
+  3. **Khi người việt vị chạm bóng** (25.39): nếu ảnh chụp cho thấy việt vị → đường chuyền vẫn đi như thường, người nhận chạm bóng, lúc đó trọng tài mới thổi (event OFFSIDE); đối phương đá phạt gián tiếp ở chỗ chạm bóng (clamp 6–94). Bị cắt trước khi chạm thì không việt vị.
 - **Rủi ro việt vị dự đoán:** việt vị 0.82 / gần vạch 0.26 / hợp lệ 0.04, cộng thêm theo khoảng cách tới vạch, chất lượng người chạy, bẫy việt vị (+0.14); CheckBack −0.24.
 - **Bẫy việt vị** được coi là đang bật khi vận tốc dâng lên trung bình của hàng thủ ≥ 1.15.
 - **Sửa ở Phase 7 (trước đây 0 việt vị / trận):**
@@ -2762,7 +2762,7 @@ Trạng thái: 🆕 toàn bộ.
 | T5 | **Đá phạt xa** | Chuyền ngắn, treo vào → không chiến, hoặc sút (hiếm). Xem 25.13 | Như phạt góc, thêm một người đứng gần nhận chuyền ngắn | ✅ |
 | T6 | **Penalty** | Vào / bắt dính / **đẩy ra** (cuộc đua đá bồi) / cột dọc / ra ngoài | Mọi người ngoài vòng cấm, **lao vào khi sút** | 🟡 |
 | T7 | **Giao bóng** | Chuyền về tuyến sau | Hai đội ở phần sân mình | ✅ |
-| T8 | **Việt vị** | Đá phạt gián tiếp, đá nhanh | Đội hình dâng lên | ✅ |
+| T8 | **Việt vị** | Thổi khi người việt vị chạm bóng, đá phạt gián tiếp ở chỗ chạm (25.39), đá nhanh | Đội hình dâng lên | ✅ |
 
 **Còi và nhịp bóng chết** (đặc tả 2026-12-17; trước đây chỉ giao bóng mới có còi và thông báo, còn bóng chết thì cầu thủ vừa tới vị trí là đá ngay):
 
@@ -3819,6 +3819,43 @@ Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới 
 **Kỳ vọng:** khoảng 20–30 % cú sút bằng chân không thuận; tỉ lệ vào của chúng thấp hơn rõ ở cấp 1–2, gần như bằng chân thuận ở cấp 5; bàn / trận không đổi quá ±0,1.
 
 **Kết quả đo (2026-12-21).** 16 trận: 30 % cú sút bằng chân (không tính đánh đầu, skill) là chân không thuận; 17 % cú sút có "chỉnh bóng sang chân thuận" trước. Vào lưới: chân không thuận 8,6 %, chân thuận 24 %, sau khi chỉnh bóng 31 %. Trúng đích: chân không thuận 51 %, chân thuận 54 %. 200 trận, so với bản chỉ có sửa đá phạt: bàn / trận 2,53 → 2,53, cú sút 11,8 → 12,2, bàn / cú sút 0,213 → 0,207, tỉ lệ trúng đích 0,60 → 0,57. Các hệ số WF1 sau khi đo (bản đầu 0,22 / 0,25 / 0,25 / 0,18 cho 40 % chân không thuận, quá cao).
+
+### 25.39 Việt vị: chỉ thổi khi người việt vị chạm bóng
+
+> Đặc tả viết trước khi code (2026-12-21). Người dùng: "khi bị việt vị → thổi việt vị trước khi cầu thủ nhận banh → sau khi cầu thủ chạm banh mới thổi việt vị → rồi mới đá phạt". Đo 16 trận (bản a4ba634), 6 pha việt vị:
+> - Engine gộp đường chuyền và lời thổi vào **một khung** OFFSIDE. Web thổi còi dừng trận (T9) và hiện bảng "Việt vị" ngay đầu khung đó, tức là đúng lúc bóng rời chân người chuyền.
+> - Trong khung đó bóng chỉ lăn tới **chỗ người nhận đứng lúc chuyền**. Người nhận đã chạy tiếp, nên lúc khung hết anh ta cách bóng 1,1–2,5 m và không chạm bóng.
+> - Quyền kiểm soát đổi sang đội phòng ngự ngay trong khung chuyền: cả đội tấn công, kể cả người nhận, đã chuyển sang việc phòng ngự (INTERCEPT, RETREAT, PRESS_BALL, MARK_MAN) khi bóng còn đang lăn.
+> - Lời thổi việt vị được xét **trước** pha cắt bóng, nên thắng cả khi hậu vệ đã cắt được đường chuyền.
+
+| Mã | Luật |
+|---|---|
+| OF1 | **Lúc chuyền:** vẫn chụp ảnh việt vị như mục 14 (ai, có việt vị hay không). Kết quả đã định từ lúc đó nhưng chưa công bố |
+| OF2 | **Khung chuyền giống mọi đường chuyền:** cùng kiểu chuyền, đường bóng, thời lượng; đội tấn công vẫn tấn công, người nhận chạy tới chỗ gặp bóng (LB2). Không còi, không bảng thông báo |
+| OF3 | **Còi đúng lúc chạm bóng:** khung sau là khung việt vị. Người việt vị chạm bóng ở chỗ gặp bóng; đúng lúc chạm, trọng tài thổi còi dừng trận (T9) và bảng "Việt vị" hiện ra. Bóng dừng ở chân anh ta, mọi người chậm lại rồi đứng yên. Khung dài ~1,2 s; đồng hồ trận vẫn chạy như mọi pha bóng chết |
+| OF4 | **Đá phạt gián tiếp ở chỗ chạm bóng** (Luật 11: phạt ở nơi cầu thủ tham gia vào tình huống), clamp 6–94; trước đây là chỗ anh ta đứng lúc chuyền. Đá nhanh hay xếp người như T8 |
+| OF5 | **Bị cắt trước khi chạm thì không có việt vị:** hậu vệ cắt hoặc phá được đường chuyền (A1–A6) trước khi người việt vị chạm bóng → pha cắt bóng bình thường, không thổi, vì người việt vị chưa tham gia vào tình huống |
+| OF6 | **Thống kê:** đường chuyền tính một lần chuyền không thành công của đội tấn công (chỉ một lần, không tính lại ở khung việt vị); đội tấn công bị ghi một lần việt vị như cũ |
+
+**Kỳ vọng:** 100 % pha việt vị có người việt vị chạm bóng trước còi (bóng cách chân ≤ 1,3 m lúc thổi, như LB4); còi và bảng thông báo không bao giờ hiện trong khung chuyền; số việt vị / trận giảm đúng bằng số đường chuyền việt vị bị cắt (OF5), các chỉ số khác không đổi ngoài dao động ngẫu nhiên.
+
+### 25.40 Thủ môn bị đánh bại: đổ người đúng lúc, bóng vượt tầm với
+
+> Đặc tả viết trước khi code (2026-12-21). Người dùng: "sút penalty hay sút thường → thấy thủ môn đổ người đúng hướng trái banh → nhưng trái banh vẫn phụt qua và vào → 1. nếu là do hiệu ứng trên UI thủ môn đổ người trên UI trước khi trái banh tới thì hãy sửa 2. nếu là trái banh bay phụt cao thủ môn với không tới thì hãy show UI cho rõ". Đo 40 trận (bản a4ba634), 82 bàn, 77 bàn có thủ môn bay người. Cả hai nguyên nhân đều có thật, cộng thêm một nguyên nhân thứ ba:
+> - **(1) Bay người quá sớm trên UI.** LB6 chỉ hẹn giờ động tác bay người ở khung cứu thua và chặn bóng. Ở khung bàn thắng, sút ra ngoài, penalty và đá phạt, động tác (0,58 s) bắt đầu ngay lúc sút. Penalty dài ~1,15 s: thủ môn duỗi hết người ở ~0,34 s, bóng tới ~1,1 s. Anh ta còn trượt đều sang ngang suốt khung thay vì bật người lúc bóng tới.
+> - **(2) Bóng đi qua người thủ môn trên màn hình.** Khi vào lưới, engine cho thủ môn bay 68 % quãng ngang tới đường bóng. 17 % bàn thắng thủ môn dừng cách đường bóng < 1,8 m, 9 % < 1 m. Ví dụ penalty đoán đúng hướng, bóng ở 53,2: thủ môn dừng ở ~54,1, bóng đi qua giữa người. Trên sân, hình tròn cầu thủ rộng ~3,8 m (1/18 bề ngang sân), lúc bay người vươn thêm ~0,9 m, nên bóng đi trong ~3,5 m quanh tâm thủ môn trông như lọt qua tay.
+> - **(3) Không thấy độ cao.** Engine chọn vùng nhắm có độ cao (góc cao, góc thấp, giữa cao, lốp…) nhưng không gửi cho web. Web vẽ mọi cú sút như nhau (vòng cung 0,4–2,2 m, chạm đất ở vạch vôi), nên cú sút vào góc cao vượt tầm tay trông giống cú sút sệt.
+
+| Mã | Luật |
+|---|---|
+| GK1 | **Kết quả không đổi:** vào / cứu / bắt dính / ra ngoài vẫn theo xác suất cũ. Chỉ đổi cách vẽ, chỗ thủ môn ở khung bàn thắng, độ cao gửi cho web và nhãn |
+| GK2 | **Độ cao cú sút** gửi kèm mọi khung sút (`highlight.shotHeight`: `low` / `mid` / `high` / `chip`). Sút thường lấy theo vùng nhắm: góc cao, giữa cao, cú sút mạnh bổng → cao; góc thấp, giữa thấp, sút sệt, đặt bóng góc xa → thấp; cột gần, cột xa → giữa; lốp → lốp. Penalty, đá phạt: GK5. Có thể bị nâng lên theo GK4. Không ảnh hưởng xác suất |
+| GK3 | **Bay người đúng lúc ở mọi cú sút** (vào lưới, ra ngoài, penalty, đá phạt), mở rộng LB6: web hẹn động tác bay người và quãng di chuyển ngang của thủ môn theo lúc bóng tới độ sâu của anh ta; duỗi hết người đúng lúc đó, không bắt đầu ngay lúc sút |
+| GK4 | **Vào lưới thì bóng phải vượt tầm với, theo một trong hai cách, nhìn thấy rõ:** (a) **Ngang:** bóng thấp hoặc giữa, đường bóng cách chỗ thủ môn đứng ≥ 3,5 m: anh ta bay người về phía bóng nhưng tâm người dừng cách đường bóng 3,0 m. Con số chọn theo hình vẽ (bán kính hình tròn ~1,9 m + vươn người ~0,9 m): bóng đi sát ngoài đầu ngón tay. (b) **Cao:** bóng cao hoặc lốp, hoặc bóng thấp / giữa đi quá gần chỗ thủ môn đứng (< 3,5 m): vẽ thành cú sút cao (`shotHeight` nâng lên `high`), thủ môn bay người như cũ, bóng bay qua tay anh ta |
+| GK5 | **Penalty và đá phạt trực tiếp:** thủ môn penalty đoán hướng như cũ (50 ± 6). Vào lưới: đoán sai hướng → bóng giữa, phía kia; đoán đúng và bóng vào góc (42,6 / 57,4, cách tâm 5 m) → ngang (GK4a); đoán đúng và bóng ở 46,8 / 53,2 (cách tâm 2,2 m) → cao, vượt qua tay (GK4b). Penalty bị cứu / ra ngoài → giữa. Đá phạt trực tiếp: sút xoáy → cao, sút căng → giữa; vào lưới thì áp GK4 |
+| GK6 | **Web vẽ độ cao:** thấp → sát đất (đỉnh ≤ 0,5 m); giữa → ~1 m khi tới khung; cao → lên dần, ~2,2 m ở vạch vôi, quả bóng vẽ đè lên hình thủ môn, bóng đổ tách xa quả bóng; lốp → vòng cao 4–6 m, rơi xuống ~1,8 m ở vạch vôi, sau lưng thủ môn. Nhãn bàn thắng thêm lý do: "vào góc cao, vượt tầm tay thủ môn" (cao), "lốp qua đầu thủ môn" (lốp), "sát cột, ngoài tầm với thủ môn" (ngang) |
+
+**Kỳ vọng:** ở bàn thắng thấp / giữa, lúc bóng qua độ sâu của thủ môn tâm người anh ta cách đường bóng ≥ 3,0 m trong 100 % số lần (trừ thủ môn đứng im vì Kaiser Shot); động tác bay người duỗi hết trong ±0,1 s quanh lúc bóng tới; số bàn, số lần cứu thua, số cú sút không đổi (GK1).
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
