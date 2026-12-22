@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useGachaBanners, useGachaProgress, useGachaRoll } from '@/hooks/useGacha';
+import { t } from '@/i18n';
 import type { GachaBanner, GachaResult } from '@/types';
 import { hapticWarning } from '@/ui';
 import { rollErrorText } from './marketFormat';
@@ -37,12 +38,13 @@ export function useGachaSession(userId: number) {
   const { mutateAsync } = rollMutation;
   const activeCode = activeBanner?.bannerCode ?? null;
   const rollOnce = useCallback(async () => {
+    // A short-lived notice: the text is taken in the language of the moment the roll was refused.
     if (!userId) {
-      setRollError('Chưa tải được tài khoản. Đợi vài giây rồi quay lại.');
+      setRollError(t('market.errorNoAccount'));
       return;
     }
     if (!activeCode) {
-      setRollError('Chọn một banner trước khi quay.');
+      setRollError(t('market.errorNoBanner'));
       return;
     }
     setRollError('');
