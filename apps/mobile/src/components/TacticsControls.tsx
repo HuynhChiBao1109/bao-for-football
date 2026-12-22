@@ -404,15 +404,16 @@ const styles = StyleSheet.create({
 
   playStyles: { gap: space.md },
   playStylesHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  playStyleList: { borderTopWidth: 1, borderTopColor: color.line },
+  // Each row carries the line above it: the section that follows draws the closing line.
+  playStyleList: {},
   playStyle: {
     flexDirection: 'row',
     gap: space.sm,
     minHeight: 56,
     paddingVertical: space.md,
     paddingRight: space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },

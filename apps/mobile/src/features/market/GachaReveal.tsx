@@ -46,11 +46,11 @@ function CardFront({ result }: { result: GachaResult }) {
         style={styles.portrait}
       />
       <View style={styles.cardFoot}>
-        <Txt variant="h1" tone="black" numberOfLines={1}>
+        <Txt variant="h1" tone="black" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.rarity}>
           {result.rarity}
         </Txt>
         {result.isSpecial ? (
-          <Txt variant="smallStrong" tone="black">
+          <Txt variant="smallStrong" tone="black" numberOfLines={1}>
             Đặc biệt
           </Txt>
         ) : null}
@@ -271,7 +271,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 12,
     paddingBottom: 8,
+    gap: space.sm,
   },
+  // A long rarity name shrinks to fit: it never pushes "Đặc biệt" onto two lines.
+  rarity: { flexShrink: 1 },
   details: { gap: space.lg },
   name: { gap: space.xs },
   actions: { flexDirection: 'row', gap: space.md },
