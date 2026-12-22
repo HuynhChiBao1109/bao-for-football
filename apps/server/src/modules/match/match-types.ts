@@ -6,6 +6,7 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import type { PlayerAiProfile } from "src/modules/player/player-ai.types";
 import { ETeamFormation } from "src/modules/team/enums/team-formation.enum";
 import type { CoachPlayStyle, TeamMentality, TeamPlayStyle } from "src/modules/team/team-tactics";
+import type { PlayerInstructions, TeamPlayerInstructions } from "src/modules/team/player-instructions";
 import type { PlayerStyleKey } from "../player/player-style.util";
 import { EMatchEvent } from "./enums";
 import type { LoftedDefencePlan } from "./match-aerial-duel.util";
@@ -362,6 +363,11 @@ export type SimulationTeamInput = {
   freeKicks?: number;
   /** logic.md 7.7 PS1: the coach's play style; null / missing = none (plays as before). */
   playStyle?: CoachPlayStyle | null;
+  /**
+   * logic.md 7.8 PI8: the coach's instructions per player, keyed by userPlayerId.
+   * Only the players picked for the XI take theirs into the match; null / missing = none.
+   */
+  playerInstructions?: TeamPlayerInstructions | null;
   players: SimulationRosterPlayer[];
 };
 
@@ -385,6 +391,16 @@ export type MatchRenderPlayer = {
    */
   playStyle?: PlayerStyleKey;
   playStyleStrength?: number;
+  /**
+   * logic.md 7.8 IA: the coach's instructions that work at his slot (PI7), his
+   * AI profile before them (an in-match order recomputes from it, PI9) and the
+   * opponent (userPlayerId) his man-marking order was resolved to (MM1; null =
+   * no target, the order is off). A player without instructions has none of
+   * the three (PI1); `markTargetId` is only there with a man order.
+   */
+  instructions?: PlayerInstructions;
+  aiProfileBase?: PlayerAiProfile;
+  markTargetId?: number | null;
   teamTactics?: AttackingTactics;
   defensiveTactics?: DefensiveTactics;
   skills?: EPlayerSkill[];

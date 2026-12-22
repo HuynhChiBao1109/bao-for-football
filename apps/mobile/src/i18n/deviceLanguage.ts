@@ -5,13 +5,17 @@
  *
  * Sources, first one that answers wins:
  * 1. web: `navigator.languages`
- * 2. iOS: `Settings.get('AppleLanguages')`, the user's preferred languages.
- *    `NSLocale.currentLocale` (what `Intl` and `I18nManager` report on iOS)
- *    only names a language the app bundle declares, so it cannot be trusted
- *    while the app ships no localisations.
- * 3. Android: `I18nManager.getConstants().localeIdentifier` ("vi_VN")
+ * 2. iOS: `Settings.get('AppleLanguages')`, the user's list of preferred
+ *    languages ("vi-VN"). It is asked before `Intl` because the system's
+ *    current locale can follow the languages the app bundle declares instead
+ *    of the phone's, and this app declares none.
+ * 3. Android: `I18nManager.getConstants().localeIdentifier` ("vi_VN"). React
+ *    Native exports this constant on Android only.
  * 4. everywhere: the default locale of `Intl` on Hermes
  * 5. nothing answered: Vietnamese
+ *
+ * Not yet seen on a device. `expo-localization` (`getLocales()`) is the API
+ * the Expo docs name for this; it is a native module and is not installed.
  */
 import { I18nManager, Platform, Settings } from 'react-native';
 import type { Language } from './define';

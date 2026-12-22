@@ -14,10 +14,19 @@
  */
 import { DEFAULT_PLAYER_AI_PROFILE } from "../player/player-ai.types";
 import type { PlayerAiProfile, PlayerAiTendencies } from "../player/player-ai.types";
-import type { PlayerInstructionGroupKey, PlayerInstructions } from "../team/player-instructions";
+import { computeOvr } from "../player/player-progress.util";
+import { resolveAttackAwareness, resolveDefenseAwareness } from "../player/player-stats.util";
+import { getActiveInstructions, resolveMarkTargets } from "../team/player-instructions";
+import type {
+  MarkCandidate,
+  MarkingPlayer,
+  PlayerInstructionGroupKey,
+  PlayerInstructions,
+} from "../team/player-instructions";
 import { PITCH } from "./match-pitch.util";
 import { PLAYER_STYLE_BALANCE, playerStyleQuality } from "./match-player-style.util";
 import { toMatchRole } from "./match-roles.util";
+import type { MatchRenderPlayer } from "./match-types";
 
 /** The instructions working at his slot, or nothing. */
 export type ActiveInstructions = PlayerInstructions | null | undefined;
@@ -631,4 +640,200 @@ export function getMarkOffsideReadChance(awareness: number): number {
     0,
     1,
   );
+}
+
+// ─── The match lineup: instructions, mark targets, in-match orders (IA, PI9) ─
+
+/** What an instructed player carries on the match lineup (logic.md 7.8 IA). */
+export type LineupInstructionFields = {
+  instructions: PlayerInstructions;
+  aiProfileBase: PlayerAiProfile;
+  aiProfile: PlayerAiProfile;
+};
+
+/**
+ * PI8 / PI7 / PI5: the lineup fields of a player, from his stored
+ * instructions, his slot position and his profile after the player style.
+ * null when nothing works at his slot: the caller then adds no field, and the
+ * player is built exactly as without instructions (PI1).
+ */
+export function getLineupInstructionFields(
+  profile: PlayerAiProfile,
+  instructions: PlayerInstructions | null | undefined,
+  slotPosition: string | null | undefined,
+): LineupInstructionFields | null {
+  const active = getActiveInstructions(instructions, slotPosition);
+  if (!active) return null;
+  return {
+    instructions: active,
+    aiProfileBase: profile,
+    aiProfile: applyInstructionTendencies(profile, active),
+  };
+}
+
+/** A sent-off player stays in the lineup with his red card; he is not on the pitch. */
+function isOnPitch(player: Pick<MatchRenderPlayer, "card">): boolean {
+  return player.card !== "red";
+}
+
+function hasManOrder(player: Pick<MatchRenderPlayer, "instructions">): boolean {
+  return player.instructions?.marking === "man";
+}
+
+/** Home anchor, match frame (the away XI is already turned round). */
+function toMarkingPlayer(player: MatchRenderPlayer): MarkingPlayer {
+  return {
+    id: player.userPlayerId,
+    position: player.role,
+    x: Number(player.homeX ?? player.x),
+    y: Number(player.homeY ?? player.y),
+    markTarget: player.instructions?.markTarget,
+  };
+}
+
+function toMarkCandidate(player: MatchRenderPlayer): MarkCandidate {
+  // The position the coach sees (a formation slot role such as LCM / LST shows as CM / ST).
+  const position = player.displayRole || player.role;
+  const stats = player.stats;
+  return {
+    userPlayerId: player.userPlayerId,
+    playerId: player.playerId,
+    position,
+    x: Number(player.homeX ?? player.x),
+    y: Number(player.homeY ?? player.y),
+    ovr: stats
+      ? computeOvr(
+          {
+            ...stats,
+            attackAwareness: resolveAttackAwareness(stats),
+            defenseAwareness: resolveDefenseAwareness(stats),
+          },
+          position,
+        )
+      : 0,
+    // logic.md 8.0 SP1: a skill belongs to a special player only.
+    special: Boolean(player.skills?.length),
+  };
+}
+
+/**
+ * MM1 at kick-off: every man-marking order of `lineup` becomes one player of
+ * `opponents`, written as `markTargetId` (null = no target: the order is off
+ * for this match). Markers are taken in lineup order (MM12, and the limits of
+ * PI10). Only players with a man order are touched, in place: the lineup was
+ * just built. A lineup without a man order is not read at all (PI1).
+ */
+export function assignKickoffMarkTargets(
+  lineup: MatchRenderPlayer[],
+  opponents: readonly MatchRenderPlayer[],
+): void {
+  const markers = lineup.filter(hasManOrder);
+  if (!markers.length) return;
+  const assignments = resolveMarkTargets(
+    markers.map(toMarkingPlayer),
+    opponents.filter(isOnPitch).map(toMarkCandidate),
+  );
+  markers.forEach((player, index) => {
+    player.markTargetId = assignments[index]?.targetId ?? null;
+  });
+}
+
+export type InstructionLineups = {
+  homeLineup: MatchRenderPlayer[];
+  awayLineup: MatchRenderPlayer[];
+};
+
+/** The `instructions` coach command: every instruction of one player; null clears them. */
+export type PlayerInstructionsOrder = {
+  userPlayerId: number;
+  instructions: PlayerInstructions | null;
+};
+
+/**
+ * PI9: all the instructions of one player on the pitch replaced during a
+ * match. Pure: the same lineups and order always give the same result, so a
+ * replay applies it identically.
+ *
+ * - Only the groups that work at his role are kept (PI7).
+ * - His profile is recomputed from `aiProfileBase`, the profile before any
+ *   instruction (his current profile when he never had one): two orders in a
+ *   row never stack.
+ * - A man order is resolved again against the opponents on the pitch (MM1);
+ *   his team-mates keep their targets, which count toward the limits.
+ * - No instruction left: the three fields are removed and his profile is the
+ *   base again, as if he never had instructions (PI1).
+ * - A player who is not in that side's lineup, or was sent off: nothing
+ *   changes and the same `lineups` object comes back. Position, stamina and
+ *   skill charges are never touched.
+ */
+export function applyPlayerInstructionsOrder(
+  lineups: InstructionLineups,
+  side: "home" | "away",
+  order: PlayerInstructionsOrder,
+): InstructionLineups {
+  const own = side === "home" ? lineups.homeLineup : lineups.awayLineup;
+  const opponents = side === "home" ? lineups.awayLineup : lineups.homeLineup;
+  const index = own.findIndex((player) => player.userPlayerId === Number(order?.userPlayerId));
+  const player = own[index];
+  if (!player || !isOnPitch(player)) return lineups;
+
+  const active = getActiveInstructions(order.instructions, player.role);
+  const {
+    instructions: previous,
+    aiProfileBase: previousBase,
+    markTargetId: previousTarget,
+    ...bare
+  } = player;
+  const hadInstructions =
+    previous !== undefined || previousBase !== undefined || previousTarget !== undefined;
+  if (!active && !hadInstructions) return lineups;
+
+  const base = previousBase ?? player.aiProfile ?? DEFAULT_PLAYER_AI_PROFILE;
+  let next: MatchRenderPlayer;
+  if (!active) {
+    next = { ...bare, aiProfile: base };
+  } else {
+    next = {
+      ...bare,
+      aiProfile: applyInstructionTendencies(base, active),
+      instructions: active,
+      aiProfileBase: base,
+    };
+    if (active.marking === "man") {
+      const [assignment] = resolveMarkTargets(
+        [toMarkingPlayer(next)],
+        opponents.filter(isOnPitch).map(toMarkCandidate),
+        {
+          assigned: own
+            .filter((mate, mateIndex) => mateIndex !== index && isOnPitch(mate) && hasManOrder(mate))
+            .map((mate) => mate.markTargetId),
+        },
+      );
+      next.markTargetId = assignment?.targetId ?? null;
+    }
+  }
+  const lineup = own.map((mate, mateIndex) => (mateIndex === index ? next : mate));
+  return side === "home" ? { ...lineups, homeLineup: lineup } : { ...lineups, awayLineup: lineup };
+}
+
+/** IA: one player's instructions as a client reads them, with the opponent a man order resolved to. */
+export type ResolvedPlayerInstructions = PlayerInstructions & { markTargetId?: number | null };
+
+/**
+ * IA `GET /api/v1/matches/:id`: the instructions the players of a lineup
+ * carry, keyed by userPlayerId. A man order has `markTargetId` (null = no
+ * target, MM1); players without instructions are not in the map.
+ */
+export function readLineupInstructions(
+  lineup: readonly MatchRenderPlayer[] | null | undefined,
+): Record<string, ResolvedPlayerInstructions> {
+  const result: Record<string, ResolvedPlayerInstructions> = {};
+  for (const player of lineup ?? []) {
+    if (!player?.instructions) continue;
+    result[String(player.userPlayerId)] = {
+      ...player.instructions,
+      ...(hasManOrder(player) ? { markTargetId: player.markTargetId ?? null } : {}),
+    };
+  }
+  return result;
 }

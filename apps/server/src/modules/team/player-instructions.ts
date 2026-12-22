@@ -896,6 +896,9 @@ function pickStar(candidates: readonly MarkCandidate[]): MarkCandidate | null {
  *   opponent who already has two gets null, and so does every order after the
  *   fourth one that found a target (the limits of PI10, which a lineup change
  *   after the save could otherwise get around).
+ * - `assigned` (an in-match order, PI9): the targets the team's other markers
+ *   already have, one id per marker. They keep them and count toward both
+ *   limits, as far as the target is still among `opponents`.
  *
  * Coordinate frame: the markers' and the opponents' anchors must be in ONE
  * frame, the match frame (`anchors` of the match lineup, where the away XI is
@@ -906,6 +909,7 @@ function pickStar(candidates: readonly MarkCandidate[]): MarkCandidate | null {
 export function resolveMarkTargets(
   markers: readonly MarkingPlayer[],
   opponents: readonly MarkCandidate[],
+  options: { assigned?: Iterable<number | null | undefined> | null } = {},
 ): MarkAssignment[] {
   const candidates = (opponents ?? []).filter(
     (candidate) => toMarkTargetGroup(candidate.position) !== "GK",
@@ -913,6 +917,13 @@ export function resolveMarkTargets(
   const limits = PLAYER_INSTRUCTION_LIMITS;
   const markersOn = new Map<number, number>();
   let orders = 0;
+  for (const value of options?.assigned ?? []) {
+    const id = Number(value);
+    if (value === null || value === undefined) continue;
+    if (!candidates.some((candidate) => candidate.userPlayerId === id)) continue;
+    markersOn.set(id, (markersOn.get(id) ?? 0) + 1);
+    orders += 1;
+  }
   return (markers ?? []).map((marker) => {
     const target = marker.markTarget;
     const none: MarkAssignment = { markerId: marker.id, targetId: null };
