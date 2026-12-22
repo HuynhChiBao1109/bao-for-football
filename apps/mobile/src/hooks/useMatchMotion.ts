@@ -322,8 +322,22 @@ function isLightningDribbleSnapshot(snapshot: MatchSnapshot) {
   return Boolean(snapshot.ball.trajectory?.length) && skill === EPlayerSkill.LIGHTNING_DRIBBLE;
 }
 
+/**
+ * logic.md 25.39 OF3: in the frame where an offside player touches the ball,
+ * the share of the frame that is played before the referee whistles at that
+ * touch. 0 for every other frame.
+ */
+export function getOffsideWhistleShare(snapshot: MatchSnapshot) {
+  if (snapshot.highlight?.event !== OFFSIDE_EVENT) return 0;
+  const whistleAtMs = Number(snapshot.highlight.whistleAtMs ?? 0);
+  const frameMs = Number(snapshot.durationMs ?? 0);
+  return whistleAtMs > 0 && frameMs > whistleAtMs ? whistleAtMs / frameMs : 0;
+}
+
 function getBallAnimationDuration(snapshot: MatchSnapshot, frameDuration: number) {
   const event = snapshot.highlight?.event;
+  // OF3: the ball runs on the frame's own clock until the touch.
+  if (getOffsideWhistleShare(snapshot) > 0) return frameDuration;
   if (snapshot.ball.ownerPlayerId && !isBallFlightSnapshot(snapshot)) return frameDuration;
 
   const from = {
@@ -417,6 +431,8 @@ const RUN_ON_LANDING_SHARE = 0.95;
 function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   const event = snapshot.highlight?.event;
   if (isRunOnFlightSnapshot(snapshot)) return runOnFlightAlpha(alpha);
+  // OF3: the pass runs on to the offside player at the pace it had: no easing.
+  if (getOffsideWhistleShare(snapshot) > 0) return linear(alpha);
   if (isBallFlightSnapshot(snapshot)) return linear(alpha);
   if (snapshot.ball.ownerPlayerId) return linear(alpha);
   if (event === PASS_EVENT || isScrambleSnapshot(snapshot)) return linear(alpha);
@@ -664,6 +680,19 @@ function getUntouchedDiveTiming(
   if (direction === 0) return null;
   const steps = 60;
   let alpha = 1;
+  if ((sampleBall(0).y - keeper.y) * direction >= 0) {
+    // Shot from level with him or from behind him (a finish from the byline):
+    // the ball never passes his depth, so the moment is when it is nearest to him.
+    let nearest = Number.POSITIVE_INFINITY;
+    for (let step = 1; step <= steps; step += 1) {
+      const gap = metresBetween(sampleBall(step / steps), keeper);
+      if (gap < nearest) {
+        nearest = gap;
+        alpha = step / steps;
+      }
+    }
+    return { toucherId: String(keeper.id), alpha, point: null, bodyMeters: 0 };
+  }
   for (let step = 1; step <= steps; step += 1) {
     if ((sampleBall(step / steps).y - keeper.y) * direction >= 0) {
       alpha = step / steps;
@@ -743,14 +772,32 @@ function withContactTiming(
           }
         : { x: from.x, y: from.y }
       : { x: to.x, y: to.y };
+    const moved = metresBetween(from, place);
     return {
       ...player,
       // He stays there until the frame ends; the next frame starts from here.
       x: lerp(from.x, place.x, progress),
       y: lerp(from.y, place.y, progress),
       diveDelayMs: Math.max(0, contactTimeMs - KEEPER_DIVE_LEAD_MS),
+      // logic.md 25.40 GK7: a dive leans the way he is drawn to move, so a
+      // keeper sent the wrong way dives away from the ball.
+      diveLean:
+        moved > DIVE_LEAN_MIN_MOVE_M ? ((place.x - from.x) * PITCH_WIDTH_M) / 100 / moved : 0,
     };
   });
+}
+
+/** A keeper who moves less than this in a frame (m) goes straight up, not to a side. */
+const DIVE_LEAN_MIN_MOVE_M = 0.3;
+
+/**
+ * Which way a keeper's dive leans on screen. logic.md 25.40 GK7: the way he is
+ * drawn to move in the frame (`diveLean`); in a frame that does not time his
+ * dive, the way the engine has him moving.
+ */
+export function getDiveDirection(player: MatchPitchPlayer): 'left' | 'right' | 'center' {
+  const lean = Number(player.diveLean ?? player.move?.directionX ?? player.vx ?? 0);
+  return lean < -0.08 ? 'left' : lean > 0.08 ? 'right' : 'center';
 }
 
 /** A pass that met an opponent and came off him (A3, A4, A6, P2, P4). */
@@ -1045,11 +1092,25 @@ function interpolateSnapshot(
     isCollectSnapshot(previous, next) && next.ball.trajectory?.length
       ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
       : null;
+  // logic.md 25.39 OF3: the ball runs on to the offside player along the
+  // engine's path and is at his feet when the whistle goes; the ball's clock
+  // in this frame ends there, and the points after the touch are that spot.
+  const offsideShare = getOffsideWhistleShare(next);
+  const offsidePath =
+    offsideShare > 0 && next.ball.trajectory?.length
+      ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
+      : null;
   const ballPosition =
     passBallPosition ??
     tackleBallPosition ??
     (timedReboundPath
       ? interpolatePathByTime(timedReboundPath, easedBallAlpha)
+      : offsidePath
+        ? interpolatePathByTime(
+            offsidePath,
+            (easedBallAlpha * Math.round(offsideShare * (offsidePath.length - 1))) /
+              (offsidePath.length - 1),
+          )
       : collectPath
         ? interpolatePathByTime(collectPath, easedBallAlpha)
         : ballPath
@@ -1074,9 +1135,11 @@ function interpolateSnapshot(
   const landingProgress = isRunOnFlightSnapshot(next)
     ? Math.min(1, flightProgress / RUN_ON_LANDING_SHARE)
     : flightProgress;
+  // logic.md 25.37 LB6: the player the ball meets and comes off in this frame, if any.
+  const touch = getContactTiming(next, ballPath, timedReboundPath);
   const ballHeight =
     headedClearanceHeight ??
-    getShotHeight(next, { x: ballFromX, y: ballFromY }, flightProgress) ??
+    getShotHeight(next, { x: ballFromX, y: ballFromY }, flightProgress, touch) ??
     (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
   const previousDisplaySecond = getDisplaySecond(previous);
   const nextDisplaySecond = getDisplaySecond(next);
@@ -1113,7 +1176,7 @@ function interpolateSnapshot(
   // logic.md 25.37 LB6: whoever meets the ball is there when it arrives;
   // 25.40 GK3: a keeper who dives and is beaten too.
   const contact =
-    getContactTiming(next, ballPath, timedReboundPath) ??
+    touch ??
     getCachedUntouchedDiveTiming(next, (share) =>
       ballPath
         ? interpolatePathByDistance(ballPath, share, !isReboundSnapshot(next))
@@ -1162,6 +1225,8 @@ function interpolateSnapshot(
     },
     homePlayers,
     awayPlayers,
+    // OF3: until the offside player has the ball at his feet, play looks live.
+    whistlePending: offsideShare > 0 && playerAlpha < 1,
   };
 }
 
@@ -1373,6 +1438,11 @@ export function useMatchMotion(
     onTickComplete?: (snapshot: MatchSnapshot) => void;
     /** Hold the pitch while a skill charges (live match only). */
     skillCharge?: boolean;
+    /**
+     * logic.md 25.39 OF3: the offside player has the ball at his feet on
+     * screen; the referee whistles now. Once per offside frame.
+     */
+    onWhistle?: (snapshot: MatchSnapshot) => void;
   } = {},
 ) {
   const skillChargeEnabled = Boolean(options.skillCharge);
@@ -1381,6 +1451,9 @@ export function useMatchMotion(
   const previousRef = useRef<MatchSnapshot | null>(snapshot);
   const nextRef = useRef<MatchSnapshot | null>(snapshot);
   const onTickCompleteRef = useRef(options.onTickComplete);
+  const onWhistleRef = useRef(options.onWhistle);
+  /** The offside frame whose whistle has gone: a frame sent twice is whistled once. */
+  const whistledFrameRef = useRef<number | null>(null);
   const startRef = useRef(0);
   const durationRef = useRef(400);
   const ballDurationRef = useRef(400);
@@ -1402,6 +1475,10 @@ export function useMatchMotion(
   useEffect(() => {
     onTickCompleteRef.current = options.onTickComplete;
   }, [options.onTickComplete]);
+
+  useEffect(() => {
+    onWhistleRef.current = options.onWhistle;
+  }, [options.onWhistle]);
 
   useEffect(() => {
     skillChargeRef.current = skillChargeEnabled;
@@ -1503,7 +1580,13 @@ export function useMatchMotion(
     const getFrameBallClock = (next: MatchSnapshot) => {
       const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
       const frameMs = Number(next.durationMs ?? 0);
-      const runShare = holdMs > 0 && frameMs > holdMs ? (frameMs - holdMs) / frameMs : 1;
+      // logic.md 25.39 OF3: an offside frame is played up to the touch, then everybody stands.
+      const runShare =
+        whistleShare > 0
+          ? whistleShare
+          : holdMs > 0 && frameMs > holdMs
+            ? (frameMs - holdMs) / frameMs
+            : 1;
       const runUpMs = Math.min(Number(next.highlight?.runUpMs ?? 0), durationRef.current * 0.6);
       const clock: BallClock =
         runUpMs > 0
