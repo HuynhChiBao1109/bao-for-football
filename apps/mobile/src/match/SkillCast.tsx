@@ -184,8 +184,8 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
         <Flicker size={size}>
           {THUNDER_BOLTS.map((points) => (
             <G key={points} fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points={points} stroke={color.red} strokeWidth={4 * pt} />
-              <Polyline points={points} stroke={color.chalk} strokeWidth={1.4 * pt} />
+              <Polyline points={points} stroke={color.cyan} strokeWidth={4 * pt} />
+              <Polyline points={points} stroke={color.white} strokeWidth={1.4 * pt} />
             </G>
           ))}
         </Flicker>
@@ -203,11 +203,11 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
             size={size}
             ms={Math.max(200, chargeMs * 0.45)}
             delay={index * chargeMs * 0.15}
-            tint={index === 1 ? color.chalk : color.red}
+            tint={index === 1 ? color.white : color.cyan}
           />
         ))}
         <Spin size={size} ms={360}>
-          <Circle r={18} fill="none" stroke={color.red} strokeWidth={3 * pt} strokeDasharray={[18, 10]} />
+          <Circle r={18} fill="none" stroke={color.cyan} strokeWidth={3 * pt} strokeDasharray={[18, 10]} />
         </Spin>
       </>
     );
@@ -217,11 +217,11 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
     return (
       <>
         <Spin size={size} ms={2400} reverse>
-          <Circle r={24} fill="none" stroke={color.chalk} strokeWidth={1.5 * pt} strokeDasharray={[2 * pt, 6 * pt]} />
+          <Circle r={24} fill="none" stroke={color.white} strokeWidth={1.5 * pt} strokeDasharray={[2 * pt, 6 * pt]} />
         </Spin>
         <Spin size={size} ms={900}>
           {[0, 1, 2].map((index) => (
-            <Path key={index} d={SPARK} fill={color.chalk} transform={`rotate(${index * 120})`} />
+            <Path key={index} d={SPARK} fill={color.white} transform={`rotate(${index * 120})`} />
           ))}
         </Spin>
       </>
@@ -235,8 +235,8 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
         <Flicker size={size}>
           {LIGHTNING_BOLTS.map((points) => (
             <G key={points} fill="none" strokeLinecap="round" strokeLinejoin="round">
-              <Polyline points={points} stroke={color.chalk} strokeOpacity={0.7} strokeWidth={3 * pt} />
-              <Polyline points={points} stroke={color.red} strokeWidth={1.4 * pt} />
+              <Polyline points={points} stroke={color.white} strokeOpacity={0.7} strokeWidth={3 * pt} />
+              <Polyline points={points} stroke={color.cyan} strokeWidth={1.4 * pt} />
             </G>
           ))}
         </Flicker>
@@ -251,9 +251,9 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
         <Swell size={size} from={0.94} to={1.08}>
           <Polygon
             points={TANK_SHIELD}
-            fill={color.red}
+            fill={color.cyan}
             fillOpacity={0.16}
-            stroke={color.red}
+            stroke={color.cyan}
             strokeWidth={3 * pt}
             strokeLinejoin="round"
           />
@@ -263,7 +263,7 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
           <Path
             d="M-12,20 L-22,34 L-20,42 M10,22 L18,30 L30,33 M-24,4 L-38,8 M24,-2 L40,-6"
             fill="none"
-            stroke={color.red}
+            stroke={color.cyan}
             strokeWidth={2 * pt}
             strokeLinecap="round"
           />
@@ -280,9 +280,9 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
         <Swell size={size} from={0.94} to={1.08}>
           <Polygon
             points={TANK_SHIELD}
-            fill={color.red}
+            fill={color.cyan}
             fillOpacity={0.16}
-            stroke={color.red}
+            stroke={color.cyan}
             strokeWidth={3 * pt}
             strokeLinejoin="round"
           />
@@ -301,7 +301,7 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
           <Path
             d={skill === EPlayerSkill.CRESCENT_SHOT ? 'M-26,18 C-10,30 30,10 14,-26' : 'M-28,20 C-24,-20 18,-30 28,-8'}
             fill="none"
-            stroke={color.red}
+            stroke={color.cyan}
             strokeWidth={3 * pt}
             strokeLinecap="round"
           />
@@ -315,7 +315,7 @@ function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: num
   return (
     <>
       <Arrive size={size} ms={Math.max(200, chargeMs * 0.6)} from={1.8}>
-        <Circle r={22} fill="none" stroke={color.chalk} strokeWidth={2 * pt} />
+        <Circle r={22} fill="none" stroke={color.white} strokeWidth={2 * pt} />
       </Arrive>
       {ring(15)}
     </>
@@ -367,7 +367,7 @@ const SkillAura = memo(function SkillAura({ skill, chargeMs, size }: { skill: nu
 
 /**
  * Eagle Eye's scope over the spot where the ball will come down: it drops in
- * and turns while the pitch is frozen, locks red, then stays until the ball lands.
+ * and turns while the pitch is frozen, locks cyan, then stays until the ball lands.
  */
 const SkillReticle = memo(function SkillReticle({
   locked,
@@ -383,7 +383,7 @@ const SkillReticle = memo(function SkillReticle({
   const drop = useOnce(Math.max(200, chargeMs * 0.65), { easing: RETICLE_DROP });
   const hold = useLoop(released, 500, { yoyo: true, easing: EASE_IN_OUT });
   const pt = 100 / size;
-  const sight = locked ? color.red : color.chalk;
+  const sight = locked ? color.cyan : color.white;
 
   return (
     <Animated.View
@@ -402,7 +402,7 @@ const SkillReticle = memo(function SkillReticle({
         <Circle
           r={44}
           fill="none"
-          stroke={color.chalk}
+          stroke={color.white}
           strokeOpacity={0.7}
           strokeWidth={1.5 * pt}
           strokeDasharray={[10 * pt, 6 * pt]}
@@ -410,7 +410,7 @@ const SkillReticle = memo(function SkillReticle({
         <Path
           d="M0,-48 V-38 M0,38 V48 M-48,0 H-38 M38,0 H48"
           fill="none"
-          stroke={color.chalk}
+          stroke={color.white}
           strokeWidth={2 * pt}
           strokeLinecap="round"
         />
@@ -419,7 +419,7 @@ const SkillReticle = memo(function SkillReticle({
         style={[styles.cover, { transform: [{ scale: hold.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] }) }] }]}
       >
         <Svg width={size} height={size} viewBox={VIEW_BOX}>
-          <Circle r={26} fill={color.chalk} fillOpacity={0.08} stroke={sight} strokeWidth={1.5 * pt} />
+          <Circle r={26} fill={color.white} fillOpacity={0.08} stroke={sight} strokeWidth={1.5 * pt} />
           <Path
             d="M0,-22 V-7 M0,7 V22 M-22,0 H-7 M7,0 H22"
             fill="none"
@@ -524,7 +524,7 @@ function SkillTrail({
   }));
   const path = jaggedPoints(onPitch, trail.seed, (amplitude / 100) * ((width + height) / 2));
 
-  // Kaiser: one smooth, heavy band of red. Lightning: a thin chalk crackle. The rest: red with a chalk core.
+  // Kaiser: one smooth, heavy band of cyan. Lightning: a thin white crackle. The rest: cyan with a white core.
   const kaiser = skill === EPlayerSkill.KAISER_SHOT;
   const lightning = skill === EPlayerSkill.LIGHTNING_DRIBBLE;
   const outer = ribbon(path, (weight) =>
@@ -535,8 +535,8 @@ function SkillTrail({
   return (
     <View style={styles.trail}>
       <Svg width={width} height={height}>
-        <Path d={outer} fill={lightning ? color.chalk : color.red} fillOpacity={kaiser ? 0.6 : lightning ? 0.55 : 0.72} />
-        <Path d={core} fill={lightning ? color.red : color.chalk} fillOpacity={0.9} />
+        <Path d={outer} fill={lightning ? color.white : color.cyan} fillOpacity={kaiser ? 0.6 : lightning ? 0.55 : 0.72} />
+        <Path d={core} fill={lightning ? color.cyan : color.white} fillOpacity={0.9} />
       </Svg>
     </View>
   );
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     zIndex: 10,
-    backgroundColor: color.black,
+    backgroundColor: color.ink,
     pointerEvents: 'none',
   },
   trail: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 11, pointerEvents: 'none' },

@@ -198,7 +198,7 @@ function PlayStylePicker({
                 <Icon
                   name={active ? 'radiobox-marked' : 'radiobox-blank'}
                   size={22}
-                  tone={active ? 'redInk' : 'smoke'}
+                  tone={active ? 'cyanInk' : 'smoke'}
                 />
               </View>
               <View style={styles.playStyleText}>
@@ -208,7 +208,7 @@ function PlayStylePicker({
                     {card.english}
                   </Txt>
                 </View>
-                <Txt variant="small" tone={active ? 'chalk' : 'ash'}>
+                <Txt variant="small" tone={active ? 'ink' : 'ash'}>
                   {card.traits}
                 </Txt>
                 {compact && !active ? null : (
@@ -271,7 +271,7 @@ function ChoiceField<T extends string>({
                 pressed && !active ? styles.pressed : null,
               ]}
             >
-              <Txt variant="bodyStrong" tone={active ? 'chalk' : 'ash'} numberOfLines={1}>
+              <Txt variant="bodyStrong" tone={active ? 'ink' : 'ash'} numberOfLines={1}>
                 {option.label}
               </Txt>
             </Pressable>
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },
-  playStyleActive: { backgroundColor: color.redDeep, borderLeftColor: color.red },
+  playStyleActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
   playStyleMark: { width: 34, alignItems: 'center', paddingTop: 1 },
   playStyleText: { flex: 1, gap: space.xs },
   playStyleName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.sm },
@@ -428,19 +428,19 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: space.lg,
     justifyContent: 'center',
-    backgroundColor: color.slate,
+    backgroundColor: color.fog,
     borderRadius: radius.sm,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  chipActive: { backgroundColor: color.redDeep, borderBottomColor: color.red },
+  chipActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
 
   levelHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   levelLabel: { flex: 1 },
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  levelStep: { backgroundColor: color.slate, borderRadius: radius.sm },
+  levelStep: { backgroundColor: color.fog, borderRadius: radius.sm },
   track: { flex: 1, flexDirection: 'row', height: 44, gap: 3, marginHorizontal: space.xs },
   trackStep: { flex: 1, justifyContent: 'center' },
   trackBar: { height: 12, backgroundColor: color.line },
-  trackBarOn: { backgroundColor: color.chalk },
+  trackBarOn: { backgroundColor: color.ink },
 });
