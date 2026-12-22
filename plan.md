@@ -1312,8 +1312,8 @@ Kết quả 42.1–42.2 (2026-12-22):
 |---|---|---|---|
 | 43.1 | Server đọc ngôn ngữ từ `Accept-Language` (request và socket); kiểm kê mọi chữ server trả cho người chơi | `apps/server/src/common/`, các module | 🔄 agent đang chạy (chưa đụng `match`, `team` vì hai agent khác đang sửa) |
 | 43.2 | Dịch các chữ đó: lỗi hiện cho người chơi, nhãn mục tiêu / phần thưởng, tên và mô tả do server sinh | `apps/server/src/modules/*` | ⬜ |
-| 43.3 | Truyện hai bản: parser nhận tiêu đề tiếng Anh, ghép bản Anh vào thiết lập trận của bản Việt, màn thiếu bản Anh thì dùng bản Việt; từ khoá ảnh nền tiếng Anh | `campain/story.parser.ts`, `story.catalogue.ts`, `story.paths.ts`, `story/art/manifest.json` | ⬜ |
-| 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | 🔄 năm agent đang dịch; định dạng: bản Anh chỉ mang chữ, ghép vào bản Việt theo từng bước, cùng vị trí (chân dung, cảm xúc, ảnh nền lấy từ bước tiếng Việt) |
+| 43.3 | Truyện hai bản: parser nhận tiêu đề tiếng Anh, ghép bản Anh vào thiết lập trận của bản Việt, màn thiếu bản Anh thì dùng bản Việt; từ khoá ảnh nền tiếng Anh | `campain/story.parser.ts`, `story.catalogue.ts`, `story.paths.ts`, `story/art/manifest.json` | ⏸ Dừng cùng 43.4 (không dịch truyện thì chưa cần parser hai bản) |
+| 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | ⏸ **Dừng theo yêu cầu người dùng (2026-12-22: "dừng tất cả translate english story").** Năm agent dịch đã bị dừng khi mới đọc tài liệu, chưa viết dòng nào; repo không có `story.en.md`. Truyện hiện tiếng Việt ở cả hai chế độ ngôn ngữ |
 | 43.5 | Test: mọi màn của bản Việt có bản Anh; cùng số bước hội thoại hoặc lệch có chủ ý; API trả đúng bản theo header | `apps/server/test/` | ⬜ |
 
 ## 8. Lộ trình đề xuất
