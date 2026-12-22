@@ -91,11 +91,11 @@ export function StoryDialogue({
   const scene = useMemo(() => {
     for (let at = Math.min(index, items.length - 1); at >= 0; at -= 1) {
       const item = items[at];
-      if (item.kind === 'scene') return { text: item.text, background: storyArtUrl(item.background) };
+      if (item.kind === 'scene') return item;
     }
     return null;
   }, [index, items]);
-  const background = scene?.background ?? null;
+  const background = storyArtUrl(scene?.background);
   const portrait = step?.kind === 'line' ? storyArtUrl(step.portrait) : null;
 
   useEffect(() => {
