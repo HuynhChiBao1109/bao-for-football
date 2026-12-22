@@ -7,7 +7,8 @@ import { StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { StoryTranscript } from '@/components/StoryDialogue';
 import { skillName } from '@/enums/skill';
-import { formatMoney, trainingCardName } from '@/hooks/useGameModes';
+import { trainingCardName } from '@/hooks/useGameModes';
+import { formatMoney, useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
@@ -26,6 +27,7 @@ export function StageResultExtras({
   /** Plays the "Thắng" / "Thua" dialogue again. */
   onReplayStory?: () => void;
 }) {
+  const t = useT();
   if (!completion) return null;
   const checks = completion.objectiveChecks ?? [];
   const bonus = Number(completion.bonusGranted ?? 0);
@@ -50,7 +52,7 @@ export function StageResultExtras({
               variant="quiet"
               size="md"
               icon="book-open-variant"
-              label="Xem lại hội thoại"
+              label={t('match.result.viewDialogueAgain')}
               onPress={onReplayStory}
             />
           ) : null}
@@ -67,12 +69,16 @@ export function StageResultExtras({
       ) : null}
 
       {checks.length ? (
-        <View accessibilityLabel="Mục tiêu của màn">
+        <View accessibilityLabel={t('match.result.objectivesA11y')}>
           {checks.map((check) => (
             <View
               key={check.code}
               accessible
-              accessibilityLabel={`${check.label}: ${check.met ? 'Đạt' : 'Chưa đạt'}`}
+              accessibilityLabel={
+                check.met
+                  ? t('match.result.objectiveMetA11y', { objective: check.label })
+                  : t('match.result.objectiveNotMetA11y', { objective: check.label })
+              }
               style={styles.row}
             >
               <Icon name={check.met ? 'check' : 'close'} size={18} tone={check.met ? 'ok' : 'danger'} />
@@ -80,7 +86,7 @@ export function StageResultExtras({
                 {check.label}
               </Txt>
               <Txt variant="smallStrong" tone={check.met ? 'ok' : 'danger'}>
-                {check.met ? 'Đạt' : 'Chưa đạt'}
+                {check.met ? t('match.result.objectiveMet') : t('match.result.objectiveNotMet')}
               </Txt>
             </View>
           ))}
@@ -90,7 +96,7 @@ export function StageResultExtras({
       {bonus > 0 ? (
         <View style={styles.row}>
           <Txt variant="body" style={styles.fill}>
-            Thưởng xong quốc gia
+            {t('match.result.countryReward')}
           </Txt>
           <Txt variant="figure" tone="goldInk">
             +{formatMoney(bonus)}
@@ -101,7 +107,7 @@ export function StageResultExtras({
       {item ? (
         <View style={styles.row}>
           <Txt variant="body" style={styles.fill}>
-            Nhận vào túi đồ
+            {t('match.result.itemGranted')}
           </Txt>
           <Txt variant="bodyStrong" tone="goldInk" numberOfLines={1} style={styles.itemName}>
             {trainingCardName(item)}
@@ -128,12 +134,12 @@ export function StageResultExtras({
             ) : null}
           </View>
           <Txt variant="small" tone="ash">
-            Cầu thủ mới gia nhập
+            {t('match.result.playerJoined')}
           </Txt>
           <PlayerStyleBadge style={player.playStyle} />
           {player.duplicate ? (
             <Txt variant="small" tone="ash">
-              Đã có một phiên bản của {player.name}: bản mới vào danh sách chờ.
+              {t('match.result.playerDuplicate', { name: player.name })}
             </Txt>
           ) : null}
         </View>

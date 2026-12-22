@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMoney, useStartTourCountry, useTour } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
+import { useT } from '@/i18n';
 import { space } from '@/theme';
 import type { TourCountryView, TourTeamView } from '@/types';
 import { Button, EmptyState, hapticWarning, Loading, Notice, Screen, ScreenHeader } from '@/ui';
@@ -18,6 +19,7 @@ import { useRunScroll } from './useRunScroll';
  * is open and shows its teams, with the team to play now as the cyan ticket.
  */
 export function TourScreen() {
+  const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -82,7 +84,7 @@ export function TourScreen() {
     }
     if (country.countryId === null) {
       hapticWarning();
-      setStartError(`Chưa có quốc gia "${country.name}" trong dữ liệu. Hãy báo quản trị viên.`);
+      setStartError(t('modes.tourCountryMissing', { name: country.name }));
       return;
     }
     try {
@@ -96,7 +98,7 @@ export function TourScreen() {
         return;
       }
       hapticWarning();
-      setStartError('Chưa tạo được trận với đội này. Quay lại sảnh, mở lại Du đấu rồi thử lại.');
+      setStartError(t('modes.tourStartFailed'));
     } catch (cause) {
       hapticWarning();
       setStartError((cause as Error).message);
@@ -115,8 +117,8 @@ export function TourScreen() {
       contentStyle={styles.page}
       header={
         <ScreenHeader
-          title="Du đấu"
-          hint="Đá giao hữu qua từng nước. Thắng hết một nước để nhận thưởng và mở nước kế tiếp."
+          title={t('modes.tourTitle')}
+          hint={t('modes.tourHint')}
           tutBack="club-modal-close"
         />
       }
@@ -124,21 +126,21 @@ export function TourScreen() {
       <ScreenMark id="club-modal" />
 
       {isPending ? (
-        <Loading label="Đang tải chuyến du đấu…" />
+        <Loading label={t('modes.tourLoading')} />
       ) : !countries.length ? (
         <View style={styles.blank}>
           {error ? (
             <EmptyState
-              title="Chưa tải được chuyến du đấu"
+              title={t('modes.tourLoadFailed')}
               hint={error.message}
-              actionLabel={isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+              actionLabel={isRefetching ? t('common.reloading') : t('common.reload')}
               onAction={() => void refetch()}
             />
           ) : (
             <EmptyState
-              title="Chưa có quốc gia nào trong chuyến du đấu"
-              hint="Dữ liệu du đấu chưa sẵn sàng. Tải lại, hoặc đá Story trong lúc chờ."
-              actionLabel={isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+              title={t('modes.tourEmptyTitle')}
+              hint={t('modes.tourEmptyHint')}
+              actionLabel={isRefetching ? t('common.reloading') : t('common.reload')}
               onAction={() => void refetch()}
             />
           )}
@@ -152,8 +154,8 @@ export function TourScreen() {
         >
           {error ? (
             <View style={styles.notices}>
-              <Notice tone="error">Chưa cập nhật được chuyến du đấu. {error.message}</Notice>
-              <Button label="Tải lại" variant="quiet" loading={isRefetching} onPress={() => void refetch()} />
+              <Notice tone="error">{t('modes.tourRefreshFailed', { message: error.message })}</Notice>
+              <Button label={t('common.reload')} variant="quiet" loading={isRefetching} onPress={() => void refetch()} />
             </View>
           ) : null}
 
@@ -185,9 +187,9 @@ export function TourScreen() {
 
           <SummaryStrip
             stats={[
-              { label: 'Quốc gia đã xong', value: `${totals.countriesDone}/${countries.length || 8}` },
-              { label: 'Đội đã thắng', value: `${totals.teamsCleared}/${totals.teamsTotal || 59}` },
-              { label: 'Thưởng đã nhận', value: formatMoney(totals.earned), tone: 'gold' },
+              { label: t('modes.summaryCountriesDone'), value: `${totals.countriesDone}/${countries.length || 8}` },
+              { label: t('modes.summaryTeamsBeaten'), value: `${totals.teamsCleared}/${totals.teamsTotal || 59}` },
+              { label: t('modes.summaryRewardsClaimed'), value: formatMoney(totals.earned), tone: 'gold' },
             ]}
           />
         </ScrollView>

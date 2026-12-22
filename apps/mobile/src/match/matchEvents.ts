@@ -1,8 +1,12 @@
 /**
  * What a match frame means, in words. Same codes, titles and rules as the web
  * client (apps/web/src/MatchView.tsx); keep them in step with it.
+ *
+ * The words are in i18n/locales/match.ts, keyed by the engine's codes, and are
+ * read when a line is produced, never when this file loads.
  */
 import { EPlayerSkill } from '@/enums/skill';
+import { t, withTexts, type TKey } from '@/i18n';
 import type { MatchSnapshot } from '@/types';
 
 export const MATCH_EVENT = {
@@ -37,16 +41,30 @@ export function clampPercent(value: number) {
   return Math.min(100, Math.max(0, value));
 }
 
-export function formatStatus(status: string | undefined, snapshot: MatchSnapshot | null) {
+/** Where the match stands. `live` is a match that is on while the engine names no phase. */
+export type MatchStatusCode =
+  | 'full_time'
+  | 'half_time'
+  | 'goal_celebration'
+  | 'second_half'
+  | 'first_half'
+  | 'live';
+
+/** The code of the status line: compare this, never its text, which changes with the language. */
+export function getMatchStatus(status: string | undefined, snapshot: MatchSnapshot | null): MatchStatusCode {
   const step = snapshot?.matchStep;
   const phase = snapshot?.phase ?? status;
 
-  if (step === 'full_time' || phase === 'full_time' || status === 'finished') return 'Hết trận';
-  if (step === 'half_time' || phase === 'half_time') return 'Nghỉ giữa hiệp';
-  if (step === 'goal_celebration') return 'Bàn thắng';
-  if (phase === 'second_half' || step === 'second_half_start') return 'Hiệp 2';
-  if (phase === 'first_half' || step === 'first_half_start') return 'Hiệp 1';
-  return 'Trực tiếp';
+  if (step === 'full_time' || phase === 'full_time' || status === 'finished') return 'full_time';
+  if (step === 'half_time' || phase === 'half_time') return 'half_time';
+  if (step === 'goal_celebration') return 'goal_celebration';
+  if (phase === 'second_half' || step === 'second_half_start') return 'second_half';
+  if (phase === 'first_half' || step === 'first_half_start') return 'first_half';
+  return 'live';
+}
+
+export function formatStatus(status: string | undefined, snapshot: MatchSnapshot | null) {
+  return t(`match.status.${getMatchStatus(status, snapshot)}`);
 }
 
 export function isGoalEvent(snapshot: MatchSnapshot | null) {
@@ -139,27 +157,40 @@ export function cleanEventLabel(label: string | null | undefined) {
   return String(label ?? '').replace(/^Tick \d+:\s*/, '');
 }
 
-/** T9: what the referee has given, shown for the length of the frame. */
+/**
+ * T9: what the referee has given, shown for the length of the frame.
+ *
+ * The pitch asks on every animation frame, so a frame without a stoppage
+ * leaves before any text is read.
+ */
 export function getStoppageInfo(snapshot: MatchSnapshot): StoppageInfo | null {
   const event = Number(snapshot.highlight?.event ?? -1);
-  const side =
-    snapshot.highlight?.teamSide === 'home'
-      ? 'đội nhà'
-      : snapshot.highlight?.teamSide === 'away'
-        ? 'đội khách'
-        : '';
+  if (!STOPPAGE_EVENTS.has(event)) return null;
+
+  const side = snapshot.highlight?.teamSide;
+  const given = side === 'home' || side === 'away' ? side : null;
+  // The server's own line, shown as it arrives when the side is not known.
   const detail = cleanEventLabel(snapshot.highlight?.label);
   switch (event) {
     case MATCH_EVENT.FOUL:
-      return { title: 'Phạm lỗi', detail };
+      return { title: t('match.stoppage.FOUL.title'), detail };
     case MATCH_EVENT.OFFSIDE:
-      return { title: 'Việt vị', detail };
+      return { title: t('match.stoppage.OFFSIDE.title'), detail };
     case MATCH_EVENT.FREE_KICK:
-      return { title: 'Đá phạt', detail: side ? `Đá phạt cho ${side}` : detail };
+      return {
+        title: t('match.stoppage.FREE_KICK.title'),
+        detail: given ? t(`match.stoppage.FREE_KICK.${given}`) : detail,
+      };
     case MATCH_EVENT.CORNER_KICK:
-      return { title: 'Phạt góc', detail: side ? `Phạt góc cho ${side}` : detail };
+      return {
+        title: t('match.stoppage.CORNER_KICK.title'),
+        detail: given ? t(`match.stoppage.CORNER_KICK.${given}`) : detail,
+      };
     case MATCH_EVENT.PENALTY:
-      return { title: 'Penalty!', detail: side ? `Phạt đền cho ${side}` : detail };
+      return {
+        title: t('match.stoppage.PENALTY.title'),
+        detail: given ? t(`match.stoppage.PENALTY.${given}`) : detail,
+      };
     default:
       return null;
   }
@@ -170,102 +201,107 @@ export type EventKind = 'start' | 'goal' | 'pass' | 'shot' | 'defense' | 'skill'
 
 export type EventView = { title: string; kind: EventKind };
 
+/** A view whose title is read from the dictionary each time it is read, so it follows the language. */
+function view(kind: EventKind, title: TKey): EventView {
+  return withTexts({ kind }, { title });
+}
+
 /** Titles by case id of logic.md section 25; they replace the generic event title. */
 export const OUTCOME_VIEWS: Record<string, EventView> = {
-  B7: { title: 'Giành bóng', kind: 'defense' },
-  B8: { title: 'Tranh chấp', kind: 'defense' },
-  B9: { title: 'Tranh bóng', kind: 'standard' },
-  S11: { title: 'Chặn cú sút', kind: 'defense' },
-  S12: { title: 'Chặn sút qua vạch', kind: 'defense' },
-  S13: { title: 'Chặn và giữ bóng', kind: 'defense' },
-  S15: { title: 'Đẩy bóng ra biên', kind: 'defense' },
-  S16: { title: 'Đẩy bóng qua vạch', kind: 'defense' },
-  S17: { title: 'Đẩy bóng trước mặt', kind: 'defense' },
-  S18: { title: 'Trúng khung gỗ', kind: 'shot' },
-  S19: { title: 'Trúng khung gỗ ra ngoài', kind: 'shot' },
-  P2: { title: 'Chặn đường chuyền', kind: 'defense' },
-  P4: { title: 'Cắt bóng bật ra', kind: 'defense' },
-  P5: { title: 'Chuyền hỏng', kind: 'pass' },
-  P6: { title: 'Chuyền ra ngoài', kind: 'pass' },
-  P7: { title: 'Đồng đội lấy bóng', kind: 'pass' },
-  P10: { title: 'Khống chế lỗi', kind: 'standard' },
-  D6: { title: 'Chạm bóng hỏng', kind: 'standard' },
-  A2: { title: 'Đánh đầu nhả bóng', kind: 'pass' },
-  A3: { title: 'Đánh đầu phá bóng', kind: 'defense' },
-  A4: { title: 'Đánh đầu ra ngoài', kind: 'defense' },
-  A6: { title: 'Đấm bóng', kind: 'defense' },
-  C1: { title: 'Phá bóng', kind: 'defense' },
-  C2: { title: 'Phá bóng', kind: 'defense' },
-  C3: { title: 'Phá bóng', kind: 'defense' },
-  C5: { title: 'Thủ môn phá bóng', kind: 'defense' },
-  C6: { title: 'Phá bóng', kind: 'defense' },
-  G4: { title: 'Thủ môn bắt bóng', kind: 'defense' },
-  G5: { title: 'Thủ môn lao ra', kind: 'defense' },
-  T1: { title: 'Ném biên', kind: 'pass' },
-  T2: { title: 'Phát bóng', kind: 'pass' },
+  B7: view('defense', 'match.event.B7'),
+  B8: view('defense', 'match.event.B8'),
+  B9: view('standard', 'match.event.B9'),
+  S11: view('defense', 'match.event.S11'),
+  S12: view('defense', 'match.event.S12'),
+  S13: view('defense', 'match.event.S13'),
+  S15: view('defense', 'match.event.S15'),
+  S16: view('defense', 'match.event.S16'),
+  S17: view('defense', 'match.event.S17'),
+  S18: view('shot', 'match.event.S18'),
+  S19: view('shot', 'match.event.S19'),
+  P2: view('defense', 'match.event.P2'),
+  P4: view('defense', 'match.event.P4'),
+  P5: view('pass', 'match.event.P5'),
+  P6: view('pass', 'match.event.P6'),
+  P7: view('pass', 'match.event.P7'),
+  P10: view('standard', 'match.event.P10'),
+  D6: view('standard', 'match.event.D6'),
+  A2: view('pass', 'match.event.A2'),
+  A3: view('defense', 'match.event.A3'),
+  A4: view('defense', 'match.event.A4'),
+  A6: view('defense', 'match.event.A6'),
+  C1: view('defense', 'match.event.C1'),
+  C2: view('defense', 'match.event.C2'),
+  C3: view('defense', 'match.event.C3'),
+  C5: view('defense', 'match.event.C5'),
+  C6: view('defense', 'match.event.C6'),
+  G4: view('defense', 'match.event.G4'),
+  G5: view('defense', 'match.event.G5'),
+  T1: view('pass', 'match.event.T1'),
+  T2: view('pass', 'match.event.T2'),
 };
 
 export function getEventView(eventCode: number | null | undefined, outcome?: string | null): EventView {
   // The owner's side keeping a ball it was already playing is a reception.
   if (eventCode === MATCH_EVENT.DRIBBLE && outcome === 'B7') {
-    return { title: 'Nhận bóng', kind: 'pass' };
+    return { title: t('match.event.DRIBBLE_B7'), kind: 'pass' };
   }
   const outcomeView = outcome && eventCode !== MATCH_EVENT.GOAL ? OUTCOME_VIEWS[outcome] : null;
   if (outcomeView) return outcomeView;
 
   switch (eventCode) {
     case MATCH_EVENT.FIRST_HALF_START:
-      return { title: 'Bắt đầu hiệp 1', kind: 'start' };
+      return { title: t('match.event.FIRST_HALF_START'), kind: 'start' };
     case MATCH_EVENT.FIRST_HALF_STOPPAGE:
-      return { title: 'Bù giờ', kind: 'start' };
+      return { title: t('match.event.FIRST_HALF_STOPPAGE'), kind: 'start' };
     case MATCH_EVENT.FIRST_HALF_END:
-      return { title: 'Hết hiệp 1', kind: 'start' };
+      return { title: t('match.event.FIRST_HALF_END'), kind: 'start' };
     case MATCH_EVENT.HALF_TIME_TUNNEL:
-      return { title: 'Vào đường hầm', kind: 'start' };
+      return { title: t('match.event.HALF_TIME_TUNNEL'), kind: 'start' };
     case MATCH_EVENT.SECOND_HALF_START:
-      return { title: 'Bắt đầu hiệp 2', kind: 'start' };
+      return { title: t('match.event.SECOND_HALF_START'), kind: 'start' };
     case MATCH_EVENT.SECOND_HALF_STOPPAGE:
-      return { title: 'Bù giờ', kind: 'start' };
+      return { title: t('match.event.SECOND_HALF_STOPPAGE'), kind: 'start' };
     case MATCH_EVENT.MATCH_END:
-      return { title: 'Hết trận', kind: 'goal' };
+      return { title: t('match.event.MATCH_END'), kind: 'goal' };
     case MATCH_EVENT.FREE_KICK:
-      return { title: 'Đá phạt', kind: 'pass' };
+      return { title: t('match.event.FREE_KICK'), kind: 'pass' };
     case MATCH_EVENT.PASS:
-      return { title: 'Chuyền bóng', kind: 'pass' };
+      return { title: t('match.event.PASS'), kind: 'pass' };
     case MATCH_EVENT.SHOOT:
-      return { title: 'Sút', kind: 'shot' };
+      return { title: t('match.event.SHOOT'), kind: 'shot' };
     case MATCH_EVENT.BLOCK:
-      return { title: 'Chặn bóng', kind: 'defense' };
+      return { title: t('match.event.BLOCK'), kind: 'defense' };
     case MATCH_EVENT.GOALKEEPER_SAVE:
-      return { title: 'Cứu thua', kind: 'defense' };
+      return { title: t('match.event.GOALKEEPER_SAVE'), kind: 'defense' };
     case MATCH_EVENT.DRIBBLE:
-      return { title: 'Dẫn bóng', kind: 'standard' };
+      return { title: t('match.event.DRIBBLE'), kind: 'standard' };
     case MATCH_EVENT.INTERCEPTION:
-      return { title: 'Cắt bóng', kind: 'defense' };
+      return { title: t('match.event.INTERCEPTION'), kind: 'defense' };
     case MATCH_EVENT.SKILL_USED:
-      return { title: 'Kỹ năng', kind: 'skill' };
+      return { title: t('match.event.SKILL_USED'), kind: 'skill' };
     case MATCH_EVENT.TACKLE:
-      return { title: 'Tắc bóng', kind: 'defense' };
+      return { title: t('match.event.TACKLE'), kind: 'defense' };
     case MATCH_EVENT.SLIDE_TACKLE:
-      return { title: 'Xoạc bóng', kind: 'defense' };
+      return { title: t('match.event.SLIDE_TACKLE'), kind: 'defense' };
     case MATCH_EVENT.OFFSIDE:
-      return { title: 'Việt vị', kind: 'defense' };
+      return { title: t('match.event.OFFSIDE'), kind: 'defense' };
     case MATCH_EVENT.GOAL_RESET:
-      return { title: 'Ăn mừng', kind: 'goal' };
+      return { title: t('match.event.GOAL_RESET'), kind: 'goal' };
     case MATCH_EVENT.FOUL:
-      return { title: 'Phạm lỗi', kind: 'defense' };
+      return { title: t('match.event.FOUL'), kind: 'defense' };
     case MATCH_EVENT.THROW_IN:
-      return { title: 'Ném biên', kind: 'pass' };
+      return { title: t('match.event.THROW_IN'), kind: 'pass' };
     case MATCH_EVENT.CORNER_KICK:
-      return { title: 'Phạt góc', kind: 'shot' };
+      return { title: t('match.event.CORNER_KICK'), kind: 'shot' };
     case MATCH_EVENT.GOAL_KICK:
-      return { title: 'Phát bóng', kind: 'pass' };
+      return { title: t('match.event.GOAL_KICK'), kind: 'pass' };
     case MATCH_EVENT.PENALTY:
-      return { title: 'Phạt đền', kind: 'shot' };
+      return { title: t('match.event.PENALTY'), kind: 'shot' };
     case MATCH_EVENT.GOAL:
-      return { title: 'Bàn thắng', kind: 'goal' };
+      return { title: t('match.event.GOAL'), kind: 'goal' };
     default:
-      return { title: 'Tình huống', kind: 'standard' };
+      return { title: t('match.event.unknown'), kind: 'standard' };
   }
 }
 

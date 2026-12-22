@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
+import { useT } from '@/i18n';
 import { DEFAULT_PLAYER_SOURCE } from '@/lib/referenceImage';
 import { color, DOCK_HEIGHT, radius, space } from '@/theme';
 import type { UserPlayerCard } from '@/types';
@@ -32,17 +33,21 @@ type RosterRowProps = {
 };
 
 const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
+  // A memoised row shows text, so it follows the language by itself.
+  const t = useT();
   const position = positionLabels(card)[0] ?? '—';
   const total = overallOf(card);
   const points = Number(card.currentPoints ?? 0);
+  const facts = { name: card.name, position, total, level: card.level };
+  const row = card.shirtNumber
+    ? t('players.roster.rowNumberedA11y', { ...facts, number: card.shirtNumber })
+    : t('players.roster.rowA11y', facts);
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${card.name}, ${card.shirtNumber ? `số áo ${card.shirtNumber}, ` : ''}${position}, tổng chỉ số ${total}, cấp ${card.level}${
-        points > 0 ? `, ${points} điểm chưa dùng` : ''
-      }`}
-      accessibilityHint="Mở hồ sơ cầu thủ"
+      accessibilityLabel={points > 0 ? t('players.roster.rowPointsA11y', { row, count: points }) : row}
+      accessibilityHint={t('players.roster.rowHintA11y')}
       onPress={() => {
         hapticTap();
         onOpen(card.userPlayerId);
@@ -54,7 +59,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
           {position}
         </Txt>
         <Txt variant="micro" tone="ash" numberOfLines={1}>
-          Cấp {card.level}
+          {t('players.roster.rowLevel', { level: card.level })}
         </Txt>
       </View>
       <GameImage source={playerImage(card)} fallback={DEFAULT_PLAYER_SOURCE} size={44} style={styles.avatar} />
@@ -64,7 +69,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
           <PlayerStyleBadge style={card.playStyle} position={storedPosition(card)} compact showEmpty />
           {points > 0 ? (
             <Txt variant="smallStrong" tone="ok" numberOfLines={1}>
-              {points} điểm chưa cộng
+              {t('players.roster.rowPoints', { count: points })}
             </Txt>
           ) : null}
         </View>
@@ -79,6 +84,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
 
 /** The squad as a team sheet: one row per owned card. */
 export function RosterScreen() {
+  const t = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -116,12 +122,12 @@ export function RosterScreen() {
   const header = (
     <ScreenHeader
       root
-      title="Cầu thủ"
-      hint="Chạm một cầu thủ để xem hồ sơ, chỉ số và dùng thẻ huấn luyện."
+      title={t('players.roster.title')}
+      hint={t('players.roster.hint')}
       right={
         <IconButton
           icon="refresh"
-          label="Tải lại danh sách cầu thủ"
+          label={t('players.roster.reload')}
           tone="ash"
           disabled={isRefetching}
           onPress={() => void refetch()}
@@ -133,7 +139,7 @@ export function RosterScreen() {
   if (isLoading) {
     return (
       <Screen dock scroll={false} header={header}>
-        <Loading label="Đang tải danh sách cầu thủ…" />
+        <Loading label={t('players.roster.loading')} />
       </Screen>
     );
   }
@@ -143,16 +149,16 @@ export function RosterScreen() {
       <Screen dock header={header}>
         {error ? (
           <EmptyState
-            title="Chưa tải được danh sách cầu thủ"
-            hint={`${error.message} Kiểm tra mạng rồi tải lại.`}
-            actionLabel="Tải lại"
+            title={t('players.roster.loadFailed')}
+            hint={t('common.errorThenReload', { message: error.message })}
+            actionLabel={t('common.reload')}
             onAction={() => void refetch()}
           />
         ) : (
           <EmptyState
-            title="Bạn chưa có cầu thủ nào"
-            hint="Quay một banner ở Gacha để chiêu mộ cầu thủ đầu tiên."
-            actionLabel="Mở Gacha"
+            title={t('players.roster.emptyTitle')}
+            hint={t('players.roster.emptyHint')}
+            actionLabel={t('players.roster.openGacha')}
             onAction={() => router.push({ pathname: '/market', params: { tab: 'gacha' } })}
           />
         )}
@@ -171,15 +177,15 @@ export function RosterScreen() {
           <View style={styles.headWrap}>
             {error ? (
               <View style={styles.stale}>
-                <Notice tone="error">{error.message} Đang hiện danh sách cũ, bấm nút tải lại ở trên.</Notice>
+                <Notice tone="error">{t('players.roster.stale', { message: error.message })}</Notice>
               </View>
             ) : null}
             <Slab shape="leanRight" fill={color.cyan} style={styles.head}>
               <Txt variant="h3" tone="ink" numberOfLines={1} style={styles.headCount}>
-                {cards.length} cầu thủ
+                {t('players.roster.count', { count: cards.length })}
               </Txt>
               <Txt variant="smallStrong" tone="ink" style={styles.total}>
-                Tổng
+                {t('players.roster.overallColumn')}
               </Txt>
               <View style={styles.chevronSpace} />
             </Slab>

@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useSession } from '@/hooks/useSession';
+import { useT } from '@/i18n';
 import { identityOf } from '@/lib/squadIdentity';
 import { fillStoryText } from '@/lib/story';
 import { PROLOGUE_FINAL_LABEL, PROLOGUE_STEPS, PROLOGUE_TITLE } from '@/onboarding/onboardingScript';
@@ -78,6 +79,7 @@ function isLoki(card: Pick<UserPlayerCard, 'identityKey' | 'name'>) {
  * Mounted once around the screens (keyed by user id in the root layout).
  */
 export function TutorialProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const { session, isAdmin } = useAuth();
   const userId = session?.user?.id ?? null;
   const pathname = usePathname();
@@ -229,10 +231,10 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
       {progress?.status === 'prologue' && place === 'hub' && sessionData?.team ? (
         <StoryDialogue
           steps={PROLOGUE_STEPS}
-          title={PROLOGUE_TITLE}
+          title={t(PROLOGUE_TITLE)}
           teamName={teamName}
           managerName={managerName}
-          finalLabel={PROLOGUE_FINAL_LABEL}
+          finalLabel={t(PROLOGUE_FINAL_LABEL)}
           onDone={finishPrologue}
         />
       ) : null}

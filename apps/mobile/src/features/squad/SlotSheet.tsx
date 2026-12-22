@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { useT } from '@/i18n';
 import { LINEUP_COORDINATE_MAX, LINEUP_COORDINATE_MIN, type LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
 import { color, radius, space } from '@/theme';
@@ -83,6 +84,7 @@ export function SlotSheet({
   onRemove,
   onOpenDetail,
 }: SlotSheetProps) {
+  const t = useT();
   const score = card ? Math.round(lineupPositionScore(card, slot.role)) : 0;
   const fit = card ? Math.round(positionFit(card, slot.role) * 100) : 0;
 
@@ -90,18 +92,22 @@ export function SlotSheet({
     <Sheet
       visible={visible}
       onClose={onClose}
-      title={`Vị trí ${slot.label}`}
-      hint={card ? `${card.name}: ${score} điểm ở ${slot.label}, hợp ${fit}%.` : 'Chưa có cầu thủ ở ô này.'}
+      title={t('squad.slotTitle', { position: slot.label })}
+      hint={
+        card
+          ? t('squad.slotPlayerHint', { name: card.name, score, position: slot.label, fit })
+          : t('squad.slotEmptyHint')
+      }
       footer={
         card ? (
           <View style={styles.footer}>
-            <Button label="Bỏ ra dự bị" variant="quiet" onPress={onRemove} />
+            <Button label={t('squad.moveToBench')} variant="quiet" onPress={onRemove} />
             <Button
-              label="Chi tiết"
+              label={t('squad.details')}
               variant="dark"
               full
               style={styles.footerMain}
-              accessibilityLabel={`Chi tiết ${card.name}`}
+              accessibilityLabel={t('squad.detailsOfA11y', { name: card.name })}
               onPress={() => onOpenDetail(card.userPlayerId)}
             />
           </View>
@@ -115,9 +121,9 @@ export function SlotSheet({
 
       <View style={styles.block}>
         <Txt variant="h3" accessibilityRole="header">
-          Vai trò
+          {t('squad.role')}
         </Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Vai trò" style={styles.chips}>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t('squad.role')} style={styles.chips}>
           {roleOptions.map((role) => {
             const active = role === slot.role;
             return (
@@ -145,42 +151,41 @@ export function SlotSheet({
         </View>
         <Txt variant="small" tone="ash">
           {slot.slotId === 'gk'
-            ? 'Ô thủ môn luôn là GK.'
+            ? t('squad.roleGoalkeeperNote')
             : roleOptions.length > 1
-              ? 'Vùng sân này cho phép các vai trò trên. Dời ô sang vùng khác thì vai trò đổi theo.'
-              : 'Vùng sân này chỉ có một vai trò. Dời ô sang vùng khác để đổi vai trò.'}
+              ? t('squad.roleZoneManyNote')
+              : t('squad.roleZoneOneNote')}
         </Txt>
       </View>
 
       <View style={styles.block}>
         <Txt variant="h3" accessibilityRole="header">
-          Chỗ đứng
+          {t('squad.spot')}
         </Txt>
         <Nudge
-          label="Ngang (X)"
+          label={t('squad.spotAcross')}
           value={slot.x}
           lessIcon="chevron-left"
           moreIcon="chevron-right"
-          lessLabel="Dời sang trái"
-          moreLabel="Dời sang phải"
+          lessLabel={t('squad.moveLeftA11y')}
+          moreLabel={t('squad.moveRightA11y')}
           onChange={(x) => onPlace({ x })}
         />
         <Nudge
-          label="Dọc (Y)"
+          label={t('squad.spotAlong')}
           value={slot.y}
           lessIcon="chevron-up"
           moreIcon="chevron-down"
-          lessLabel="Dời lên phía khung thành đối phương"
-          moreLabel="Dời xuống phía khung thành nhà"
+          lessLabel={t('squad.moveUpA11y')}
+          moreLabel={t('squad.moveDownA11y')}
           onChange={(y) => onPlace({ y })}
         />
         <Txt variant="small" tone="ash">
-          Từ {LINEUP_COORDINATE_MIN} đến {LINEUP_COORDINATE_MAX} trên mỗi chiều. Trên sân, giữ một ô rồi kéo để dời
-          nhanh.
+          {t('squad.spotRangeNote', { min: LINEUP_COORDINATE_MIN, max: LINEUP_COORDINATE_MAX })}
         </Txt>
-        <Button label="Đặt lại vị trí" variant="quiet" icon="backup-restore" onPress={onReset} />
+        <Button label={t('squad.resetSlot')} variant="quiet" icon="backup-restore" onPress={onReset} />
         <Txt variant="small" tone="ash">
-          Đưa ô này về chỗ và vai trò mặc định của sơ đồ.
+          {t('squad.resetSlotHint')}
         </Txt>
       </View>
     </Sheet>

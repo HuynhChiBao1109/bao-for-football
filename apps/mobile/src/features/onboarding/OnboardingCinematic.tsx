@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { StoryDialogue } from '@/components/StoryDialogue';
+import { useT } from '@/i18n';
 import {
   CLOSING_FINAL_LABEL,
   CLOSING_STEPS,
@@ -22,6 +23,7 @@ type Stage = 'opening' | 'play' | 'closing';
  * Fills its parent with white: give it the whole screen.
  */
 export function OnboardingCinematic({ onFinish }: { onFinish: () => void }) {
+  const t = useT();
   const [stage, setStage] = useState<Stage>('opening');
 
   return (
@@ -30,8 +32,8 @@ export function OnboardingCinematic({ onFinish }: { onFinish: () => void }) {
         <StoryDialogue
           key="opening"
           steps={OPENING_STEPS}
-          title={ONBOARDING_TITLE}
-          finalLabel={OPENING_FINAL_LABEL}
+          title={t(ONBOARDING_TITLE)}
+          finalLabel={t(OPENING_FINAL_LABEL)}
           onDone={() => setStage('play')}
           onSkip={onFinish}
         />
@@ -41,8 +43,8 @@ export function OnboardingCinematic({ onFinish }: { onFinish: () => void }) {
         <StoryDialogue
           key="closing"
           steps={CLOSING_STEPS}
-          title={ONBOARDING_TITLE}
-          finalLabel={CLOSING_FINAL_LABEL}
+          title={t(ONBOARDING_TITLE)}
+          finalLabel={t(CLOSING_FINAL_LABEL)}
           onDone={onFinish}
         />
       )}

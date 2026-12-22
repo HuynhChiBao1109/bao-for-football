@@ -1,11 +1,12 @@
 import { memo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
+import { useT } from '@/i18n';
 import { color, LEAN, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { KitDesign, MatchSnapshot } from '@/types';
 import { Slab, Txt } from '@/ui';
-import { formatStatus } from './matchEvents';
+import { getMatchStatus, type MatchStatusCode } from './matchEvents';
 import { EASE_IN_OUT, useLoop } from './motion';
 
 const FACE_HEIGHT = 56;
@@ -30,6 +31,7 @@ const ScoreFace = memo(function ScoreFace({
   homeKit?: KitDesign | null;
   awayKit?: KitDesign | null;
 }) {
+  const t = useT();
   return (
     <View
       accessible
@@ -37,7 +39,9 @@ const ScoreFace = memo(function ScoreFace({
       style={styles.face}
     >
       <Slab shape="leanRight" fill={color.cyan} style={[styles.side, styles.home]}>
-        {homeKit ? <KitShirt kit={homeKit} size={SHIRT_SIZE} label={`Áo của ${homeTeamName}`} /> : null}
+        {homeKit ? (
+          <KitShirt kit={homeKit} size={SHIRT_SIZE} label={t('match.scoreboard.kitA11y', { team: homeTeamName })} />
+        ) : null}
         <Txt
           variant="h3"
           tone="ink"
@@ -67,7 +71,12 @@ const ScoreFace = memo(function ScoreFace({
           {awayTeamName}
         </Txt>
         {awayKit ? (
-          <KitShirt kit={awayKit} size={SHIRT_SIZE} outline={color.white} label={`Áo của ${awayTeamName}`} />
+          <KitShirt
+            kit={awayKit}
+            size={SHIRT_SIZE}
+            outline={color.white}
+            label={t('match.scoreboard.kitA11y', { team: awayTeamName })}
+          />
         ) : null}
       </Slab>
     </View>
@@ -76,14 +85,20 @@ const ScoreFace = memo(function ScoreFace({
 
 /** The clock runs fast (a match minute is a few seconds), so it draws on its own. */
 const Clock = memo(function Clock({ label }: { label: string }) {
+  const t = useT();
   return (
-    <Txt variant="figure" accessibilityLabel={`Thời gian ${label}`} style={styles.clock}>
+    <Txt variant="figure" accessibilityLabel={t('match.scoreboard.clockA11y', { time: label })} style={styles.clock}>
       {label}
     </Txt>
   );
 });
 
-const Status = memo(function Status({ label, live }: { label: string; live: boolean }) {
+/** It takes the code of the status and reads its text itself, so the scoreboard reads none per frame. */
+const Status = memo(function Status({ status }: { status: MatchStatusCode }) {
+  const t = useT();
+  const label = t(`match.status.${status}`);
+  // The dot beats until the final whistle.
+  const live = status !== 'full_time';
   const pulse = useLoop(live, 800, { yoyo: true, easing: EASE_IN_OUT });
 
   return (
@@ -130,7 +145,7 @@ export function Scoreboard({
   homeKit?: KitDesign | null;
   awayKit?: KitDesign | null;
 }) {
-  const statusLabel = formatStatus(status, snapshot);
+  const statusCode = getMatchStatus(status, snapshot);
 
   return (
     <Tut id="match-scoreboard">
@@ -144,7 +159,7 @@ export function Scoreboard({
       />
       <View style={styles.strip}>
         <Clock label={snapshot?.clockLabel ?? '00:00'} />
-        <Status label={statusLabel} live={statusLabel !== 'Hết trận'} />
+        <Status status={statusCode} />
       </View>
     </Tut>
   );

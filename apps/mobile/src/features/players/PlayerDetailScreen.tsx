@@ -6,6 +6,7 @@ import { TrainingCardPanel } from '@/components/TrainingCards';
 import { SKILL_META, skillName, type EPlayerSkill } from '@/enums/skill';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useShop } from '@/hooks/useShop';
+import { useT } from '@/i18n';
 import { preferredFootLabel, weakFootLabel } from '@/lib/playerFoot';
 import { MAX_PLAYER_LEVEL } from '@/lib/playerProgress';
 import {
@@ -59,7 +60,9 @@ function DetailMark() {
 }
 
 function Identity({ card }: { card: UserPlayerCard }) {
+  const t = useT();
   const total = overallOf(card);
+  const grade = rankOf(total);
   const positions = positionLabels(card);
   const primary = positions[0] ?? '—';
   const others = positions.slice(1);
@@ -69,20 +72,21 @@ function Identity({ card }: { card: UserPlayerCard }) {
       <Slab shape="drop" drop={28} fill={color.cyan} style={styles.hero}>
         <View style={styles.heroText}>
           <View style={styles.heroFigures}>
-            <Txt variant="hero" tone="ink" accessibilityLabel={`Tổng chỉ số ${total}`}>
+            <Txt variant="hero" tone="ink" accessibilityLabel={t('players.detail.overallA11y', { total })}>
               {total}
             </Txt>
-            <Txt variant="h1" tone="ink" accessibilityLabel={`Vị trí ${primary}`}>
+            <Txt variant="h1" tone="ink" accessibilityLabel={t('players.detail.positionA11y', { position: primary })}>
               {primary}
             </Txt>
           </View>
           <Txt variant="bodyStrong" tone="ink">
-            Tổng chỉ số hạng {rankOf(total)}
-            {card.age ? `, ${card.age} tuổi` : ''}
+            {card.age
+              ? t('players.detail.overallGradeAge', { grade, age: card.age })
+              : t('players.detail.overallGrade', { grade })}
           </Txt>
           {others.length > 0 ? (
             <Txt variant="small" tone="ink">
-              Đá được cả {others.join(', ')}
+              {t('players.detail.alsoPlays', { positions: others.join(', ') })}
             </Txt>
           ) : null}
         </View>
@@ -90,7 +94,7 @@ function Identity({ card }: { card: UserPlayerCard }) {
           source={playerImage(card)}
           fallback={DEFAULT_PLAYER_SOURCE}
           size={108}
-          label={`Ảnh ${card.name}`}
+          label={t('players.detail.portraitA11y', { name: card.name })}
           style={styles.portrait}
         />
       </Slab>
@@ -143,6 +147,7 @@ function ActionRow({
 }
 
 function StatGroups({ card }: { card: UserPlayerCard }) {
+  const t = useT();
   return (
     <Tut id="player-detail-stats" style={styles.groups}>
       {STAT_GROUPS.map((group) => (
@@ -153,15 +158,18 @@ function StatGroups({ card }: { card: UserPlayerCard }) {
           {group.items.map((key) => {
             const value = statOf(card, key);
             const growth = Number(card.growthStats?.[key] ?? 0);
+            const label = STAT_LABELS[key];
             return (
               <View
                 key={key}
                 accessible
-                accessibilityLabel={`${STAT_LABELS[key]} ${value}${growth > 0 ? `, tăng ${growth} nhờ lên cấp` : ''}`}
+                accessibilityLabel={
+                  growth > 0 ? t('players.detail.statGrowthA11y', { label, value, growth }) : `${label} ${value}`
+                }
                 style={styles.stat}
               >
                 <Txt variant="small" numberOfLines={1} style={styles.statLabel}>
-                  {STAT_LABELS[key]}
+                  {label}
                 </Txt>
                 <View style={styles.statBar}>
                   <Meter value={value / 100} height={4} />
@@ -187,11 +195,12 @@ function skillIcon(skill: SpecialSkill) {
 }
 
 function Skills({ skills }: { skills: SpecialSkill[] }) {
+  const t = useT();
   if (skills.length === 0) return null;
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
-        Kỹ năng
+        {t('players.detail.skills')}
       </Txt>
       {skills.map((skill) => {
         const name = skillName(skill.id) ?? skill.name;
@@ -203,7 +212,7 @@ function Skills({ skills }: { skills: SpecialSkill[] }) {
                 {name}
               </Txt>
               <Txt variant="small" tone="ash">
-                {skill.description || 'Tự kích hoạt khi thanh nộ của cầu thủ trong trận đầy.'}
+                {skill.description || t('players.detail.skillFallback')}
               </Txt>
             </View>
           </View>
@@ -226,6 +235,8 @@ function FactRow({ label, children }: { label: string; children: ReactNode }) {
 
 /** logic.md 25.38: strong foot and the weak-foot level (pips out of 5), club and country. */
 function Facts({ card }: { card: UserPlayerCard }) {
+  const t = useT();
+  // Both labels are read on each render, so they follow the language.
   const foot = preferredFootLabel(card.preferredFoot);
   const weak = weakFootLabel(card.weakFoot, card.weakFootName);
   const weakLevel = Math.round(Number(card.weakFoot ?? 0));
@@ -233,19 +244,19 @@ function Facts({ card }: { card: UserPlayerCard }) {
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
-        Hồ sơ
+        {t('players.detail.facts')}
       </Txt>
       <View>
         {foot || weak ? (
-          <FactRow label="Chân thuận">
+          <FactRow label={t('players.detail.preferredFoot')}>
             <Txt variant="bodyStrong">{foot ?? '—'}</Txt>
           </FactRow>
         ) : null}
         {weak ? (
-          <FactRow label="Chân không thuận">
+          <FactRow label={t('players.detail.weakFoot')}>
             <View
               accessible
-              accessibilityLabel={`${weak}, mức ${weakLevel} trên 5`}
+              accessibilityLabel={t('players.detail.weakFootA11y', { name: weak, level: weakLevel })}
               style={styles.factValue}
             >
               <Txt variant="bodyStrong">{weak}</Txt>
@@ -257,17 +268,17 @@ function Facts({ card }: { card: UserPlayerCard }) {
             </View>
           </FactRow>
         ) : null}
-        <FactRow label="Câu lạc bộ">
+        <FactRow label={t('players.detail.club')}>
           <GameImage
             source={resolveClubImage({ slug: card.clubSlug, imgUrl: card.clubImage, name: card.baseClub })}
             fallback={DEFAULT_CLUB_SOURCE}
             size={22}
           />
           <Txt variant="bodyStrong" numberOfLines={1} style={styles.factText}>
-            {card.baseClub || 'Chưa rõ CLB'}
+            {card.baseClub || t('players.detail.clubUnknown')}
           </Txt>
         </FactRow>
-        <FactRow label="Quốc gia">
+        <FactRow label={t('players.detail.country')}>
           <GameImage
             source={resolveCountryImage(card.country)}
             fallback={DEFAULT_COUNTRY_SOURCE}
@@ -275,7 +286,7 @@ function Facts({ card }: { card: UserPlayerCard }) {
             width={24}
           />
           <Txt variant="bodyStrong" numberOfLines={1} style={styles.factText}>
-            {card.country?.name || 'Chưa rõ quốc gia'}
+            {card.country?.name || t('players.detail.countryUnknown')}
           </Txt>
         </FactRow>
       </View>
@@ -284,6 +295,7 @@ function Facts({ card }: { card: UserPlayerCard }) {
 }
 
 function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[] }) {
+  const t = useT();
   const { data: shop } = useShop();
   const [numberOpen, setNumberOpen] = useState(false);
   const [numberMessage, setNumberMessage] = useState('');
@@ -291,19 +303,20 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
   const [allocateOpen, setAllocateOpen] = useState(false);
   const [allocateRound, setAllocateRound] = useState(0);
   const [allocateMessage, setAllocateMessage] = useState('');
-  const radar = useMemo(() => radarOf(card), [card]);
+  // Not memoised: the axis labels are texts, read again whenever the language changes.
+  const radar = radarOf(card);
 
   const atMax = Number(card.level ?? 1) >= MAX_PLAYER_LEVEL;
   const ownedCards = (shop?.items ?? [])
     .filter((item) => item.type === 'training_card')
     .reduce((sum, item) => sum + item.owned, 0);
   const trainingStatus = atMax
-    ? `Đã đạt cấp ${MAX_PLAYER_LEVEL}`
+    ? t('players.detail.trainingAtMax', { level: MAX_PLAYER_LEVEL })
     : !shop
-      ? 'Đang xem kho thẻ…'
+      ? t('players.detail.trainingChecking')
       : ownedCards > 0
-        ? `Có ${ownedCards} thẻ`
-        : 'Chưa có thẻ';
+        ? t('players.detail.trainingOwned', { count: ownedCards })
+        : t('players.detail.trainingNone');
   const freePoints = Number(card.currentPoints ?? 0);
 
   return (
@@ -312,17 +325,21 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
 
       <View style={styles.actions}>
         <ActionRow
-          title="Thẻ huấn luyện"
-          detail="Dùng thẻ để cộng EXP và lên cấp"
+          title={t('players.detail.trainingTitle')}
+          detail={t('players.detail.trainingDetail')}
           status={trainingStatus}
           onPress={() => setTrainingOpen(true)}
         />
         {/* logic.md 6.6 UI3: the number on his shirt. */}
         <ActionRow
           below
-          title="Số áo"
-          detail="Chọn số từ 1 đến 99 cho cầu thủ này"
-          status={card.shirtNumber ? `Số ${card.shirtNumber}` : 'Chưa có số'}
+          title={t('players.detail.shirtTitle')}
+          detail={t('players.detail.shirtDetail')}
+          status={
+            card.shirtNumber
+              ? t('players.detail.shirtStatus', { number: card.shirtNumber })
+              : t('players.detail.shirtNone')
+          }
           onPress={() => {
             setNumberMessage('');
             setNumberOpen(true);
@@ -338,12 +355,16 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
       <View style={styles.section}>
         <View style={styles.sectionHead}>
           <Txt variant="h2" accessibilityRole="header" style={styles.sectionTitle}>
-            Chỉ số
+            {t('players.detail.attributes')}
           </Txt>
           <Button
-            label={freePoints > 0 ? `Cộng ${freePoints} điểm` : 'Cộng điểm'}
+            label={
+              freePoints > 0
+                ? t('players.detail.addPointsCount', { count: freePoints })
+                : t('players.detail.addPoints')
+            }
             variant={freePoints > 0 ? 'primary' : 'quiet'}
-            accessibilityLabel="Mở bảng cộng điểm chỉ số"
+            accessibilityLabel={t('players.detail.addPointsA11y')}
             onPress={() => {
               setAllocateMessage('');
               setAllocateRound((round) => round + 1);
@@ -360,7 +381,7 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
 
       <View style={styles.section}>
         <Txt variant="h2" accessibilityRole="header">
-          Style cầu thủ
+          {t('players.style.title')}
         </Txt>
         {/* logic.md 5.10 ST8: style, what it does and where it works. */}
         <PlayerStyleDetail style={card.playStyle} position={storedPosition(card)} />
@@ -371,8 +392,8 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
       <Sheet
         visible={trainingOpen}
         onClose={() => setTrainingOpen(false)}
-        title="Tăng cấp cầu thủ"
-        hint={`Mỗi thẻ cộng EXP cho ${card.name}. Cấp cao nhất là ${MAX_PLAYER_LEVEL}.`}
+        title={t('players.detail.trainingSheetTitle')}
+        hint={t('players.detail.trainingSheetHint', { name: card.name, level: MAX_PLAYER_LEVEL })}
       >
         <LevelBar card={card} />
         <TrainingCardPanel card={card} onOpenShop={() => setTrainingOpen(false)} />
@@ -399,6 +420,7 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
 
 /** One player card: identity, level, stats, skills, style and where he comes from. */
 export function PlayerDetailScreen({ userPlayerId }: { userPlayerId: string }) {
+  const t = useT();
   const router = useRouter();
   const { data: cards = [], isLoading, error, refetch, isRefetching } = usePlayerCards();
   const card = useMemo(
@@ -409,7 +431,7 @@ export function PlayerDetailScreen({ userPlayerId }: { userPlayerId: string }) {
   return (
     <Screen
       bleed
-      header={<ScreenHeader title={card?.name ?? 'Hồ sơ cầu thủ'} tutBack="player-detail-close" />}
+      header={<ScreenHeader title={card?.name ?? t('players.detail.title')} tutBack="player-detail-close" />}
     >
       <DetailMark />
       {card ? (
@@ -417,19 +439,19 @@ export function PlayerDetailScreen({ userPlayerId }: { userPlayerId: string }) {
       ) : (
         <View style={styles.state}>
           {isLoading ? (
-            <Loading label="Đang tải thông tin cầu thủ…" />
+            <Loading label={t('players.detail.loading')} />
           ) : error ? (
             <EmptyState
-              title="Chưa tải được cầu thủ"
-              hint={`${error.message} Kiểm tra mạng rồi tải lại.`}
-              actionLabel={isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+              title={t('players.detail.loadFailed')}
+              hint={t('common.errorThenReload', { message: error.message })}
+              actionLabel={isRefetching ? t('common.reloading') : t('common.reload')}
               onAction={() => void refetch()}
             />
           ) : (
             <EmptyState
-              title="Không tìm thấy cầu thủ này"
-              hint="Cầu thủ có thể không còn trong đội. Mở danh sách cầu thủ để chọn người khác."
-              actionLabel="Mở danh sách cầu thủ"
+              title={t('players.detail.notFoundTitle')}
+              hint={t('players.detail.notFoundHint')}
+              actionLabel={t('players.detail.openRoster')}
               onAction={() => router.dismissTo('/players')}
             />
           )}

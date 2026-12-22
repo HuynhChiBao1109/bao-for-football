@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
-import { formatMoney, useStory, useTour } from '@/hooks/useGameModes';
+import { useStory, useTour } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
-import { useT } from '@/i18n';
+import { formatMoney, useT } from '@/i18n';
 import { BRAND_NAME } from '@/lib/brand';
 import { DEFAULT_MANAGER_NAME } from '@/lib/story';
 import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
@@ -52,11 +52,13 @@ function ModeRow({ name, status, statusTone = 'ash', onPress, tut }: ModeRowProp
 }
 
 function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
+  const t = useT();
+
   if (loading && !fixture) {
     return (
       <Slab shape="drop" fill={color.cyanWash} style={styles.fixture}>
         <Txt variant="h3" tone="ash">
-          Đang xem lịch thi đấu…
+          {t('hub.fixtureLoading')}
         </Txt>
       </Slab>
     );
@@ -66,32 +68,36 @@ function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; load
     return (
       <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
         <Txt variant="h1" tone="ink">
-          Hết trận chờ
+          {t('hub.fixtureNoneTitle')}
         </Txt>
         <Txt variant="bodyStrong" tone="ink">
-          Bạn đã qua mọi màn đang mở. Chỉnh đội hình hoặc chiêu mộ thêm cầu thủ trong lúc chờ nội dung mới.
+          {t('hub.fixtureNoneBody')}
         </Txt>
       </Slab>
     );
   }
 
-  const facts = [
-    fixture.opponent ? `Gặp ${fixture.opponent}` : null,
-    fixture.strength !== null ? `sức mạnh ${fixture.strength}` : null,
-  ].filter(Boolean);
+  // One sentence, whichever of the two facts is known.
+  const facts =
+    fixture.opponent && fixture.strength !== null
+      ? t('hub.fixtureAgainstStrength', { team: fixture.opponent, strength: fixture.strength })
+      : fixture.opponent
+        ? t('hub.fixtureAgainst', { team: fixture.opponent })
+        : fixture.strength !== null
+          ? t('hub.fixtureStrength', { strength: fixture.strength })
+          : null;
 
   return (
     <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
       <Txt variant="bodyStrong" tone="ink">
         {fixture.context}
-        {fixture.retry ? ', cần đá lại' : ''}
       </Txt>
       <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
         {fixture.title}
       </Txt>
-      {facts.length ? (
+      {facts ? (
         <Txt variant="body" tone="ink">
-          {facts.join(', ')}
+          {facts}
         </Txt>
       ) : null}
       <Button label={fixture.action} variant="dark" size="lg" icon="soccer" onPress={onPlay} style={styles.fixtureAction} />
@@ -139,13 +145,13 @@ export function HubScreen() {
   const daily = dailyLogin.data;
   const dailyStatus = !daily
     ? dailyLogin.isError
-      ? 'Chưa tải được'
-      : 'Đang tải…'
+      ? t('common.loadFailed')
+      : t('common.loading')
     : daily.completed
-      ? 'Đã nhận đủ 7 ngày'
+      ? t('hub.dailyAllClaimed')
       : daily.canClaim
-        ? `Có quà ngày ${daily.nextDay}`
-        : `Đã nhận ${daily.claimedDays}/7 ngày`;
+        ? t('hub.dailyRewardWaiting', { day: daily.nextDay ?? '' })
+        : t('hub.dailyClaimedDays', { claimed: daily.claimedDays });
 
   return (
     <Screen dock bleed>
@@ -155,24 +161,24 @@ export function HubScreen() {
             source={resolveMedia(team.imgUrl)}
             fallback={DEFAULT_CLUB_SOURCE}
             size={56}
-            label={`Logo ${team.teamName}`}
+            label={t('hub.crestA11y', { team: team.teamName })}
           />
           <View style={styles.identityText}>
             <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
               {team.teamName}
             </Txt>
             <Txt variant="small" tone="ash" numberOfLines={1}>
-              HLV {team.managerName || DEFAULT_MANAGER_NAME}
+              {t('hub.coachLine', { name: team.managerName || DEFAULT_MANAGER_NAME })}
             </Txt>
           </View>
           {/* logic.md 29.3 SE1: the way into Settings. */}
           <IconButton icon="cog-outline" label={t('hub.openSettings')} tone="ash" size={22} onPress={() => router.push('/settings')} />
-          <IconButton icon="logout" label="Đăng xuất" tone="ash" size={22} onPress={() => setConfirmLogout(true)} />
+          <IconButton icon="logout" label={t('common.signOut')} tone="ash" size={22} onPress={() => setConfirmLogout(true)} />
         </View>
         <View style={styles.figures}>
           <View style={styles.figure}>
             <Txt variant="small" tone="ash">
-              Ngân sách
+              {t('hub.budget')}
             </Txt>
             <Txt variant="figure" tone="goldInk" numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(team.budget)}
@@ -180,7 +186,7 @@ export function HubScreen() {
           </View>
           <View style={[styles.figure, styles.figureRight]}>
             <Txt variant="small" tone="ash">
-              Điểm hạng
+              {t('hub.rankPoints')}
             </Txt>
             <Txt variant="figure" numberOfLines={1}>
               {formatMoney(team.rankPoint)}
@@ -197,7 +203,7 @@ export function HubScreen() {
 
       <View style={styles.modes}>
         <ModeRow
-          name="Điểm danh"
+          name={t('hub.modeDaily')}
           status={dailyStatus}
           statusTone={daily?.canClaim ? 'goldInk' : 'ash'}
           onPress={() => setDailyOpen(true)}
@@ -205,19 +211,30 @@ export function HubScreen() {
         />
         <ModeRow
           name="Story"
-          status={story.isError ? 'Chưa tải được' : storyProgressLabel(story.data) || 'Đang tải…'}
+          status={story.isError ? t('common.loadFailed') : storyProgressLabel(story.data) || t('common.loading')}
           onPress={() => router.push('/story')}
           tut="hub-card-story"
         />
         <ModeRow
-          name="Du đấu"
-          status={tour.isError ? 'Chưa tải được' : tourProgressLabel(tour.data?.countries) || 'Đang tải…'}
+          name={t('hub.modeTour')}
+          status={tour.isError ? t('common.loadFailed') : tourProgressLabel(tour.data?.countries) || t('common.loading')}
           onPress={() => router.push('/tour')}
           tut="hub-card-campaign"
         />
-        <ModeRow name="PvP" status="Sắp ra mắt" statusTone="smoke" onPress={() => router.push('/pvp')} tut="hub-card-pvp" />
+        <ModeRow
+          name="PvP"
+          status={t('hub.comingSoon')}
+          statusTone="smoke"
+          onPress={() => router.push('/pvp')}
+          tut="hub-card-pvp"
+        />
         {/* logic.md 6.6 UI1: the club's home and away shirts. */}
-        <ModeRow name="Áo đấu" status="Sân nhà và sân khách" onPress={() => router.push('/kit')} tut="hub-card-kit" />
+        <ModeRow
+          name={t('hub.modeKit')}
+          status={t('hub.modeKitStatus')}
+          onPress={() => router.push('/kit')}
+          tut="hub-card-kit"
+        />
       </View>
 
       <DailyLoginSheet
@@ -229,10 +246,10 @@ export function HubScreen() {
       />
       <Confirm
         visible={confirmLogout}
-        title={`Đăng xuất khỏi ${BRAND_NAME}?`}
-        message="Đội bóng và tiến trình của bạn vẫn được giữ trên máy chủ."
-        confirmLabel="Đăng xuất"
-        cancelLabel="Ở lại"
+        title={t('hub.signOutTitle', { brand: BRAND_NAME })}
+        message={t('hub.signOutMessage')}
+        confirmLabel={t('common.signOut')}
+        cancelLabel={t('hub.signOutStay')}
         onCancel={() => setConfirmLogout(false)}
         onConfirm={() => {
           setConfirmLogout(false);

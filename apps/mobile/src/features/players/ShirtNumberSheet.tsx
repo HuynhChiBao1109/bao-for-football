@@ -6,6 +6,7 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useChangeShirtNumber } from '@/hooks/useKit';
+import { useT } from '@/i18n';
 import { shirtNumberLabel } from '@/lib/kit';
 import { color, radius, space } from '@/theme';
 import type { UserPlayerCard } from '@/types';
@@ -25,6 +26,7 @@ type ShirtNumberSheetProps = {
 };
 
 export function ShirtNumberSheet({ card, cards, visible, onClose, onChanged }: ShirtNumberSheetProps) {
+  const t = useT();
   const change = useChangeShirtNumber();
   const own = card.shirtNumber ?? null;
   const [picked, setPicked] = useState<number | null>(null);
@@ -40,14 +42,18 @@ export function ShirtNumberSheet({ card, cards, visible, onClose, onChanged }: S
   const holder = picked === null ? null : (holders.get(picked) ?? null);
   const explain =
     picked === null
-      ? 'Chạm một số để chọn. Ô xám là số cầu thủ khác đang mặc.'
+      ? t('players.shirt.explainIdle')
       : holder
         ? own
-          ? `Số ${picked} đang là của ${holder.name}. Hai cầu thủ sẽ đổi số cho nhau: ${card.name} mặc số ${picked}, ${holder.name} mặc số ${own}.`
-          : `Số ${picked} đang là của ${holder.name}. ${card.name} sẽ mặc số ${picked}, ${holder.name} nhận số trống kế tiếp.`
-        : `Số ${picked} chưa có ai mặc.`;
+          ? t('players.shirt.explainSwap', { number: picked, holder: holder.name, name: card.name, own })
+          : t('players.shirt.explainTake', { number: picked, holder: holder.name, name: card.name })
+        : t('players.shirt.explainFree', { number: picked });
   const action =
-    picked === null ? 'Chọn một số' : holder ? `Đổi số với ${holder.name}` : `Nhận số ${picked}`;
+    picked === null
+      ? t('players.shirt.actionPick')
+      : holder
+        ? t('players.shirt.actionSwap', { holder: holder.name })
+        : t('players.shirt.actionTake', { number: picked });
 
   function close() {
     setPicked(null);
@@ -65,8 +71,13 @@ export function ShirtNumberSheet({ card, cards, visible, onClose, onChanged }: S
           const swapped = result.swappedWith;
           onChanged(
             swapped
-              ? `Đã đổi số: ${card.name} mặc số ${shirtNumberLabel(result.shirtNumber)}, ${swapped.name} mặc số ${shirtNumberLabel(swapped.shirtNumber)}.`
-              : `${card.name} đã nhận số ${shirtNumberLabel(result.shirtNumber)}.`,
+              ? t('players.shirt.swapped', {
+                  name: card.name,
+                  number: shirtNumberLabel(result.shirtNumber),
+                  other: swapped.name,
+                  otherNumber: shirtNumberLabel(swapped.shirtNumber),
+                })
+              : t('players.shirt.taken', { name: card.name, number: shirtNumberLabel(result.shirtNumber) }),
           );
           setPicked(null);
           onClose();
@@ -79,15 +90,15 @@ export function ShirtNumberSheet({ card, cards, visible, onClose, onChanged }: S
     <Sheet
       visible={visible}
       onClose={close}
-      title={`Số áo của ${card.name}`}
-      hint={own ? `Đang mặc số ${own}. Mỗi số chỉ một cầu thủ trong đội được mặc.` : 'Chưa có số. Mỗi số chỉ một cầu thủ trong đội được mặc.'}
+      title={t('players.shirt.title', { name: card.name })}
+      hint={own ? t('players.shirt.hintOwn', { number: own }) : t('players.shirt.hintNone')}
       tall
       footer={
         <View style={styles.footer}>
           <Notice>{explain}</Notice>
           {change.error ? <Notice tone="error">{change.error.message}</Notice> : null}
           <Button
-            label={change.isPending ? 'Đang lưu số áo…' : action}
+            label={change.isPending ? t('players.shirt.saving') : action}
             size="lg"
             full
             disabled={picked === null || change.isPending}
@@ -108,10 +119,10 @@ export function ShirtNumberSheet({ card, cards, visible, onClose, onChanged }: S
               accessibilityState={{ selected, disabled: mine }}
               accessibilityLabel={
                 mine
-                  ? `Số ${number}, đang mặc`
+                  ? t('players.shirt.cellMineA11y', { number })
                   : wornBy
-                    ? `Số ${number}, ${wornBy.name} đang mặc`
-                    : `Số ${number}, chưa có ai mặc`
+                    ? t('players.shirt.cellTakenA11y', { number, holder: wornBy.name })
+                    : t('players.shirt.cellFreeA11y', { number })
               }
               disabled={mine || change.isPending}
               onPress={() => {

@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useSaveTactics, useTactics } from '@/hooks/useTactics';
+import { t, useLanguage } from '@/i18n';
 import {
   allowedRolesAtCoordinates,
   DEFAULT_FORMATION,
@@ -262,6 +263,12 @@ export function useLineupEditor(teamId: string) {
     return () => clearTimeout(timer);
   }, [message]);
 
+  // The message is a sentence kept in state: one written in the other language goes when the language changes.
+  const language = useLanguage();
+  useEffect(() => {
+    setMessage(NO_MESSAGE);
+  }, [language]);
+
   function selectSlot(slotId: string) {
     setSelectedSlotId(slotId);
   }
@@ -345,7 +352,7 @@ export function useLineupEditor(teamId: string) {
     const clash = findIdentityClash(card, lineup, cardsById, targetSlotId);
     if (clash) {
       setMessage({
-        text: `${card.name} và ${clash.name} là cùng một cầu thủ: chỉ được chọn một phiên bản. Bỏ ${clash.name} ra trước.`,
+        text: t('squad.errorSameFootballer', { name: card.name, other: clash.name }),
         tone: 'error',
       });
       return false;
@@ -409,14 +416,17 @@ export function useLineupEditor(teamId: string) {
     setMessage(NO_MESSAGE);
   }
 
-  /** Saves the XI together with the tactics. Needs 11 starters. Returns true when saved. */
-  async function saveLineup(savedText = 'Đã lưu đội hình chính.') {
+  /**
+   * Saves the XI together with the tactics. Needs 11 starters. Returns true when saved.
+   * `savedText` is what to say then; without it, that the lineup is saved.
+   */
+  async function saveLineup(savedText?: string) {
     const invalidSlot = slots.find((slot) => {
       const card = lineup[slot.slotId] ? cardsById.get(Number(lineup[slot.slotId])) : null;
       return card && !canPlaceCardInSlot(card, slot);
     });
     if (invalidSlot) {
-      setMessage({ text: `Vị trí ${invalidSlot.label} đang có cầu thủ không hợp lệ.`, tone: 'error' });
+      setMessage({ text: t('squad.errorInvalidSlot', { position: invalidSlot.label }), tone: 'error' });
       return false;
     }
 
@@ -430,12 +440,12 @@ export function useLineupEditor(teamId: string) {
       });
     } catch (cause) {
       setMessage({
-        text: (cause as Error)?.message || 'Chưa lưu được đội hình. Kiểm tra mạng rồi thử lại.',
+        text: (cause as Error)?.message || t('squad.errorSaveFailed'),
         tone: 'error',
       });
       return false;
     }
-    setMessage({ text: savedText, tone: 'ok' });
+    setMessage({ text: savedText ?? t('squad.lineupSaved'), tone: 'ok' });
     if (lokiInXi) emitTutorialSignal('lineup-saved-with-loki');
     return true;
   }

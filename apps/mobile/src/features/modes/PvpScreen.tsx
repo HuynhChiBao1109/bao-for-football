@@ -1,11 +1,13 @@
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { space } from '@/theme';
 import { Button, Icon, Screen, ScreenHeader, Txt } from '@/ui';
 import { ScreenMark } from './parts';
 
 /** PvP is not built yet. Say so, and point at what can be played today. */
 export function PvpScreen() {
+  const t = useT();
   const router = useRouter();
 
   return (
@@ -14,15 +16,14 @@ export function PvpScreen() {
       <ScreenMark id="club-modal" />
       <Icon name="sword-cross" size={40} tone="smoke" />
       <Txt variant="h2" accessibilityRole="header">
-        Đang cập nhật
+        {t('modes.pvpTitle')}
       </Txt>
       <Txt variant="body" tone="ash">
-        PvP là nơi bạn đấu với huấn luyện viên khác. Tính năng này đang được hoàn thiện và chưa chơi được. Trong lúc
-        chờ, hãy đá Story hoặc Du đấu.
+        {t('modes.pvpBody')}
       </Txt>
       <View style={styles.actions}>
-        <Button label="Mở Story" onPress={() => router.replace('/story')} />
-        <Button label="Mở Du đấu" variant="quiet" onPress={() => router.replace('/tour')} />
+        <Button label={t('modes.openStory')} onPress={() => router.replace('/story')} />
+        <Button label={t('modes.openTour')} variant="quiet" onPress={() => router.replace('/tour')} />
       </View>
     </Screen>
   );

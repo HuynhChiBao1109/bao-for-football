@@ -17,9 +17,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '@/hooks/useAuth';
 import { useCreateStarterTeamMutation } from '@/hooks/useReference';
+import { useT } from '@/i18n';
 import {
   MANAGER_NAME_MAX_LENGTH,
+  MANAGER_NAME_MIN_LENGTH,
   TEAM_NAME_MAX_LENGTH,
+  TEAM_NAME_MIN_LENGTH,
   cleanTeamName,
   managerNameError,
   teamNameError,
@@ -35,26 +38,11 @@ import { OnboardingCinematic } from './OnboardingCinematic';
 
 type SetupStep = 'logo' | 'name' | 'manager';
 
-const STEPS: { key: SetupStep; label: string; title: string; copy: string }[] = [
-  {
-    key: 'logo',
-    label: 'Logo',
-    title: 'Chọn logo CLB',
-    copy: 'Logo hiện ở sảnh CLB và trên các trận của bạn.',
-  },
-  {
-    key: 'name',
-    label: 'Tên CLB',
-    title: 'Đặt tên câu lạc bộ',
-    copy: `3–${TEAM_NAME_MAX_LENGTH} ký tự: chữ, số, khoảng trắng và . ' - &. Tên này hiện trên bảng tỉ số.`,
-  },
-  {
-    key: 'manager',
-    label: 'Tên HLV',
-    title: 'Tên của bạn, huấn luyện viên trưởng',
-    copy: `2–${MANAGER_NAME_MAX_LENGTH} ký tự: chữ, khoảng trắng và . ' -. Câu chuyện sẽ gọi bạn bằng tên này.`,
-  },
-];
+/**
+ * In order. The texts of a step are `onboarding.step.<step>.label` (its short name),
+ * `.title` (the question) and `.copy` (the line under it: for a name, its rule).
+ */
+const STEPS: SetupStep[] = ['logo', 'name', 'manager'];
 
 /** Phones this short show the question one size down, so the card stays above the keyboard. */
 const SHORT_SCREEN = 740;
@@ -97,16 +85,21 @@ function useReducedMotion() {
 
 /** Where the manager is in the three steps. Read as one fact by screen readers. */
 function StepTrack({ index }: { index: number }) {
+  const t = useT();
   return (
     <View
       accessible
       accessibilityRole="progressbar"
-      accessibilityLabel={`Lập câu lạc bộ, bước ${index + 1} trên ${STEPS.length}: ${STEPS[index].label}`}
+      accessibilityLabel={t('onboarding.stepTrackA11y', {
+        step: index + 1,
+        total: STEPS.length,
+        label: t(`onboarding.step.${STEPS[index]}.label`),
+      })}
       accessibilityValue={{ min: 1, max: STEPS.length, now: index + 1 }}
       style={styles.track}
     >
       {STEPS.map((item, at) => (
-        <View key={item.key} style={styles.trackItem}>
+        <View key={item} style={styles.trackItem}>
           <View style={[styles.trackBar, { backgroundColor: at <= index ? color.ink : color.line }]} />
           <View style={styles.trackLabel}>
             <Txt variant="figureSm" tone={at === index ? 'ink' : 'smoke'}>
@@ -118,7 +111,7 @@ function StepTrack({ index }: { index: number }) {
               numberOfLines={1}
               style={styles.trackName}
             >
-              {item.label}
+              {t(`onboarding.step.${item}.label`)}
             </Txt>
           </View>
         </View>
@@ -156,6 +149,7 @@ function QuietLink({ label, onPress, disabled }: { label: string; onPress: () =>
  * that there is a session without a team.
  */
 export function TeamSetupScreen() {
+  const t = useT();
   const { session, token, setSession } = useAuth();
   const userId = session?.user?.id ?? null;
   const router = useRouter();
@@ -184,8 +178,14 @@ export function TeamSetupScreen() {
     };
   }, []);
 
-  const stepIndex = STEPS.findIndex((item) => item.key === step);
-  const current = STEPS[stepIndex];
+  const stepIndex = STEPS.indexOf(step);
+  const title = t(`onboarding.step.${step}.title`);
+  const copy =
+    step === 'name'
+      ? t('onboarding.step.name.copy', { min: TEAM_NAME_MIN_LENGTH, max: TEAM_NAME_MAX_LENGTH })
+      : step === 'manager'
+        ? t('onboarding.step.manager.copy', { min: MANAGER_NAME_MIN_LENGTH, max: MANAGER_NAME_MAX_LENGTH })
+        : t('onboarding.step.logo.copy');
   const clubError = teamNameError(clubName);
   const managerError = managerNameError(managerName);
   const stepError = step === 'name' ? clubError : step === 'manager' ? managerError : null;
@@ -237,7 +237,7 @@ export function TeamSetupScreen() {
 
   function goBack() {
     setError('');
-    if (stepIndex > 0) goTo(STEPS[stepIndex - 1].key);
+    if (stepIndex > 0) goTo(STEPS[stepIndex - 1]);
   }
 
   async function goNext() {
@@ -248,7 +248,7 @@ export function TeamSetupScreen() {
       return;
     }
     if (step !== 'manager') {
-      goTo(STEPS[stepIndex + 1].key);
+      goTo(STEPS[stepIndex + 1]);
       return;
     }
     if (clubError) {
@@ -303,8 +303,14 @@ export function TeamSetupScreen() {
       firstStep.current = false;
       return;
     }
-    AccessibilityInfo.announceForAccessibility(`Bước ${stepIndex + 1} trên ${STEPS.length}. ${STEPS[stepIndex].title}`);
-  }, [stepIndex]);
+    AccessibilityInfo.announceForAccessibility(
+      t('onboarding.stepAnnounce', {
+        step: stepIndex + 1,
+        total: STEPS.length,
+        title: t(`onboarding.step.${STEPS[stepIndex]}.title`),
+      }),
+    );
+  }, [stepIndex, t]);
 
   if (showOpening) {
     return <OnboardingCinematic onFinish={finishOpening} />;
@@ -326,12 +332,12 @@ export function TeamSetupScreen() {
           showsVerticalScrollIndicator={false}
         >
           <Txt variant={windowHeight < SHORT_SCREEN ? 'h2' : 'h1'} accessibilityRole="header">
-            {current.title}
+            {title}
           </Txt>
 
           {step === 'logo' ? (
             <>
-              <Txt tone="ash">{current.copy}</Txt>
+              <Txt tone="ash">{copy}</Txt>
               <View style={styles.picker}>
                 <CrestGrid value={logo} onChange={setLogo} />
                 <Txt variant="h2" accessibilityLiveRegion="polite">
@@ -359,12 +365,12 @@ export function TeamSetupScreen() {
                 </Txt>
               ) : (
                 <Txt variant="small" tone="ash">
-                  {current.copy}
+                  {copy}
                 </Txt>
               )}
               {lastStep ? (
                 <Txt variant="small" tone="smoke" accessibilityLiveRegion="polite">
-                  {busy ? 'Đang tạo đội…' : 'Đội khởi đầu được xếp sẵn, ngôi sao sẽ đến sau.'}
+                  {busy ? t('onboarding.creatingTeam') : t('onboarding.starterSquadNote')}
                 </Txt>
               ) : null}
               {error ? <Notice tone="error">{error}</Notice> : null}
@@ -372,15 +378,17 @@ export function TeamSetupScreen() {
           )}
 
           <View style={styles.links}>
-            <QuietLink label="Xem lại phần mở đầu" onPress={replayOpening} disabled={busy} />
-            <QuietLink label="Đăng xuất" onPress={() => setSession(null)} disabled={busy} />
+            <QuietLink label={t('onboarding.replayOpening')} onPress={replayOpening} disabled={busy} />
+            <QuietLink label={t('common.signOut')} onPress={() => setSession(null)} disabled={busy} />
           </View>
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: (keyboardOpen ? 0 : insets.bottom) + space.md }]}>
-          {stepIndex > 0 ? <Button label="Quay lại" variant="quiet" size="lg" onPress={goBack} disabled={busy} /> : null}
+          {stepIndex > 0 ? (
+            <Button label={t('common.back')} variant="quiet" size="lg" onPress={goBack} disabled={busy} />
+          ) : null}
           <Button
-            label={lastStep ? 'Tạo đội' : 'Tiếp'}
+            label={lastStep ? t('onboarding.createTeam') : t('common.next')}
             size="lg"
             loading={busy}
             onPress={() => void goNext()}

@@ -2,6 +2,7 @@
  * Who may stand where, and how well. Same rules and wording as the web's
  * LineupPopup (pages/ClubPage.tsx).
  */
+import { t } from '@/i18n';
 import { normalizePositionCode, roleToPosition, type LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
 import type { UserPlayerCard } from '@/types';
@@ -51,20 +52,21 @@ export function canPlaceCardInSlot(card: UserPlayerCard, slot: Pick<LineupSlot, 
   return isSlotGoalkeeper ? isCardGoalkeeper : !isCardGoalkeeper;
 }
 
+/** Why a player may not go into a slot, in the language of the moment it is asked. */
 export function getSlotRejectMessage(card: UserPlayerCard, slot: Pick<LineupSlot, 'role' | 'label'>) {
   if (isGoalkeeperSlot(slot)) {
-    return `${card.name} không phải thủ môn. Vị trí GK chỉ nhận thủ môn.`;
+    return t('squad.errorNotGoalkeeper', { name: card.name });
   }
   if (isGoalkeeperCard(card)) {
-    return `${card.name} là thủ môn, chỉ xếp được vào vị trí GK.`;
+    return t('squad.errorGoalkeeperOutfield', { name: card.name });
   }
-  return `${card.name} không hợp với vị trí ${slot.label}.`;
+  return t('squad.errorPositionMismatch', { name: card.name, position: slot.label });
 }
 
 /** "L. Messi" for the narrow name plate under a token. */
 export function shortName(value: string): string {
   const clean = value.trim();
-  if (!clean) return 'Cầu thủ';
+  if (!clean) return t('squad.playerFallback');
   const parts = clean.split(/\s+/);
   if (parts.length === 1) return parts[0];
   return `${parts[0].slice(0, 1)}. ${parts[parts.length - 1]}`;

@@ -1,4 +1,5 @@
 import { StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { shirtNumberLabel } from '@/lib/kit';
 import { space, type ColorName } from '@/theme';
 import { Txt } from '@/ui';
@@ -18,10 +19,17 @@ export function NumberedName({
   tone?: ColorName;
   lines?: number;
 }) {
+  const t = useT();
   return (
     <View style={styles.row}>
       {number ? (
-        <Txt variant="figure" tone="ash" numberOfLines={1} accessibilityLabel={`Số áo ${number}`} style={styles.number}>
+        <Txt
+          variant="figure"
+          tone="ash"
+          numberOfLines={1}
+          accessibilityLabel={t('players.shirt.numberA11y', { number })}
+          style={styles.number}
+        >
           {shirtNumberLabel(number)}
         </Txt>
       ) : null}

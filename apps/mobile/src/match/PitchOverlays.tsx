@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { EPlayerSkill, skillName } from '@/enums/skill';
+import { useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { color, radius, space, type ColorName } from '@/theme';
 import { GameImage, hapticImpact, Icon, Slab, Txt } from '@/ui';
@@ -130,6 +131,7 @@ export const SkillOverlay = memo(function SkillOverlay({
   /** The charge is over and the skill is playing out. */
   released: boolean;
 }) {
+  const t = useT();
   const power = skillAnnounceTone(skill) === 'cyan';
   const tint = power ? color.cyan : color.white;
   const arrive = useOnce(900, { easing: Easing.linear });
@@ -171,10 +173,10 @@ export const SkillOverlay = memo(function SkillOverlay({
             <GameImage source={skillIcon(skill)} fallback={BRAND_MARK_SOURCE} size={40} style={styles.skillIcon} />
             <View style={styles.bannerText}>
               <Txt variant="h3" numberOfLines={1}>
-                {skillName(skill) ?? 'Kỹ năng'}
+                {skillName(skill) ?? t('match.skill')}
               </Txt>
               <Txt variant="micro" tone="ash" numberOfLines={1}>
-                Kích hoạt kỹ năng
+                {t('match.skillActivated')}
               </Txt>
             </View>
           </View>
@@ -272,6 +274,7 @@ const SLAM = Easing.out(Easing.back(1.8));
 
 /** The goal card slams down: the one big cyan moment of the match. */
 function GoalCard({ label, width }: { label: string; width: number }) {
+  const t = useT();
   const slam = useOnce(460, { easing: SLAM });
   const note = useOnce(260, { delay: 240 });
   const variant = width >= 300 ? 'hero' : width >= 210 ? 'h1' : 'h2';
@@ -289,7 +292,7 @@ function GoalCard({ label, width }: { label: string; width: number }) {
       >
         <Slab shape="skew" fill={color.cyan} style={styles.goalSlab}>
           <Txt variant={variant} tone="ink">
-            Bàn thắng!
+            {t('match.goalBanner')}
           </Txt>
         </Slab>
       </Animated.View>
@@ -401,6 +404,7 @@ function WhistleRing({ width, height, delay }: Box & { delay: number }) {
 }
 
 function KickoffStamp({ width, height }: Box) {
+  const t = useT();
   const run = useOnce(2000, { easing: Easing.linear });
   const disc = Math.min(width * 0.7, 240);
 
@@ -427,10 +431,10 @@ function KickoffStamp({ width, height }: Box) {
       <WhistleRing width={width} height={height} delay={420} />
       <Icon name="whistle" size={40} tone="white" />
       <Txt variant="h2" tone="white" center>
-        Giao bóng
+        {t('match.kickoff')}
       </Txt>
       <Txt variant="small" tone="white" center>
-        Trọng tài thổi còi
+        {t('match.kickoffWhistle')}
       </Txt>
     </Animated.View>
   );

@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LineupPitch, type PitchToken } from '@/components/LineupPitch';
 import { TacticsControls } from '@/components/TacticsControls';
 import { useTeam } from '@/hooks/useTeam';
+import { useT } from '@/i18n';
 import { identityOf } from '@/lib/squadIdentity';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
@@ -38,11 +39,6 @@ import { useLineupEditor } from './useLineupEditor';
 
 type SquadView = 'lineup' | 'tactics';
 
-const VIEWS: { value: SquadView; label: string }[] = [
-  { value: 'lineup', label: 'Đội hình' },
-  { value: 'tactics', label: 'Chiến thuật' },
-];
-
 /** Heights of the fixed parts, to size the pitch so the list starts on screen. */
 const HEADER_HEIGHT = 56;
 const FOOTER_HEIGHT = 68;
@@ -60,6 +56,7 @@ function SquadTutMarks({ stSelected, lokiInXi }: { stSelected: boolean; lokiInXi
 }
 
 export function SquadScreen() {
+  const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -73,6 +70,14 @@ export function SquadScreen() {
   const [formationOpen, setFormationOpen] = useState(false);
   const [slotOpen, setSlotOpen] = useState(false);
   const [confirmAutoFill, setConfirmAutoFill] = useState(false);
+
+  const views = useMemo<{ value: SquadView; label: string }[]>(
+    () => [
+      { value: 'lineup', label: t('squad.tabLineup') },
+      { value: 'tactics', label: t('squad.tabTactics') },
+    ],
+    [t],
+  );
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollState = useRef({ offset: 0, viewport: 0, listY: 0, lokiY: -1, lokiHeight: 0 }).current;
@@ -113,10 +118,12 @@ export function SquadScreen() {
           y: slot.y,
           name: card ? shortName(card.name) : null,
           tut: tut.length ? tut : undefined,
-          accessibilityLabel: `Vị trí ${slot.label}: ${card?.name ?? 'trống'}`,
+          accessibilityLabel: card
+            ? t('squad.slotA11y', { position: slot.label, name: card.name })
+            : t('squad.slotEmptyA11y', { position: slot.label }),
         };
       }),
-    [editor.startingLineup, selectedSlotId],
+    [editor.startingLineup, selectedSlotId, t],
   );
 
   const handlePressToken = useCallback((slotId: string) => editorRef.current.selectSlot(slotId), []);
@@ -189,7 +196,7 @@ export function SquadScreen() {
   }
 
   async function save() {
-    const saved = await editor.saveLineup(view === 'tactics' ? 'Đã lưu chiến thuật.' : 'Đã lưu đội hình chính.');
+    const saved = await editor.saveLineup(view === 'tactics' ? t('squad.tacticsSaved') : t('squad.lineupSaved'));
     if (saved) hapticSuccess();
     else hapticWarning();
   }
@@ -197,7 +204,7 @@ export function SquadScreen() {
   const header = (
     <View style={styles.header}>
       <View>
-        <Segmented options={VIEWS} value={view} onChange={setView} />
+        <Segmented options={views} value={view} onChange={setView} />
         {/* logic.md 1.9 TU2: the tour points at the way into the tactics settings. */}
         <Tut id="lineup-tactics" style={styles.tacticsTarget}>
           {null}
@@ -212,18 +219,18 @@ export function SquadScreen() {
         <SquadTutMarks stSelected={false} lokiInXi={false} />
         {editor.loadError ? (
           <EmptyState
-            title="Chưa tải được đội hình"
-            hint={`${editor.loadError.message} Kiểm tra mạng rồi tải lại.`}
-            actionLabel="Tải lại"
+            title={t('squad.loadFailed')}
+            hint={t('common.errorThenReload', { message: editor.loadError.message })}
+            actionLabel={t('common.reload')}
             onAction={editor.reload}
           />
         ) : editor.isLoading ? (
-          <Loading label="Đang tải đội hình…" />
+          <Loading label={t('squad.loading')} />
         ) : (
           <EmptyState
-            title="Chưa có cầu thủ"
-            hint="Chiêu mộ cầu thủ ở Gacha rồi quay lại xếp đội hình."
-            actionLabel="Mở Gacha"
+            title={t('squad.noPlayersTitle')}
+            hint={t('squad.noPlayersHint')}
+            actionLabel={t('squad.openGacha')}
             onAction={() => router.push({ pathname: '/market', params: { tab: 'gacha' } })}
           />
         )}
@@ -238,25 +245,25 @@ export function SquadScreen() {
         <Notice tone={editor.message.tone === 'error' ? 'error' : 'ok'}>{editor.message.text}</Notice>
       ) : short ? (
         <Txt variant="small" tone="ash" accessibilityLiveRegion="polite">
-          Đang có {editor.starterCount}/11 cầu thủ đá chính. Xếp đủ 11 để lưu.
+          {t('squad.startersShort', { count: editor.starterCount })}
         </Txt>
       ) : view === 'tactics' && editor.dirty ? (
         <Txt variant="small" tone="cyanInk">
-          Có thay đổi chưa lưu.
+          {t('squad.unsavedChanges')}
         </Txt>
       ) : null}
       <View style={styles.actions}>
         <Button
           label={editor.formation}
           variant="quiet"
-          accessibilityLabel={`Sơ đồ ${editor.formation}. Đổi sơ đồ`}
+          accessibilityLabel={t('squad.changeFormationA11y', { formation: editor.formation })}
           disabled={editor.isSaving}
           onPress={() => setFormationOpen(true)}
         />
         {view !== 'lineup' ? null : columnWidth < NARROW_WIDTH ? (
           <IconButton
             icon="auto-fix"
-            label="Tự xếp đội"
+            label={t('squad.autoPick')}
             size={22}
             disabled={editor.isSaving}
             onPress={askAutoFill}
@@ -264,16 +271,16 @@ export function SquadScreen() {
           />
         ) : (
           <Button
-            label="Tự xếp"
+            label={t('squad.autoPickShort')}
             variant="quiet"
-            accessibilityLabel="Tự xếp đội"
+            accessibilityLabel={t('squad.autoPick')}
             disabled={editor.isSaving}
             onPress={askAutoFill}
           />
         )}
         <Tut id="lineup-save" style={styles.save}>
           <Button
-            label={view === 'tactics' ? 'Lưu chiến thuật' : 'Lưu đội hình'}
+            label={view === 'tactics' ? t('squad.saveTactics') : t('squad.saveLineup')}
             variant={editor.dirty ? 'primary' : 'quiet'}
             icon={editor.dirty || short ? undefined : 'check'}
             full
@@ -316,17 +323,17 @@ export function SquadScreen() {
           >
             <View style={styles.plate}>
               <Txt variant="figureSm" tone="white">
-                Đá chính {editor.starterCount}/11
+                {t('squad.startersCount', { count: editor.starterCount })}
               </Txt>
               {editor.dirty ? (
                 // On the dark plate over the grass: the shirt cyan reads, cyanInk would not.
                 <Txt variant="micro" tone="cyan">
-                  Chưa lưu
+                  {t('squad.unsaved')}
                 </Txt>
               ) : null}
             </View>
             <Txt variant="micro" tone="white" numberOfLines={1} style={styles.dragHint}>
-              Giữ rồi kéo để dời ô
+              {t('squad.dragHint')}
             </Txt>
           </LineupPitch>
 
@@ -396,9 +403,9 @@ export function SquadScreen() {
       />
       <Confirm
         visible={confirmAutoFill}
-        title="Tự xếp đội?"
-        message="Cả 11 vị trí được xếp lại bằng những cầu thủ hợp nhất. Đội hình đang xếp sẽ bị thay."
-        confirmLabel="Tự xếp đội"
+        title={t('squad.autoPickConfirmTitle')}
+        message={t('squad.autoPickConfirmMessage')}
+        confirmLabel={t('squad.autoPick')}
         onConfirm={runAutoFill}
         onCancel={() => setConfirmAutoFill(false)}
       />

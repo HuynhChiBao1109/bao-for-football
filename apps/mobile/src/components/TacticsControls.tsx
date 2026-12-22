@@ -7,6 +7,7 @@
  */
 import { useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { PanResponder, Pressable, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { COACH_PLAY_STYLE_CARDS, MENTALITY_OPTIONS, PLAY_STYLE_OPTIONS } from '@/lib/tactics';
 import { color, radius, space } from '@/theme';
 import type { CoachPlayStyle, Tactics, TacticsMentality, TacticsPlayStyle } from '@/types';
@@ -21,6 +22,7 @@ type TacticsControlsProps = {
 };
 
 export function TacticsControls({ value, onChange, disabled = false, compact = false }: TacticsControlsProps) {
+  const t = useT();
   const update = (changes: Partial<Tactics>) => onChange({ ...value, ...changes });
 
   return (
@@ -32,12 +34,9 @@ export function TacticsControls({ value, onChange, disabled = false, compact = f
         onChange={(playStyle) => update({ playStyle })}
       />
 
-      <Section
-        title="Nhịp độ / triết lý"
-        hint="Điều chỉnh độ mạo hiểm, tốc độ luân chuyển và mức dâng đội hình."
-      >
+      <Section title={t('tactics.sectionMentality')} hint={t('tactics.sectionMentalityHint')}>
         <ChoiceField
-          label="Nhịp độ"
+          label={t('tactics.mentalityLabel')}
           value={value.mentality}
           options={MENTALITY_OPTIONS}
           disabled={disabled}
@@ -45,19 +44,16 @@ export function TacticsControls({ value, onChange, disabled = false, compact = f
         />
       </Section>
 
-      <Section
-        title="Phòng thủ"
-        hint="Độ rộng quyết định độ chặt của khối đội hình; độ sâu điều khiển hàng thủ và pressing."
-      >
+      <Section title={t('tactics.sectionDefence')} hint={t('tactics.sectionDefenceHint')}>
         <LevelField
-          label="Rộng"
+          label={t('tactics.defensiveWidth')}
           value={value.defensiveWidth}
           max={10}
           disabled={disabled}
           onChange={(defensiveWidth) => update({ defensiveWidth })}
         />
         <LevelField
-          label="Độ sâu"
+          label={t('tactics.defensiveDepth')}
           value={value.defensiveDepth}
           max={10}
           disabled={disabled}
@@ -66,25 +62,21 @@ export function TacticsControls({ value, onChange, disabled = false, compact = f
       </Section>
 
       <Section
-        title="Tấn công"
-        hint={
-          value.playStyle
-            ? 'Lối chơi HLV quyết định cách triển khai; các thanh dưới đây tinh chỉnh thêm.'
-            : 'Chọn cách triển khai, tạo cơ hội và số lượng cầu thủ tham gia pha bóng.'
-        }
+        title={t('tactics.sectionAttack')}
+        hint={value.playStyle ? t('tactics.sectionAttackHintCoachStyle') : t('tactics.sectionAttackHint')}
       >
         {/* logic.md 7.7 PS3: a coach's style replaces these two choices. */}
         {value.playStyle ? null : (
           <>
             <ChoiceField
-              label="Xây dựng lối chơi"
+              label={t('tactics.buildUpPlay')}
               value={value.buildUpPlay}
               options={PLAY_STYLE_OPTIONS}
               disabled={disabled}
               onChange={(buildUpPlay: TacticsPlayStyle) => update({ buildUpPlay })}
             />
             <ChoiceField
-              label="Tạo cơ hội"
+              label={t('tactics.chanceCreation')}
               value={value.chanceCreation}
               options={PLAY_STYLE_OPTIONS}
               disabled={disabled}
@@ -93,28 +85,28 @@ export function TacticsControls({ value, onChange, disabled = false, compact = f
           </>
         )}
         <LevelField
-          label="Rộng"
+          label={t('tactics.attackingWidth')}
           value={value.attackingWidth}
           max={10}
           disabled={disabled}
           onChange={(attackingWidth) => update({ attackingWidth })}
         />
         <LevelField
-          label="Cầu thủ trong vòng cấm"
+          label={t('tactics.playersInBox')}
           value={value.playersInBox}
           max={10}
           disabled={disabled}
           onChange={(playersInBox) => update({ playersInBox })}
         />
         <LevelField
-          label="Đá phạt góc"
+          label={t('tactics.corners')}
           value={value.corners}
           max={5}
           disabled={disabled}
           onChange={(corners) => update({ corners })}
         />
         <LevelField
-          label="Đá phạt"
+          label={t('tactics.freeKicks')}
           value={value.freeKicks}
           max={5}
           disabled={disabled}
@@ -141,6 +133,15 @@ function Section({ title, hint, children }: { title: string; hint: string; child
   );
 }
 
+/**
+ * A play style has a name in the current language (`label`) and an English
+ * name (`english`). In Vietnamese both are shown; in English they are the
+ * same name, shown once.
+ */
+function hasTwoNames(card: { label: string; english: string }) {
+  return card.label !== card.english;
+}
+
 /** logic.md 7.7: the six coach play styles, each with its traits, strengths and weaknesses. */
 function PlayStylePicker({
   value,
@@ -153,6 +154,7 @@ function PlayStylePicker({
   compact: boolean;
   onChange: (value: CoachPlayStyle | null) => void;
 }) {
+  const t = useT();
   const selected = COACH_PLAY_STYLE_CARDS.find((card) => card.value === value) ?? null;
 
   return (
@@ -160,28 +162,40 @@ function PlayStylePicker({
       <View style={styles.playStylesHead}>
         <View style={styles.sectionHead}>
           <Txt variant="h3" accessibilityRole="header">
-            Lối chơi HLV
+            {t('tactics.coachStyleTitle')}
           </Txt>
           <Txt variant="small" tone="ash">
             {selected
-              ? `Đang chọn: ${selected.label} (${selected.english}).`
-              : 'Chưa chọn lối chơi: đội đá theo "Xây dựng lối chơi" và "Tạo cơ hội" bên dưới.'}
+              ? t('tactics.coachStyleSelected', {
+                  style: hasTwoNames(selected) ? `${selected.label} (${selected.english})` : selected.label,
+                })
+              : t('tactics.coachStyleNone')}
           </Txt>
         </View>
         {selected ? (
-          <Button label="Bỏ chọn" variant="quiet" disabled={disabled} onPress={() => onChange(null)} />
+          <Button
+            label={t('tactics.coachStyleDeselect')}
+            variant="quiet"
+            disabled={disabled}
+            onPress={() => onChange(null)}
+          />
         ) : null}
       </View>
 
-      <View accessibilityRole="radiogroup" accessibilityLabel="Lối chơi HLV" style={styles.playStyleList}>
+      <View
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('tactics.coachStyleTitle')}
+        style={styles.playStyleList}
+      >
         {COACH_PLAY_STYLE_CARDS.map((card) => {
           const active = card.value === value;
+          const twoNames = hasTwoNames(card);
           return (
             <Pressable
               key={card.value}
               accessibilityRole="radio"
               accessibilityState={{ checked: active, disabled }}
-              accessibilityLabel={`${card.label}, ${card.english}`}
+              accessibilityLabel={twoNames ? `${card.label}, ${card.english}` : card.label}
               disabled={disabled}
               onPress={() => {
                 if (active) return;
@@ -204,9 +218,11 @@ function PlayStylePicker({
               <View style={styles.playStyleText}>
                 <View style={styles.playStyleName}>
                   <Txt variant="title">{card.label}</Txt>
-                  <Txt variant="small" tone="ash">
-                    {card.english}
-                  </Txt>
+                  {twoNames ? (
+                    <Txt variant="small" tone="ash">
+                      {card.english}
+                    </Txt>
+                  ) : null}
                 </View>
                 <Txt variant="small" tone={active ? 'ink' : 'ash'}>
                   {card.traits}
@@ -214,11 +230,11 @@ function PlayStylePicker({
                 {compact && !active ? null : (
                   <View style={styles.playStyleNotes}>
                     <Txt variant="small" tone="ash">
-                      <Txt variant="smallStrong">Điểm mạnh: </Txt>
+                      <Txt variant="smallStrong">{t('tactics.strengthsLabel')} </Txt>
                       {card.strengths}
                     </Txt>
                     <Txt variant="small" tone="ash">
-                      <Txt variant="smallStrong">Điểm yếu: </Txt>
+                      <Txt variant="smallStrong">{t('tactics.weaknessesLabel')} </Txt>
                       {card.weaknesses}
                     </Txt>
                   </View>
@@ -296,6 +312,7 @@ function LevelField({
   disabled: boolean;
   onChange: (value: number) => void;
 }) {
+  const t = useT();
   const trackRef = useRef<ComponentRef<typeof View>>(null);
   const level = Math.max(1, Math.min(max, Math.round(Number(value) || 1)));
   const latest = useRef({ level, max, disabled, onChange });
@@ -362,7 +379,7 @@ function LevelField({
       <View style={styles.levelRow}>
         <IconButton
           icon="minus"
-          label={`Giảm ${label}`}
+          label={t('tactics.levelDecreaseA11y', { label })}
           size={22}
           disabled={disabled || level <= 1}
           onPress={() => set(level - 1)}
@@ -383,7 +400,7 @@ function LevelField({
         </View>
         <IconButton
           icon="plus"
-          label={`Tăng ${label}`}
+          label={t('tactics.levelIncreaseA11y', { label })}
           size={22}
           disabled={disabled || level >= max}
           onPress={() => set(level + 1)}

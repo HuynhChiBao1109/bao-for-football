@@ -1269,11 +1269,19 @@ Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 
 
 | Bước | Việc | Tệp chính | Trạng thái |
 |---|---|---|---|
-| 41.1 | Bảng đối chiếu tên cũ → mới: nhân vật, 50 đội, ngôi sao đối thủ, địa danh hư cấu | `story/names.md` | ⬜ |
-| 41.2 | Áp vào truyện tiếng Việt, hồ sơ cốt truyện, chương mẫu, danh sách `names` của ảnh truyện | `story/story.md`, `story/bible.md`, `story/story.sample.md`, `story/art/manifest.json` | ⬜ |
-| 41.3 | Du đấu: tên thành phố và bộ sinh tên cầu thủ không dấu | `campain/tour.config.ts` | ⬜ |
-| 41.4 | Đội khởi đầu, phần mở đầu, nhãn huy hiệu còn tên tiếng Việt | `team/starter-squad.config.ts`, `apps/mobile/src/onboarding/` | ⬜ |
-| 41.5 | Test: truyện đọc không lỗi, luật tên đội, khoá chương / màn không đổi; không còn tên riêng có dấu tiếng Việt trong dữ liệu | `apps/server/test/` | ⬜ |
+| 41.1 | Bảng đối chiếu tên cũ → mới: nhân vật, 50 đội, ngôi sao đối thủ, địa danh hư cấu | `story/names.md` | ✅ 25 nhân vật, 42/46 tên đội, 41/43 ngôi sao, 16 địa danh |
+| 41.2 | Áp vào truyện tiếng Việt, hồ sơ cốt truyện, chương mẫu, danh sách `names` của ảnh truyện | `story/story.md`, `story/bible.md`, `story/story.sample.md`, `story/art/manifest.json` | ✅ truyện vẫn đọc ra 5 chương × 50 màn, 0 lỗi; 565 câu thoại giữ nguyên chân dung, 78 thẻ cảnh giữ nguyên ảnh nền |
+| 41.3 | Du đấu: tên thành phố và bộ sinh tên cầu thủ không dấu | `campain/tour.config.ts` | ✅ 15 thành phố, 17/59 tên đội du đấu, bộ tên cầu thủ không dấu; thêm `englishName` cho từng nước |
+| 41.4 | Đội khởi đầu, phần mở đầu, nhãn huy hiệu còn tên tiếng Việt | `team/starter-squad.config.ts`, `apps/mobile/src/onboarding/` | ✅ cảnh mở đầu (Steel Wall, 7 tên áo), trợ lý Hannah ở phần hướng dẫn; đội khởi đầu không có tên riêng tiếng Việt. Nhãn 12 huy hiệu là từ chung, dịch ở Phase 42 |
+| 41.5 | Test: truyện đọc không lỗi, luật tên đội, khoá chương / màn không đổi; không còn tên riêng có dấu tiếng Việt trong dữ liệu | `apps/server/test/` | ✅ `story-names` 10/10, `team-name` 17/17, `game-modes` 31/31 (chạy lại độc lập: 58/58) |
+
+Kết quả và việc còn lại (2026-12-22):
+- Tên HLV mặc định "Huy" giữ nguyên (giá trị dự phòng, có test và dữ liệu đang dùng); muốn đổi thì xem `story/names.md` mục 11.
+- Tiến độ Story không mất: khoá chương và 50 khoá màn không đổi (có test).
+- EN10 chưa đúng với code: tên đã lưu của đội sinh tự động chỉ được cập nhật khi có người bắt đầu một màn của nước / chương đó. Đã thêm cập nhật tên khi spec không đổi; phần đồng bộ lúc server khởi động làm ở Phase 43.
+- Đội trong truyện có `quoc_gia: vietnam` vẫn sinh cầu thủ tên Việt không dấu (EN8), nên "Red Hill Cement" có ngôi sao tên Anh giữa các đồng đội tên "Nguyen Minh Khoa". Muốn khớp hẳn cần một bộ tên riêng cho đội trong truyện; chưa làm.
+- Trận đã tạo giữ đội hình đã lưu (tên cũ) cho tới khi đá lại.
+- Chưa kiểm: chưa chạy với server và DB thật; chưa chạy lại script vẽ ảnh truyện với tên mới.
 
 ## Phase 42 – Màn Cài đặt và hai ngôn ngữ trên app (2026-12-22)
 
@@ -1302,10 +1310,10 @@ Kết quả 42.1–42.2 (2026-12-22):
 
 | Bước | Việc | Tệp chính | Trạng thái |
 |---|---|---|---|
-| 43.1 | Server đọc ngôn ngữ từ `Accept-Language` (request và socket); kiểm kê mọi chữ server trả cho người chơi | `apps/server/src/common/`, các module | ⬜ |
+| 43.1 | Server đọc ngôn ngữ từ `Accept-Language` (request và socket); kiểm kê mọi chữ server trả cho người chơi | `apps/server/src/common/`, các module | 🔄 agent đang chạy (chưa đụng `match`, `team` vì hai agent khác đang sửa) |
 | 43.2 | Dịch các chữ đó: lỗi hiện cho người chơi, nhãn mục tiêu / phần thưởng, tên và mô tả do server sinh | `apps/server/src/modules/*` | ⬜ |
 | 43.3 | Truyện hai bản: parser nhận tiêu đề tiếng Anh, ghép bản Anh vào thiết lập trận của bản Việt, màn thiếu bản Anh thì dùng bản Việt; từ khoá ảnh nền tiếng Anh | `campain/story.parser.ts`, `story.catalogue.ts`, `story.paths.ts`, `story/art/manifest.json` | ⬜ |
-| 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | ⬜ |
+| 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | 🔄 năm agent đang dịch; định dạng: bản Anh chỉ mang chữ, ghép vào bản Việt theo từng bước, cùng vị trí (chân dung, cảm xúc, ảnh nền lấy từ bước tiếng Việt) |
 | 43.5 | Test: mọi màn của bản Việt có bản Anh; cùng số bước hội thoại hoặc lệch có chủ ý; API trả đúng bản theo header | `apps/server/test/` | ⬜ |
 
 ## 8. Lộ trình đề xuất

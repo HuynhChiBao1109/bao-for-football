@@ -3,9 +3,10 @@
  * latest event, always readable) and the sheet it opens (statistics, goal
  * scorers, the event feed). Same metrics, labels and texts as the web client.
  */
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { LiveMatchEvent } from '@/hooks/useMatchSocket';
+import { useT } from '@/i18n';
 import { color, space, type ColorName } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { MatchSnapshot } from '@/types';
@@ -30,6 +31,8 @@ export const EventTicker = memo(function EventTicker({
   events: LiveMatchEvent[];
   onOpen: () => void;
 }) {
+  // Memoised, so it reads the language itself; the title of the event is read as it renders.
+  const t = useT();
   const latest = events[0] ?? null;
   const view = latest ? getEventView(latest.event, latest.outcome) : null;
   const minute = latest ? formatEventMinute(latest.minute) : '';
@@ -38,8 +41,8 @@ export const EventTicker = memo(function EventTicker({
     <Tut id="match-insights">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Mở thống kê và diễn biến"
-        accessibilityValue={{ text: view ? `${minute} ${view.title}` : 'Đang chờ giao bóng' }}
+        accessibilityLabel={t('match.insights.openA11y')}
+        accessibilityValue={{ text: view ? `${minute} ${view.title}` : t('match.insights.waitingKickoff') }}
         onPress={() => {
           hapticTap();
           onOpen();
@@ -58,13 +61,13 @@ export const EventTicker = memo(function EventTicker({
             </>
           ) : (
             <Txt variant="body" tone="ash" numberOfLines={1} style={styles.fill}>
-              Đang chờ giao bóng
+              {t('match.insights.waitingKickoff')}
             </Txt>
           )}
         </View>
         <View style={styles.tickerOpen}>
           <Icon name="chart-box-outline" size={20} />
-          <Txt variant="smallStrong">Thống kê</Txt>
+          <Txt variant="smallStrong">{t('match.insights.open')}</Txt>
         </View>
       </Pressable>
     </Tut>
@@ -72,12 +75,6 @@ export const EventTicker = memo(function EventTicker({
 });
 
 type InsightTab = 'stats' | 'scorers' | 'events';
-
-const INSIGHT_TABS: { value: InsightTab; label: string }[] = [
-  { value: 'stats', label: 'Thống kê' },
-  { value: 'scorers', label: 'Ghi bàn' },
-  { value: 'events', label: 'Diễn biến' },
-];
 
 /** Statistics, scorers and the feed, one at a time. */
 export function InsightsSheet({
@@ -95,11 +92,21 @@ export function InsightsSheet({
   homeTeamName: string;
   awayTeamName: string;
 }) {
+  const t = useT();
   const [tab, setTab] = useState<InsightTab>('stats');
+  // Built once per language: the sheet renders again with every frame the engine sends.
+  const tabs = useMemo<{ value: InsightTab; label: string }[]>(
+    () => [
+      { value: 'stats', label: t('match.insights.tabStats') },
+      { value: 'scorers', label: t('match.insights.tabScorers') },
+      { value: 'events', label: t('match.insights.tabEvents') },
+    ],
+    [t],
+  );
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Thống kê và diễn biến" tall>
-      <Segmented options={INSIGHT_TABS} value={tab} onChange={setTab} />
+    <Sheet visible={visible} onClose={onClose} title={t('match.insights.title')} tall>
+      <Segmented options={tabs} value={tab} onChange={setTab} />
       {tab === 'stats' ? (
         <MatchStatistics snapshot={snapshot} homeTeamName={homeTeamName} awayTeamName={awayTeamName} />
       ) : tab === 'scorers' ? (
@@ -134,6 +141,24 @@ function MatchStatistics({
   homeTeamName: string;
   awayTeamName: string;
 }) {
+  const t = useT();
+  // The numbers change with every frame, the labels do not: they are read once per language.
+  const labels = useMemo(
+    () => ({
+      possession: t('match.stat.possession'),
+      shots: t('match.stat.shots'),
+      shotsOnTarget: t('match.stat.shotsOnTarget'),
+      passes: t('match.stat.passes'),
+      passAccuracy: t('match.stat.passAccuracy'),
+      tackles: t('match.stat.tackles'),
+      fouls: t('match.stat.fouls'),
+      offsides: t('match.stat.offsides'),
+      corners: t('match.stat.corners'),
+      saves: t('match.stat.saves'),
+      all: t('match.insights.statsA11y'),
+    }),
+    [t],
+  );
   const home = snapshot?.matchStats?.home;
   const away = snapshot?.matchStats?.away;
   const homePossessionMs = Number(home?.possessionMs ?? 0);
@@ -156,37 +181,37 @@ function MatchStatistics({
 
   const metrics: Metric[] = [
     {
-      label: 'Kiểm soát bóng',
+      label: labels.possession,
       home: `${homePossession}%`,
       away: `${awayPossession}%`,
       homeShare: homePossession,
       awayShare: awayPossession,
     },
-    plain('Sút', home?.shots, away?.shots),
-    plain('Sút trúng đích', home?.shotsOnTarget, away?.shotsOnTarget),
+    plain(labels.shots, home?.shots, away?.shots),
+    plain(labels.shotsOnTarget, home?.shotsOnTarget, away?.shotsOnTarget),
     {
-      label: 'Chuyền',
+      label: labels.passes,
       home: `${home?.passesCompleted ?? 0}/${home?.passesAttempted ?? 0}`,
       away: `${away?.passesCompleted ?? 0}/${away?.passesAttempted ?? 0}`,
       homeShare: count(home?.passesCompleted),
       awayShare: count(away?.passesCompleted),
     },
     {
-      label: 'Chuyền chính xác',
+      label: labels.passAccuracy,
       home: `${homeAccuracy}%`,
       away: `${awayAccuracy}%`,
       homeShare: homeAccuracy,
       awayShare: awayAccuracy,
     },
-    plain('Tắc bóng', home?.tackles, away?.tackles),
-    plain('Phạm lỗi', home?.fouls, away?.fouls),
-    plain('Việt vị', home?.offsides, away?.offsides),
-    plain('Phạt góc', home?.corners, away?.corners),
-    plain('Cứu thua', home?.saves, away?.saves),
+    plain(labels.tackles, home?.tackles, away?.tackles),
+    plain(labels.fouls, home?.fouls, away?.fouls),
+    plain(labels.offsides, home?.offsides, away?.offsides),
+    plain(labels.corners, home?.corners, away?.corners),
+    plain(labels.saves, home?.saves, away?.saves),
   ];
 
   return (
-    <View accessibilityLabel="Thống kê trận đấu">
+    <View accessibilityLabel={labels.all}>
       <View style={styles.teams}>
         <View style={styles.team}>
           <View style={[styles.marker, styles.markerHome]} />
@@ -238,18 +263,19 @@ function SplitBar({ home, away }: { home: number; away: number }) {
 }
 
 function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
+  const t = useT();
   const scorers = snapshot?.matchStats?.scorers ?? [];
 
   if (scorers.length === 0) {
     return (
       <Txt variant="body" tone="ash" style={styles.empty}>
-        Chưa có bàn thắng.
+        {t('match.insights.scorersEmpty')}
       </Txt>
     );
   }
 
   return (
-    <View accessibilityLabel="Cầu thủ ghi bàn">
+    <View accessibilityLabel={t('match.insights.scorersA11y')}>
       {scorers.map((scorer, index) => (
         <View
           key={`${scorer.side}-${scorer.playerId}`}
@@ -264,7 +290,7 @@ function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
               {scorer.minutes.map((minute) => `${minute}'`).join(', ')}
             </Txt>
           </View>
-          <Txt variant="figure" accessibilityLabel={`${scorer.goals} bàn`}>
+          <Txt variant="figure" accessibilityLabel={t('match.insights.scorerGoalsA11y', { count: scorer.goals })}>
             ×{scorer.goals}
           </Txt>
         </View>
@@ -274,16 +300,17 @@ function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
 }
 
 function EventFeed({ events }: { events: LiveMatchEvent[] }) {
+  const t = useT();
   if (events.length === 0) {
     return (
       <Txt variant="body" tone="ash" style={styles.empty}>
-        Diễn biến sẽ hiện ở đây khi trận đấu bắt đầu.
+        {t('match.insights.eventsEmpty')}
       </Txt>
     );
   }
 
   return (
-    <View accessibilityLabel="Diễn biến trận đấu">
+    <View accessibilityLabel={t('match.insights.eventsA11y')}>
       {events.map((event, index) => {
         const view = getEventView(event.event, event.outcome);
         return (

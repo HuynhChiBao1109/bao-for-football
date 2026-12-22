@@ -13,6 +13,7 @@ import { useStartCampaignMatch } from '@/hooks/useMatch';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useTactics } from '@/hooks/useTactics';
 import { useTeam } from '@/hooks/useTeam';
+import { useT } from '@/i18n';
 import {
   DEFAULT_FORMATION,
   displayPosition,
@@ -49,6 +50,7 @@ function PreMatchTutMarks() {
 }
 
 export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string }) {
+  const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { width } = useWindowDimensions();
@@ -57,15 +59,19 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
   const { data: cards = NO_CARDS } = usePlayerCards();
   const startCampaignMatch = useStartCampaignMatch();
 
-  const opponent = useMemo(() => findOpponent(queryClient, campaignMatchId), [campaignMatchId, queryClient]);
+  const opponent = useMemo(
+    () => findOpponent(queryClient, campaignMatchId, t),
+    [campaignMatchId, queryClient, t],
+  );
 
+  // Two facts, each a sentence of its own: where the match belongs, then the opponent's strength.
   const opponentFacts = opponent
     ? [
         opponent.context,
         opponent.strength
           ? opponent.isBoss
-            ? `Đội trùm, sức mạnh ${opponent.strength}`
-            : `Sức mạnh ${opponent.strength}`
+            ? t('squad.opponentBossStrength', { strength: opponent.strength })
+            : t('squad.opponentStrength', { strength: opponent.strength })
           : '',
       ]
         .filter(Boolean)
@@ -105,10 +111,14 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
         label: slot.label,
         x: slot.x,
         y: slot.y,
-        name: slot.card ? shortName(slot.card.name) : slot.playerId ? 'Cầu thủ' : null,
-        accessibilityLabel: `${slot.label}: ${slot.card?.name ?? (slot.playerId ? 'cầu thủ' : 'trống')}`,
+        name: slot.card ? shortName(slot.card.name) : slot.playerId ? t('squad.playerFallback') : null,
+        accessibilityLabel: slot.card
+          ? `${slot.label}: ${slot.card.name}`
+          : slot.playerId
+            ? t('squad.tokenUnknownA11y', { position: slot.label })
+            : t('squad.tokenEmptyA11y', { position: slot.label }),
       })),
-    [lineup],
+    [lineup, t],
   );
 
   function openDetail(userPlayerId: number) {
@@ -126,15 +136,15 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
     }
   }
 
-  const header = <ScreenHeader title="Trước trận" hint="Kiểm tra đội hình ra sân trước khi bắt đầu trận." />;
+  const header = <ScreenHeader title={t('squad.preMatchTitle')} hint={t('squad.preMatchHint')} />;
 
   if (!campaignMatchId) {
     return (
       <Screen header={header}>
         <EmptyState
-          title="Chưa chọn trận đấu"
-          hint="Mở Story hoặc Du đấu rồi chọn một trận để bắt đầu."
-          actionLabel="Về sảnh"
+          title={t('squad.noMatchTitle')}
+          hint={t('squad.noMatchHint')}
+          actionLabel={t('squad.goHome')}
           onAction={() => router.dismissTo('/home')}
         />
       </Screen>
@@ -146,15 +156,13 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
       {startCampaignMatch.error ? <Notice tone="error">{startCampaignMatch.error.message}</Notice> : null}
       {known && short ? (
         <>
-          <Notice tone="error">
-            Mới lưu {starterCount}/11 cầu thủ đá chính. Lưu đủ 11 cầu thủ đá chính để bắt đầu trận.
-          </Notice>
-          <Button label="Xếp đội hình" variant="dark" full onPress={() => router.dismissTo('/squad')} />
+          <Notice tone="error">{t('squad.savedStartersShort', { count: starterCount })}</Notice>
+          <Button label={t('squad.setLineup')} variant="dark" full onPress={() => router.dismissTo('/squad')} />
         </>
       ) : null}
       <Tut id="tactics-start">
         <Button
-          label="Bắt đầu trận"
+          label={t('squad.startMatch')}
           size="lg"
           full
           loading={startCampaignMatch.isPending}
@@ -171,7 +179,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
 
       <Slab shape="drop" drop={20} fill={color.cyan} style={styles.matchup}>
         <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit>
-          {opponent ? `Gặp ${opponent.name}` : 'Sẵn sàng ra sân'}
+          {opponent ? t('squad.against', { team: opponent.name }) : t('squad.readyTitle')}
         </Txt>
         {opponent ? (
           <Txt variant="bodyStrong" tone="ink">
@@ -179,35 +187,35 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
           </Txt>
         ) : null}
         <Txt variant="small" tone="ink">
-          Trận đấu dùng đúng các cầu thủ và vị trí đã lưu.
+          {t('squad.savedLineupNote')}
         </Txt>
       </Slab>
 
       {!known && error ? (
         <View style={styles.padded}>
           <EmptyState
-            title="Chưa tải được đội hình đã lưu"
-            hint={`${error.message} Kiểm tra mạng rồi tải lại.`}
-            actionLabel={isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+            title={t('squad.savedLoadFailed')}
+            hint={t('common.errorThenReload', { message: error.message })}
+            actionLabel={isRefetching ? t('common.reloading') : t('common.reload')}
             onAction={() => void refetch()}
           />
         </View>
       ) : !known ? (
         <View style={styles.state}>
-          <Loading label="Đang tải đội hình đã lưu…" />
+          <Loading label={t('squad.savedLoading')} />
         </View>
       ) : (
         <>
           {error ? (
             <View style={styles.stale}>
-              <Notice tone="error">{error.message} Đang hiện đội hình đã tải trước đó.</Notice>
+              <Notice tone="error">{t('squad.savedStale', { message: error.message })}</Notice>
             </View>
           ) : null}
           <View style={styles.facts}>
             <View style={styles.fact}>
               <Txt variant="h2">{formation}</Txt>
               <Txt variant="small" tone="ash">
-                Sơ đồ
+                {t('squad.formation')}
               </Txt>
             </View>
             <View style={styles.fact}>
@@ -215,7 +223,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
                 {starterCount}/11
               </Txt>
               <Txt variant="small" tone="ash">
-                Đá chính
+                {t('squad.starters')}
               </Txt>
             </View>
           </View>
@@ -231,16 +239,24 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
 
           <View style={styles.sheet}>
             <Txt variant="h3" accessibilityRole="header" style={styles.sheetTitle}>
-              Đội hình xuất phát
+              {t('squad.startingLineup')}
             </Txt>
             {lineup.map((slot) => (
               <Pressable
                 key={slot.slotId}
                 accessibilityRole="button"
-                accessibilityLabel={`${slot.label}: ${slot.card?.name ?? 'chưa xếp'}${
-                  slot.card?.shirtNumber ? `, số áo ${slot.card.shirtNumber}` : ''
-                }`}
-                accessibilityHint={slot.card ? 'Mở hồ sơ cầu thủ' : undefined}
+                accessibilityLabel={
+                  !slot.card
+                    ? t('squad.sheetRowUnsetA11y', { position: slot.label })
+                    : slot.card.shirtNumber
+                      ? t('squad.sheetRowNumberedA11y', {
+                          position: slot.label,
+                          name: slot.card.name,
+                          number: slot.card.shirtNumber,
+                        })
+                      : `${slot.label}: ${slot.card.name}`
+                }
+                accessibilityHint={slot.card ? t('squad.openProfileA11y') : undefined}
                 disabled={!slot.card}
                 onPress={() => {
                   if (!slot.card) return;
@@ -258,7 +274,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
                 </Txt>
                 <View style={styles.rowWho}>
                   <Txt variant="title" tone={slot.card ? 'ink' : 'ash'} numberOfLines={1}>
-                    {slot.card?.name ?? (slot.playerId ? 'Cầu thủ' : 'Chưa xếp')}
+                    {slot.card?.name ?? (slot.playerId ? t('squad.playerFallback') : t('squad.notPicked'))}
                   </Txt>
                   {slot.card ? (
                     // logic.md 5.10 ST3: greyed out when the saved position has not his style.

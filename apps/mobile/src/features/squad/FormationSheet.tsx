@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Rect } from 'react-native-svg';
+import { useT, type TFunction } from '@/i18n';
 import { FORMATION_NAMES, FORMATION_SLOTS } from '@/lib/formations';
 import { color, space } from '@/theme';
 import { hapticTap, Icon, Sheet, Txt } from '@/ui';
@@ -26,10 +27,10 @@ function FormationSketch({ formation }: { formation: string }) {
   );
 }
 
-/** "4-3-3" → "4 hậu vệ, 3 tiền vệ, 3 tiền đạo". */
-function describe(formation: string) {
+/** "4-3-3" → "4 hậu vệ, 3 tiền vệ, 3 tiền đạo", or "4 at the back, 3 in midfield, 3 up front". */
+function describe(formation: string, t: TFunction) {
   const [defenders, midfielders, forwards] = formation.split('-');
-  return `${defenders} hậu vệ, ${midfielders} tiền vệ, ${forwards} tiền đạo`;
+  return t('squad.formationShape', { defenders, midfielders, forwards });
 }
 
 export function FormationSheet({
@@ -43,22 +44,20 @@ export function FormationSheet({
   onPick: (formation: string) => void;
   onClose: () => void;
 }) {
+  const t = useT();
+
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      title="Sơ đồ"
-      hint="Đổi sơ đồ đưa mọi ô về chỗ mặc định. Cầu thủ đang đá chính được xếp vào ô hợp nhất."
-    >
-      <View accessibilityRole="radiogroup" accessibilityLabel="Sơ đồ chiến thuật">
+    <Sheet visible={visible} onClose={onClose} title={t('squad.formation')} hint={t('squad.formationHint')}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t('squad.formationListA11y')}>
         {FORMATION_NAMES.map((formation) => {
           const active = formation === current;
+          const shape = describe(formation, t);
           return (
             <Pressable
               key={formation}
               accessibilityRole="radio"
               accessibilityState={{ checked: active }}
-              accessibilityLabel={`${formation}, ${describe(formation)}`}
+              accessibilityLabel={`${formation}, ${shape}`}
               onPress={() => {
                 hapticTap();
                 onPick(formation);
@@ -73,7 +72,7 @@ export function FormationSheet({
               <View style={styles.text}>
                 <Txt variant="h2">{formation}</Txt>
                 <Txt variant="small" tone="ash">
-                  {describe(formation)}
+                  {shape}
                 </Txt>
               </View>
               {active ? <Icon name="check" size={24} tone="cyanInk" /> : null}

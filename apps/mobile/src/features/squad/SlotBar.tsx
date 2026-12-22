@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { NumberedName } from '@/components/ShirtNumber';
+import { useT } from '@/i18n';
 import { identityOf } from '@/lib/squadIdentity';
 import type { LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
@@ -24,6 +25,7 @@ export function SlotBar({
   onOpenOptions: () => void;
   onOpenDetail: (userPlayerId: number) => void;
 }) {
+  const t = useT();
   const score = card ? Math.round(lineupPositionScore(card, slot.role)) : 0;
   const fit = card ? Math.round(positionFit(card, slot.role) * 100) : 0;
   const isLoki = card ? identityOf(card) === 'loki' : false;
@@ -32,7 +34,7 @@ export function SlotBar({
     <View style={styles.bar}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Vị trí ${slot.label}. Tuỳ chỉnh vai trò và chỗ đứng`}
+        accessibilityLabel={t('squad.slotOptionsA11y', { position: slot.label })}
         onPress={() => {
           hapticTap();
           onOpenOptions();
@@ -46,9 +48,13 @@ export function SlotBar({
       </Pressable>
 
       <View style={styles.who}>
-        <NumberedName number={card?.shirtNumber} name={card?.name ?? 'Chưa có cầu thủ'} tone={card ? 'ink' : 'ash'} />
+        <NumberedName
+          number={card?.shirtNumber}
+          name={card?.name ?? t('squad.slotNoPlayer')}
+          tone={card ? 'ink' : 'ash'}
+        />
         <Txt variant="small" tone="ash" numberOfLines={1}>
-          {card ? `${score} điểm, hợp ${fit}%` : 'Chọn một cầu thủ bên dưới'}
+          {card ? t('squad.ratingAndFit', { score, fit }) : t('squad.pickBelow')}
         </Txt>
       </View>
 
@@ -56,9 +62,9 @@ export function SlotBar({
         // logic.md 1.9 TU2: the tour sends the manager to Loki's player sheet from here.
         <Tut id={isLoki ? 'lineup-loki-detail' : undefined}>
           <Button
-            label="Chi tiết"
+            label={t('squad.details')}
             variant="quiet"
-            accessibilityLabel={`Chi tiết ${card.name}`}
+            accessibilityLabel={t('squad.detailsOfA11y', { name: card.name })}
             onPress={() => onOpenDetail(card.userPlayerId)}
           />
         </Tut>

@@ -4,6 +4,7 @@
  * already loaded (no extra request).
  */
 import type { QueryClient } from '@tanstack/react-query';
+import type { TFunction } from '@/i18n';
 import type { CampaignMatch, StoryView, TourCountryView } from '@/types';
 
 export type PreMatchOpponent = {
@@ -15,7 +16,16 @@ export type PreMatchOpponent = {
   context: string;
 };
 
-export function findOpponent(queryClient: QueryClient, campaignMatchId: string): PreMatchOpponent | null {
+/**
+ * `t` is the caller's (`useT()`): the context line is a text, so a screen that
+ * memoises the result lists `t` in the dependencies and gets it again in the
+ * new language.
+ */
+export function findOpponent(
+  queryClient: QueryClient,
+  campaignMatchId: string,
+  t: TFunction,
+): PreMatchOpponent | null {
   const id = String(campaignMatchId);
   if (!id) return null;
 
@@ -27,7 +37,7 @@ export function findOpponent(queryClient: QueryClient, campaignMatchId: string):
           name: stage.opponent.name,
           strength: stage.opponent.strength > 0 ? stage.opponent.strength : null,
           isBoss: false,
-          context: `Story chương ${chapter.index + 1}, màn ${stage.index + 1}`,
+          context: t('squad.contextStory', { chapter: chapter.index + 1, stage: stage.index + 1 }),
         };
       }
     }
@@ -43,7 +53,11 @@ export function findOpponent(queryClient: QueryClient, campaignMatchId: string):
           name: team.name,
           strength: team.strength > 0 ? team.strength : null,
           isBoss: team.isBoss,
-          context: `Du đấu ${country.name}, đội ${team.index + 1}/${country.teamCount}`,
+          context: t('squad.contextTour', {
+            country: country.name,
+            index: team.index + 1,
+            total: country.teamCount,
+          }),
         };
       }
     }
@@ -56,7 +70,7 @@ export function findOpponent(queryClient: QueryClient, campaignMatchId: string):
         name: match.competitor?.name || `BOT #${String(match.competitorId ?? '-')}`,
         strength: null,
         isBoss: false,
-        context: `Chiến dịch, trận ${Number(match.level ?? 0)}`,
+        context: t('squad.contextCampaign', { level: Number(match.level ?? 0) }),
       };
     }
   }

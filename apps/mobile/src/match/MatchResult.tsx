@@ -6,7 +6,8 @@
 import { useEffect, useRef } from 'react';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatMoney, getStageModeCopy } from '@/hooks/useGameModes';
+import { getStageModeCopy } from '@/hooks/useGameModes';
+import { formatMoney, useT } from '@/i18n';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { CampaignCompletion, GameMode, MatchSnapshot, PlayerProgressAward } from '@/types';
@@ -43,6 +44,7 @@ export function MatchResultOverlay({
   homeTeamName: string;
   awayTeamName: string;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const reveal = useRef(new Animated.Value(0)).current;
   const won = campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore;
@@ -63,19 +65,24 @@ export function MatchResultOverlay({
     }).start();
   }, [reveal]);
 
-  const title = won ? (modeCopy?.wonTitle ?? 'Chiến thắng') : (modeCopy?.lostTitle ?? 'Chưa qua màn');
+  const title = won
+    ? (modeCopy?.wonTitle ?? t('match.result.wonTitle'))
+    : (modeCopy?.lostTitle ?? t('match.result.lostTitle'));
   const message = won
     ? campaignCompletion?.campaignCompleted
-      ? (modeCopy?.completed ?? 'Đã qua màn. Bạn đã hoàn thành chuỗi Campaign này.')
+      ? (modeCopy?.completed ?? t('match.result.campaignCompleted'))
       : campaignCompletion?.nextStageUnlocked
         ? (modeCopy?.next ??
-          `Đã qua màn ${campaignCompletion.completedLevel}. Màn ${campaignCompletion.unlockedLevel} đã được mở khoá.`)
-        : 'Đã qua màn. Trận Campaign tiếp theo đã được mở khoá.'
+          t('match.result.nextStageUnlocked', {
+            completed: campaignCompletion.completedLevel,
+            unlocked: String(campaignCompletion.unlockedLevel),
+          }))
+        : t('match.result.nextMatchUnlocked')
     : modeCopy
       ? modeCopy.notCleared
       : draw
-        ? 'Trận đấu hoà. Bạn cần thắng để qua màn này.'
-        : 'Màn này vẫn bị khoá. Điều chỉnh đội hình rồi đá lại.';
+        ? t('match.result.draw')
+        : t('match.result.lost');
 
   return (
     <Animated.View
@@ -104,13 +111,18 @@ export function MatchResultOverlay({
               </Txt>
             )}
             <Txt variant="small" tone="ash">
-              {modeCopy?.eyebrow ?? 'Kết quả Campaign'}
+              {modeCopy?.eyebrow ?? t('match.result.eyebrow')}
             </Txt>
           </View>
 
           <View
             accessible
-            accessibilityLabel={`Tỉ số chung cuộc: ${homeTeamName} ${snapshot.homeScore}, ${awayTeamName} ${snapshot.awayScore}`}
+            accessibilityLabel={t('match.result.finalScoreA11y', {
+              home: homeTeamName,
+              homeScore: snapshot.homeScore,
+              away: awayTeamName,
+              awayScore: snapshot.awayScore,
+            })}
             style={styles.score}
           >
             <View style={styles.scoreSide}>
@@ -145,7 +157,7 @@ export function MatchResultOverlay({
           {won && rewardGranted > 0 ? (
             <View style={styles.reward}>
               <Txt variant="body" style={styles.fill}>
-                Phần thưởng
+                {t('match.result.reward')}
               </Txt>
               <Txt variant="figure" tone="goldInk">
                 +{formatMoney(rewardGranted)}
@@ -161,14 +173,19 @@ export function MatchResultOverlay({
         <View style={styles.actions}>
           {won ? (
             <Tut id="match-result-continue">
-              <Button size="lg" full label={modeCopy?.continueLabel ?? 'Tiếp tục Campaign'} onPress={onContinue} />
+              <Button
+                size="lg"
+                full
+                label={modeCopy?.continueLabel ?? t('match.result.continue')}
+                onPress={onContinue}
+              />
             </Tut>
           ) : (
             <>
               <Button
                 size="lg"
                 full
-                label={isRetrying ? 'Đang đặt lại…' : 'Đá lại trận'}
+                label={isRetrying ? t('match.result.replaying') : t('match.result.replay')}
                 disabled={isRetrying}
                 onPress={onRetry}
               />
@@ -177,7 +194,7 @@ export function MatchResultOverlay({
                   variant="quiet"
                   size="lg"
                   full
-                  label={modeCopy?.backLabel ?? 'Về Campaign'}
+                  label={modeCopy?.backLabel ?? t('match.result.back')}
                   onPress={onContinue}
                 />
               </Tut>
@@ -191,6 +208,7 @@ export function MatchResultOverlay({
 
 /** logic.md 5.8: EXP each player got, level-ups first. */
 function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
+  const t = useT();
   if (!awards.length) return null;
   const rows = [...awards]
     .filter((award) => award.expGained > 0 || award.levelAfter > award.levelBefore)
@@ -207,11 +225,11 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
     <View>
       <View style={styles.progressHead}>
         <Txt variant="title" style={styles.fill}>
-          Kinh nghiệm
+          {t('match.result.experience')}
         </Txt>
         {levelUps > 0 ? (
           <Txt variant="smallStrong" tone="ok">
-            {levelUps} cầu thủ lên cấp
+            {t('match.result.levelUps', { count: levelUps })}
           </Txt>
         ) : null}
       </View>
@@ -227,11 +245,11 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
               {levelled ? (
                 <View style={styles.progressFacts}>
                   <Txt variant="small" tone="ok">
-                    Cấp {award.levelBefore} → {award.levelAfter}
+                    {t('match.result.levelChange', { before: award.levelBefore, after: award.levelAfter })}
                   </Txt>
                   {gained > 0 ? (
                     <Txt variant="small" tone="ash">
-                      +{gained} chỉ số
+                      {t('match.result.attributesGained', { count: gained })}
                     </Txt>
                   ) : null}
                 </View>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useMatchMotion, type RenderedMatchSnapshot } from '@/hooks/useMatchMotion';
+import { useT } from '@/i18n';
 import { MatchPitch, PITCH_ASPECT } from '@/match/MatchPitch';
 import { Scoreboard } from '@/match/Scoreboard';
 import { ONBOARDING_MATCH, ONBOARDING_TITLE } from '@/onboarding/onboardingScript';
@@ -45,6 +46,7 @@ function gripPhaseOf(beat: OnboardingBeat, ballY: number): GripPhase | null {
  * Fills its parent (a white full-screen stage). The Android back button skips.
  */
 export function OnboardingPlay({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const frames = useMemo(() => buildOnboardingFrames(), []);
   const lastFrameId = frames[frames.length - 1].frameId;
@@ -129,17 +131,17 @@ export function OnboardingPlay({ onDone, onSkip }: { onDone: () => void; onSkip:
   return (
     <View
       accessibilityViewIsModal
-      accessibilityLabel={`${ONBOARDING_TITLE}: phút 90`}
+      accessibilityLabel={t('onboarding.playA11y', { title: t(ONBOARDING_TITLE) })}
       style={[styles.page, { paddingTop: insets.top, paddingBottom: insets.bottom + space.sm }]}
     >
       <View style={styles.column}>
         <View style={styles.top}>
           <Txt variant="h3" numberOfLines={1} accessibilityRole="header" style={styles.title}>
-            {ONBOARDING_TITLE}
+            {t(ONBOARDING_TITLE)}
           </Txt>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Bỏ qua phần mở đầu"
+            accessibilityLabel={t('onboarding.skipOpeningA11y')}
             hitSlop={6}
             onPress={() => {
               hapticTap();
@@ -168,7 +170,7 @@ export function OnboardingPlay({ onDone, onSkip }: { onDone: () => void; onSkip:
             minimumFontScale={0.8}
             accessibilityLiveRegion="polite"
           >
-            {frame.caption}
+            {ONBOARDING_MATCH.captions[frame.beat]}
           </Txt>
         </View>
 

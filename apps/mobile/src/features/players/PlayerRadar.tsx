@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent, type ViewStyle } from 'react-native';
 import Svg, { Circle, Line, Polygon } from 'react-native-svg';
+import { useT } from '@/i18n';
 import { color } from '@/theme';
 import { Txt } from '@/ui';
 import type { RadarAxis } from './playerDisplay';
@@ -47,6 +48,7 @@ function labelBox(index: number, total: number, radius: number, cx: number, cy: 
  * and rank letter, so nothing is read from colour alone.
  */
 export function PlayerRadar({ axes }: { axes: RadarAxis[] }) {
+  const t = useT();
   const [width, setWidth] = useState(0);
 
   function handleLayout(event: LayoutChangeEvent) {
@@ -71,9 +73,11 @@ export function PlayerRadar({ axes }: { axes: RadarAxis[] }) {
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`Biểu đồ nhóm chỉ số. ${axes
-        .map((axis) => `${axis.label} ${axis.value}, hạng ${axis.rank}`)
-        .join('. ')}`}
+      accessibilityLabel={t('players.radar.a11y', {
+        axes: axes
+          .map((axis) => t('players.radar.axisA11y', { label: axis.label, value: axis.value, grade: axis.rank }))
+          .join('. '),
+      })}
       onLayout={handleLayout}
       style={[styles.wrap, { height }]}
     >

@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { color } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { hapticTap, Icon, Txt, type IconName } from '@/ui';
@@ -58,10 +59,11 @@ export function MatchControls({
   onClose: () => void;
   bottomInset: number;
 }) {
+  const t = useT();
   return (
     <View
       accessibilityRole="toolbar"
-      accessibilityLabel="Điều khiển trận đấu"
+      accessibilityLabel={t('match.control.barA11y')}
       style={[styles.bar, { paddingBottom: bottomInset }]}
     >
       <Tut id="match-controls" style={styles.group}>
@@ -72,7 +74,13 @@ export function MatchControls({
         <ControlButton {...reset} />
       </Tut>
       <View style={styles.rule} />
-      <ControlButton icon="close" label="Đóng" accessibilityLabel="Đóng trận đấu" narrow onPress={onClose} />
+      <ControlButton
+        icon="close"
+        label={t('common.close')}
+        accessibilityLabel={t('match.closeMatch')}
+        narrow
+        onPress={onClose}
+      />
     </View>
   );
 }

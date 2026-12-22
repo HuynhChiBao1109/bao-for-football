@@ -17,6 +17,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
 import { useSession } from '@/hooks/useSession';
+import { useT } from '@/i18n';
 import { resolveMedia, type ImageSource } from '@/lib/referenceImage';
 import { fillStorySteps, speakerInitials, speakerTone } from '@/lib/story';
 import { color, MAX_WIDTH, radius, space, type ColorName } from '@/theme';
@@ -159,11 +160,14 @@ function DialogueLayer({
   title,
   teamName,
   managerName,
-  finalLabel = 'Tiếp tục',
+  finalLabel,
   onDone,
   onSkip,
   onClose,
 }: StoryDialogueProps) {
+  const t = useT();
+  // Without a label of its own, the last tap reads like every other one.
+  const lastLabel = finalLabel ?? t('common.continue');
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const reducedMotion = useReducedMotion();
@@ -239,7 +243,7 @@ function DialogueLayer({
     : step.kind === 'line'
       ? `${step.speaker}: ${step.text}`
       : step.kind === 'scene'
-        ? `Cảnh: ${step.text}`
+        ? t('modes.dialogueSceneA11y', { text: step.text })
         : step.text;
 
   useEffect(() => {
@@ -278,15 +282,15 @@ function DialogueLayer({
     onDone();
   };
 
-  const nextLabel = !complete ? 'Hiện hết đoạn này' : isLast ? finalLabel : 'Tiếp tục';
+  const nextLabel = !complete ? t('modes.dialogueShowAllA11y') : isLast ? lastLabel : t('common.continue');
   const next = (
     <View style={styles.next}>
       {!complete ? null : isLast ? (
-        <Button label={finalLabel} onPress={onDone} style={styles.nextButton} />
+        <Button label={lastLabel} onPress={onDone} style={styles.nextButton} />
       ) : (
         // Under a scene card the picture is veiled; without a picture the line stands on the white page.
         <Txt variant="smallStrong" tone={step.kind === 'scene' && background ? 'white' : 'cyanInk'}>
-          Tiếp tục
+          {t('common.continue')}
         </Txt>
       )}
     </View>
@@ -318,12 +322,16 @@ function DialogueLayer({
               </Txt>
             ) : null}
           </View>
-          <Txt variant="figureSm" tone="ash" accessibilityLabel={`Đoạn ${index + 1} trên ${items.length}`}>
+          <Txt
+            variant="figureSm"
+            tone="ash"
+            accessibilityLabel={t('modes.dialogueProgressA11y', { index: index + 1, total: items.length })}
+          >
             {index + 1}/{items.length}
           </Txt>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Bỏ qua câu chuyện"
+            accessibilityLabel={t('modes.dialogueSkipA11y')}
             hitSlop={6}
             onPress={() => {
               hapticTap();
@@ -332,10 +340,12 @@ function DialogueLayer({
             style={({ pressed }) => [styles.skip, pressed ? styles.pressed : null]}
           >
             <Txt variant="smallStrong" tone="ash">
-              Bỏ qua
+              {t('common.skip')}
             </Txt>
           </Pressable>
-          {onClose ? <IconButton icon="close" size={22} tone="ash" label="Đóng câu chuyện" onPress={onClose} /> : null}
+          {onClose ? (
+            <IconButton icon="close" size={22} tone="ash" label={t('modes.dialogueCloseA11y')} onPress={onClose} />
+          ) : null}
         </View>
 
         {/* Everything under the bar is one target: tap anywhere to go on. */}

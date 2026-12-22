@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAllocateStats } from '@/hooks/usePlayerCards';
+import { useT, type TFunction } from '@/i18n';
 import type { ApiError } from '@/lib/apiClient';
 import { DEFAULT_STATS, STAT_KEYS, type StatKey } from '@/lib/constants';
 import { color, radius, space } from '@/theme';
@@ -97,11 +98,9 @@ function StepButton({ icon, label, disabled, onStep }: StepButtonProps) {
   );
 }
 
-function failureText(error: ApiError) {
-  if (error.status === 404) {
-    return 'Máy chủ chưa nhận lệnh cộng điểm chỉ số, nên thay đổi chưa được lưu. Thử lại sau khi trò chơi cập nhật.';
-  }
-  return `${error.message}\nChỉ số chưa đổi. Kiểm tra lại rồi bấm Áp dụng chỉ số lần nữa.`;
+function failureText(error: ApiError, t: TFunction) {
+  if (error.status === 404) return t('players.allocate.errorNotSupported');
+  return t('players.allocate.errorFailed', { message: error.message });
 }
 
 type AllocateSheetProps = {
@@ -117,6 +116,7 @@ type AllocateSheetProps = {
  * the draft starts from the card as it is at that moment.
  */
 export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateSheetProps) {
+  const t = useT();
   const allocate = useAllocateStats();
   const [target, setTarget] = useState<Stats>(() => buildTargetStats(card));
   const [error, setError] = useState('');
@@ -145,12 +145,12 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
       hapticSuccess();
       onApplied(
         spendPoints >= 0
-          ? `Đã áp dụng chỉ số, dùng ${spendPoints} điểm.`
-          : `Đã áp dụng chỉ số, hoàn lại ${Math.abs(spendPoints)} điểm.`,
+          ? t('players.allocate.appliedUsed', { count: spendPoints })
+          : t('players.allocate.appliedRefunded', { count: Math.abs(spendPoints) }),
       );
       onClose();
     } catch (err) {
-      setError(failureText(err as ApiError));
+      setError(failureText(err as ApiError, t));
     }
   }
 
@@ -159,14 +159,14 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
       visible={visible}
       onClose={onClose}
       tall
-      title="Cộng điểm chỉ số"
-      hint={`${card.name} còn ${freePoints} điểm tiềm năng. Giữ nút cộng hoặc trừ để đổi nhanh.`}
+      title={t('players.allocate.title')}
+      hint={t('players.allocate.hint', { name: card.name, count: freePoints })}
       footer={
         <View style={styles.footer}>
           <View style={styles.sums}>
             <View style={styles.sum}>
               <Txt variant="small" tone="ash">
-                Điểm sẽ dùng
+                {t('players.allocate.pointsToUse')}
               </Txt>
               <Txt variant="figure" tone={spendPoints < 0 ? 'ok' : spendPoints > 0 ? 'ink' : 'ash'}>
                 {spendPoints}
@@ -174,27 +174,23 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
             </View>
             <View style={[styles.sum, styles.sumRight]}>
               <Txt variant="small" tone="ash">
-                Còn lại sau
+                {t('players.allocate.pointsLeftAfter')}
               </Txt>
               <Txt variant="figure" tone={projectedPoints < 0 ? 'danger' : 'ink'}>
                 {projectedPoints}
               </Txt>
             </View>
           </View>
-          {hasNegativeBonus ? (
-            <Notice tone="error">
-              Không thể giảm chỉ số xuống dưới mức gốc. Tăng lại chỉ số vừa giảm quá tay.
-            </Notice>
-          ) : null}
+          {hasNegativeBonus ? <Notice tone="error">{t('players.allocate.errorBelowBase')}</Notice> : null}
           {changed && spendPoints === 0 && !hasNegativeBonus ? (
             <Txt variant="small" tone="ash">
-              Số điểm cộng và hoàn đang bằng nhau. Cộng thêm hoặc hoàn thêm một điểm để áp dụng.
+              {t('players.allocate.balanced')}
             </Txt>
           ) : null}
           {error ? <Notice tone="error">{error}</Notice> : null}
           <View style={styles.actions}>
             <Button
-              label="Hoàn tác"
+              label={t('players.allocate.undo')}
               variant="quiet"
               size="lg"
               disabled={!changed || allocate.isPending}
@@ -204,7 +200,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
               }}
             />
             <Button
-              label="Áp dụng chỉ số"
+              label={t('players.allocate.apply')}
               size="lg"
               disabled={!canSubmit}
               loading={allocate.isPending}
@@ -215,11 +211,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
         </View>
       }
     >
-      {nothingToMove ? (
-        <Notice>
-          Cầu thủ này chưa có điểm tiềm năng. Khi có điểm, bấm dấu cộng ở chỉ số muốn tăng rồi áp dụng.
-        </Notice>
-      ) : null}
+      {nothingToMove ? <Notice>{t('players.allocate.noPoints')}</Notice> : null}
 
       {ALLOCATE_GROUPS.map((group) => (
         <View key={group.title}>
@@ -239,18 +231,23 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
                     {label}
                   </Txt>
                   <Txt variant="micro" tone="smoke" numberOfLines={1}>
-                    Gốc {Number(card.baseStats[key] ?? 0)}, đã cộng {Number(card.bonusStats[key] ?? 0)}
+                    {t('players.allocate.baseAndAdded', {
+                      base: Number(card.baseStats[key] ?? 0),
+                      added: Number(card.bonusStats[key] ?? 0),
+                    })}
                   </Txt>
                 </View>
                 <StepButton
                   icon="minus"
-                  label={`Giảm ${label}`}
+                  label={t('players.allocate.decreaseA11y', { label })}
                   disabled={!canDecrease}
                   onStep={() => step(key, -1)}
                 />
                 <View
                   accessible
-                  accessibilityLabel={`${label} ${value}${change !== 0 ? `, thay đổi ${change}` : ''}`}
+                  accessibilityLabel={
+                    change !== 0 ? t('players.allocate.valueChangedA11y', { label, value, change }) : `${label} ${value}`
+                  }
                   style={styles.value}
                 >
                   <Txt variant="figure">{value}</Txt>
@@ -260,7 +257,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
                 </View>
                 <StepButton
                   icon="plus"
-                  label={`Tăng ${label}`}
+                  label={t('players.allocate.increaseA11y', { label })}
                   disabled={!canIncrease}
                   onStep={() => step(key, 1)}
                 />

@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { skillName } from '@/enums/skill';
+import { useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { storyPositionLabel } from '@/lib/story';
 import { color, MAX_WIDTH, space } from '@/theme';
@@ -27,6 +28,7 @@ export function StarIntro({
   opponentName: string;
   onDone: () => void;
 }) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const star = stars[Math.min(index, stars.length - 1)] ?? null;
@@ -40,7 +42,7 @@ export function StarIntro({
   return (
     <View
       accessibilityViewIsModal
-      accessibilityLabel={`Ngôi sao của ${opponentName}`}
+      accessibilityLabel={t('match.star.of', { team: opponentName })}
       // Nothing under the card can be pressed.
       onStartShouldSetResponder={() => true}
       style={[StyleSheet.absoluteFill, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
@@ -60,7 +62,7 @@ export function StarIntro({
         <Button
           size="lg"
           full
-          label={isLast ? 'Vào trận' : 'Ngôi sao tiếp theo'}
+          label={isLast ? t('match.star.startMatch') : t('match.star.next')}
           onPress={() => (isLast ? onDone() : setIndex((value) => value + 1))}
         />
       </ScrollView>
@@ -79,6 +81,7 @@ function StarCard({
   /** "1/2", when there is more than one star. */
   count: string | null;
 }) {
+  const t = useT();
   const enter = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -92,8 +95,8 @@ function StarCard({
 
   const position = storyPositionLabel(star.position);
   const skill = star.skill ? skillName(star.skill) : null;
-  const intro =
-    star.intro.trim() || `Cầu thủ nguy hiểm nhất của ${opponentName}. Đừng để cầu thủ này có khoảng trống.`;
+  // The story's own line, shown as it arrives; the app's sentence only when the story has none.
+  const intro = star.intro.trim() || t('match.star.introFallback', { team: opponentName });
 
   return (
     <Animated.View
@@ -109,7 +112,7 @@ function StarCard({
               {star.name}
             </Txt>
             <Txt variant="small" tone="frost">
-              Ngôi sao của {opponentName}
+              {t('match.star.of', { team: opponentName })}
             </Txt>
           </View>
           {count ? (
@@ -122,7 +125,7 @@ function StarCard({
         {star.rating || position ? (
           <View style={styles.facts}>
             {star.rating ? (
-              <Txt variant="hero" tone="white" accessibilityLabel={`Chỉ số ${star.rating}`}>
+              <Txt variant="hero" tone="white" accessibilityLabel={t('match.star.ratingA11y', { rating: star.rating })}>
                 {star.rating}
               </Txt>
             ) : null}
@@ -146,7 +149,7 @@ function StarCard({
           </View>
         ) : (
           <Txt variant="small" tone="frost">
-            Không có skill
+            {t('match.star.noSkill')}
           </Txt>
         )}
 

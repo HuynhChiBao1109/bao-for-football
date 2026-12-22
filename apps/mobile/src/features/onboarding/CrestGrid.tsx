@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { crestSource, DEFAULT_CLUB_SOURCE } from '@/lib/referenceImage';
 import { STARTER_CRESTS } from '@/onboarding/crests';
 import { color, space } from '@/theme';
@@ -26,8 +27,10 @@ export function CrestGrid({
   onChange: (slug: string) => void;
   disabled?: boolean;
 }) {
+  // Also draws the grid again after a change of language: a crest's label is read from the dictionary.
+  const t = useT();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel="Logo CLB" style={styles.grid}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={t('onboarding.crestGridA11y')} style={styles.grid}>
       {ROWS.map((row) => (
         <View key={row[0].slug} style={styles.row}>
           {row.map((item) => {

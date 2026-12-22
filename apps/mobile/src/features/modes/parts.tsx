@@ -1,5 +1,5 @@
 /**
- * Shared by the Story and Du đấu screens: both are a run of fixtures. Played
+ * Shared by the Story and Tour screens: both are a run of fixtures. Played
  * ones read like results, the one you can play now is the cyan ticket, the
  * rest wait below it.
  */
@@ -24,6 +24,21 @@ const TICKET_DROP = 20;
 export function ScreenMark({ id }: { id: string | string[] }) {
   useTutMark(id);
   return null;
+}
+
+/**
+ * For one value of a sentence that is drawn in its own style: fill its mark
+ * with SLOT, then cut the text there. The sentence stays one entry of the
+ * dictionary, so each language puts the value where it belongs.
+ *
+ *   const [before, after] = aroundSlot(t('modes.countryBonus', { bonus: SLOT }));
+ *   <Txt>{before}<Txt variant="smallStrong">{bonus}</Txt>{after}</Txt>
+ */
+export const SLOT = '\uFFFC';
+
+export function aroundSlot(text: string): [string, string] {
+  const at = text.indexOf(SLOT);
+  return at < 0 ? [text, ''] : [text.slice(0, at), text.slice(at + SLOT.length)];
 }
 
 /** "2 : 1" of the last finished match of a stage; null when it was not played. */

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTeam } from '@/hooks/useTeam';
-import { formatMoney } from '@/lib/playerProgress';
+import { formatMoney, useT, type TKey } from '@/i18n';
 import { DOCK_HEIGHT, space } from '@/theme';
 import { Screen, ScreenHeader, Segmented, Txt } from '@/ui';
 import { GachaReveal } from './GachaReveal';
@@ -14,14 +14,16 @@ import { useGachaSession } from './useGachaSession';
 
 export type MarketTab = 'gacha' | 'shop';
 
+// Gacha and Shop are the same words in both languages.
 const TABS: { value: MarketTab; label: string }[] = [
   { value: 'gacha', label: 'Gacha' },
   { value: 'shop', label: 'Shop' },
 ];
 
-const HINTS: Record<MarketTab, string> = {
-  gacha: 'Chọn banner rồi quay để nhận cầu thủ mới.',
-  shop: 'Mua thẻ huấn luyện rồi dùng để cộng EXP cho cầu thủ.',
+/** Keys, not texts: the hint is read when it is shown. */
+const HINTS: Record<MarketTab, TKey> = {
+  gacha: 'market.hintGacha',
+  shop: 'market.hintShop',
 };
 
 /**
@@ -29,6 +31,7 @@ const HINTS: Record<MarketTab, string> = {
  * for (`/market?tab=`); without one the screen stays where the manager left it.
  */
 export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null }) {
+  const t = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -75,12 +78,16 @@ export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null 
         <View>
           <ScreenHeader
             root
-            title="Chợ"
-            hint={HINTS[tab]}
+            title={t('market.title')}
+            hint={t(HINTS[tab])}
             right={
-              <View accessible accessibilityLabel={`Ngân sách ${formatMoney(team.budget)}`} style={styles.budget}>
+              <View
+                accessible
+                accessibilityLabel={t('market.budgetA11y', { amount: formatMoney(team.budget) })}
+                style={styles.budget}
+              >
                 <Txt variant="small" tone="ash">
-                  Ngân sách
+                  {t('market.budget')}
                 </Txt>
                 <Txt variant="figure" tone="goldInk" numberOfLines={1}>
                   {formatMoney(team.budget)}

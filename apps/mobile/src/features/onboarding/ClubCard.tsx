@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type ComponentRef } from 'react';
 import { Animated, Easing, Platform, StyleSheet, TextInput, View } from 'react-native';
+import { useT } from '@/i18n';
 import { crestSource, DEFAULT_CLUB_SOURCE } from '@/lib/referenceImage';
 import { cleanTeamName, MANAGER_NAME_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from '@/lib/teamName';
 import { color, font, radius, space } from '@/theme';
@@ -29,11 +30,10 @@ type InputRef = ComponentRef<typeof TextInput>;
 const DROP = 22;
 const LINES: ClubCardField[] = ['name', 'manager'];
 
+/** The label and the placeholder of a line are `onboarding.field.<line>.label` and `.placeholder`. */
 const FIELDS: Record<
   ClubCardField,
   {
-    label: string;
-    placeholder: string;
     maxLength: number;
     returnKey: 'next' | 'done';
     autoComplete: 'off' | 'nickname';
@@ -41,8 +41,6 @@ const FIELDS: Record<
   }
 > = {
   name: {
-    label: 'Tên CLB',
-    placeholder: 'Ví dụ: Sao Đỏ Hà Nội',
     // A little past the limit, so the rule can say "tối đa" instead of the keys going dead.
     maxLength: TEAM_NAME_MAX_LENGTH + 10,
     returnKey: 'next',
@@ -50,8 +48,6 @@ const FIELDS: Record<
     contentType: 'none',
   },
   manager: {
-    label: 'Tên huấn luyện viên',
-    placeholder: 'Ví dụ: Lê Quang Huy',
     maxLength: MANAGER_NAME_MAX_LENGTH + 10,
     returnKey: 'done',
     autoComplete: 'nickname',
@@ -84,6 +80,7 @@ export function ClubCard({
   onSubmit,
   still,
 }: ClubCardProps) {
+  const t = useT();
   const rise = useRef(new Animated.Value(still ? 1 : 0)).current;
   // Built once: the card draws again on every key press.
   const landingStyle = useMemo(
@@ -127,9 +124,11 @@ export function ClubCard({
       <Slab shape="drop" drop={DROP} fill={color.cyan} style={styles.card}>
         <View
           accessible
-          accessibilityLabel={`Thẻ câu lạc bộ. Logo ${crestLabel}. ${club || 'Chưa có tên CLB'}. ${
-            manager ? `Huấn luyện viên ${manager}` : 'Chưa có tên huấn luyện viên'
-          }.`}
+          accessibilityLabel={t('onboarding.cardA11y', {
+            crest: crestLabel,
+            club: club || t('onboarding.cardNoClubName'),
+            coach: manager ? t('onboarding.cardCoachA11y', { name: manager }) : t('onboarding.cardNoCoachName'),
+          })}
           style={styles.face}
         >
           <GameImage source={crestSource(crestSlug)} fallback={DEFAULT_CLUB_SOURCE} size={56} />
@@ -142,10 +141,10 @@ export function ClubCard({
               minimumFontScale={0.55}
               style={club ? null : styles.unset}
             >
-              {club || 'Tên CLB của bạn'}
+              {club || t('onboarding.cardClubUnset')}
             </Txt>
             <Txt variant="bodyStrong" tone="ink" numberOfLines={1} style={manager ? null : styles.unset}>
-              HLV {manager || 'Tên của bạn'}
+              {manager ? t('onboarding.cardCoachLine', { name: manager }) : t('onboarding.cardCoachUnset')}
             </Txt>
           </View>
         </View>
@@ -153,7 +152,7 @@ export function ClubCard({
         <View style={styles.strip}>
           {field === 'manager' ? (
             <Txt variant="h3" tone="smoke" accessibilityElementsHidden importantForAccessibility="no">
-              HLV
+              {t('onboarding.cardCoachPrefix')}
             </Txt>
           ) : null}
           {LINES.map((line) => {
@@ -164,7 +163,7 @@ export function ClubCard({
               <TextInput
                 key={line}
                 ref={line === 'name' ? nameInput : managerInput}
-                accessibilityLabel={spec.label}
+                accessibilityLabel={t(`onboarding.field.${line}.label`)}
                 accessibilityElementsHidden={!current}
                 importantForAccessibility={current ? 'auto' : 'no-hide-descendants'}
                 value={value}
@@ -178,7 +177,7 @@ export function ClubCard({
                 returnKeyType={spec.returnKey}
                 autoFocus={current}
                 maxLength={spec.maxLength}
-                placeholder={spec.placeholder}
+                placeholder={t(`onboarding.field.${line}.placeholder`)}
                 placeholderTextColor={color.smoke}
                 selectionColor={color.cyanInk}
                 cursorColor={color.cyanInk}

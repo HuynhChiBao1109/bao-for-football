@@ -7,6 +7,7 @@ import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
+import { useT } from '@/i18n';
 import { identityOf, type WaitingPlayer } from '@/lib/squadIdentity';
 import { color, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
@@ -43,20 +44,25 @@ type RowProps = {
 };
 
 const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDetail, onPick, onOpenDetail }: RowProps) {
+  // Memoised: it reads the language itself, so a change of language draws it again.
+  const t = useT();
   const { card } = row;
   const score = Math.round(row.score);
   const fit = Math.round(row.fit * 100);
   const overall = Math.round(row.overall);
+  const facts = { name: card.name, position: primaryPosition(card), overall, role, score, fit };
+  // What a screen reader says for the row; the note, a sentence of its own, follows it.
+  const spoken = card.shirtNumber
+    ? t('squad.rowNumberedA11y', { ...facts, number: card.shirtNumber })
+    : t('squad.rowA11y', facts);
 
   return (
     <View style={styles.row}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: Boolean(disabled), selected: row.current }}
-        accessibilityLabel={`${card.name}, ${card.shirtNumber ? `số áo ${card.shirtNumber}, ` : ''}${primaryPosition(card)}, tổng ${overall}. Ở vị trí ${role}: ${score} điểm, hợp ${fit}%.${
-          note ? ` ${note}.` : ''
-        }`}
-        accessibilityHint={row.current ? undefined : `Đưa vào vị trí ${role}`}
+        accessibilityLabel={note ? `${spoken} ${note}.` : spoken}
+        accessibilityHint={row.current ? undefined : t('squad.moveToRoleA11y', { role })}
         disabled={disabled}
         onPress={() => onPick(card.userPlayerId)}
         style={({ pressed }) => [styles.rowMain, pressed ? styles.rowPressed : null]}
@@ -73,7 +79,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
               numberOfLines={1}
               style={plain ? styles.noteAlone : styles.note}
             >
-              {note ?? `Tổng ${overall}`}
+              {note ?? t('squad.overall', { overall })}
             </Txt>
             {plain ? null : (
               <View style={styles.badge}>
@@ -87,14 +93,14 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
             {score}
           </Txt>
           <Txt variant="micro" tone={fit >= 88 ? 'ash' : 'smoke'} numberOfLines={1}>
-            hợp {fit}%
+            {t('squad.fit', { fit })}
           </Txt>
         </View>
       </Pressable>
       <Tut id={tutDetail ? 'lineup-loki-detail' : undefined}>
         <IconButton
           icon="card-account-details-outline"
-          label={`Chi tiết ${card.name}`}
+          label={t('squad.detailsOfA11y', { name: card.name })}
           tone="ash"
           size={24}
           onPress={() => onOpenDetail(card.userPlayerId)}
@@ -134,6 +140,8 @@ export const RosterList = memo(function RosterList({
   onOpenDetail,
   onLokiLayout,
 }: RosterListProps) {
+  const t = useT();
+
   /** Loki's row is a tour target; its place in the list is reported for scrolling. */
   function wrap(row: RosterRow, element: ReactNode) {
     if (identityOf(row.card) !== 'loki') return element;
@@ -151,10 +159,10 @@ export const RosterList = memo(function RosterList({
 
   return (
     <View style={styles.list}>
-      <SectionHead title="Dự bị" count={bench.length} caption={`Điểm ở ${role}`} />
+      <SectionHead title={t('squad.bench')} count={bench.length} caption={t('squad.ratingAt', { role })} />
       {bench.length === 0 ? (
         <Txt variant="small" tone="ash" style={styles.empty}>
-          Không còn cầu thủ dự bị.
+          {t('squad.benchEmpty')}
         </Txt>
       ) : null}
       {bench.map((row) =>
@@ -173,7 +181,9 @@ export const RosterList = memo(function RosterList({
         ),
       )}
 
-      {starters.length > 0 ? <SectionHead title="Đá chính" count={starters.length} caption="Chạm để đổi chỗ" /> : null}
+      {starters.length > 0 ? (
+        <SectionHead title={t('squad.starters')} count={starters.length} caption={t('squad.tapToSwap')} />
+      ) : null}
       {starters.map((row) =>
         wrap(
           row,
@@ -181,7 +191,13 @@ export const RosterList = memo(function RosterList({
             key={row.card.userPlayerId}
             row={row}
             role={role}
-            note={row.current ? 'Ô đang chọn' : `Đang đá ${row.playsAt ?? ''}`.trim()}
+            note={
+              row.current
+                ? t('squad.selectedSlot')
+                : row.playsAt
+                  ? t('squad.playingAt', { position: row.playsAt })
+                  : t('squad.playing')
+            }
             dimmed={row.blocked && !row.current}
             disabled={disabled}
             onPick={onPick}
@@ -192,9 +208,9 @@ export const RosterList = memo(function RosterList({
 
       {waiting.length > 0 ? (
         <>
-          <SectionHead title="Hàng chờ" count={waiting.length} />
+          <SectionHead title={t('squad.waitingList')} count={waiting.length} />
           <Txt variant="small" tone="ash" style={styles.waitingNote}>
-            Phiên bản khác của cầu thủ đã có trong đội hình hoặc dự bị. Mỗi cầu thủ chỉ được chọn một phiên bản.
+            {t('squad.waitingNote')}
           </Txt>
         </>
       ) : null}
@@ -205,7 +221,7 @@ export const RosterList = memo(function RosterList({
             key={item.card.userPlayerId}
             row={item}
             role={role}
-            note={`Đã chọn ${blockedBy.name}`}
+            note={t('squad.alreadyPicked', { name: blockedBy.name })}
             dimmed
             plain
             disabled={disabled}

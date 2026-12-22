@@ -1,3 +1,5 @@
+import { t } from '@/i18n';
+
 /**
  * logic.md 1.9 OB6: the FC name chosen with the starter club. Same rule as the
  * server (apps/server/src/modules/team/team-name.util.ts): 3–30 characters
@@ -14,15 +16,15 @@ export function cleanTeamName(value: string) {
   return value.normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
-/** Vietnamese error text, or null when the name is fine. */
+/** What is wrong, in the language of the moment it is called, or null when the name is fine. */
 export function teamNameError(value: string): string | null {
   const name = cleanTeamName(value);
   const length = Array.from(name).length;
-  if (!length) return 'Hãy đặt tên cho đội của bạn.';
-  if (length < TEAM_NAME_MIN_LENGTH) return `Tên đội cần ít nhất ${TEAM_NAME_MIN_LENGTH} ký tự.`;
-  if (length > TEAM_NAME_MAX_LENGTH) return `Tên đội tối đa ${TEAM_NAME_MAX_LENGTH} ký tự.`;
-  if (!ALLOWED.test(name)) return "Tên đội chỉ gồm chữ, số, khoảng trắng và . ' - &.";
-  if (!HAS_LETTER.test(name)) return 'Tên đội cần có ít nhất một chữ cái.';
+  if (!length) return t('onboarding.teamName.empty');
+  if (length < TEAM_NAME_MIN_LENGTH) return t('onboarding.teamName.tooShort', { min: TEAM_NAME_MIN_LENGTH });
+  if (length > TEAM_NAME_MAX_LENGTH) return t('onboarding.teamName.tooLong', { max: TEAM_NAME_MAX_LENGTH });
+  if (!ALLOWED.test(name)) return t('onboarding.teamName.invalid');
+  if (!HAS_LETTER.test(name)) return t('onboarding.teamName.noLetter');
   return null;
 }
 
@@ -38,11 +40,11 @@ const MANAGER_ALLOWED = /^[\p{L}\p{M} .'-]+$/u;
 export function managerNameError(value: string): string | null {
   const name = cleanTeamName(value);
   const length = Array.from(name).length;
-  if (!length) return 'Hãy nhập tên của bạn.';
-  if (length < MANAGER_NAME_MIN_LENGTH) return `Tên HLV cần ít nhất ${MANAGER_NAME_MIN_LENGTH} ký tự.`;
-  if (length > MANAGER_NAME_MAX_LENGTH) return `Tên HLV tối đa ${MANAGER_NAME_MAX_LENGTH} ký tự.`;
-  if (!MANAGER_ALLOWED.test(name)) return "Tên HLV chỉ gồm chữ, khoảng trắng và . ' -.";
-  if (!HAS_LETTER.test(name)) return 'Tên HLV cần có ít nhất một chữ cái.';
+  if (!length) return t('onboarding.managerName.empty');
+  if (length < MANAGER_NAME_MIN_LENGTH) return t('onboarding.managerName.tooShort', { min: MANAGER_NAME_MIN_LENGTH });
+  if (length > MANAGER_NAME_MAX_LENGTH) return t('onboarding.managerName.tooLong', { max: MANAGER_NAME_MAX_LENGTH });
+  if (!MANAGER_ALLOWED.test(name)) return t('onboarding.managerName.invalid');
+  if (!HAS_LETTER.test(name)) return t('onboarding.managerName.noLetter');
   return null;
 }
 

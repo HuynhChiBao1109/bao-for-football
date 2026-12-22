@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { newShopRequestId, useShop, useUseTrainingCard } from '@/hooks/useShop';
-import { ENGINE_STAT_LABELS, formatMoney, MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
+import { formatMoney, useT, type TFunction } from '@/i18n';
+import { ENGINE_STAT_LABELS, MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
 import { storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
 import type { ItemUseResult, ShopItem, UserPlayerCard } from '@/types';
@@ -36,27 +37,47 @@ function cardLevel(card: UserPlayerCard) {
 }
 
 export function TrainingResult({ result, playerName }: { result: ItemUseResult; playerName?: string }) {
+  const t = useT();
   const gains = Object.entries(result.statGains ?? {}).filter(([, value]) => Number(value) > 0);
   const levelled = result.levelAfter > result.levelBefore;
+  const exp = formatMoney(result.expGained);
+  const headline = levelled
+    ? playerName
+      ? t('training.result.namedLevelUp', { name: playerName, exp, from: result.levelBefore, to: result.levelAfter })
+      : t('training.result.levelUp', { exp, from: result.levelBefore, to: result.levelAfter })
+    : playerName
+      ? t('training.result.namedSameLevel', { name: playerName, exp, level: result.levelAfter })
+      : t('training.result.sameLevel', { exp, level: result.levelAfter });
   return (
     <Notice tone="ok">
-      <Txt variant="smallStrong">
-        {playerName ? `${playerName}: ` : ''}+{formatMoney(result.expGained)} EXP,{' '}
-        {levelled ? `cấp ${result.levelBefore} lên ${result.levelAfter}` : `cấp ${result.levelAfter}`}.
-      </Txt>
+      <Txt variant="smallStrong">{headline}</Txt>
+      {/* The attribute names are read here, on each render, so they follow the language. */}
       {gains.length > 0
         ? `\n${gains.map(([key, value]) => `${ENGINE_STAT_LABELS[key] ?? key} +${value}`).join(', ')}.`
         : ''}
       {result.expWasted > 0
-        ? `\nĐã đạt cấp ${MAX_PLAYER_LEVEL}, ${result.expWasted} EXP dư không được tính.`
+        ? `\n${t('training.result.wasted', { level: MAX_PLAYER_LEVEL, exp: result.expWasted })}`
         : ''}
-      {result.repeated ? '\nLần bấm này đã được xử lý trước đó, thẻ không bị trừ thêm.' : ''}
+      {result.repeated ? `\n${t('training.result.repeated')}` : ''}
     </Notice>
   );
 }
 
-function wasteMessage(item: ShopItem, playerName: string, gained: number, wasted: number) {
-  return `${item.name} cộng ${item.exp} EXP nhưng ${playerName} chỉ nhận được ${gained}. ${wasted} EXP dư sẽ mất.`;
+function wasteMessage(t: TFunction, item: ShopItem, playerName: string, gained: number, wasted: number) {
+  return t('training.waste.message', { card: item.name, exp: item.exp, name: playerName, gained, wasted });
+}
+
+/** "+120 EXP", then the level it reaches and the EXP that would be lost, when there is any. */
+function gainText(t: TFunction, preview: ReturnType<typeof previewExpGain>, level: number) {
+  const exp = preview.gained;
+  if (preview.levelAfter > level) {
+    return preview.wasted > 0
+      ? t('training.panel.gainLevelUpWaste', { exp, level: preview.levelAfter, wasted: preview.wasted })
+      : t('training.panel.gainLevelUp', { exp, level: preview.levelAfter });
+  }
+  return preview.wasted > 0
+    ? t('training.panel.gainWaste', { exp, wasted: preview.wasted })
+    : t('training.panel.gain', { exp });
 }
 
 /**
@@ -64,6 +85,7 @@ function wasteMessage(item: ShopItem, playerName: string, gained: number, wasted
  * `onOpenShop` runs before leaving for the shop (close the sheet that hosts this).
  */
 export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; onOpenShop?: () => void }) {
+  const t = useT();
   const router = useRouter();
   const { data: shop, isLoading, error: shopError, refetch } = useShop();
   const training = useUseTrainingCard();
@@ -112,34 +134,34 @@ export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; 
   }
 
   return (
-    <View accessibilityLabel="Dùng thẻ huấn luyện" style={styles.panel}>
-      <Txt variant="title">Thẻ huấn luyện</Txt>
+    <View accessibilityLabel={t('training.panel.a11y')} style={styles.panel}>
+      <Txt variant="title">{t('training.panel.title')}</Txt>
 
       {atMax ? (
         <Txt variant="small" tone="ash">
-          Đã đạt cấp {MAX_PLAYER_LEVEL}, không cần thêm EXP.
+          {t('training.panel.atMax', { level: MAX_PLAYER_LEVEL })}
         </Txt>
       ) : null}
 
       {!atMax && isLoading ? (
         <Txt variant="small" tone="ash">
-          Đang xem kho thẻ…
+          {t('training.panel.checking')}
         </Txt>
       ) : null}
 
       {!atMax && shopError && !shop ? (
         <View style={styles.stack}>
           <Notice tone="error">{shopError.message}</Notice>
-          <Button label="Tải lại kho thẻ" variant="quiet" onPress={() => void refetch()} />
+          <Button label={t('training.panel.reload')} variant="quiet" onPress={() => void refetch()} />
         </View>
       ) : null}
 
       {!atMax && shop && cards.length === 0 ? (
         <View style={styles.stack}>
           <Txt variant="small" tone="ash">
-            Chưa có thẻ huấn luyện. Mua thẻ trong Shop rồi quay lại đây để dùng.
+            {t('training.panel.empty')}
           </Txt>
-          <Button label="Mở Shop" variant="quiet" onPress={openShop} />
+          <Button label={t('training.panel.openShop')} variant="quiet" onPress={openShop} />
         </View>
       ) : null}
 
@@ -154,15 +176,13 @@ export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; 
                     {item.name}
                   </Txt>
                   <Txt variant="small" tone="ash">
-                    Còn {item.owned} thẻ. +{preview.gained} EXP
-                    {preview.levelAfter > level ? `, lên cấp ${preview.levelAfter}` : ''}
-                    {preview.wasted > 0 ? `, dư ${preview.wasted} EXP` : ''}
+                    {t('training.panel.cardsLeft', { count: item.owned })} {gainText(t, preview, level)}
                   </Txt>
                 </View>
                 <Button
-                  label="Dùng"
+                  label={t('training.panel.use')}
                   variant="quiet"
-                  accessibilityLabel={`Dùng ${item.name} cho ${card.name}`}
+                  accessibilityLabel={t('training.panel.useA11y', { card: item.name, name: card.name })}
                   disabled={training.isPending && !busy}
                   loading={busy}
                   onPress={() => press(item)}
@@ -177,14 +197,14 @@ export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; 
 
       <Confirm
         visible={Boolean(wasteItem)}
-        title={`Dùng thẻ vượt cấp ${MAX_PLAYER_LEVEL}?`}
+        title={t('training.waste.title', { level: MAX_PLAYER_LEVEL })}
         message={
           wasteItem && wastePreview
-            ? wasteMessage(wasteItem, card.name, wastePreview.gained, wastePreview.wasted)
+            ? wasteMessage(t, wasteItem, card.name, wastePreview.gained, wastePreview.wasted)
             : undefined
         }
-        confirmLabel="Vẫn dùng"
-        cancelLabel="Giữ thẻ"
+        confirmLabel={t('training.waste.confirm')}
+        cancelLabel={t('training.waste.cancel')}
         busy={training.isPending}
         onCancel={() => setWasteItem(null)}
         onConfirm={() => {
@@ -197,6 +217,7 @@ export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; 
 
 /** SH6: from the shop: pick one of your players for a card. */
 export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+  const t = useT();
   const { data: players = [], isLoading, error: playersError, refetch } = usePlayerCards();
   const { data: shop } = useShop();
   const training = useUseTrainingCard();
@@ -267,33 +288,37 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
 
   const blocked = !selected || !preview || preview.atMax || owned < 1;
 
+  /** What the card would do to the chosen player, then what would be lost past the top level. */
+  function previewText(player: UserPlayerCard, gain: ReturnType<typeof previewExpGain>) {
+    const level = cardLevel(player);
+    const line =
+      gain.levelAfter > level
+        ? t('training.dialog.previewLevelUp', { name: player.name, exp: gain.gained, from: level, to: gain.levelAfter })
+        : t('training.dialog.previewSameLevel', { name: player.name, exp: gain.gained, level });
+    return gain.wasted > 0
+      ? `${line} ${t('training.dialog.previewWaste', { level: MAX_PLAYER_LEVEL, exp: gain.wasted })}`
+      : line;
+  }
+
   return (
     <>
       <Sheet
         visible={open}
         onClose={close}
         title={item.name}
-        hint={`+${formatMoney(item.exp)} EXP, còn ${owned} thẻ. Chọn cầu thủ để dùng.`}
+        hint={t('training.dialog.hint', { exp: formatMoney(item.exp), count: owned })}
         footer={
           <View style={styles.stack}>
-            {selected && preview && !result ? (
-              <Notice>
-                {selected.name}: +{preview.gained} EXP
-                {preview.levelAfter > cardLevel(selected)
-                  ? `, cấp ${cardLevel(selected)} lên ${preview.levelAfter}`
-                  : `, vẫn cấp ${cardLevel(selected)}`}
-                .{preview.wasted > 0 ? ` Vượt cấp ${MAX_PLAYER_LEVEL}: ${preview.wasted} EXP dư sẽ mất.` : ''}
-              </Notice>
-            ) : null}
+            {selected && preview && !result ? <Notice>{previewText(selected, preview)}</Notice> : null}
             {error ? <Notice tone="error">{error}</Notice> : null}
             {result ? <TrainingResult result={result.data} playerName={result.name} /> : null}
             {owned < 1 ? (
               <Txt variant="small" tone="ash">
-                Đã hết {item.name}. Đóng bảng này rồi mua thêm trong Shop.
+                {t('training.dialog.outOfCards', { card: item.name })}
               </Txt>
             ) : null}
             <Button
-              label="Dùng thẻ"
+              label={t('training.dialog.use')}
               size="lg"
               full
               disabled={blocked}
@@ -303,16 +328,16 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
           </View>
         }
       >
-        {isLoading ? <Loading label="Đang tải danh sách cầu thủ…" /> : null}
+        {isLoading ? <Loading label={t('training.dialog.loadingPlayers')} /> : null}
         {playersError && players.length === 0 ? (
           <View style={styles.stack}>
             <Notice tone="error">{playersError.message}</Notice>
-            <Button label="Tải lại danh sách" variant="quiet" onPress={() => void refetch()} />
+            <Button label={t('training.dialog.reloadPlayers')} variant="quiet" onPress={() => void refetch()} />
           </View>
         ) : null}
         {!isLoading && !playersError && sorted.length === 0 ? (
           <Txt variant="small" tone="ash">
-            Đội chưa có cầu thủ nào. Quay Gacha để chiêu mộ rồi quay lại dùng thẻ.
+            {t('training.dialog.noPlayers')}
           </Txt>
         ) : null}
 
@@ -329,7 +354,11 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
                 key={player.userPlayerId}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: active, disabled: isMax }}
-                accessibilityLabel={`${player.name}, ${position}, cấp ${level}${isMax ? ', tối đa' : ''}`}
+                accessibilityLabel={t(isMax ? 'training.dialog.playerMaxA11y' : 'training.dialog.playerA11y', {
+                  name: player.name,
+                  position,
+                  level,
+                })}
                 disabled={isMax}
                 onPress={() => {
                   hapticTap();
@@ -353,7 +382,7 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
                     {player.name}
                   </Txt>
                   <Txt variant="small" tone={active ? 'ink' : 'ash'}>
-                    {isMax ? `Cấp ${level}, tối đa` : `Cấp ${level}`}
+                    {t(isMax ? 'training.dialog.levelMax' : 'training.dialog.level', { level })}
                   </Txt>
                 </View>
                 <Meter value={share} height={4} />
@@ -365,12 +394,12 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
 
       <Confirm
         visible={confirmWaste && Boolean(selected && preview)}
-        title={`Dùng thẻ vượt cấp ${MAX_PLAYER_LEVEL}?`}
+        title={t('training.waste.title', { level: MAX_PLAYER_LEVEL })}
         message={
-          selected && preview ? wasteMessage(item, selected.name, preview.gained, preview.wasted) : undefined
+          selected && preview ? wasteMessage(t, item, selected.name, preview.gained, preview.wasted) : undefined
         }
-        confirmLabel="Vẫn dùng thẻ"
-        cancelLabel="Giữ thẻ"
+        confirmLabel={t('training.waste.confirmCard')}
+        cancelLabel={t('training.waste.cancel')}
         busy={training.isPending}
         onCancel={() => setConfirmWaste(false)}
         onConfirm={() => void apply()}

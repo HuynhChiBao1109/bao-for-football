@@ -20,6 +20,7 @@ import { useMatchMotion } from '@/hooks/useMatchMotion';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { useSession } from '@/hooks/useSession';
 import { useTactics } from '@/hooks/useTactics';
+import { useT } from '@/i18n';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { space } from '@/theme';
 import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
@@ -52,6 +53,22 @@ type LiveStageProps = {
   onTickComplete: (completedSnapshot: MatchSnapshot) => void;
   onClose: () => void;
 };
+
+/**
+ * What the stage says until the first frame arrives. It reads its texts
+ * itself, so the stage, which draws on every animation frame, reads none.
+ */
+function StageEmpty({ isLoading, failed, onClose }: Pick<LiveStageProps, 'isLoading' | 'failed' | 'onClose'>) {
+  const t = useT();
+  return (
+    <EmptyState
+      title={isLoading ? t('match.loadingTitle') : t('match.noLiveDataTitle')}
+      hint={failed ? t('match.loadFailedHint') : t('match.waitingKickoffHint')}
+      actionLabel={failed ? t('match.closeMatch') : undefined}
+      onAction={failed ? onClose : undefined}
+    />
+  );
+}
 
 /** Scoreboard and pitch: the only part of the screen that follows the animation. */
 const LiveStage = memo(function LiveStage({
@@ -100,12 +117,7 @@ const LiveStage = memo(function LiveStage({
           ) : null
         ) : (
           <View style={styles.empty}>
-            <EmptyState
-              title={isLoading ? 'Đang tải trận đấu…' : 'Chưa có dữ liệu trực tiếp'}
-              hint={failed ? 'Không tải được trận đấu. Kiểm tra kết nối rồi mở lại trận.' : 'Đang chờ giao bóng…'}
-              actionLabel={failed ? 'Đóng trận đấu' : undefined}
-              onAction={failed ? onClose : undefined}
-            />
+            <StageEmpty isLoading={isLoading} failed={failed} onClose={onClose} />
           </View>
         )}
       </View>
@@ -114,6 +126,7 @@ const LiveStage = memo(function LiveStage({
 });
 
 export function MatchScreen({ matchId }: { matchId: string | undefined }) {
+  const t = useT();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -124,7 +137,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const [isInsightsOpen, setIsInsightsOpen] = useState(false);
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
   const [liveTactics, setLiveTactics] = useState(DEFAULT_TACTICS);
-  const [tacticsMessage, setTacticsMessage] = useState('');
+  // A fact, not its sentence: the notice is worded when it is shown.
+  const [tacticsApplied, setTacticsApplied] = useState(false);
   const [autoStartCycle, setAutoStartCycle] = useState(0);
   const handledMatchEndRef = useRef(false);
   const autoStartedMatchRef = useRef<string | null>(null);
@@ -166,8 +180,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const isMatchEnded = snapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
   const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
-  const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Đội nhà';
-  const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Đội khách';
+  const homeTeamName = match?.homeTeam?.teamName?.trim() || t('match.homeTeam');
+  const awayTeamName = match?.awayTeam?.teamName?.trim() || t('match.awayTeam');
 
   // logic.md 1.8 S11 / S12: a story match shows its stars before kickoff and
   // plays the "Thắng" / "Thua" dialogue after the final whistle.
@@ -279,7 +293,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   };
 
   const openTactics = () => {
-    setTacticsMessage('');
+    setTacticsApplied(false);
     updateMatchTactics.reset();
     setLiveTactics(savedTactics ?? DEFAULT_TACTICS);
     setIsTacticsOpen(true);
@@ -348,7 +362,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const controlsBusy = stopAutoTick.isPending || resetMatch.isPending;
   const tacticsControl: MatchControl = {
     icon: 'clipboard-text-outline',
-    label: 'Chiến thuật',
+    label: t('match.control.tactics'),
     disabled: !tacticsTeamId || isTacticsLoading || isMatchEnded,
     onPress: openTactics,
   };
@@ -356,19 +370,19 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     isPaused && !isAutoTicking && !isMatchEnded
       ? {
           icon: 'play',
-          label: isStartingAutoTick ? 'Đang tiếp tục…' : 'Tiếp tục',
+          label: isStartingAutoTick ? t('match.control.resuming') : t('match.control.resume'),
           disabled: !matchId || isStartingAutoTick || controlsBusy || holdKickoff,
           onPress: resumeMatch,
         }
       : {
           icon: 'stop',
-          label: stopAutoTick.isPending ? 'Đang dừng…' : 'Dừng trận',
+          label: stopAutoTick.isPending ? t('match.control.pausing') : t('match.control.pause'),
           disabled: !matchId || !isAutoTicking || controlsBusy || isMatchEnded,
           onPress: stopMatch,
         };
   const resetControl: MatchControl = {
     icon: 'restart',
-    label: resetMatch.isPending ? 'Đang đặt lại…' : 'Đặt lại trận',
+    label: resetMatch.isPending ? t('match.control.restarting') : t('match.control.restart'),
     disabled: !matchId || isStartingAutoTick || controlsBusy,
     onPress: () => setIsResetConfirmOpen(true),
   };
@@ -426,23 +440,23 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
       <Sheet
         visible={isTacticsOpen}
         onClose={() => setIsTacticsOpen(false)}
-        title="Chiến thuật trong trận"
-        hint="Thay đổi áp dụng từ nhịp mô phỏng kế tiếp."
+        title={t('match.tactics.title')}
+        hint={t('match.tactics.hint')}
         tall
         footer={
           <View style={styles.sheetFooter}>
-            {tacticsMessage ? <Notice tone="ok">{tacticsMessage}</Notice> : null}
+            {tacticsApplied ? <Notice tone="ok">{t('match.tactics.applied')}</Notice> : null}
             {updateMatchTactics.error ? <Notice tone="error">{updateMatchTactics.error.message}</Notice> : null}
             <View style={styles.sheetActions}>
               <Button
-                label="Huỷ"
+                label={t('common.cancel')}
                 variant="quiet"
                 full
                 style={styles.sheetAction}
                 onPress={() => setIsTacticsOpen(false)}
               />
               <Button
-                label={updateMatchTactics.isPending ? 'Đang áp dụng…' : 'Áp dụng ngay'}
+                label={updateMatchTactics.isPending ? t('match.tactics.applying') : t('match.tactics.apply')}
                 full
                 style={styles.sheetAction}
                 disabled={updateMatchTactics.isPending || isMatchEnded || isTacticsLoading}
@@ -450,7 +464,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
                   updateMatchTactics.mutate(liveTactics, {
                     onSuccess: (updated) => {
                       setLiveTactics(updated);
-                      setTacticsMessage('Đã áp dụng từ nhịp mô phỏng kế tiếp.');
+                      setTacticsApplied(true);
                     },
                   });
                 }}
@@ -460,13 +474,13 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
         }
       >
         {isTacticsLoading ? (
-          <Txt tone="ash">Đang tải chiến thuật…</Txt>
+          <Txt tone="ash">{t('match.tactics.loading')}</Txt>
         ) : (
           <TacticsControls
             value={liveTactics}
             onChange={(value) => {
               setLiveTactics(value);
-              setTacticsMessage('');
+              setTacticsApplied(false);
             }}
             disabled={updateMatchTactics.isPending}
             compact
@@ -476,9 +490,9 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
 
       <Confirm
         visible={isResetConfirmOpen}
-        title="Đặt lại trận?"
-        message="Trận đấu sẽ đá lại từ đầu, tỉ số về 0-0."
-        confirmLabel="Đặt lại trận"
+        title={t('match.restartConfirmTitle')}
+        message={t('match.restartConfirmMessage')}
+        confirmLabel={t('match.control.restart')}
         onConfirm={() => {
           setIsResetConfirmOpen(false);
           resetCurrentMatch();
@@ -515,7 +529,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           steps={storyResultSteps}
           title={campaignCompletion?.stageTitle ?? storyStage?.title}
           teamName={storyTeamName}
-          finalLabel="Xem kết quả"
+          finalLabel={t('match.viewResult')}
           onDone={() => {
             setStoryResultSeen(campaignCompletion ?? null);
             setIsStoryReplayOpen(false);

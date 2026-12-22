@@ -1,6 +1,7 @@
 import type { ComponentRef, RefObject } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { formatMoney, STATUS_LABEL, trainingCardName } from '@/hooks/useGameModes';
+import { useT } from '@/i18n';
 import { space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { StageStatus, StoryChapterView, StoryStageView } from '@/types';
@@ -37,6 +38,7 @@ type StageRunProps = {
  * results, the one to play now is the cyan ticket, the rest wait below.
  */
 export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, onTicketLayout }: StageRunProps) {
+  const t = useT();
   const current = stageToPlay(chapter);
 
   return (
@@ -47,10 +49,17 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
         const score = lastScore(stage.match);
 
         if (current && stage.stageKey === current.stageKey) {
-          const gift = [
-            stage.card ? trainingCardName(stage.card) : '',
-            stage.rewardPlayer ? `cầu thủ đặc biệt ${stage.rewardPlayer.name}` : '',
-          ].filter(Boolean);
+          // What comes with the money: a training card, a special player, or both.
+          const card = stage.card ? trainingCardName(stage.card) : '';
+          const player = stage.rewardPlayer?.name ?? '';
+          const gift =
+            card && player
+              ? t('modes.stageGiftCardAndPlayer', { card, player })
+              : card
+                ? t('modes.stageGiftCard', { card })
+                : player
+                  ? t('modes.stageGiftPlayer', { player })
+                  : '';
 
           return (
             <View key={stage.stageKey} ref={ticketRef} collapsable={false} onLayout={onTicketLayout}>
@@ -59,9 +68,11 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
                 title={stage.title}
                 facts={[
                   stage.opponent.strength
-                    ? `Gặp ${stage.opponent.name}, sức mạnh ${stage.opponent.strength}`
-                    : `Gặp ${stage.opponent.name}`,
-                  ...(status === 'retry' ? [score ? `Cần đá lại. Trận gần nhất ${score}.` : 'Cần đá lại.'] : []),
+                    ? t('modes.againstWithStrength', { team: stage.opponent.name, strength: stage.opponent.strength })
+                    : t('modes.against', { team: stage.opponent.name }),
+                  ...(status === 'retry'
+                    ? [score ? t('modes.retryWithScore', { score }) : t('modes.retryNeeded')]
+                    : []),
                 ]}
                 action={
                   <Tut id="story-play">
@@ -76,23 +87,23 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
                     />
                   </Tut>
                 }
-                detailLabel="Xem chi tiết màn"
+                detailLabel={t('modes.stageViewDetails')}
                 onDetail={() => onDetail(stage)}
               >
                 <TicketRule />
                 {stage.objective.length ? (
                   <View style={styles.block}>
                     <Txt variant="smallStrong" tone="ink">
-                      Mục tiêu (đạt tất cả)
+                      {t('modes.objectives')}
                     </Txt>
                     <Bullets items={stage.objective} tone="ink" />
                   </View>
                 ) : null}
                 <View>
-                  <TicketFigure label="Thưởng lần đầu" value={`+${formatMoney(stage.reward)}`} />
-                  {gift.length ? (
+                  <TicketFigure label={t('modes.firstClearReward')} value={`+${formatMoney(stage.reward)}`} />
+                  {gift ? (
                     <Txt variant="small" tone="ink">
-                      Kèm {gift.join(' và ')}
+                      {gift}
                     </Txt>
                   ) : null}
                 </View>
@@ -117,17 +128,19 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
             last={at === chapter.stages.length - 1}
             flush={Boolean(current) && chapter.stages[at + 1]?.stageKey === current?.stageKey}
             onPress={() => onDetail(stage)}
-            accessibilityLabel={`Màn ${number}: ${stage.title}. ${STATUS_LABEL[status]}${
-              score ? `, trận gần nhất ${score}` : ''
-            }. Mở chi tiết màn.`}
+            accessibilityLabel={
+              score
+                ? t('modes.stageRowScoreA11y', { number, title: stage.title, status: STATUS_LABEL[status], score })
+                : t('modes.stageRowA11y', { number, title: stage.title, status: STATUS_LABEL[status] })
+            }
             sub={
               <>
                 <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'ash'} numberOfLines={1}>
-                  Gặp {stage.opponent.name}
+                  {t('modes.against', { team: stage.opponent.name })}
                 </Txt>
                 {stage.rewardPlayer ? (
                   <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'goldInk'} numberOfLines={1}>
-                    Thưởng cầu thủ {stage.rewardPlayer.name}
+                    {t('modes.stageRewardPlayer', { player: stage.rewardPlayer.name })}
                   </Txt>
                 ) : null}
               </>

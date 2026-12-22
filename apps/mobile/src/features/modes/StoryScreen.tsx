@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoryDialogue } from '@/components/StoryDialogue';
 import { formatMoney, useReplayStage, useStartStoryChapter, useStory } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
+import { useT } from '@/i18n';
 import { space } from '@/theme';
 import type { StoryChapterView, StoryStageView } from '@/types';
 import { Button, EmptyState, hapticWarning, Loading, Notice, Screen, ScreenHeader, Txt } from '@/ui';
@@ -26,6 +27,7 @@ type DialogueState = { chapter: StoryChapterView; stage: StoryStageView; play: b
  * dialogue (S11) before the match.
  */
 export function StoryScreen() {
+  const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
   const insets = useSafeAreaInsets();
@@ -99,7 +101,7 @@ export function StoryScreen() {
       }
       if (!campaignMatch) {
         hapticWarning();
-        setStartError('Chưa tạo được trận cho màn này. Quay lại sảnh, mở lại Story rồi thử lại.');
+        setStartError(t('modes.storyStartFailed'));
         return;
       }
       // The sheet lives above every screen: put it away before leaving.
@@ -138,21 +140,21 @@ export function StoryScreen() {
       <ScreenMark id={['story-popup', 'club-modal']} />
 
       {isPending ? (
-        <Loading label="Đang tải Story…" />
+        <Loading label={t('modes.storyLoading')} />
       ) : !chapter ? (
         <ScrollView contentContainerStyle={[styles.blank, { paddingBottom: insets.bottom + space.xl }]}>
           {error ? (
             <EmptyState
-              title="Chưa tải được Story"
+              title={t('modes.storyLoadFailed')}
               hint={error.message}
-              actionLabel={isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+              actionLabel={isRefetching ? t('common.reloading') : t('common.reload')}
               onAction={() => void refetch()}
             />
           ) : (
             <EmptyState
-              title="Chưa có chương nào"
-              hint="Viết chương đầu tiên vào story.md để bắt đầu. Trong lúc chờ, bạn có thể đá Du đấu."
-              actionLabel="Mở Du đấu"
+              title={t('modes.storyEmptyTitle')}
+              hint={t('modes.storyEmptyHint')}
+              actionLabel={t('modes.openTour')}
               onAction={() => router.replace('/tour')}
             />
           )}
@@ -174,11 +176,16 @@ export function StoryScreen() {
               <View style={styles.notices}>
                 {error ? (
                   <>
-                    <Notice tone="error">Chưa cập nhật được Story. {error.message}</Notice>
-                    <Button label="Tải lại" variant="quiet" loading={isRefetching} onPress={() => void refetch()} />
+                    <Notice tone="error">{t('modes.storyRefreshFailed', { message: error.message })}</Notice>
+                    <Button
+                      label={t('common.reload')}
+                      variant="quiet"
+                      loading={isRefetching}
+                      onPress={() => void refetch()}
+                    />
                   </>
                 ) : null}
-                {!chapter.unlocked ? <Notice>Hoàn thành chương trước để mở chương này.</Notice> : null}
+                {!chapter.unlocked ? <Notice>{t('modes.chapterLockedNotice')}</Notice> : null}
               </View>
             ) : null}
 
@@ -198,25 +205,25 @@ export function StoryScreen() {
             {chapter.finished && nextChapter?.unlocked ? (
               <View style={styles.after}>
                 <Txt variant="body" tone="ash">
-                  Chương này đã xong. Chương {nextChapter.index + 1} đã mở.
+                  {t('modes.chapterDoneNextOpen', { number: nextChapter.index + 1 })}
                 </Txt>
                 <Button
-                  label={`Sang chương ${nextChapter.index + 1}`}
+                  label={t('modes.goToChapter', { number: nextChapter.index + 1 })}
                   variant="quiet"
                   onPress={() => pickChapter(nextChapter.key)}
                 />
               </View>
             ) : chapter.unlocked && !chapter.finished ? (
               <Txt variant="small" tone="smoke" style={styles.rule}>
-                Đạt mục tiêu của màn để mở màn kế tiếp. Chưa đạt thì đá lại.
+                {t('modes.storyRule')}
               </Txt>
             ) : null}
 
             <SummaryStrip
               stats={[
-                { label: 'Chương đã xong', value: `${totals.chaptersDone}/${chapters.length}` },
-                { label: 'Màn đã qua', value: `${totals.stagesCleared}/${totals.stagesTotal}` },
-                { label: 'Thưởng đã nhận', value: formatMoney(totals.earned), tone: 'gold' },
+                { label: t('modes.summaryChaptersDone'), value: `${totals.chaptersDone}/${chapters.length}` },
+                { label: t('modes.summaryStagesCleared'), value: `${totals.stagesCleared}/${totals.stagesTotal}` },
+                { label: t('modes.summaryRewardsClaimed'), value: formatMoney(totals.earned), tone: 'gold' },
               ]}
             />
 
@@ -244,7 +251,7 @@ export function StoryScreen() {
         <StoryDialogue
           steps={dialogue.stage.introSteps}
           title={dialogue.stage.title}
-          finalLabel={dialogue.play ? 'Vào trận' : 'Đóng'}
+          finalLabel={dialogue.play ? t('modes.dialogueStartMatch') : t('common.close')}
           onDone={finishDialogue}
           onClose={() => setDialogue(null)}
         />

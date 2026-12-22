@@ -8,6 +8,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import { useT } from '@/i18n';
 import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
 import { color, font } from '@/theme';
 import { Tut } from '@/tutorial/targets';
@@ -161,6 +162,8 @@ type TokenProps = {
 };
 
 const Token = memo(function Token(props: TokenProps) {
+  // Memoised: it reads the language itself, so a change of language draws it again.
+  const t = useT();
   const { token, field, selected, moving } = props;
   const latest = useRef(props);
   latest.current = props;
@@ -278,7 +281,12 @@ const Token = memo(function Token(props: TokenProps) {
         {...(interactive ? responder.panHandlers : null)}
         accessible
         accessibilityRole={interactive ? 'button' : 'text'}
-        accessibilityLabel={token.accessibilityLabel ?? `${token.label}: ${token.name ?? 'trống'}`}
+        accessibilityLabel={
+          token.accessibilityLabel ??
+          (token.name === null
+            ? t('squad.tokenEmptyA11y', { position: token.label })
+            : `${token.label}: ${token.name}`)
+        }
         accessibilityState={{ selected }}
         accessibilityActions={props.onPress ? [{ name: 'activate' }] : undefined}
         onAccessibilityAction={(event) => {
@@ -301,7 +309,7 @@ const Token = memo(function Token(props: TokenProps) {
             numberOfLines={1}
             style={styles.plateText}
           >
-            {token.name ?? 'Trống'}
+            {token.name ?? t('squad.empty')}
           </Txt>
         </View>
       </View>

@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { useClaimDailyLogin, type DailyLoginReward, type DailyLoginStatus } from '@/hooks/useDailyLogin';
+import { formatNumber, useT, type TFunction } from '@/i18n';
 import { color, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { Button, hapticSuccess, Icon, Loading, Notice, Sheet, Slab, Txt } from '@/ui';
@@ -13,21 +14,22 @@ type DailyLoginSheetProps = {
   error: Error | null;
 };
 
-function rewardMoney(amount: number) {
+function rewardMoney(t: TFunction, amount: number) {
   if (amount >= 1_000_000) {
-    return `${(amount / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu`;
+    return t('hub.dailyMillion', { amount: formatNumber(amount / 1_000_000, { maximumFractionDigits: 1 }) });
   }
-  return amount.toLocaleString('vi-VN');
+  return formatNumber(amount);
 }
 
 function DayRow({ reward }: { reward: DailyLoginReward }) {
+  const t = useT();
   const claimed = reward.state === 'claimed';
   const today = reward.state === 'claimable';
   const isPlayer = reward.type === 'player';
-  const name = isPlayer ? (reward.player?.name ?? reward.label) : rewardMoney(reward.amount ?? 0);
+  const name = isPlayer ? (reward.player?.name ?? reward.label) : rewardMoney(t, reward.amount ?? 0);
   const detail = isPlayer
-    ? `Cầu thủ huyền thoại, ${String(reward.player?.position ?? 'CF').toUpperCase()}`
-    : 'Tiền thưởng';
+    ? t('hub.dailyPlayerDetail', { position: String(reward.player?.position ?? 'CF').toUpperCase() })
+    : t('hub.dailyMoneyDetail');
   // Ink on the cyan plane of today and on the white rows still to come.
   const ink = claimed ? 'ash' : 'ink';
 
@@ -49,7 +51,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
         <Icon name="check-bold" size={20} tone="ok" />
       ) : today ? (
         <Txt variant="smallStrong" tone="ink">
-          Hôm nay
+          {t('hub.dailyToday')}
         </Txt>
       ) : (
         <Icon name="lock-outline" size={18} tone="smoke" />
@@ -59,10 +61,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
 
   return (
     <Tut id={reward.day === 1 ? 'daily-day1' : undefined}>
-      <View
-        accessible
-        accessibilityLabel={`Ngày ${reward.day}: ${name}. ${claimed ? 'Đã nhận' : today ? 'Nhận được hôm nay' : 'Chưa mở'}`}
-      >
+      <View accessible accessibilityLabel={t(`hub.dailyDayA11y.${reward.state}`, { day: reward.day, reward: name })}>
         {today ? (
           <Slab shape="leanRight" fill={color.cyan}>
             {body}
@@ -85,31 +84,32 @@ function ClaimedMarks({ status }: { status: DailyLoginStatus }) {
 
 /** Seven days of sign-in rewards. Day 1 is Loki. */
 export function DailyLoginSheet({ visible, onClose, status, isLoading, error }: DailyLoginSheetProps) {
+  const t = useT();
   const claim = useClaimDailyLogin();
   const shown = claim.data ?? status;
   const claimedReward = claim.data?.claimedReward;
 
   const actionText = !shown
-    ? 'Nhận quà'
+    ? t('hub.dailyClaim')
     : shown.completed
-      ? 'Đã nhận đủ 7 ngày'
+      ? t('hub.dailyAllClaimed')
       : shown.canClaim
-        ? `Nhận quà ngày ${shown.nextDay}`
-        : 'Hôm nay đã nhận';
+        ? t('hub.dailyClaimDay', { day: shown.nextDay ?? '' })
+        : t('hub.dailyClaimedToday');
 
   const hint = !shown
     ? undefined
     : shown.completed
-      ? 'Bạn đã nhận đủ quà của 7 ngày.'
+      ? t('hub.dailyHintAll')
       : shown.canClaim
-        ? `Quà ngày ${shown.nextDay} đang chờ. Đã nhận ${shown.claimedDays}/7 ngày.`
-        : `Đã nhận ${shown.claimedDays}/7 ngày. Quay lại vào ngày mai, tính theo giờ Việt Nam.`;
+        ? t('hub.dailyHintWaiting', { day: shown.nextDay ?? '', claimed: shown.claimedDays })
+        : t('hub.dailyHintTomorrow', { claimed: shown.claimedDays });
 
   return (
     <Sheet
       visible={visible}
       onClose={onClose}
-      title="Điểm danh 7 ngày"
+      title={t('hub.dailyTitle')}
       hint={hint}
       tutMarks={['club-modal']}
       tutClose="club-modal-close"
@@ -131,7 +131,7 @@ export function DailyLoginSheet({ visible, onClose, status, isLoading, error }: 
         </Tut>
       }
     >
-      {isLoading && !shown ? <Loading label="Đang xem chuỗi điểm danh…" /> : null}
+      {isLoading && !shown ? <Loading label={t('hub.dailyLoading')} /> : null}
       {error && !shown ? <Notice tone="error">{error.message}</Notice> : null}
       {shown ? (
         <>
@@ -143,8 +143,10 @@ export function DailyLoginSheet({ visible, onClose, status, isLoading, error }: 
           </View>
           {claimedReward ? (
             <Notice tone="gold">
-              Đã nhận quà ngày {claimedReward.day}: {claimedReward.label}
-              {claimedReward.alreadyOwned ? ' (cầu thủ đã có trong đội)' : ''}.
+              {t(claimedReward.alreadyOwned ? 'hub.dailyClaimedNoticeOwned' : 'hub.dailyClaimedNotice', {
+                day: claimedReward.day,
+                reward: claimedReward.label,
+              })}
             </Notice>
           ) : null}
           {claim.error ? <Notice tone="error">{claim.error.message}</Notice> : null}

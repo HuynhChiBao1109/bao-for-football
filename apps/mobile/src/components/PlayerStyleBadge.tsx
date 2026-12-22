@@ -1,13 +1,25 @@
 import { StyleSheet, View } from 'react-native';
+import { useLanguage, useT, type Language } from '@/i18n';
 import {
   getPlayerStylePositions,
   isPlayerStyleActive,
   isPlayerStyleKey,
   PLAYER_STYLE_INFO,
+  type PlayerStyleInfo,
 } from '@/lib/playerStyle';
 import { storyPositionLabel } from '@/lib/story';
 import { color, radius, space } from '@/theme';
 import { Txt } from '@/ui';
+
+/**
+ * How a style is named on screen. Its English name is a proper name, shown in
+ * both languages; Vietnamese puts the Vietnamese name in front of it.
+ */
+function styleNames(info: PlayerStyleInfo, language: Language) {
+  const name = language === 'vi' ? info.vi : info.en;
+  const english = name === info.en ? null : info.en;
+  return { name, english, full: english ? `${name}, ${english}` : name };
+}
 
 /**
  * logic.md 5.10 ST8: the card's player style. With `position` (the slot he
@@ -21,38 +33,41 @@ export function PlayerStyleBadge({
 }: {
   style?: string | null;
   position?: string | null;
-  /** Vietnamese name only. */
+  /** One name only: the Vietnamese one in Vietnamese, the English one in English. */
   compact?: boolean;
-  /** Show "Không có style" instead of nothing. */
+  /** Show "Không có style" ("No style") instead of nothing. */
   showEmpty?: boolean;
 }) {
+  const t = useT();
+  const language = useLanguage();
   if (!isPlayerStyleKey(style)) {
     return showEmpty ? (
       <View style={styles.badge}>
         <Txt variant="small" tone="ash" numberOfLines={1}>
-          Không có style
+          {t('players.style.none')}
         </Txt>
       </View>
     ) : null;
   }
-  const info = PLAYER_STYLE_INFO[style];
+  const names = styleNames(PLAYER_STYLE_INFO[style], language);
   const inactive = Boolean(position) && !isPlayerStyleActive(style, position);
-  const fullName = `${info.vi}, ${info.en}`;
 
   return (
     <View
       accessible
       accessibilityLabel={
-        inactive ? `${fullName}: không hoạt động ở vị trí ${storyPositionLabel(position)}` : fullName
+        inactive
+          ? t('players.style.inactiveA11y', { style: names.full, position: storyPositionLabel(position) })
+          : names.full
       }
       style={styles.badge}
     >
       <Txt variant="smallStrong" tone={inactive ? 'smoke' : 'ink'} numberOfLines={1} style={styles.name}>
-        {info.vi}
+        {names.name}
       </Txt>
-      {compact ? null : (
+      {compact || !names.english ? null : (
         <Txt variant="small" tone={inactive ? 'smoke' : 'ash'} numberOfLines={1} style={styles.name}>
-          {info.en}
+          {names.english}
         </Txt>
       )}
     </View>
@@ -81,41 +96,47 @@ export function PlayerStyleDetail({
   /** His main position: says whether the style works there. */
   position?: string | null;
 }) {
+  const t = useT();
+  const language = useLanguage();
   if (!isPlayerStyleKey(style)) {
     return (
-      <View accessibilityLabel="Style cầu thủ" style={styles.detail}>
-        <Txt variant="h3">Không có style</Txt>
+      <View accessibilityLabel={t('players.style.title')} style={styles.detail}>
+        <Txt variant="h3">{t('players.style.none')}</Txt>
         <Txt variant="small" tone="ash">
-          Cầu thủ này không có style riêng: đá theo chiến thuật của đội.
+          {t('players.style.noneHint')}
         </Txt>
       </View>
     );
   }
+  // The four descriptions are read here, on each render, so they follow the language.
   const info = PLAYER_STYLE_INFO[style];
+  const names = styleNames(info, language);
   const inactive = Boolean(position) && !isPlayerStyleActive(style, position);
   const worksAt = getPlayerStylePositions(style).join(', ');
 
   return (
-    <View accessibilityLabel="Style cầu thủ" style={styles.detail}>
+    <View accessibilityLabel={t('players.style.title')} style={styles.detail}>
       <View>
         <Txt variant="h3" tone={inactive ? 'ash' : 'ink'}>
-          {info.vi}
+          {names.name}
         </Txt>
-        <Txt variant="small" tone="ash">
-          {info.en}
-        </Txt>
+        {names.english ? (
+          <Txt variant="small" tone="ash">
+            {names.english}
+          </Txt>
+        ) : null}
       </View>
       {inactive ? (
         <Txt variant="smallStrong" tone="danger">
-          Không hoạt động ở vị trí {storyPositionLabel(position)}. Xếp cầu thủ vào {worksAt} để style có tác dụng.
+          {t('players.style.inactive', { position: storyPositionLabel(position), positions: worksAt })}
         </Txt>
       ) : null}
       <View>
-        <DetailRow label="Đặc trưng">{info.traits}</DetailRow>
-        <DetailRow label="Điểm mạnh">{info.strengths}</DetailRow>
-        <DetailRow label="Điểm yếu">{info.weaknesses}</DetailRow>
-        <DetailRow label="Hợp với">{info.pairsWith}</DetailRow>
-        <DetailRow label="Hoạt động ở">{worksAt}</DetailRow>
+        <DetailRow label={t('players.style.traits')}>{info.traits}</DetailRow>
+        <DetailRow label={t('players.style.strengths')}>{info.strengths}</DetailRow>
+        <DetailRow label={t('players.style.weaknesses')}>{info.weaknesses}</DetailRow>
+        <DetailRow label={t('players.style.pairsWith')}>{info.pairsWith}</DetailRow>
+        <DetailRow label={t('players.style.activeAt')}>{worksAt}</DetailRow>
       </View>
     </View>
   );

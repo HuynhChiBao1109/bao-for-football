@@ -3,7 +3,8 @@ import { StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { StoryTranscript } from '@/components/StoryDialogue';
 import { skillName } from '@/enums/skill';
-import { formatMoney, STATUS_LABEL, trainingCardName } from '@/hooks/useGameModes';
+import { formatMoney, trainingCardName } from '@/hooks/useGameModes';
+import { t as translate, useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
@@ -11,10 +12,11 @@ import type { StageStatus, StoryRewardPlayer, StoryStageView } from '@/types';
 import { Button, GameImage, Notice, Sheet, Txt } from '@/ui';
 import { Bullets, lastScore, skillSource } from '../parts';
 
+/** The label of the play button, in the language of the moment it is called. */
 export function playLabel(status: StageStatus) {
-  if (status === 'locked') return 'Chưa mở';
-  if (status === 'open') return 'Bắt đầu trận';
-  return 'Đá lại';
+  if (status === 'locked') return translate('modes.status.locked');
+  if (status === 'open') return translate('modes.startMatch');
+  return translate('modes.replay');
 }
 
 /** A label on the left, what it says on the right. */
@@ -52,6 +54,7 @@ function Paragraphs({ text }: { text: string }) {
 
 /** logic.md 1.8 S13: the special player who joins on the first clear. */
 function RewardPlayer({ player, status }: { player: StoryRewardPlayer; status: StageStatus }) {
+  const t = useT();
   const position = storyPositionLabel(player.position);
   const skill = skillName(player.skill);
   return (
@@ -63,7 +66,7 @@ function RewardPlayer({ player, status }: { player: StoryRewardPlayer; status: S
             {player.name}
           </Txt>
           <Txt variant="small" tone="ash">
-            {[position, skill].filter(Boolean).join(', ') || 'Cầu thủ đặc biệt'}
+            {[position, skill].filter(Boolean).join(', ') || t('modes.specialPlayer')}
           </Txt>
         </View>
         {player.rating ? <Txt variant="figure">{player.rating}</Txt> : null}
@@ -71,10 +74,10 @@ function RewardPlayer({ player, status }: { player: StoryRewardPlayer; status: S
       <PlayerStyleBadge style={player.playStyle} />
       <Txt variant="small" tone="ash">
         {!player.available
-          ? 'Chưa có cầu thủ này trong dữ liệu game.'
+          ? t('modes.rewardPlayerMissing')
           : status === 'cleared'
-            ? 'Đã gia nhập đội.'
-            : 'Gia nhập đội khi đạt mục tiêu lần đầu.'}
+            ? t('modes.rewardPlayerJoined')
+            : t('modes.rewardPlayerJoinsOnClear')}
       </Txt>
     </View>
   );
@@ -94,13 +97,14 @@ type StageSheetProps = {
 
 /** Everything about one stage: who, what for, what it pays, and its story. */
 export function StageSheet({ visible, stage, status, busy, error, onClose, onPlay, onViewIntro }: StageSheetProps) {
+  const t = useT();
   if (!stage) return null;
 
   const score = lastScore(stage.match);
   const played = score !== null;
   const afterText = status === 'cleared' ? stage.winText : status === 'retry' ? stage.loseText : '';
   const afterSteps = (status === 'cleared' ? stage.winSteps : status === 'retry' ? stage.loseSteps : null) ?? [];
-  const afterTitle = status === 'cleared' ? 'Sau trận: đạt mục tiêu' : 'Sau trận: chưa đạt';
+  const afterTitle = status === 'cleared' ? t('modes.afterMatchMet') : t('modes.afterMatchNotMet');
   const introSteps = stage.introSteps ?? [];
   // The first scene (or line) as a teaser; the whole "Mở đầu" plays as a dialogue.
   const teaser = introSteps.find((step) => step.kind === 'scene') ?? introSteps[0] ?? null;
@@ -111,7 +115,7 @@ export function StageSheet({ visible, stage, status, busy, error, onClose, onPla
       visible={visible}
       onClose={onClose}
       title={stage.title}
-      hint={`Màn ${stage.index + 1}, ${STATUS_LABEL[status].toLocaleLowerCase('vi')}`}
+      hint={t(`modes.stageHint.${status}`, { number: stage.index + 1 })}
       footer={
         <View style={styles.footer}>
           {error ? <Notice tone="error">{error}</Notice> : null}
@@ -127,30 +131,33 @@ export function StageSheet({ visible, stage, status, busy, error, onClose, onPla
           />
           {status === 'cleared' ? (
             <Txt variant="small" tone="ash">
-              Đá lại không nhận thưởng lần nữa.
+              {t('modes.replayNoReward')}
             </Txt>
           ) : null}
         </View>
       }
     >
       <View>
-        <Fact label="Đối thủ">
+        <Fact label={t('modes.opponent')}>
           <Txt variant="bodyStrong">{stage.opponent.name}</Txt>
           {stage.opponent.strength ? (
             <Txt variant="small" tone="ash">
-              Sức mạnh {stage.opponent.strength}
+              {t('modes.strength', { strength: stage.opponent.strength })}
             </Txt>
           ) : null}
           {!starCards.length && stage.opponent.stars.length ? (
             <Txt variant="small" tone="ash">
-              Ngôi sao: {stage.opponent.stars.join(', ')}
+              {t('modes.starPlayers', {
+                names: stage.opponent.stars.join(', '),
+                count: stage.opponent.stars.length,
+              })}
             </Txt>
           ) : null}
         </Fact>
-        <Fact label="Mục tiêu (đạt tất cả)">
+        <Fact label={t('modes.objectives')}>
           <Bullets items={stage.objective} />
         </Fact>
-        <Fact label="Thưởng lần đầu">
+        <Fact label={t('modes.firstClearReward')}>
           <Txt variant="figure" tone="goldInk">
             +{formatMoney(stage.reward)}
           </Txt>
@@ -161,20 +168,20 @@ export function StageSheet({ visible, stage, status, busy, error, onClose, onPla
           ) : null}
         </Fact>
         {score ? (
-          <Fact label="Trận gần nhất">
+          <Fact label={t('modes.lastMatch')}>
             <Txt variant="figure">{score}</Txt>
           </Fact>
         ) : null}
       </View>
 
       {stage.rewardPlayer ? (
-        <Section title="Phần thưởng: cầu thủ đặc biệt">
+        <Section title={t('modes.rewardPlayerTitle')}>
           <RewardPlayer player={stage.rewardPlayer} status={status} />
         </Section>
       ) : null}
 
       {starCards.length ? (
-        <Section title="Ngôi sao của đối thủ">
+        <Section title={t('modes.opponentStarsTitle')}>
           <View>
             {starCards.map((card) => {
               const position = storyPositionLabel(card.position);
@@ -217,12 +224,12 @@ export function StageSheet({ visible, stage, status, busy, error, onClose, onPla
       ) : null}
 
       {introSteps.length ? (
-        <Section title={`Mở đầu, ${introSteps.length} đoạn hội thoại`}>
+        <Section title={t('modes.introWithLines', { count: introSteps.length })}>
           {teaser ? <StoryTranscript steps={[teaser]} /> : null}
-          <Button label="Xem mở đầu" variant="quiet" icon="book-open-variant" onPress={onViewIntro} />
+          <Button label={t('modes.viewIntro')} variant="quiet" icon="book-open-variant" onPress={onViewIntro} />
         </Section>
       ) : stage.intro ? (
-        <Section title="Mở đầu">
+        <Section title={t('modes.intro')}>
           <Paragraphs text={stage.intro} />
         </Section>
       ) : null}

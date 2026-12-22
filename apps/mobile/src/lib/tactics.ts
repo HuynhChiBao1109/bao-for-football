@@ -1,3 +1,5 @@
+import { withTexts } from '../i18n';
+import { tactics as tacticsTexts } from '../i18n/locales/tactics';
 import type { CoachPlayStyle, Tactics, TacticsMentality, TacticsPlayStyle } from '../types';
 
 export const DEFAULT_TACTICS: Tactics = {
@@ -25,24 +27,46 @@ export const DEFAULT_TACTICS: Tactics = {
   },
 };
 
-export const MENTALITY_OPTIONS: Array<{ value: TacticsMentality; label: string }> = [
-  { value: 'park_the_bus', label: 'Xe buýt' },
-  { value: 'ultra_defensive', label: 'Tổng phòng thủ' },
-  { value: 'defensive', label: 'Phòng thủ' },
-  { value: 'balanced', label: 'Trung bình' },
-  { value: 'attacking', label: 'Tấn công' },
-  { value: 'ultra_attacking', label: 'Tổng tấn công' },
-  { value: 'high_line', label: 'Dâng cao' },
+/*
+ * The texts of the three catalogues below are in `i18n/locales/tactics.ts` and are
+ * read each time they are read, so they follow the language (logic.md 29.2).
+ * Copying an entry (`{ ...option }`) copies the texts of that moment.
+ */
+
+const MENTALITIES: readonly TacticsMentality[] = [
+  'park_the_bus',
+  'ultra_defensive',
+  'defensive',
+  'balanced',
+  'attacking',
+  'ultra_attacking',
+  'high_line',
 ];
 
-export const PLAY_STYLE_OPTIONS: Array<{ value: TacticsPlayStyle; label: string }> = [
-  { value: 'long_ball', label: 'Chuyền dài' },
-  { value: 'short_passing', label: 'Chuyền ngắn' },
-  { value: 'balanced', label: 'Cân bằng' },
-  { value: 'counter_attack', label: 'Phản công' },
+export const MENTALITY_OPTIONS: Array<{ value: TacticsMentality; label: string }> = MENTALITIES.map((value) =>
+  withTexts({ value }, { label: `tactics.mentality.${value}` }),
+);
+
+const PLAY_STYLES: readonly TacticsPlayStyle[] = ['long_ball', 'short_passing', 'balanced', 'counter_attack'];
+
+export const PLAY_STYLE_OPTIONS: Array<{ value: TacticsPlayStyle; label: string }> = PLAY_STYLES.map((value) =>
+  withTexts({ value }, { label: `tactics.playStyle.${value}` }),
+);
+
+const COACH_PLAY_STYLES: readonly CoachPlayStyle[] = [
+  'possession_game',
+  'quick_counter',
+  'long_ball_counter',
+  'out_wide',
+  'long_ball',
+  'overload',
 ];
 
-/** logic.md 7.7: the six coach play styles, as shown on the Tactics page. */
+/**
+ * logic.md 7.7: the six coach play styles, as shown on the Tactics page.
+ * `label` is the name in the current language; `english` is the English name,
+ * a proper name that is the same in every language (in English the two are equal).
+ */
 export const COACH_PLAY_STYLE_CARDS: Array<{
   value: CoachPlayStyle;
   label: string;
@@ -50,56 +74,17 @@ export const COACH_PLAY_STYLE_CARDS: Array<{
   traits: string;
   strengths: string;
   weaknesses: string;
-}> = [
-  {
-    value: 'possession_game',
-    label: 'Kiểm soát bóng',
-    english: 'Possession Game',
-    traits: 'Cự ly đội hình chặt, cầu thủ chủ động di chuyển nhận bóng ngắn.',
-    strengths: 'Dễ áp đặt thế trận, ít mất bóng oan, hợp phối hợp nhỏ.',
-    weaknesses: 'Khó xuyên phá khối phòng ngự lùi sâu, chuyển trạng thái hơi chậm.',
-  },
-  {
-    value: 'quick_counter',
-    label: 'Phản công nhanh',
-    english: 'Quick Counter',
-    traits: 'Dâng cao, pressing cường độ cao ngay khi mất bóng, lao lên rất nhanh.',
-    strengths: 'Chuyển trạng thái cực gắt, trừng phạt sai lầm của đối thủ.',
-    weaknesses: 'Hở sau lưng hậu vệ nếu pressing hỏng hoặc bị phá bẫy việt vị.',
-  },
-  {
-    value: 'long_ball_counter',
-    label: 'Phản công bóng dài',
-    english: 'Long Ball Counter',
-    traits: 'Khối phòng ngự lùi sâu giữ cự ly, đoạt bóng là đánh thẳng vào khoảng trống.',
-    strengths: 'Thủ chắc trước sức ép liên tục, dễ tung đường chuyền dài cho tiền đạo tốc độ.',
-    weaknesses: 'Ít chủ động cầm bóng áp đặt ở giữa sân.',
-  },
-  {
-    value: 'out_wide',
-    label: 'Tấn công biên',
-    english: 'Out Wide',
-    traits: 'Kéo giãn biên, chồng cánh, tạt hoặc đột phá từ hai hành lang.',
-    strengths: 'Dễ mở khoá trung lộ, tận dụng cầu thủ chạy cánh và hậu vệ biên.',
-    weaknesses: 'Dễ bị bẻ gãy nếu đối thủ khoá chặt biên và phản công trực diện.',
-  },
-  {
-    value: 'long_ball',
-    label: 'Bóng dài',
-    english: 'Long Ball',
-    traits: 'Phát triển bóng trực tiếp lên tuyến trên thay vì đan lát.',
-    strengths: 'Bỏ qua vùng pressing giữa sân, đơn giản hoá việc thoát pressing.',
-    weaknesses: 'Tỉ lệ giữ bóng thấp, phụ thuộc khả năng tranh chấp và đón bóng của tiền đạo.',
-  },
-  {
-    value: 'overload',
-    label: 'Dồn quân',
-    english: 'Overload',
-    traits: 'Dồn quân về phía có bóng, ban bật ngắn, pressing tầm cao.',
-    strengths: 'Tạo lợi thế quân số cục bộ, đoạt lại bóng ngay ở phía có bóng, chuyển cánh cho tiền đạo cánh bị bỏ một mình.',
-    weaknesses: 'Phía xa bị bỏ trống: một đường chuyển cánh nhanh của đối thủ là lọt; cự ly hẹp nên dễ bị kẹp.',
-  },
-];
+}> = COACH_PLAY_STYLES.map((value) =>
+  withTexts(
+    { value, english: tacticsTexts[`coach.name.${value}`].en },
+    {
+      label: `tactics.coach.name.${value}`,
+      traits: `tactics.coach.traits.${value}`,
+      strengths: `tactics.coach.strengths.${value}`,
+      weaknesses: `tactics.coach.weaknesses.${value}`,
+    },
+  ),
+);
 
 export function normalizeCoachPlayStyle(value: unknown): CoachPlayStyle | null {
   const normalized = String(value ?? '');

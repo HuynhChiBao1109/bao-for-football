@@ -701,14 +701,22 @@ test(
   },
 );
 
-test("the client lineup filter today: which of the new fields it lets through", () => {
-  // Recorded so a change is noticed: `aiProfile` is server only, the three new
-  // fields are not in that list (match-client-snapshot.util.ts).
-  const built = kickoff({ homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } } });
-  const sent = playerOf(toClientMatchLineup(built.homeLineup), HOME.LCB);
-  assert.equal("aiProfile" in sent, false);
-  assert.deepEqual(INSTRUCTION_FIELDS.filter((field) => field in sent), INSTRUCTION_FIELDS);
-});
+// The list of server-only player fields (match-client-snapshot.util.ts) has
+// `aiProfile` but none of the three new fields, so a lineup sent to a client
+// (GET /matches/:id before the first frame; every frame once the engine
+// carries the fields) shows both sides' instructions and the base profile. A
+// coach reads his own side in `instructions` of GET /matches/:id instead. This
+// test passes once the three fields are in that list, and the `todo` flag can go.
+test(
+  "IA: a lineup sent to a client carries none of the instruction fields",
+  { todo: "match-client-snapshot.util.ts does not list the three fields as server only yet" },
+  () => {
+    const built = kickoff({ homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } } });
+    const sent = playerOf(toClientMatchLineup(built.homeLineup), HOME.LCB);
+    assert.equal("aiProfile" in sent, false);
+    assert.deepEqual(INSTRUCTION_FIELDS.filter((field) => field in sent), []);
+  },
+);
 
 // ─── MatchService ────────────────────────────────────────────────────────────
 

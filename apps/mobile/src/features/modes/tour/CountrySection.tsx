@@ -2,15 +2,18 @@ import type { ComponentRef, RefObject } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Flag } from '@/components/ModeParts';
 import { formatMoney, STATUS_LABEL, trainingCardName } from '@/hooks/useGameModes';
+import { useT, type TFunction } from '@/i18n';
 import { color, space } from '@/theme';
 import type { StageStatus, TourCountryView, TourTeamView } from '@/types';
 import { Button, hapticTap, Icon, Meter, Notice, Txt } from '@/ui';
-import { lastScore, RunRow, Ticket, TicketFigure, TicketRule } from '../parts';
+import { aroundSlot, lastScore, RunRow, SLOT, Ticket, TicketFigure, TicketRule } from '../parts';
 
-function countryState(country: TourCountryView) {
-  if (country.finished) return 'đã xong';
-  if (!country.unlocked) return 'chưa mở';
-  return `${country.clearedCount}/${country.teamCount} đội`;
+/** "Leg 2, 3/8 teams": which leg of the tour the country is, and how far it has been played. */
+function legLine(country: TourCountryView, t: TFunction) {
+  const number = country.index + 1;
+  if (country.finished) return t('modes.legFinished', { number });
+  if (!country.unlocked) return t('modes.legLocked', { number });
+  return t('modes.legProgress', { number, cleared: country.clearedCount, total: country.teamCount });
 }
 
 type CountrySectionProps = {
@@ -47,18 +50,29 @@ export function CountrySection({
   ticketRef,
   onTicketLayout,
 }: CountrySectionProps) {
+  const t = useT();
   const locked = !country.unlocked;
-  const state = countryState(country);
+  const leg = legLine(country, t);
   const bonus = `+${formatMoney(country.bonus)}`;
   const card = trainingCardName(country.card);
   const current = teamToPlay(country);
+  // The reward of the country as one sentence, cut where the figure is drawn in its own style.
+  const [bonusBefore, bonusAfter] = aroundSlot(
+    country.finished
+      ? card
+        ? t('modes.countryBonusClaimedWithCard', { bonus: SLOT, card })
+        : t('modes.countryBonusClaimed', { bonus: SLOT })
+      : card
+        ? t('modes.countryBonusWithCard', { bonus: SLOT, card })
+        : t('modes.countryBonus', { bonus: SLOT }),
+  );
 
   return (
     <View>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
-        accessibilityLabel={`${country.name}. Chặng ${country.index + 1}, ${state}. Thưởng xong nước ${bonus}.`}
+        accessibilityLabel={t('modes.countryA11y', { name: country.name, leg, bonus })}
         onPress={() => {
           hapticTap();
           onToggle();
@@ -80,7 +94,7 @@ export function CountrySection({
                   <Icon name="lock-outline" size={14} tone="smoke" />
                 ) : null}
                 <Txt variant="small" tone={locked ? 'smoke' : 'ash'} numberOfLines={1}>
-                  Chặng {country.index + 1}, {state}
+                  {leg}
                 </Txt>
               </View>
             </View>
@@ -89,7 +103,7 @@ export function CountrySection({
                 {bonus}
               </Txt>
               <Txt variant="micro" tone="smoke">
-                {country.finished ? 'đã nhận' : 'xong nước'}
+                {country.finished ? t('modes.countryBonusClaimedCaption') : t('modes.countryBonusCaption')}
               </Txt>
             </View>
             <Icon name={open ? 'chevron-up' : 'chevron-down'} size={22} tone="smoke" />
@@ -104,15 +118,17 @@ export function CountrySection({
           <View style={styles.bodyText}>
             <Txt variant="small" tone="ash">
               {locked
-                ? `Thắng hết các đội của ${previousName ?? 'quốc gia trước'} để mở.`
-                : `${country.teamCount} đội, đá lần lượt. Thắng để mở đội kế tiếp, hoà hoặc thua thì đá lại.`}
+                ? previousName
+                  ? t('modes.countryLockedBy', { country: previousName })
+                  : t('modes.countryLockedByPrevious')
+                : t('modes.countryRule', { count: country.teamCount })}
             </Txt>
             <Txt variant="small" tone="ash">
-              {country.finished ? 'Đã nhận thưởng xong nước: ' : 'Thưởng xong nước: '}
+              {bonusBefore}
               <Txt variant="smallStrong" tone={country.finished ? 'ok' : 'goldInk'}>
                 {bonus}
               </Txt>
-              {card ? ` và ${card}` : ''}
+              {bonusAfter}
             </Txt>
           </View>
 
@@ -121,7 +137,9 @@ export function CountrySection({
               const status: StageStatus = locked ? 'locked' : team.status;
               const number = team.index + 1;
               const score = lastScore(team.match);
-              const strength = team.isBoss ? `Đội trùm, sức mạnh ${team.strength}` : `Sức mạnh ${team.strength}`;
+              const strength = team.isBoss
+                ? t('modes.bossStrength', { boss: t('modes.bossTeam'), strength: team.strength })
+                : t('modes.strength', { strength: team.strength });
 
               if (current && team.stageKey === current.stageKey) {
                 return (
@@ -131,11 +149,13 @@ export function CountrySection({
                       title={team.name}
                       facts={[
                         strength,
-                        ...(status === 'retry' ? [score ? `Cần đá lại. Trận gần nhất ${score}.` : 'Cần đá lại.'] : []),
+                        ...(status === 'retry'
+                          ? [score ? t('modes.retryWithScore', { score }) : t('modes.retryNeeded')]
+                          : []),
                       ]}
                       action={
                         <Button
-                          label={status === 'retry' ? 'Đá lại' : 'Bắt đầu trận'}
+                          label={status === 'retry' ? t('modes.replay') : t('modes.startMatch')}
                           variant="dark"
                           size="lg"
                           full
@@ -146,7 +166,7 @@ export function CountrySection({
                       }
                     >
                       <TicketRule />
-                      <TicketFigure label="Thưởng khi thắng" value={`+${formatMoney(team.reward)}`} />
+                      <TicketFigure label={t('modes.winReward')} value={`+${formatMoney(team.reward)}`} />
                     </Ticket>
                     {/* Next to the button that failed. */}
                     {error ? (
@@ -158,6 +178,18 @@ export function CountrySection({
                 );
               }
 
+              // A boss team: the same sentence, cut where "Boss team" is drawn in its own style.
+              const bossParts = team.isBoss
+                ? aroundSlot(t('modes.bossStrength', { boss: SLOT, strength: team.strength }))
+                : null;
+              const rowLabel = {
+                number,
+                name: team.name,
+                strength,
+                reward: formatMoney(team.reward),
+                status: status === 'cleared' ? t('modes.teamBeaten') : STATUS_LABEL[status],
+              };
+
               return (
                 <RunRow
                   key={team.stageKey}
@@ -167,17 +199,22 @@ export function CountrySection({
                   first={at === 0}
                   last={at === country.teams.length - 1}
                   flush={Boolean(current) && country.teams[at + 1]?.stageKey === current?.stageKey}
-                  accessibilityLabel={`Đội ${number}: ${team.name}. ${strength}, thưởng ${formatMoney(team.reward)}. ${
-                    status === 'cleared' ? 'Đã thắng' : STATUS_LABEL[status]
-                  }${score ? `, trận gần nhất ${score}` : ''}.`}
+                  accessibilityLabel={
+                    score ? t('modes.teamRowScoreA11y', { ...rowLabel, score }) : t('modes.teamRowA11y', rowLabel)
+                  }
                   sub={
                     <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'ash'} numberOfLines={1}>
-                      {team.isBoss ? (
-                        <Txt variant="smallStrong" tone={status === 'locked' ? 'smoke' : 'goldInk'}>
-                          Đội trùm
-                        </Txt>
-                      ) : null}
-                      {team.isBoss ? `, sức mạnh ${team.strength}` : strength}
+                      {bossParts ? (
+                        <>
+                          {bossParts[0]}
+                          <Txt variant="smallStrong" tone={status === 'locked' ? 'smoke' : 'goldInk'}>
+                            {t('modes.bossTeam')}
+                          </Txt>
+                          {bossParts[1]}
+                        </>
+                      ) : (
+                        strength
+                      )}
                     </Txt>
                   }
                   right={
@@ -187,7 +224,7 @@ export function CountrySection({
                       </Txt>
                       {status === 'cleared' ? (
                         <Txt variant="micro" tone="ok">
-                          {score ? `Đã thắng ${score}` : 'Đã thắng'}
+                          {score ? t('modes.teamBeatenScore', { score }) : t('modes.teamBeaten')}
                         </Txt>
                       ) : status === 'locked' ? (
                         <Icon name="lock-outline" size={16} tone="smoke" />

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { UseCardDialog } from '@/components/TrainingCards';
 import { newShopRequestId, useBuyShopItem, useShop } from '@/hooks/useShop';
-import { formatMoney } from '@/lib/playerProgress';
+import { formatMoney, useT } from '@/i18n';
 import { color, radius, space } from '@/theme';
 import type { ShopItem, ShopPurchaseResult } from '@/types';
 import { Button, EmptyState, hapticSuccess, hapticWarning, IconButton, Loading, Notice, Txt } from '@/ui';
@@ -23,6 +23,7 @@ type CatalogueRowProps = {
 };
 
 function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, onQuantity, onBuy }: CatalogueRowProps) {
+  const t = useT();
   const total = item.price * quantity;
   const affordable = total <= budget;
 
@@ -41,22 +42,22 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
       ) : null}
       <View style={styles.itemFacts}>
         <Txt variant="small" tone="ash">
-          Giá mỗi thẻ{' '}
+          {t('market.pricePerCard')}{' '}
           <Txt variant="smallStrong" tone="goldInk">
             {formatMoney(item.price)}
           </Txt>
         </Txt>
         <Txt variant="small" tone="ash">
-          Đang có <Txt variant="smallStrong">{item.owned}</Txt>
+          {t('market.owned')} <Txt variant="smallStrong">{item.owned}</Txt>
         </Txt>
       </View>
 
       <View style={styles.buy}>
-        <View accessibilityLabel="Số lượng" style={styles.quantity}>
+        <View accessibilityLabel={t('market.quantityA11y')} style={styles.quantity}>
           <IconButton
             icon="minus"
             size={20}
-            label="Bớt một"
+            label={t('market.quantityLessA11y')}
             disabled={quantity <= 1}
             onPress={() => onQuantity(quantity - 1)}
             style={styles.stepper}
@@ -67,7 +68,7 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
           <IconButton
             icon="plus"
             size={20}
-            label="Thêm một"
+            label={t('market.quantityMoreA11y')}
             disabled={quantity >= MAX_QUANTITY}
             onPress={() => onQuantity(quantity + 1)}
             style={styles.stepper}
@@ -77,9 +78,9 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
           {formatMoney(total)}
         </Txt>
         <Button
-          label="Mua"
+          label={t('market.buy')}
           variant="dark"
-          accessibilityLabel={`Mua ${quantity} ${item.name} với giá ${formatMoney(total)}`}
+          accessibilityLabel={t('market.buyA11y', { quantity, name: item.name, price: formatMoney(total) })}
           disabled={!affordable || locked}
           loading={buying}
           onPress={onBuy}
@@ -88,15 +89,20 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
 
       {!affordable ? (
         <Txt variant="small" tone="ash">
-          Không đủ ngân sách cho số lượng này. Giảm số lượng, hoặc thắng thêm trận để có tiền.
+          {t('market.cannotAfford')}
         </Txt>
       ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {bought ? (
         <Notice tone="ok">
           {bought.repeated
-            ? `Lần mua này đã được xử lý trước đó: đang có ${bought.owned} ${item.name}.`
-            : `Đã mua ${bought.quantity} ${item.name} (${formatMoney(bought.totalPrice)}). Đang có ${bought.owned} thẻ.`}
+            ? t('market.boughtRepeated', { owned: bought.owned, name: item.name })
+            : t('market.bought', {
+                quantity: bought.quantity,
+                name: item.name,
+                price: formatMoney(bought.totalPrice),
+                count: bought.owned,
+              })}
         </Notice>
       ) : null}
     </View>
@@ -105,6 +111,7 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
 
 /** logic.md 5.9 SH6: catalogue, buying, and the cards you own. */
 export function ShopView() {
+  const t = useT();
   const { data: shop, isLoading, error, refetch } = useShop();
   const buy = useBuyShopItem();
   const [quantities, setQuantities] = useState<Record<string, number>>({});
@@ -144,14 +151,14 @@ export function ShopView() {
     }
   }
 
-  if (isLoading) return <Loading label="Đang tải shop…" />;
+  if (isLoading) return <Loading label={t('market.shopLoading')} />;
 
   if (!shop) {
     return (
       <EmptyState
-        title="Chưa tải được shop"
-        hint={`${error?.message ?? 'Máy chủ chưa trả lời.'} Kiểm tra mạng rồi tải lại.`}
-        actionLabel="Tải lại"
+        title={t('market.shopLoadFailed')}
+        hint={t('common.errorThenReload', { message: error?.message ?? t('market.serverSilent') })}
+        actionLabel={t('common.reload')}
         onAction={() => void refetch()}
       />
     );
@@ -159,15 +166,15 @@ export function ShopView() {
 
   return (
     <View style={styles.page}>
-      {error ? <Notice tone="error">{error.message} Đang hiện dữ liệu shop cũ.</Notice> : null}
+      {error ? <Notice tone="error">{t('market.shopStale', { message: error.message })}</Notice> : null}
 
-      <View accessibilityLabel="Danh mục" style={styles.section}>
+      <View accessibilityLabel={t('market.catalogueA11y')} style={styles.section}>
         <Txt variant="h2" accessibilityRole="header">
-          Thẻ huấn luyện
+          {t('market.trainingCards')}
         </Txt>
         {items.length === 0 ? (
           <Txt variant="small" tone="ash">
-            Shop chưa bán thẻ nào. Quay lại sau khi có hàng mới.
+            {t('market.catalogueEmpty')}
           </Txt>
         ) : (
           <View>
@@ -189,13 +196,13 @@ export function ShopView() {
         )}
       </View>
 
-      <View accessibilityLabel="Kho thẻ" style={styles.section}>
+      <View accessibilityLabel={t('market.inventoryA11y')} style={styles.section}>
         <Txt variant="h2" accessibilityRole="header">
-          Kho thẻ của bạn
+          {t('market.inventoryTitle')}
         </Txt>
         {owned.length === 0 ? (
           <Txt variant="small" tone="ash">
-            Chưa có thẻ nào. Mua thẻ ở danh mục bên trên.
+            {t('market.inventoryEmpty')}
           </Txt>
         ) : (
           <View>
@@ -206,13 +213,13 @@ export function ShopView() {
                     {item.name}
                   </Txt>
                   <Txt variant="small" tone="ash">
-                    Có {item.owned} thẻ, mỗi thẻ +{formatMoney(item.exp)} EXP
+                    {t('market.ownedLine', { count: item.owned, exp: formatMoney(item.exp) })}
                   </Txt>
                 </View>
                 <Button
-                  label="Dùng"
+                  label={t('market.use')}
                   variant="quiet"
-                  accessibilityLabel={`Dùng ${item.name} cho một cầu thủ`}
+                  accessibilityLabel={t('market.useA11y', { name: item.name })}
                   onPress={() => setUsingItem(item)}
                 />
               </View>

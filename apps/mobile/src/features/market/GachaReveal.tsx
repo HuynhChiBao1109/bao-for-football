@@ -14,6 +14,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { useT } from '@/i18n';
 import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
 import { deriveIdentityKey } from '@/lib/squadIdentity';
 import { color, radius, space } from '@/theme';
@@ -35,13 +36,14 @@ function CardBack() {
 }
 
 function CardFront({ result }: { result: GachaResult }) {
+  const t = useT();
   return (
     <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.cyan }]}>
       <GameImage
         source={specialPlayerArt(deriveIdentityKey(result.playerName)) ?? resolvePlayerImage(result.playerImageUrl)}
         fallback={DEFAULT_PLAYER_SOURCE}
         size={CARD_WIDTH - 24}
-        label={`Ảnh ${result.playerName}`}
+        label={t('market.playerImageA11y', { name: result.playerName })}
         style={styles.portrait}
       />
       <View style={styles.cardFoot}>
@@ -50,7 +52,7 @@ function CardFront({ result }: { result: GachaResult }) {
         </Txt>
         {result.isSpecial ? (
           <Txt variant="smallStrong" tone="ink" numberOfLines={1}>
-            Đặc biệt
+            {t('market.special')}
           </Txt>
         ) : null}
       </View>
@@ -74,6 +76,7 @@ type RevealProps = {
  * turns over, and the player it holds is named.
  */
 function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose }: RevealProps) {
+  const t = useT();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [faceUp, setFaceUp] = useState(false);
@@ -202,7 +205,7 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
               {result.playerName}
             </Txt>
             <Txt variant="small" tone={special ? 'gold' : 'frost'}>
-              {special ? 'Cầu thủ đặc biệt đã vào đội của bạn.' : 'Cầu thủ mới đã vào đội của bạn.'}
+              {special ? t('market.revealSpecialJoined') : t('market.revealJoined')}
             </Txt>
             <PlayerStyleBadge style={result.playStyle} />
           </View>
@@ -212,9 +215,9 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
           {error ? <Notice tone="error">{error}</Notice> : null}
 
           <View style={styles.actions}>
-            <Button label="Xong" variant="quiet" size="lg" disabled={rolling} onPress={onClose} />
+            <Button label={t('market.revealDone')} variant="quiet" size="lg" disabled={rolling} onPress={onClose} />
             <Button
-              label="Quay tiếp"
+              label={t('market.spinAgain')}
               size="lg"
               loading={rolling}
               onPress={onRollAgain}

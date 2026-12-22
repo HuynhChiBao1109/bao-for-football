@@ -1,13 +1,14 @@
 import { useEffect, useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useT, type TFunction } from '@/i18n';
 import { color, space } from '@/theme';
 import type { StoryChapterView } from '@/types';
 import { hapticTap, Icon, Slab, Txt } from '@/ui';
 
-function chapterState(chapter: StoryChapterView) {
-  if (chapter.finished) return 'Đã xong';
-  if (!chapter.unlocked) return 'Chưa mở';
-  return `${chapter.clearedCount}/${chapter.stages.length} màn`;
+function chapterState(chapter: StoryChapterView, t: TFunction) {
+  if (chapter.finished) return t('modes.chapterFinished');
+  if (!chapter.unlocked) return t('modes.chapterLocked');
+  return t('modes.chapterProgress', { cleared: chapter.clearedCount, total: chapter.stages.length });
 }
 
 /**
@@ -23,6 +24,7 @@ export function ChapterStrip({
   activeKey: string;
   onPick: (key: string) => void;
 }) {
+  const t = useT();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const offsets = useRef(new Map<string, number>());
   const active = useRef(activeKey);
@@ -45,14 +47,18 @@ export function ChapterStrip({
       >
         {chapters.map((chapter) => {
           const selected = chapter.key === activeKey;
-          const state = chapterState(chapter);
+          const state = chapterState(chapter, t);
           const ink = selected ? 'ink' : chapter.unlocked ? 'ash' : 'smoke';
           return (
             <Pressable
               key={chapter.key}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
-              accessibilityLabel={`Chương ${chapter.index + 1}: ${chapter.title}. ${state}`}
+              accessibilityLabel={t('modes.chapterTabA11y', {
+                number: chapter.index + 1,
+                title: chapter.title,
+                state,
+              })}
               onLayout={(event) => {
                 const { x } = event.nativeEvent.layout;
                 offsets.current.set(chapter.key, x);

@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { EPlayerSkill, skillName } from '@/enums/skill';
+import { useT } from '@/i18n';
 import { pickNumberColour } from '@/lib/kit';
 import { color } from '@/theme';
 import type { KitDesign, KitPattern, MatchPitchPlayer, MatchSideKit } from '@/types';
@@ -303,6 +304,8 @@ const TokenBody = memo(function TokenBody({
   dive,
   diveDelayMs,
 }: TokenBodyProps) {
+  // The body is memoised and draws only when the player's state changes, so it reads the language itself.
+  const t = useT();
   const away = side === 'away';
   const bars = useMemo(
     () =>
@@ -398,13 +401,27 @@ const TokenBody = memo(function TokenBody({
   // A keeper's ring, a skill's ring and a charge are two points wide; a shirt's own outline is one.
   const shirtBorder = casting || ringTone || keeper ? 2 : 1;
 
-  const spokenStatus = [
-    hasStamina ? `thể lực ${Math.round(stamina)}%` : '',
-    ...bars.map((item) => `nộ ${skillName(item.skill) ?? 'kỹ năng'} ${Math.round(item.charge)}%`),
-  ]
-    .filter(Boolean)
-    .join(', ');
-  const spoken = `${fullName}, số ${label}, ${position}, ${away ? 'đội khách' : 'đội nhà'}${hasBall ? ', đang giữ bóng' : ''}${spokenStatus ? `, ${spokenStatus}` : ''}${readySkill ? `, sẵn sàng ${skillName(readySkill) ?? 'kỹ năng'}` : ''}`;
+  // What a screen reader says: who he is, then each fact that holds, in this order.
+  const spoken = useMemo(() => {
+    const readyName = readySkill ? skillName(readySkill) : null;
+    return [
+      t(away ? 'match.token.awayA11y' : 'match.token.homeA11y', { name: fullName, number: label, position }),
+      hasBall ? t('match.token.hasBallA11y') : '',
+      hasStamina ? t('match.token.staminaA11y', { percent: Math.round(stamina) }) : '',
+      ...bars.map((item) => {
+        const skill = skillName(item.skill);
+        const percent = Math.round(item.charge);
+        return skill ? t('match.token.rageA11y', { skill, percent }) : t('match.token.rageUnnamedA11y', { percent });
+      }),
+      !readySkill
+        ? ''
+        : readyName
+          ? t('match.token.readyA11y', { skill: readyName })
+          : t('match.token.readyUnnamedA11y'),
+    ]
+      .filter(Boolean)
+      .join(', ');
+  }, [away, bars, fullName, hasBall, hasStamina, label, position, readySkill, stamina, t]);
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={{ width: size, height: size }}>
@@ -471,7 +488,7 @@ const TokenBody = memo(function TokenBody({
 
       {activeSkill ? (
         <View
-          accessibilityLabel={skillName(activeSkill) ?? 'Kỹ năng'}
+          accessibilityLabel={skillName(activeSkill) ?? t('match.skill')}
           style={[styles.skillBadge, { right: -size * 0.3, top: -size * 0.24, minWidth: size * 0.66, height: size * 0.5 }]}
         >
           <Txt variant="micro" tone="ink" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
@@ -481,7 +498,7 @@ const TokenBody = memo(function TokenBody({
       ) : null}
       {card ? (
         <View
-          accessibilityLabel={card === 'red' ? 'Thẻ đỏ' : 'Thẻ vàng'}
+          accessibilityLabel={card === 'red' ? t('match.redCard') : t('match.yellowCard')}
           style={[
             styles.card,
             {

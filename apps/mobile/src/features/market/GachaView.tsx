@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
-import { formatMoney } from '@/lib/playerProgress';
+import { formatMoney, useT } from '@/i18n';
 import { BRAND_MARK_SOURCE, DEFAULT_PLAYER_SOURCE, resolveMedia, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
 import { deriveIdentityKey } from '@/lib/squadIdentity';
 import { color, radius, space } from '@/theme';
@@ -22,12 +22,14 @@ type BannerTileProps = {
 };
 
 function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
+  const t = useT();
   const open = bannerIsOpen(banner);
+  const state = open ? t('market.bannerOpen') : t('market.bannerClosed');
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${banner.bannerName}. ${expiryLine(banner)}. ${open ? 'Đang mở' : 'Đã đóng'}`}
+      accessibilityLabel={`${banner.bannerName}. ${expiryLine(banner)}. ${state}`}
       onPress={() => {
         if (selected) return;
         hapticTap();
@@ -54,11 +56,11 @@ function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
         </Txt>
         <View style={styles.bannerState}>
           <Txt variant="smallStrong" tone={open ? 'ash' : 'danger'}>
-            {open ? 'Đang mở' : 'Đã đóng'}
+            {state}
           </Txt>
           {selected ? (
             <Txt variant="smallStrong" tone="cyanInk">
-              Đã chọn
+              {t('market.bannerSelected')}
             </Txt>
           ) : null}
         </View>
@@ -68,10 +70,11 @@ function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
 }
 
 function LastResult({ result, bannerName }: { result: GachaResult; bannerName: string }) {
+  const t = useT();
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
-        Kết quả lượt quay
+        {t('market.resultTitle')}
       </Txt>
       <View style={styles.resultHead}>
         <GameImage
@@ -96,14 +99,15 @@ function LastResult({ result, bannerName }: { result: GachaResult; bannerName: s
 }
 
 function History({ rolls, banners }: { rolls: GachaResult[]; banners: GachaBanner[] }) {
+  const t = useT();
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
-        Lịch sử quay
+        {t('market.historyTitle')}
       </Txt>
       {rolls.length === 0 ? (
         <Txt variant="small" tone="ash">
-          Các lượt quay của phiên này sẽ hiện ở đây. Bấm Quay 1 cầu thủ ở dưới để bắt đầu.
+          {t('market.historyEmpty')}
         </Txt>
       ) : (
         <View>
@@ -111,9 +115,11 @@ function History({ rolls, banners }: { rolls: GachaResult[]; banners: GachaBanne
             <View
               key={`${roll.bannerCode}-${roll.totalRolls}-${index}`}
               accessible
-              accessibilityLabel={`Lượt thứ ${roll.totalRolls}: ${roll.playerName}, ${roll.rarity}${
-                roll.isSpecial ? ', đặc biệt' : ''
-              }`}
+              accessibilityLabel={t(roll.isSpecial ? 'market.historyRowSpecialA11y' : 'market.historyRowA11y', {
+                number: roll.totalRolls,
+                name: roll.playerName,
+                rarity: roll.rarity,
+              })}
               style={styles.roll}
             >
               <Txt variant="h3" tone={roll.isSpecial ? 'goldInk' : 'ink'} numberOfLines={1} style={styles.rollRarity}>
@@ -124,12 +130,15 @@ function History({ rolls, banners }: { rolls: GachaResult[]; banners: GachaBanne
                   {roll.playerName}
                 </Txt>
                 <Txt variant="small" tone="ash" numberOfLines={1}>
-                  {bannerNameOf(banners, roll.bannerCode)}, lượt thứ {roll.totalRolls}
+                  {t('market.historyRowLine', {
+                    banner: bannerNameOf(banners, roll.bannerCode),
+                    number: roll.totalRolls,
+                  })}
                 </Txt>
               </View>
               {roll.isSpecial ? (
                 <Txt variant="smallStrong" tone="goldInk">
-                  Đặc biệt
+                  {t('market.special')}
                 </Txt>
               ) : null}
             </View>
@@ -142,23 +151,24 @@ function History({ rolls, banners }: { rolls: GachaResult[]; banners: GachaBanne
 
 /** Banners, progress on the chosen one, the last result and this session's rolls. */
 export function GachaView({ session, onOpenShop }: { session: GachaSession; onOpenShop: () => void }) {
+  const t = useT();
   const { banners, activeBanner } = session;
 
-  if (session.bannersLoading) return <Loading label="Đang tải danh sách banner…" />;
+  if (session.bannersLoading) return <Loading label={t('market.bannersLoading')} />;
 
   if (banners.length === 0) {
     return session.bannersError ? (
       <EmptyState
-        title="Chưa tải được banner"
-        hint={`${session.bannersError.message} Kiểm tra mạng rồi tải lại.`}
-        actionLabel="Tải lại"
+        title={t('market.bannersLoadFailed')}
+        hint={t('common.errorThenReload', { message: session.bannersError.message })}
+        actionLabel={t('common.reload')}
         onAction={() => void session.refetchBanners()}
       />
     ) : (
       <EmptyState
-        title="Chưa có banner nào đang mở"
-        hint="Banner mới sẽ hiện ở đây khi mở. Trong lúc chờ, bạn có thể mua thẻ huấn luyện ở Shop."
-        actionLabel="Mở Shop"
+        title={t('market.bannersEmptyTitle')}
+        hint={t('market.bannersEmptyHint')}
+        actionLabel={t('market.openShop')}
         onAction={onOpenShop}
       />
     );
@@ -167,10 +177,10 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
   return (
     <View style={styles.page}>
       {session.bannersError ? (
-        <Notice tone="error">{session.bannersError.message} Đang hiện danh sách banner cũ.</Notice>
+        <Notice tone="error">{t('market.bannersStale', { message: session.bannersError.message })}</Notice>
       ) : null}
 
-      <View accessibilityRole="radiogroup" accessibilityLabel="Banner đang mở" style={styles.banners}>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t('market.bannersA11y')} style={styles.banners}>
         {banners.map((banner) => (
           <BannerTile
             key={banner.id}
@@ -186,7 +196,7 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
           <View style={styles.figures}>
             <View style={styles.figure}>
               <Txt variant="small" tone="ash">
-                Tổng lượt quay
+                {t('market.totalSpins')}
               </Txt>
               <Txt variant="h2">{session.totalRolls}</Txt>
             </View>
@@ -198,7 +208,7 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
             </View>
           </View>
           <Txt variant="small" tone="smoke">
-            Pity đếm số lượt quay kể từ cầu thủ đặc biệt gần nhất ở banner {activeBanner.bannerName || activeBanner.bannerCode}.
+            {t('market.pityHint', { banner: activeBanner.bannerName || activeBanner.bannerCode })}
           </Txt>
         </View>
       ) : null}
@@ -213,12 +223,13 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
 
 /** Pinned above the dock: the one action of the gacha tab. */
 export function GachaRollBar({ session }: { session: GachaSession }) {
+  const t = useT();
   const lastCost = session.history[0]?.costDeducted;
   return (
     <View style={styles.rollBar}>
       {session.rollError && !session.revealOpen ? <Notice tone="error">{session.rollError}</Notice> : null}
       <Button
-        label="Quay 1 cầu thủ"
+        label={t('market.spinOne')}
         size="lg"
         full
         loading={session.rolling}
@@ -226,7 +237,7 @@ export function GachaRollBar({ session }: { session: GachaSession }) {
       />
       {lastCost ? (
         <Txt variant="small" tone="smoke">
-          Lượt vừa rồi trừ {formatMoney(Number(lastCost))} vào ngân sách.
+          {t('market.lastSpinCost', { amount: formatMoney(Number(lastCost)) })}
         </Txt>
       ) : null}
     </View>
