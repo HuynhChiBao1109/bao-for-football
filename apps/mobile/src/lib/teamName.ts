@@ -55,5 +55,5 @@ export function defaultTeamName(clubName: string) {
     if (lastSpace > 0) name = name.slice(0, lastSpace);
   }
   name = name.trim();
-  return teamNameError(name) ? 'REDLOCK FC' : name;
+  return teamNameError(name) ? 'B4F FC' : name;
 }

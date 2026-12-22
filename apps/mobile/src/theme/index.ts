@@ -1,44 +1,73 @@
 /**
- * REDLOCK mobile design tokens.
+ * B4F mobile design tokens.
  *
- * The idea: the red card. Red is a surface, not an outline. Emphasis is a solid
- * red plane with black type on it, cut at the 9 degree lean of the club mark.
- * Everything that is not emphasis stays black, flat and quiet.
+ * The idea: the home shirt. White is the ground, cyan is the shirt and the
+ * figures on it are ink. Emphasis is one solid cyan plane with ink type on it,
+ * cut at the lean of the letters in the mark. Everything that is not emphasis
+ * stays white, flat and quiet.
  */
 import type { TextStyle } from 'react-native';
 
 export const color = {
-  /** App background. True black: the stadium at night. */
-  black: '#000000',
+  /** App background. True white: the chalk of the touchline. */
+  paper: '#FFFFFF',
   /** Resting surface one step above the background. */
-  coal: '#131313',
+  mist: '#EEF5F8',
   /** Raised surface: pressed rows, inputs, chips. */
-  slate: '#1E1E1E',
+  fog: '#DDE9EE',
   /** Hairlines and inactive tracks. */
-  line: '#2C2C2C',
-  /** The red card. */
-  red: '#E8112D',
-  /** Red while pressed. */
-  redDown: '#B50D23',
-  /** Red-tinted dark plane, behind red content. */
-  redDeep: '#3D0710',
-  /** Red that stays readable as small text on black. */
-  redInk: '#FF5566',
-  /** Primary text and pitch lines. */
-  chalk: '#F4F2EE',
+  line: '#C8D7DE',
+  /** The home shirt: a filled plane. Takes ink figures, never white text. */
+  cyan: '#10C4EE',
+  /** Cyan while pressed. */
+  cyanDown: '#0BA6CC',
+  /** Cyan-tinted light plane, behind cyan content. */
+  cyanWash: '#D7F4FC',
+  /** Cyan that stays readable as small text, icons and thin lines on white. */
+  cyanInk: '#007A99',
+  /** Primary text, the figures on a cyan plane, and the dark plane. */
+  ink: '#0A2533',
+  /** Ink while pressed. */
+  inkDown: '#1C3D4D',
   /** Secondary text. */
-  ash: '#A3A3A3',
+  ash: '#4C6370',
   /** Tertiary text and disabled. */
-  smoke: '#6E6E6E',
-  /** Money, rewards and rarity only. */
-  gold: '#F3C24F',
+  smoke: '#667B86',
+  /** Figures on an ink plane, on the pitch or over artwork. Also the pitch lines. */
+  white: '#FFFFFF',
+  /** Secondary text on an ink plane. */
+  frost: '#B9CDD6',
+  /** Money, rewards and rarity as a filled shape. Takes ink figures. */
+  gold: '#FFC83D',
+  /** Gold as text or an icon on white. */
+  goldInk: '#8F5F00',
   /** Gains and success. */
-  ok: '#3DDC84',
+  ok: '#0B8043',
+  /** Errors, losses and the referee's red card. */
+  danger: '#D92D3A',
   /** The pitch, nowhere else. */
-  grass: '#0F3F27',
-  grassDark: '#0B3320',
+  grass: '#1F8049',
+  grassDark: '#1A7341',
   /** Scrims over content. */
-  scrim: 'rgba(0,0,0,0.72)',
+  scrim: 'rgba(10,37,51,0.6)',
+
+  // Names of the red-and-black theme, kept only until every screen has moved to the names above.
+  /** @deprecated use paper (background) or ink (figures on a plane) */
+  black: '#FFFFFF',
+  /** @deprecated use mist */
+  coal: '#EEF5F8',
+  /** @deprecated use fog */
+  slate: '#DDE9EE',
+  /** @deprecated use cyan, cyanInk or danger */
+  red: '#10C4EE',
+  /** @deprecated use cyanDown */
+  redDown: '#0BA6CC',
+  /** @deprecated use cyanWash */
+  redDeep: '#D7F4FC',
+  /** @deprecated use cyanInk or danger */
+  redInk: '#007A99',
+  /** @deprecated use ink (on white) or white (on a plane) */
+  chalk: '#0A2533',
 } as const;
 
 export type ColorName = keyof typeof color;
@@ -93,8 +122,11 @@ export const radius = {
   lg: 18,
 } as const;
 
-/** The lean of the club mark. tan(9deg): horizontal offset per unit of height. */
-export const LEAN = 0.158;
+/**
+ * The lean of the mark: the italic angle of the display face, so the edge of a
+ * plane runs parallel to the letters on it. tan(7deg): horizontal offset per unit of height.
+ */
+export const LEAN = 0.123;
 
 /** Height of the bottom dock, without the safe-area inset. */
 export const DOCK_HEIGHT = 62;

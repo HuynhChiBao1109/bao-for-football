@@ -11,7 +11,7 @@ export function ModeStat({ label, value, tone }: { label: string; value: string;
       </Txt>
       <Txt
         variant="figure"
-        tone={tone === 'gold' ? 'gold' : 'chalk'}
+        tone={tone === 'gold' ? 'goldInk' : 'ink'}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.7}

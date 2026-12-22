@@ -148,7 +148,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
           <Notice tone="error">
             Mới lưu {starterCount}/11 cầu thủ đá chính. Lưu đủ 11 cầu thủ đá chính để bắt đầu trận.
           </Notice>
-          <Button label="Xếp đội hình" variant="light" full onPress={() => router.dismissTo('/squad')} />
+          <Button label="Xếp đội hình" variant="dark" full onPress={() => router.dismissTo('/squad')} />
         </>
       ) : null}
       <Tut id="tactics-start">
@@ -168,16 +168,16 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
     <Screen bleed header={header} footer={footer}>
       <PreMatchTutMarks />
 
-      <Slab shape="drop" drop={20} fill={color.red} style={styles.matchup}>
-        <Txt variant="h1" tone="black" numberOfLines={2} adjustsFontSizeToFit>
+      <Slab shape="drop" drop={20} fill={color.cyan} style={styles.matchup}>
+        <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit>
           {opponent ? `Gặp ${opponent.name}` : 'Sẵn sàng ra sân'}
         </Txt>
         {opponent ? (
-          <Txt variant="bodyStrong" tone="black">
+          <Txt variant="bodyStrong" tone="ink">
             {opponentFacts}
           </Txt>
         ) : null}
-        <Txt variant="small" tone="black">
+        <Txt variant="small" tone="ink">
           Trận đấu dùng đúng các cầu thủ và vị trí đã lưu.
         </Txt>
       </Slab>
@@ -210,7 +210,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
               </Txt>
             </View>
             <View style={styles.fact}>
-              <Txt variant="h2" tone={short ? 'redInk' : 'chalk'}>
+              <Txt variant="h2" tone={short ? 'danger' : 'ink'}>
                 {starterCount}/11
               </Txt>
               <Txt variant="small" tone="ash">
@@ -253,7 +253,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
                   {slot.label}
                 </Txt>
                 <View style={styles.rowWho}>
-                  <Txt variant="title" tone={slot.card ? 'chalk' : 'ash'} numberOfLines={1}>
+                  <Txt variant="title" tone={slot.card ? 'ink' : 'ash'} numberOfLines={1}>
                     {slot.card?.name ?? (slot.playerId ? 'Cầu thủ' : 'Chưa xếp')}
                   </Txt>
                   {slot.card ? (
@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  rowPressed: { backgroundColor: color.coal },
+  rowPressed: { backgroundColor: color.mist },
   rowIndex: { width: 22 },
   rowPosition: { width: 50 },
   rowWho: { flex: 1, gap: 2 },

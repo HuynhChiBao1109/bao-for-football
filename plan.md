@@ -1,4 +1,4 @@
-# REDLOCK – Kế hoạch phát triển engine trận đấu
+# B4F – Kế hoạch phát triển engine trận đấu
 
 > Tài liệu tham chiếu: [logic.md](logic.md) (mô tả hiện trạng). Các mã như `L24.1-3` trỏ tới mục tương ứng trong logic.md, ví dụ L24.1-3 là ý 3 của mục 24.1.
 > Ngày lập: 2026-12-16

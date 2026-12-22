@@ -9,7 +9,7 @@ Server phục vụ thư mục này ở `/story-art` và tự gắn ảnh vào t�
 
 | Loại | Khung | Ghi chú |
 |---|---|---|
-| Chân dung | 600 × 800, nền trong suốt | Tâm đầu x = 300, mắt ở y ≈ 330, cằm ở y ≈ 470, vai chạm cạnh dưới. Mọi nhân vật cùng khung để giao diện xếp thẳng hàng. Huy hiệu tên cắt mặt theo toạ độ này |
+| Chân dung | 600 × 800, nền trong suốt | Nửa người, từ đỉnh đầu tới giữa đùi. Tâm đầu x = 300, mắt ở y ≈ 170, cằm ở y ≈ 262, thắt lưng ở y ≈ 600. Mọi nhân vật cùng khung để giao diện xếp thẳng hàng. Huy hiệu tên cắt mặt theo toạ độ này (mobile `FaceBadge`) |
 | Ảnh nền | 1600 × 900 | Giao diện phủ tối 35% dưới cùng (hộp thoại) và dải trên cùng. Chi tiết chính nên nằm ở khoảng 60% phía trên. Không có chữ trong ảnh |
 
 ## Cảm xúc
@@ -26,10 +26,28 @@ Server phục vụ thư mục này ở `/story-art` và tự gắn ảnh vào t�
 | `suy-tu` | `(suy tư)` | Một bên lông mày nhướng, nhìn lên |
 | `met` | `(mệt)` | Mí sụp, quầng thâm |
 
+## Cử chỉ
+
+Mỗi cảm xúc có một cử chỉ tay mặc định (bảng `DEFAULT_GESTURE` trong `scripts/story-art/portraits.js`):
+
+| Cảm xúc | Cử chỉ |
+|---|---|
+| `binh-thuong` | Hai tay buông |
+| `vui` | Giơ ngón cái trước ngực |
+| `cuoi` | Nam: tay gãi sau đầu, tay kia ôm bụng. Nữ: che miệng cười, tay kia ôm bụng |
+| `buon` | Hai tay đan vào nhau phía dưới |
+| `gian` | Một nắm đấm giơ trước ngực, tay kia nắm chặt |
+| `ngac-nhien` | Hai bàn tay giơ lên |
+| `lo-lang` | Hai tay đan trước ngực |
+| `suy-tu` | Chống cằm, tay kia đỡ khuỷu |
+| `met` | Xoa gáy |
+
+Nhân vật có thể đổi cử chỉ riêng (trường `gestures` trong bảng `CAST`). Ví dụ: HLV cầm bảng chiến thuật, Thu Hà chống hông và cầm máy tính bảng, thầy Cường và Lực khoanh tay, ông Bính ôm sổ cái, Bố chắp tay sau lưng, Chị Hoa chống hông. Dáng người (vai, ngực, eo, hông) chọn theo `build`; nhân vật nữ dùng `female`, `woman` hoặc `matron`. Màu quần/váy lấy từ `look.bottom` trong manifest.
+
 ## Thêm nhân vật
 
-1. Thêm một mục vào `characters` trong `manifest.json`: `id` (chữ thường, không dấu, nối bằng `-`), `names` (mọi cách tên đó được viết trước dấu `:` trong truyện), `tone` (màu nhấn) và `look` (ngoại hình, cùng các trường như những nhân vật khác).
-2. `node scripts/generate-story-art.js portraits`. Bộ sinh ảnh có bảng chọn kiểu tóc, khuôn mặt… theo `id` trong `scripts/story-art/portraits.js`; nhân vật mới chưa có trong bảng thì dùng lựa chọn suy ra từ `look`, nên xem lại kết quả.
+1. Thêm một mục vào `characters` trong `manifest.json`: `id` (chữ thường, không dấu, nối bằng `-`), `names` (mọi cách tên đó được viết trước dấu `:` trong truyện), `tone` (màu nhấn) và `look` (ngoại hình, cùng các trường như những nhân vật khác, kể cả `bottom` là quần hoặc váy).
+2. `node scripts/generate-story-art.js portraits`. Bộ sinh ảnh có bảng `CAST` chọn khuôn mặt, kiểu tóc, trang phục, dáng người và cử chỉ theo `id` trong `scripts/story-art/portraits.js`. Nhân vật mới cần thêm một mục vào bảng đó, rồi xem lại kết quả.
 
 ## Thêm bối cảnh
 

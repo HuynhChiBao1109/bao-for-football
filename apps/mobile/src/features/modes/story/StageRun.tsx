@@ -27,14 +27,14 @@ type StageRunProps = {
   error: string;
   onPlay: (stage: StoryStageView) => void;
   onDetail: (stage: StoryStageView) => void;
-  /** The red ticket, so the screen can bring it into view. */
+  /** The cyan ticket, so the screen can bring it into view. */
   ticketRef: RefObject<ComponentRef<typeof View> | null>;
   onTicketLayout: () => void;
 };
 
 /**
  * The stages of a chapter as a run of fixtures: cleared ones read like
- * results, the one to play now is the red ticket, the rest wait below.
+ * results, the one to play now is the cyan ticket, the rest wait below.
  */
 export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, onTicketLayout }: StageRunProps) {
   const current = stageToPlay(chapter);
@@ -82,16 +82,16 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
                 <TicketRule />
                 {stage.objective.length ? (
                   <View style={styles.block}>
-                    <Txt variant="smallStrong" tone="black">
+                    <Txt variant="smallStrong" tone="ink">
                       Mục tiêu (đạt tất cả)
                     </Txt>
-                    <Bullets items={stage.objective} tone="black" />
+                    <Bullets items={stage.objective} tone="ink" />
                   </View>
                 ) : null}
                 <View>
                   <TicketFigure label="Thưởng lần đầu" value={`+${formatMoney(stage.reward)}`} />
                   {gift.length ? (
-                    <Txt variant="small" tone="black">
+                    <Txt variant="small" tone="ink">
                       Kèm {gift.join(' và ')}
                     </Txt>
                   ) : null}
@@ -126,7 +126,7 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
                   Gặp {stage.opponent.name}
                 </Txt>
                 {stage.rewardPlayer ? (
-                  <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'gold'} numberOfLines={1}>
+                  <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'goldInk'} numberOfLines={1}>
                     Thưởng cầu thủ {stage.rewardPlayer.name}
                   </Txt>
                 ) : null}
@@ -138,7 +138,7 @@ export function StageRun({ chapter, busy, error, onPlay, onDetail, ticketRef, on
               ) : (
                 <>
                   {score ? <Txt variant="figure">{score}</Txt> : null}
-                  <Txt variant="micro" tone={status === 'cleared' ? 'ok' : 'redInk'}>
+                  <Txt variant="micro" tone={status === 'cleared' ? 'ok' : status === 'retry' ? 'danger' : 'cyanInk'}>
                     {STATUS_LABEL[status]}
                   </Txt>
                 </>

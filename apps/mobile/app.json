@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "REDLOCK",
-    "slug": "redlock",
+    "name": "B4F",
+    "slug": "b4f-football",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "redlock",
-    "userInterfaceStyle": "dark",
-    "backgroundColor": "#000000",
+    "scheme": "b4f",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#FFFFFF",
     "ios": {
-      "bundleIdentifier": "site.b4f.redlock",
+      "bundleIdentifier": "site.b4f.football",
       "supportsTablet": false,
       "infoPlist": {
         "NSAppTransportSecurity": {
@@ -18,9 +18,9 @@
       }
     },
     "android": {
-      "package": "site.b4f.redlock",
+      "package": "site.b4f.football",
       "adaptiveIcon": {
-        "backgroundColor": "#000000",
+        "backgroundColor": "#10C4EE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -35,9 +35,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#000000",
+          "backgroundColor": "#FFFFFF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120
+          "imageWidth": 200
         }
       ],
       "expo-secure-store",

@@ -2,8 +2,8 @@
 import { EPlayerSkill, SKILL_META } from '@/enums/skill';
 import { BRAND_MARK_SOURCE, skillIconSource, type ImageSource } from '@/lib/referenceImage';
 
-/** Power skills burn red; finesse skills are chalk. */
-export type SkillTone = 'red' | 'chalk';
+/** Power skills burn cyan; finesse skills are white. */
+export type SkillTone = 'cyan' | 'white';
 
 const POWER_SKILLS: ReadonlySet<number> = new Set([
   EPlayerSkill.SHOOT_THUNDER,
@@ -17,14 +17,14 @@ const FINESSE_SKILLS: ReadonlySet<number> = new Set([
   EPlayerSkill.EAGLE_EYE,
 ]);
 
-/** The announcement over the pitch: red for Thunder, Tank and Kaiser, chalk for the rest. */
+/** The announcement over the pitch: cyan for Thunder, Tank and Kaiser, white for the rest. */
 export function skillAnnounceTone(skill: number | null | undefined): SkillTone {
-  return POWER_SKILLS.has(Number(skill)) ? 'red' : 'chalk';
+  return POWER_SKILLS.has(Number(skill)) ? 'cyan' : 'white';
 }
 
-/** The charge on the player and the ball: chalk for Magic, Lightning and Eagle Eye, red for the rest. */
+/** The charge on the player and the ball: white for Magic, Lightning and Eagle Eye, cyan for the rest. */
 export function skillCastTone(skill: number | null | undefined): SkillTone {
-  return FINESSE_SKILLS.has(Number(skill)) ? 'chalk' : 'red';
+  return FINESSE_SKILLS.has(Number(skill)) ? 'white' : 'cyan';
 }
 
 export function skillCode(skill: number) {

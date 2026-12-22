@@ -36,14 +36,14 @@ const SEAMS = Array.from({ length: 5 }, (_, index) => {
   };
 });
 
-/** The six skills that dress the ball: red for power, chalk for finesse. */
+/** The six skills that dress the ball: cyan for power, white for finesse. */
 const GLOW_TONE: Partial<Record<number, SkillTone>> = {
-  [EPlayerSkill.SHOOT_THUNDER]: 'red',
-  [EPlayerSkill.TANK_TACKLE]: 'red',
-  [EPlayerSkill.KAISER_SHOT]: 'red',
-  [EPlayerSkill.DRIBBLE_MAGIC]: 'chalk',
-  [EPlayerSkill.LIGHTNING_DRIBBLE]: 'chalk',
-  [EPlayerSkill.EAGLE_EYE]: 'chalk',
+  [EPlayerSkill.SHOOT_THUNDER]: 'cyan',
+  [EPlayerSkill.TANK_TACKLE]: 'cyan',
+  [EPlayerSkill.KAISER_SHOT]: 'cyan',
+  [EPlayerSkill.DRIBBLE_MAGIC]: 'white',
+  [EPlayerSkill.LIGHTNING_DRIBBLE]: 'white',
+  [EPlayerSkill.EAGLE_EYE]: 'white',
 };
 
 /**
@@ -284,7 +284,7 @@ const ChargeGlow = memo(function ChargeGlow({ size, tone }: { size: number; tone
           width: box,
           height: box,
           borderRadius: box / 2,
-          backgroundColor: tone === 'chalk' ? color.chalk : color.red,
+          backgroundColor: tone === 'white' ? color.white : color.cyan,
           opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.6] }),
           transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1.05] }) }],
         },
@@ -395,7 +395,7 @@ export function Ball({
                 width: size + 5,
                 height: size + 5,
                 borderRadius: (size + 5) / 2,
-                borderColor: ringTone === 'chalk' ? color.chalk : color.red,
+                borderColor: ringTone === 'white' ? color.white : color.cyan,
               },
             ]}
           />

@@ -28,9 +28,9 @@ function DockItem({ icon, label, tut, isFocused, onPress, ...rest }: DockItemPro
       style={styles.item}
     >
       <Tut id={tut} style={styles.itemInner}>
-        {isFocused ? <Slab shape="skew" fill={color.red} style={styles.marker} /> : <View style={styles.marker} />}
-        <Icon name={icon} size={24} tone={isFocused ? 'chalk' : 'smoke'} />
-        <Txt tone={isFocused ? 'chalk' : 'smoke'} style={styles.label} numberOfLines={1}>
+        {isFocused ? <Slab shape="skew" fill={color.cyan} style={styles.marker} /> : <View style={styles.marker} />}
+        <Icon name={icon} size={24} tone={isFocused ? 'ink' : 'smoke'} />
+        <Txt tone={isFocused ? 'ink' : 'smoke'} style={styles.label} numberOfLines={1}>
           {label}
         </Txt>
       </Tut>
@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
     borderTopWidth: 1,
     borderTopColor: color.line,
     alignItems: 'center',

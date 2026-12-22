@@ -14,7 +14,7 @@ import { Platform } from 'react-native';
 import { kv } from './storage';
 
 const PRODUCTION_API = 'https://apifootball.b4f.site';
-const SERVER_OVERRIDE_KEY = 'redlock.server';
+const SERVER_OVERRIDE_KEY = 'b4f.server';
 
 function trimSlash(url: string) {
   return url.trim().replace(/\/+$/, '');

@@ -204,11 +204,11 @@ const styles = StyleSheet.create({
   panel: {
     width: '100%',
     maxWidth: MAX_WIDTH,
-    backgroundColor: color.coal,
+    backgroundColor: color.paper,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     borderTopWidth: 3,
-    borderTopColor: color.red,
+    borderTopColor: color.cyan,
   },
   header: {
     flexDirection: 'row',
@@ -226,10 +226,10 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: color.coal,
+    backgroundColor: color.paper,
     borderRadius: radius.md,
     borderLeftWidth: 4,
-    borderLeftColor: color.red,
+    borderLeftColor: color.cyan,
     padding: space.xl,
     gap: space.md,
   },

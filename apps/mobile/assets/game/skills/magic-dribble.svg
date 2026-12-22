@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Magic Dribble">
-  <rect width="128" height="128" rx="18" fill="#120a0b"/>
-  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#e10a23" stroke-opacity=".55" stroke-width="2"/>
-  <path d="M24 98c10-30 40-34 46-14s30 16 34-14S76 24 52 40" fill="none" stroke="#e10a23" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 12"/>
-  <path d="M44 34l10 5-8 8" fill="none" stroke="#e10a23" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="24" cy="98" r="14" fill="#f4f4f2"/>
-  <path d="M24 90l-6 4 2 7h8l2-7z" fill="#000"/>
+  <rect width="128" height="128" rx="18" fill="#0A2533"/>
+  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#10C4EE" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M24 98c10-30 40-34 46-14s30 16 34-14S76 24 52 40" fill="none" stroke="#10C4EE" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 12"/>
+  <path d="M44 34l10 5-8 8" fill="none" stroke="#10C4EE" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="24" cy="98" r="14" fill="#FFFFFF"/>
+  <path d="M24 90l-6 4 2 7h8l2-7z" fill="#051821"/>
 </svg>

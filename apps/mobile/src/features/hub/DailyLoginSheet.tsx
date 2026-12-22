@@ -28,18 +28,19 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
   const detail = isPlayer
     ? `Cầu thủ huyền thoại, ${String(reward.player?.position ?? 'CF').toUpperCase()}`
     : 'Tiền thưởng';
-  const ink = today ? 'black' : claimed ? 'ash' : 'chalk';
+  // Ink on the cyan plane of today and on the white rows still to come.
+  const ink = claimed ? 'ash' : 'ink';
 
   const body = (
     <View style={styles.dayRow}>
-      <Txt variant="h2" tone={today ? 'black' : claimed ? 'smoke' : 'chalk'} style={styles.dayNumber}>
+      <Txt variant="h2" tone={claimed ? 'smoke' : 'ink'} style={styles.dayNumber}>
         {reward.day}
       </Txt>
       <View style={styles.dayText}>
         <Txt variant="title" tone={ink} numberOfLines={1}>
           {name}
         </Txt>
-        <Txt variant="small" tone={today ? 'black' : 'ash'}>
+        <Txt variant="small" tone={today ? 'ink' : 'ash'}>
           {detail}
         </Txt>
         {isPlayer && !today ? <PlayerStyleBadge style={reward.player?.playStyle} compact /> : null}
@@ -47,7 +48,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
       {claimed ? (
         <Icon name="check-bold" size={20} tone="ok" />
       ) : today ? (
-        <Txt variant="smallStrong" tone="black">
+        <Txt variant="smallStrong" tone="ink">
           Hôm nay
         </Txt>
       ) : (
@@ -63,7 +64,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
         accessibilityLabel={`Ngày ${reward.day}: ${name}. ${claimed ? 'Đã nhận' : today ? 'Nhận được hôm nay' : 'Chưa mở'}`}
       >
         {today ? (
-          <Slab shape="leanRight" fill={color.red}>
+          <Slab shape="leanRight" fill={color.cyan}>
             {body}
           </Slab>
         ) : (

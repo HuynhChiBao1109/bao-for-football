@@ -104,11 +104,12 @@ function SpeakerBadge({
 
 /**
  * logic.md 1.8 S14: the speaker's face in the badge: the portrait (600 × 800,
- * eyes at y ≈ 330) zoomed on the head and clipped to the badge.
+ * thigh-up, head centre x = 300, eyes at y ≈ 170) zoomed on the head and
+ * clipped to the badge.
  */
 function FaceBadge({ name, source, size }: { name: string; source: ImageSource; size: number }) {
   const tone = BADGE_TONES[speakerTone(name) % BADGE_TONES.length];
-  const width = size * 2.3;
+  const width = size * 3.5;
   const height = (width * 4) / 3;
   return (
     <View
@@ -117,7 +118,7 @@ function FaceBadge({ name, source, size }: { name: string; source: ImageSource; 
       <Image
         source={source}
         contentFit="contain"
-        style={{ position: 'absolute', width, height, left: (size - width) / 2, top: (size - height) * 0.37 }}
+        style={{ position: 'absolute', width, height, left: (size - width) / 2, top: (size - height) * 0.14 }}
       />
     </View>
   );
@@ -521,8 +522,8 @@ const styles = StyleSheet.create({
   // After its card, the scene stays as a quiet title above the lines.
   backdrop: { flex: 1, paddingHorizontal: space.xl, paddingTop: space.xl, gap: space.sm },
   marker: { width: 34, height: 5 },
-  // S14: stands on the panel; the panel covers the waist.
-  portraitArt: { position: 'absolute', left: 0, right: 0, bottom: -24, height: '96%' },
+  // S14: the portraits are thigh-up; the panel covers them from about the hips down, so hands at the waist still show.
+  portraitArt: { position: 'absolute', left: 0, right: 0, bottom: '-18%', height: '118%' },
   panel: {
     backgroundColor: color.coal,
     borderTopWidth: 3,

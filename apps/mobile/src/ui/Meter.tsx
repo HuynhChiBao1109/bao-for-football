@@ -4,7 +4,7 @@ import { color, type ColorName } from '@/theme';
 /** A flat progress bar. value is 0 to 1. */
 export function Meter({
   value,
-  tone = 'red',
+  tone = 'cyan',
   track = 'line',
   height = 6,
 }: {

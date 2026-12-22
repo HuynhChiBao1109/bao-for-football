@@ -14,7 +14,7 @@ export const ONBOARDING_TITLE = 'Tiến đến đỉnh cao';
 
 /** Before the play. */
 export const OPENING_SCRIPT = `
-[Cảnh: Trận chung kết Siêu cúp REDLOCK – đường hầm sân vận động, giờ nghỉ giữa hiệp]
+[Cảnh: Trận chung kết Siêu cúp B4F – đường hầm sân vận động, giờ nghỉ giữa hiệp]
 Có những trận đấu mà cả thế giới nín thở để xem.
 **Isagi Yoichi:** Còn bốn mươi lăm phút. Cậu vẫn muốn một mình giải quyết tất cả à, Loki?
 **Loki:** Tôi chỉ cần một đường chuyền. Phần còn lại, cứ để tôi.
@@ -63,7 +63,7 @@ export const CLOSING_FINAL_LABEL = 'Tạo đội của bạn';
 
 /** The scripted play: scoreboard, captions and the people on the pitch. */
 export const ONBOARDING_MATCH = {
-  homeTeam: 'REDLOCK',
+  homeTeam: 'B4F',
   awayTeam: 'Bức Tường Thép',
   /** Score before the last attack; the play adds one home goal. */
   homeScore: 2,
@@ -79,8 +79,8 @@ export const ONBOARDING_MATCH = {
     dribble: 'Lightning Dribble! Loki vượt qua Brask, đối mặt thủ môn.',
     grip: 'Oren Kastell – Iron Grip! Hai cánh tay phủ kín khung thành.',
     shot: 'Loki – Thunder Shot!',
-    celebration: 'VÀO! Cú sút đập tan Iron Grip. REDLOCK 3–2!',
-    end: 'Hết giờ. REDLOCK thắng 3–2.',
+    celebration: 'VÀO! Cú sút đập tan Iron Grip. B4F 3–2!',
+    end: 'Hết giờ. B4F thắng 3–2.',
   },
   goalLabel: 'Loki · Thunder Shot',
   continueLabel: 'Nhấn để tiếp tục',

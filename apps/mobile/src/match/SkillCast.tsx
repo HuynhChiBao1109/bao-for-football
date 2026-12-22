@@ -58,7 +58,7 @@ const TANK_SHIELD = hexagon(30);
 const SPARK = 'M0,-31 L2,-27 L6,-25 L2,-23 L0,-19 L-2,-23 L-6,-25 L-2,-27 Z';
 
 function ink(tone: SkillTone) {
-  return tone === 'chalk' ? color.chalk : color.red;
+  return tone === 'white' ? color.white : color.cyan;
 }
 
 /** A drawing in the aura's own units (100 across, centred on the player). */

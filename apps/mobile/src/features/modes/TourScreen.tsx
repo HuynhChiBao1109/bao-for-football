@@ -15,7 +15,7 @@ import { useRunScroll } from './useRunScroll';
 /**
  * logic.md 1.7: friendly tour by country. The countries are the legs of the
  * trip, one under the other (they open one after another); the leg you are on
- * is open and shows its teams, with the team to play now as the red ticket.
+ * is open and shows its teams, with the team to play now as the cyan ticket.
  */
 export function TourScreen() {
   const router = useRouter();

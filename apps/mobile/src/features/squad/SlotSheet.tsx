@@ -98,7 +98,7 @@ export function SlotSheet({
             <Button label="Bỏ ra dự bị" variant="quiet" onPress={onRemove} />
             <Button
               label="Chi tiết"
-              variant="light"
+              variant="dark"
               full
               style={styles.footerMain}
               accessibilityLabel={`Chi tiết ${card.name}`}
@@ -136,7 +136,7 @@ export function SlotSheet({
                   pressed && !active ? styles.pressed : null,
                 ]}
               >
-                <Txt variant="figure" tone={active ? 'chalk' : 'ash'}>
+                <Txt variant="figure" tone={active ? 'ink' : 'ash'}>
                   {role}
                 </Txt>
               </Pressable>
@@ -196,16 +196,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.slate,
+    backgroundColor: color.fog,
     borderRadius: radius.sm,
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  chipActive: { backgroundColor: color.redDeep, borderBottomColor: color.red },
+  chipActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
   pressed: { opacity: 0.6 },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   nudgeLabel: { flex: 1 },
-  nudgeButton: { backgroundColor: color.slate, borderRadius: radius.sm },
+  nudgeButton: { backgroundColor: color.fog, borderRadius: radius.sm },
   nudgeValue: { width: 56 },
   footer: { flexDirection: 'row', gap: space.md },
   footerMain: { flex: 1 },

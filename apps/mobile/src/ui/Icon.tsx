@@ -4,6 +4,6 @@ import { color, type ColorName } from '@/theme';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
 
-export function Icon({ name, size = 22, tone = 'chalk' }: { name: IconName; size?: number; tone?: ColorName }) {
+export function Icon({ name, size = 22, tone = 'ink' }: { name: IconName; size?: number; tone?: ColorName }) {
   return <MaterialCommunityIcons name={name} size={size} color={color[tone]} />;
 }

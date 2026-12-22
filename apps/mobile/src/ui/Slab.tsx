@@ -4,7 +4,7 @@ import Svg, { Polygon } from 'react-native-svg';
 import { LEAN } from '@/theme';
 
 /**
- * A flat plane cut at the lean of the club mark. This is the one shape the
+ * A flat plane cut at the lean of the mark. This is the one shape the
  * app uses for emphasis: buttons, tags, the matchday panel.
  *
  * skew       both sides lean (a raised card)

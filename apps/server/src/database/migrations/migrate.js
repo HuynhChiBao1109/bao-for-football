@@ -1338,10 +1338,10 @@ function normalizeSpecialGacha(value, player) {
     createSlug(`${player.name}-special`, "special-banner");
   const bannerName =
     String(value.bannerName || value.name || "").trim() || `${player.name} Special Banner`;
-  const imageText = encodeURIComponent(`${player.name} REDLOCK`).replace(/%20/g, "+");
+  const imageText = encodeURIComponent(`${player.name} B4F`).replace(/%20/g, "+");
   const bannerImageUrl =
     String(value.bannerImageUrl || value.imageUrl || value.image || "").trim() ||
-    `https://dummyimage.com/1200x520/120407/ff2e4a.png&text=${imageText}`;
+    `https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=${imageText}`;
   const status = toInt(value.status, 1) === 0 ? 0 : 1;
 
   return {

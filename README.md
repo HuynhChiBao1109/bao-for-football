@@ -1,15 +1,25 @@
 <div align="center">
 
-<img src="apps/web/public/app/redlock-mark.svg" alt="REDLOCK" width="96" />
+<img src="apps/mobile/assets/brand/b4f-mark.svg" alt="B4F" width="168" />
 
-# REDLOCK
+# Bao For Football
 
-Game quản lý bóng đá trực tuyến: bạn lập câu lạc bộ, xếp đội hình, chọn chiến thuật,
+**B4F** là game quản lý bóng đá trực tuyến: bạn lập câu lạc bộ, xếp đội hình, chọn chiến thuật,
 rồi xem trận đấu 11 đấu 11 diễn ra trực tiếp.
 
-[Chơi bản web](https://football.b4f.site)
-
 </div>
+
+## Tên và nhận diện
+
+Tên đầy đủ là Bao For Football, tên ngắn là **B4F** (số 4 đọc là "for"). Trong ứng dụng, trên
+biểu tượng và trong tài liệu đều dùng tên ngắn.
+
+| | |
+| --- | --- |
+| Màu chủ đạo | Cyan `#10C4EE` trên nền trắng `#FFFFFF`, chữ xanh mực `#0A2533` |
+| Logo | Chữ B4F trên một mảng cyan nghiêng theo nét chữ, số 4 màu trắng |
+| Tệp logo | [apps/mobile/assets/brand](apps/mobile/assets/brand) (SVG gốc), `apps/mobile/assets/images` (PNG cho biểu tượng ứng dụng) |
+| Bảng màu đầy đủ | [apps/mobile/src/theme/index.ts](apps/mobile/src/theme/index.ts), cách dùng ở [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) |
 
 ## Trò chơi
 
@@ -30,7 +40,7 @@ thuật giữa trận có tác dụng từ nhịp kế tiếp.
 | Shop | Chơi được | Mua thẻ huấn luyện bằng ngân sách đội |
 | Điểm danh 7 ngày | Chơi được | Quà mỗi ngày, ngày 1 và ngày 7 là cầu thủ đặc biệt |
 | PvP | Chưa làm | Mới có màn hình "đang cập nhật" |
-| Sân tập | Chưa mở | Máy chủ và web đã có mã, chưa có lối vào |
+| Sân tập | Chưa mở | Máy chủ đã có mã, ứng dụng chưa có lối vào |
 | Giải đấu, vô địch | Chưa làm | |
 
 Luật chi tiết của từng phần nằm ở [logic.md](logic.md), mục 1.
@@ -40,38 +50,32 @@ Luật chi tiết của từng phần nằm ở [logic.md](logic.md), mục 1.
 ```
 apps/
   server/    API, engine mô phỏng trận đấu, Socket.IO (NestJS)
-  web/       bản web (React, Vite)
-  mobile/    bản di động (Expo, React Native)
+  mobile/    ứng dụng di động (Expo, React Native)
 story/       nội dung và ảnh của chế độ Story, máy chủ đọc trực tiếp
 scripts/     sinh dữ liệu, sinh ảnh, khởi động Docker
-deployments/ docker-compose cho MySQL, Redis, API và web
+deployments/ docker-compose cho MySQL, Redis và API
 ```
 
-Ba ứng dụng độc lập, mỗi thư mục có `package.json` riêng. Không có workspace ở gốc, nên cài và chạy
+Hai ứng dụng độc lập, mỗi thư mục có `package.json` riêng. Không có workspace ở gốc, nên cài và chạy
 lệnh trong từng thư mục.
 
 | Ứng dụng | Công nghệ chính |
 | --- | --- |
 | `apps/server` | NestJS 10, TypeORM, MySQL 8, Redis, Socket.IO (gói tin MessagePack), Swagger |
-| `apps/web` | React 19, Vite, Tailwind CSS, TanStack Query, React Router |
 | `apps/mobile` | Expo SDK 58, React Native, expo-router, TanStack Query |
 
-Web và mobile là hai giao diện của cùng một máy chủ. Web là bản gốc về tính năng và luật chơi;
-mobile dùng lại kiểu dữ liệu, hook và lời gọi API của web, chỉ khác phần hiển thị.
+Bản web trước đây (`apps/web`) không còn trong kho. Kiểu dữ liệu, hook và lời gọi API của nó nằm
+lại trong `apps/mobile/src`, nên [logic.md](logic.md) và [ui.md](ui.md) vẫn còn nhắc tới đường dẫn `apps/web`.
 
 ## Chạy trên máy
 
 Cần Node.js 22 trở lên, MySQL 8 và Redis 7. Hai dịch vụ sau có sẵn trong docker-compose.
 
-**1. Biến môi trường.** Chép `.env.example` ở gốc thành `.env` rồi sửa cho máy của bạn. Máy chủ và
-web cùng đọc tệp này; web đọc `apps/web/.env` trước nếu có.
+**1. Biến môi trường.** Chép `.env.example` ở gốc thành `.env` rồi sửa cho máy của bạn.
 
 ```bash
 cp .env.example .env
 ```
-
-Tệp mẫu trỏ web về máy chủ chính thức. Để chạy với máy chủ trên máy mình, đặt
-`VITE_API_BASE_URL` và `VITE_SOCKET_BASE_URL` thành `http://localhost:<HOST_PORT>`.
 
 **2. MySQL và Redis.**
 
@@ -100,17 +104,7 @@ npm run migrate         # nạp quốc gia, giải đấu, câu lạc bộ, cầ
 `npm run migrate` cũng tạo một tài khoản quản trị mặc định (xem `migrateAdminUser` trong
 `apps/server/src/database/migrations/migrate.js`). Đổi mật khẩu của nó trước khi đưa lên môi trường thật.
 
-**5. Web.**
-
-```bash
-cd apps/web
-npm install
-npm run dev
-```
-
-Vite in địa chỉ ra cửa sổ lệnh, mặc định là `http://localhost:5173`.
-
-**6. Mobile.** Đặt `EXPO_PUBLIC_API_BASE_URL` trong `apps/mobile/.env.local` trỏ về máy chủ, rồi:
+**5. Ứng dụng.** Đặt `EXPO_PUBLIC_API_BASE_URL` trong `apps/mobile/.env.local` trỏ về máy chủ, rồi:
 
 ```bash
 cd apps/mobile
@@ -130,12 +124,9 @@ Chi tiết ở [apps/mobile/README.md](apps/mobile/README.md).
 | | `node --test test/*.test.js` | Mọi bài kiểm tra, gồm cả Story và Du đấu |
 | | `npm run sim:batch` | Mô phỏng 200 trận rồi so với số liệu gốc |
 | | `npm run sim:baseline` | Ghi lại số liệu gốc sau một thay đổi có chủ đích |
-| `apps/web` | `npm run dev` | Chạy web ở chế độ phát triển |
-| | `npm run build` | Kiểm tra kiểu rồi đóng gói |
-| | `npm run lint` | Soát lỗi mã |
 | `apps/mobile` | `npx expo start` | Chạy ứng dụng |
 | | `npm run typecheck`, `npm run lint` | Kiểm tra kiểu, soát lỗi mã |
-| | `npm run sync-assets` | Chép lại ảnh từ `apps/web/public` sau khi web đổi ảnh |
+| | `npm run sync-assets` | Ghi lại bảng ảnh sau khi thêm, bớt ảnh trong `assets/game` |
 
 ## Sửa engine trận đấu
 
@@ -160,11 +151,11 @@ khi tệp đổi, nên sửa truyện không cần đóng gói lại. Cách vi�
 | [logic.md](logic.md) | Mã đang làm gì: chế độ chơi, sân, bóng, cầu thủ, chiến thuật, kỹ năng, AI di chuyển, máy chủ, hiển thị. Có mục "Vấn đề đã biết" |
 | [plan.md](plan.md) | Kế hoạch phát triển engine theo từng giai đoạn |
 | [scenarios.md](scenarios.md) | Danh mục tình huống trên sân và quyết định mong đợi, dùng làm đề bài cho bài kiểm tra |
-| [ui.md](ui.md) | Hệ thống giao diện của bản web |
+| [ui.md](ui.md) | Hệ thống giao diện của bản web cũ (đỏ và đen), giữ lại để tham khảo |
 | [issue.md](issue.md) | Ghi chú các vấn đề gặp khi chơi thử |
 | [story/README.md](story/README.md) | Cách viết chương, màn, hội thoại và thêm ảnh cho Story |
-| [apps/mobile/README.md](apps/mobile/README.md) | Cách chạy bản di động và điểm khác với web |
-| [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) | Cấu trúc mã và quy ước thiết kế của bản di động |
+| [apps/mobile/README.md](apps/mobile/README.md) | Cách chạy ứng dụng di động |
+| [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) | Cấu trúc mã và quy ước thiết kế của ứng dụng di động |
 
 ## Biến môi trường
 
@@ -178,22 +169,26 @@ khi tệp đổi, nên sửa truyện không cần đóng gói lại. Cách vi�
 | `MATCH_SNAPSHOT_DEBUG` | Máy chủ | `true` thì gửi cả dữ liệu gỡ lỗi của AI trong mỗi khung hình trận đấu |
 | `DB_DROP_UNMAPPED_TABLES` | Máy chủ | `true` thì khi khởi động sẽ xoá mọi bảng không còn entity. Để `false` trừ khi cố ý dọn bảng |
 | `STORY_FILE`, `STORY_ART_DIR` | Máy chủ | Đổi nơi đọc truyện và ảnh Story. Bỏ trống thì dùng thư mục `story/` |
-| `VITE_API_BASE_URL`, `VITE_SOCKET_BASE_URL`, `VITE_SOCKET_PATH` | Web | Địa chỉ API và Socket.IO |
-| `VITE_SOCKET_WIRE_FORMAT` | Web | Phải giống `SOCKET_WIRE_FORMAT` của máy chủ |
 | `EXPO_PUBLIC_API_BASE_URL` | Mobile | Địa chỉ API. Bỏ trống thì dùng máy chủ chính thức |
 | `EXPO_PUBLIC_SOCKET_WIRE_FORMAT` | Mobile | Phải giống `SOCKET_WIRE_FORMAT` của máy chủ |
 
+Các biến `VITE_*` trong `.env.example` là của bản web cũ.
+
 ## Triển khai
 
-Bản chạy thật gồm bốn dịch vụ trong [deployments/docker/docker-compose.yml](deployments/docker/docker-compose.yml):
-MySQL, Redis, API (cổng 3001) và web (cổng 3000). Thư mục `story/` được gắn vào API ở chế độ chỉ
-đọc, nên sửa truyện hay ảnh không cần đóng gói lại image.
+[deployments/docker/docker-compose.yml](deployments/docker/docker-compose.yml) khai báo MySQL, Redis
+và API (cổng 3001). Thư mục `story/` được gắn vào API ở chế độ chỉ đọc, nên sửa truyện hay ảnh không
+cần đóng gói lại image.
 
 ```bash
 sh scripts/start-docker.sh
 ```
 
-Script này khởi động MySQL, chờ nó sẵn sàng, tạo cơ sở dữ liệu nếu chưa có, rồi đóng gói và chạy cả
-bốn dịch vụ. Nó đọc `.env` ở gốc nếu có. [Jenkinsfile](Jenkinsfile) kéo nhánh `master` rồi chạy đúng script này.
+Script này khởi động MySQL, chờ nó sẵn sàng, tạo cơ sở dữ liệu nếu chưa có, rồi đóng gói và chạy mọi
+dịch vụ trong tệp compose. Nó đọc `.env` ở gốc nếu có. [Jenkinsfile](Jenkinsfile) kéo nhánh `master`
+rồi chạy đúng script này.
 
-Bản web chính thức ở [football.b4f.site](https://football.b4f.site), API ở `apifootball.b4f.site`.
+> Tệp compose còn khai báo dịch vụ `frontend` đóng gói từ `apps/web`. Thư mục đó không còn trong
+> kho, nên phải gỡ dịch vụ `frontend` khỏi tệp compose trước, nếu không bước đóng gói sẽ dừng ở đó.
+
+API chính thức ở `apifootball.b4f.site`. Ứng dụng di động trỏ về đó khi không đặt `EXPO_PUBLIC_API_BASE_URL`.

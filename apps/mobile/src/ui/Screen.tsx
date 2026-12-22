@@ -22,7 +22,7 @@ type ScreenProps = {
   background?: string;
 };
 
-/** Black page, safe-area aware, never wider than a phone. */
+/** White page, safe-area aware, never wider than a phone. */
 export function Screen({ children, header, footer, scroll = true, dock, bleed, contentStyle, background }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
@@ -32,7 +32,7 @@ export function Screen({ children, header, footer, scroll = true, dock, bleed, c
 
   return (
     <TutFocusContext.Provider value={focused}>
-      <View style={[styles.page, { backgroundColor: background ?? color.black, paddingTop: insets.top }]}>
+      <View style={[styles.page, { backgroundColor: background ?? color.paper, paddingTop: insets.top }]}>
         <View style={styles.column}>
           {header}
           {scroll ? (
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
     borderTopWidth: 1,
     borderTopColor: color.line,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
   },
   header: {
     flexDirection: 'row',

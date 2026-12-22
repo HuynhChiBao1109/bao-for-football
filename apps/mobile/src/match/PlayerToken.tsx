@@ -20,17 +20,17 @@ type KeeperAction = 'dive' | 'catch' | 'hold';
 type DiveDirection = 'left' | 'right' | 'center';
 type Pose = 'none' | 'celebrate' | 'slide' | 'dive-left' | 'dive-right' | 'dive-center';
 
-/** Skills whose user wears a ring while it lasts: chalk for finesse, red for power. */
+/** Skills whose user wears a ring while it lasts: white for finesse, cyan for power. */
 const RING_TONE: Partial<Record<number, SkillTone>> = {
-  [EPlayerSkill.DRIBBLE_MAGIC]: 'chalk',
-  [EPlayerSkill.LIGHTNING_DRIBBLE]: 'chalk',
-  [EPlayerSkill.EAGLE_EYE]: 'chalk',
-  [EPlayerSkill.TANK_TACKLE]: 'red',
-  [EPlayerSkill.KAISER_SHOT]: 'red',
+  [EPlayerSkill.DRIBBLE_MAGIC]: 'white',
+  [EPlayerSkill.LIGHTNING_DRIBBLE]: 'white',
+  [EPlayerSkill.EAGLE_EYE]: 'white',
+  [EPlayerSkill.TANK_TACKLE]: 'cyan',
+  [EPlayerSkill.KAISER_SHOT]: 'cyan',
 };
 
-/** A full rage bar wraps the player in the skill's colour: chalk for finesse, red for the rest. */
-const READY_CHALK: ReadonlySet<number> = new Set([
+/** A full rage bar wraps the player in the skill's colour: white for finesse, cyan for the rest. */
+const READY_WHITE: ReadonlySet<number> = new Set([
   EPlayerSkill.DRIBBLE_MAGIC,
   EPlayerSkill.LIGHTNING_DRIBBLE,
   EPlayerSkill.EAGLE_EYE,
@@ -46,7 +46,7 @@ const ReadyAura = memo(function ReadyAura({ size, tone }: { size: number; tone: 
   const box = size * 1.68;
   const radius = box / 2 - 2;
   const around = 2 * Math.PI * radius;
-  const ink = tone === 'chalk' ? color.chalk : color.red;
+  const ink = tone === 'white' ? color.white : color.cyan;
 
   return (
     <View style={[styles.centered, { width: box, height: box, left: (size - box) / 2, top: (size - box) / 2 }]}>
@@ -101,7 +101,7 @@ const SlideDust = memo(function SlideDust({ size }: { size: number }) {
             height: size + 10,
             borderRadius: size / 2 + 5,
             borderWidth: 1,
-            borderColor: color.chalk,
+            borderColor: color.white,
             opacity: run.interpolate({ inputRange: [0, 0.42, 1], outputRange: [0, 0.9, 0] }),
             transform: [{ scale: run.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1.45] }) }],
           },
@@ -126,7 +126,7 @@ const CatchPulse = memo(function CatchPulse({ size }: { size: number }) {
           height: size + 12,
           borderRadius: size / 2 + 6,
           borderWidth: 2,
-          borderColor: color.chalk,
+          borderColor: color.white,
           opacity: run.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 1, 0.28] }),
           transform: [{ scale: run.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0.75, 1.08, 1.18] }) }],
         },
@@ -187,7 +187,7 @@ const TokenBody = memo(function TokenBody({
   diveDelayMs,
 }: TokenBodyProps) {
   const away = side === 'away';
-  const team = away ? color.chalk : color.red;
+  const team = away ? color.ink : color.cyan;
   const bars = useMemo(
     () =>
       charges
@@ -290,7 +290,7 @@ const TokenBody = memo(function TokenBody({
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={{ width: size, height: size }}>
-      {readySkill ? <ReadyAura size={size} tone={READY_CHALK.has(readySkill) ? 'chalk' : 'red'} /> : null}
+      {readySkill ? <ReadyAura size={size} tone={READY_WHITE.has(readySkill) ? 'white' : 'cyan'} /> : null}
       {slide ? <SlideDust size={size} /> : null}
 
       {hasBall ? (
@@ -304,7 +304,7 @@ const TokenBody = memo(function TokenBody({
               height: size + 10,
               borderRadius: size / 2 + 5,
               borderWidth: 1.5,
-              borderColor: color.chalk,
+              borderColor: color.white,
             },
           ]}
         />
@@ -320,7 +320,7 @@ const TokenBody = memo(function TokenBody({
               height: size + 8,
               borderRadius: size / 2 + 4,
               borderWidth: holding ? 2 : 1,
-              borderColor: color.chalk,
+              borderColor: color.white,
             },
           ]}
         />
@@ -334,22 +334,26 @@ const TokenBody = memo(function TokenBody({
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: keeper ? color.black : team,
+            // The keeper wears the other kit: a white shirt ringed in his team's colour.
+            backgroundColor: keeper ? color.white : team,
             borderWidth: casting || ringTone ? 2 : keeper ? 2 : 1,
+            // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the other's figures.
             borderColor: casting
-              ? color[castTone === 'chalk' ? 'chalk' : 'red']
+              ? color[castTone]
               : ringTone
-                ? color[ringTone === 'chalk' ? 'chalk' : 'redInk']
+                ? color[ringTone]
                 : keeper
                   ? team
-                  : color.black,
+                  : away
+                    ? color.white
+                    : color.ink,
           },
           poseTransform ? { transform: poseTransform } : null,
         ]}
       >
         <Txt
           variant="figureSm"
-          tone={keeper ? (away ? 'chalk' : 'redInk') : 'black'}
+          tone={keeper ? (away ? 'ink' : 'cyanInk') : away ? 'white' : 'ink'}
           numberOfLines={1}
           style={{ fontSize: size * 0.56, lineHeight: size * 0.68 }}
         >
@@ -362,7 +366,7 @@ const TokenBody = memo(function TokenBody({
           accessibilityLabel={skillName(activeSkill) ?? 'Kỹ năng'}
           style={[styles.skillBadge, { right: -size * 0.3, top: -size * 0.24, minWidth: size * 0.66, height: size * 0.5 }]}
         >
-          <Txt variant="micro" tone="black" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
+          <Txt variant="micro" tone="ink" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
             {skillCode(activeSkill)}
           </Txt>
         </View>
@@ -377,7 +381,9 @@ const TokenBody = memo(function TokenBody({
               top: -size * 0.16,
               width: size * 0.3,
               height: size * 0.44,
-              backgroundColor: card === 'red' ? color.red : color.gold,
+              backgroundColor: card === 'red' ? color.danger : color.gold,
+              // The red card is as dark as the grass, so its edge is white; the yellow one takes ink.
+              borderColor: card === 'red' ? color.white : color.ink,
             },
           ]}
         />
@@ -391,8 +397,8 @@ const TokenBody = memo(function TokenBody({
                 style={{
                   width: `${stamina}%`,
                   height: barHeight,
-                  // Fresh, tiring, spent: the colour drains with the legs.
-                  backgroundColor: stamina < 40 ? color.ash : stamina < 60 ? color.chalk : color.ok,
+                  // Fresh, tiring, spent: the light drains with the legs.
+                  backgroundColor: stamina < 40 ? color.smoke : stamina < 60 ? color.frost : color.white,
                 }}
               />
             </View>
@@ -403,7 +409,7 @@ const TokenBody = memo(function TokenBody({
                 style={{
                   width: `${item.charge}%`,
                   height: barHeight,
-                  backgroundColor: item.charge >= 100 ? color.redInk : color.red,
+                  backgroundColor: item.charge >= 100 ? color.cyan : color.cyanDown,
                 }}
               />
             </View>
@@ -418,7 +424,7 @@ const TokenBody = memo(function TokenBody({
             {
               left: size / 2 - 4,
               bottom: size + barsLift + barsHeight + 2,
-              borderTopColor: hasBall ? color.chalk : color.ash,
+              borderTopColor: hasBall ? color.white : color.frost,
             },
           ]}
         />
@@ -427,7 +433,7 @@ const TokenBody = memo(function TokenBody({
       {named ? (
         <View style={[styles.nameRow, { top: size + 3, left: size / 2 - NAME_WIDTH / 2 }]}>
           <View style={[styles.nameTag, hasBall ? styles.nameTagBall : null]}>
-            <Txt variant="micro" tone={hasBall ? 'black' : 'chalk'} numberOfLines={1}>
+            <Txt variant="micro" tone={hasBall ? 'ink' : 'white'} numberOfLines={1}>
               {getPlayerDisplayName(fullName)}
             </Txt>
           </View>
@@ -554,7 +560,7 @@ const styles = StyleSheet.create({
   auraGlow: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0.22 },
   ring: { position: 'absolute', pointerEvents: 'none' },
   ringQuiet: { opacity: 0.7 },
-  dust: { position: 'absolute', backgroundColor: color.chalk, pointerEvents: 'none' },
+  dust: { position: 'absolute', backgroundColor: color.white, pointerEvents: 'none' },
   shirt: { alignItems: 'center', justifyContent: 'center' },
   skillBadge: {
     position: 'absolute',
@@ -562,13 +568,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 2,
     borderRadius: 2,
-    backgroundColor: color.red,
+    backgroundColor: color.cyan,
     borderWidth: 1,
-    borderColor: color.black,
+    borderColor: color.ink,
   },
-  card: { position: 'absolute', borderRadius: 1, borderWidth: 1, borderColor: color.black },
-  bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.black },
-  barTrack: { backgroundColor: color.line, overflow: 'hidden' },
+  card: { position: 'absolute', borderRadius: 1, borderWidth: 1 },
+  // A dark gauge with light fills: on the grass a light track would read as full.
+  bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.ink },
+  barTrack: { backgroundColor: color.inkDown, overflow: 'hidden' },
   caret: {
     position: 'absolute',
     width: 0,
@@ -580,6 +587,6 @@ const styles = StyleSheet.create({
     borderRightColor: 'transparent',
   },
   nameRow: { position: 'absolute', width: NAME_WIDTH, alignItems: 'center', pointerEvents: 'none' },
-  nameTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 2, backgroundColor: color.black },
-  nameTagBall: { backgroundColor: color.chalk },
+  nameTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 2, backgroundColor: color.ink },
+  nameTagBall: { backgroundColor: color.white },
 });

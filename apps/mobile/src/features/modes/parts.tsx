@@ -1,6 +1,6 @@
 /**
  * Shared by the Story and Du đấu screens: both are a run of fixtures. Played
- * ones read like results, the one you can play now is the red ticket, the
+ * ones read like results, the one you can play now is the cyan ticket, the
  * rest wait below it.
  */
 import { Fragment, type ReactNode } from 'react';
@@ -70,7 +70,7 @@ export function RunRow({ number, title, sub, right, dim, first, last, flush, onP
       </View>
       <View style={[styles.rowMain, last || flush ? null : styles.rowDivider]}>
         <View style={styles.rowText}>
-          <Txt variant="title" tone={dim ? 'smoke' : 'chalk'} numberOfLines={2}>
+          <Txt variant="title" tone={dim ? 'smoke' : 'ink'} numberOfLines={2}>
             {title}
           </Txt>
           {sub}
@@ -108,7 +108,7 @@ type TicketProps = {
   title: string;
   /** Facts under the title: the opponent, the strength, the last score. */
   facts: string[];
-  /** Printed under the rule in black: objectives, reward. */
+  /** Printed under the rule in ink: objectives, reward. */
   children?: ReactNode;
   /** The play button. */
   action: ReactNode;
@@ -117,25 +117,25 @@ type TicketProps = {
   onDetail?: () => void;
 };
 
-/** The fixture you can play now: the one red plane of the screen. */
+/** The fixture you can play now: the one cyan plane of the screen. */
 export function Ticket({ number, title, facts, children, action, detailLabel, onDetail }: TicketProps) {
   return (
     <Slab
       shape="drop"
       drop={TICKET_DROP}
-      fill={color.red}
+      fill={color.cyan}
       style={[styles.ticket, onDetail ? styles.ticketLinked : styles.ticketPlain]}
     >
       <View style={styles.ticketHead}>
-        <Txt variant="hero" tone="black" style={styles.ticketNumber}>
+        <Txt variant="hero" tone="ink" style={styles.ticketNumber}>
           {number}
         </Txt>
         <View style={styles.ticketTitle}>
-          <Txt variant="h2" tone="black" numberOfLines={3} accessibilityRole="header">
+          <Txt variant="h2" tone="ink" numberOfLines={3} accessibilityRole="header">
             {title}
           </Txt>
           {facts.map((fact) => (
-            <Txt key={fact} variant="bodyStrong" tone="black">
+            <Txt key={fact} variant="bodyStrong" tone="ink">
               {fact}
             </Txt>
           ))}
@@ -153,10 +153,10 @@ export function Ticket({ number, title, facts, children, action, detailLabel, on
           }}
           style={({ pressed }) => [styles.ticketLink, pressed ? styles.pressed : null]}
         >
-          <Txt variant="smallStrong" tone="black">
+          <Txt variant="smallStrong" tone="ink">
             {detailLabel}
           </Txt>
-          <Icon name="chevron-right" size={18} tone="black" />
+          <Icon name="chevron-right" size={18} tone="ink" />
         </Pressable>
       ) : null}
     </Slab>
@@ -172,17 +172,17 @@ export function TicketRule() {
 export function TicketFigure({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.ticketFigure}>
-      <Txt variant="smallStrong" tone="black">
+      <Txt variant="smallStrong" tone="ink">
         {label}
       </Txt>
-      <Txt variant="figure" tone="black">
+      <Txt variant="figure" tone="ink">
         {value}
       </Txt>
     </View>
   );
 }
 
-export function Bullets({ items, tone = 'chalk' }: { items: string[]; tone?: 'chalk' | 'black' | 'ash' }) {
+export function Bullets({ items, tone = 'ink' }: { items: string[]; tone?: 'ink' | 'ash' }) {
   return (
     <View style={styles.bullets}>
       {items.map((item, index) => (
@@ -213,7 +213,7 @@ export function SummaryStrip({ stats }: { stats: { label: string; value: string;
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'stretch', gap: space.md, minHeight: 64, paddingHorizontal: space.xl },
-  rowPressed: { backgroundColor: color.coal },
+  rowPressed: { backgroundColor: color.mist },
   rail: { width: RAIL, alignItems: 'center' },
   railLine: { flex: 1, minHeight: space.sm, width: 1, backgroundColor: color.line },
   railGap: { backgroundColor: 'transparent' },
@@ -229,7 +229,7 @@ const styles = StyleSheet.create({
   ticketHead: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   ticketNumber: { minWidth: RAIL, textAlign: 'center', marginTop: -6 },
   ticketTitle: { flex: 1, gap: 2 },
-  ticketRule: { height: 2, backgroundColor: color.redDown },
+  ticketRule: { height: 2, backgroundColor: color.cyanDown },
   ticketFigure: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   ticketLink: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 2, minHeight: 44 },
   pressed: { opacity: 0.55 },

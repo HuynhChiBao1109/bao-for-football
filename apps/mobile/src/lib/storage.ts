@@ -9,8 +9,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-const PREFIX = 'redlock';
-const SESSION_KEY = 'redlock.session';
+const PREFIX = 'b4f';
+const SESSION_KEY = 'b4f.session';
 const secure = Platform.OS === 'ios' || Platform.OS === 'android';
 
 const cache = new Map<string, string>();

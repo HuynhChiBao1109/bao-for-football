@@ -61,7 +61,7 @@ export function skillImage(skill?: number | null) {
   if (skill && skill in SKILL_META) {
     return SKILL_META[skill as EPlayerSkill].image;
   }
-  return '/app/redlock-mark.svg';
+  return '/app/b4f-mark.svg';
 }
 
 export function skillName(skill?: number | null) {

@@ -10,7 +10,7 @@ import { ONBOARDING_MATCH } from './onboardingScript';
  * onboardingScript.ts.
  *
  * Pitch units as in the engine: x 0–100 across, y 0–100 goal to goal.
- * REDLOCK (home) attacks the goal at y = 4; its own goal is at y = 96.
+ * B4F (home) attacks the goal at y = 4; its own goal is at y = 96.
  */
 
 export type OnboardingBeat =

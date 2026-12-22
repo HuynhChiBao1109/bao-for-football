@@ -22,7 +22,7 @@ type DialogueState = { chapter: StoryChapterView; stage: StoryStageView; play: b
 /**
  * logic.md 1.8: story chapters and stages from story.md, laid out as a season:
  * the chapters across the top, the stages of the chosen one as a run of
- * fixtures, and the stage to play now as the red ticket. "Mở đầu" plays as a
+ * fixtures, and the stage to play now as the cyan ticket. "Mở đầu" plays as a
  * dialogue (S11) before the match.
  */
 export function StoryScreen() {

@@ -47,8 +47,8 @@
       "skills": [1, 4],
       "gacha": {
         "bannerCode": "redlock-loki",
-        "bannerName": "Loki RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=LOKI+REDLOCK",
+        "bannerName": "Loki B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=LOKI+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
@@ -92,8 +92,8 @@
       "skills": [5, 6],
       "gacha": {
         "bannerCode": "redlock-isagi",
-        "bannerName": "Isagi Yoichi RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=ISAGI+YOICHI+REDLOCK",
+        "bannerName": "Isagi Yoichi B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=ISAGI+YOICHI+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
@@ -137,8 +137,8 @@
       "skills": [7],
       "gacha": {
         "bannerCode": "redlock-oren-kastell",
-        "bannerName": "Oren Kastell RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=OREN+KASTELL+REDLOCK",
+        "bannerName": "Oren Kastell B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=OREN+KASTELL+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
@@ -182,8 +182,8 @@
       "skills": [3],
       "gacha": {
         "bannerCode": "redlock-dario-brask",
-        "bannerName": "Dario Brask RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=DARIO+BRASK+REDLOCK",
+        "bannerName": "Dario Brask B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=DARIO+BRASK+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
@@ -231,8 +231,8 @@
       "skills": [8],
       "gacha": {
         "bannerCode": "redlock-tiago-marlen",
-        "bannerName": "Tiago Marlen RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=TIAGO+MARLEN+REDLOCK",
+        "bannerName": "Tiago Marlen B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=TIAGO+MARLEN+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }
@@ -280,8 +280,8 @@
       "skills": [9],
       "gacha": {
         "bannerCode": "redlock-caio-venturim",
-        "bannerName": "Caio Venturim RedLock Special",
-        "bannerImageUrl": "https://dummyimage.com/1200x520/120407/ff2e4a.png&text=CAIO+VENTURIM+REDLOCK",
+        "bannerName": "Caio Venturim B4F Special",
+        "bannerImageUrl": "https://dummyimage.com/1200x520/0a2533/10c4ee.png&text=CAIO+VENTURIM+B4F",
         "expiredAt": "2099-12-31T23:59:59.000Z",
         "status": 1
       }

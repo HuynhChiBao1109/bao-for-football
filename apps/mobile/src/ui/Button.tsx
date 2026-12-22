@@ -1,5 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import { color, font, space } from '@/theme';
+import { color, font, space, type ColorName } from '@/theme';
 import { hapticTap } from './haptics';
 import { Icon, type IconName } from './Icon';
 import { Slab } from './Slab';
@@ -22,11 +22,17 @@ type ButtonProps = {
   accessibilityLabel?: string;
 };
 
-const FILL: Record<ButtonVariant, { rest: string; down: string; ink: 'black' | 'chalk' }> = {
-  primary: { rest: color.red, down: color.redDown, ink: 'black' },
-  light: { rest: color.chalk, down: '#CFCDC8', ink: 'black' },
-  dark: { rest: color.black, down: '#1A1A1A', ink: 'chalk' },
-  quiet: { rest: color.slate, down: color.line, ink: 'chalk' },
+/**
+ * primary  the cyan plane: the one main action of a screen
+ * dark     an ink plane: the main action when it sits on cyan, or a second strong action on white
+ * light    a white plane: only on a cyan or ink plane, it disappears on white
+ * quiet    a grey plane: everything else
+ */
+const FILL: Record<ButtonVariant, { rest: string; down: string; ink: 'ink' | 'white' }> = {
+  primary: { rest: color.cyan, down: color.cyanDown, ink: 'ink' },
+  light: { rest: color.white, down: color.fog, ink: 'ink' },
+  dark: { rest: color.ink, down: color.inkDown, ink: 'white' },
+  quiet: { rest: color.fog, down: color.line, ink: 'ink' },
 };
 
 const HEIGHT: Record<ButtonSize, number> = { lg: 54, md: 44, sm: 34 };
@@ -64,7 +70,7 @@ export function Button({
       {({ pressed }) => (
         <Slab
           shape="skew"
-          fill={blocked ? color.slate : pressed ? palette.down : palette.rest}
+          fill={blocked ? color.fog : pressed ? palette.down : palette.rest}
           style={[styles.face, { height: HEIGHT[size] }, pressed ? styles.pressed : null]}
         >
           {loading ? (
@@ -91,14 +97,14 @@ type IconButtonProps = {
   icon: IconName;
   label: string;
   onPress?: () => void;
-  tone?: 'chalk' | 'black' | 'ash';
+  tone?: ColorName;
   size?: number;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 };
 
 /** A bare icon with a 44 point touch area. `label` is read by screen readers. */
-export function IconButton({ icon, label, onPress, tone = 'chalk', size = 26, disabled, style }: IconButtonProps) {
+export function IconButton({ icon, label, onPress, tone = 'ink', size = 26, disabled, style }: IconButtonProps) {
   return (
     <Pressable
       accessibilityRole="button"

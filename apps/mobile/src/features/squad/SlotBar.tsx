@@ -45,7 +45,7 @@ export function SlotBar({
       </Pressable>
 
       <View style={styles.who}>
-        <Txt variant="title" tone={card ? 'chalk' : 'ash'} numberOfLines={1}>
+        <Txt variant="title" tone={card ? 'ink' : 'ash'} numberOfLines={1}>
           {card?.name ?? 'Chưa có cầu thủ'}
         </Txt>
         <Txt variant="small" tone="ash" numberOfLines={1}>
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
     minHeight: 64,
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
-    backgroundColor: color.coal,
+    backgroundColor: color.mist,
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
@@ -88,7 +88,7 @@ const styles = StyleSheet.create({
     minWidth: 68,
     height: 44,
     paddingHorizontal: space.sm,
-    backgroundColor: color.slate,
+    backgroundColor: color.fog,
     borderRadius: radius.sm,
   },
   rolePressed: { backgroundColor: color.line },

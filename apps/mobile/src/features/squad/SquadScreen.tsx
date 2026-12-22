@@ -241,7 +241,7 @@ export function SquadScreen() {
           Đang có {editor.starterCount}/11 cầu thủ đá chính. Xếp đủ 11 để lưu.
         </Txt>
       ) : view === 'tactics' && editor.dirty ? (
-        <Txt variant="small" tone="redInk">
+        <Txt variant="small" tone="cyanInk">
           Có thay đổi chưa lưu.
         </Txt>
       ) : null}
@@ -315,14 +315,17 @@ export function SquadScreen() {
             onMoveEnd={handleMoveEnd}
           >
             <View style={styles.plate}>
-              <Txt variant="figureSm">Đá chính {editor.starterCount}/11</Txt>
+              <Txt variant="figureSm" tone="white">
+                Đá chính {editor.starterCount}/11
+              </Txt>
               {editor.dirty ? (
-                <Txt variant="micro" tone="redInk">
+                // On the dark plate over the grass: the shirt cyan reads, cyanInk would not.
+                <Txt variant="micro" tone="cyan">
                   Chưa lưu
                 </Txt>
               ) : null}
             </View>
-            <Txt variant="micro" numberOfLines={1} style={styles.dragHint}>
+            <Txt variant="micro" tone="white" numberOfLines={1} style={styles.dragHint}>
               Giữ rồi kéo để dời ô
             </Txt>
           </LineupPitch>
@@ -410,7 +413,7 @@ const styles = StyleSheet.create({
   footer: { gap: space.sm },
   actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   save: { flex: 1 },
-  square: { backgroundColor: color.slate },
+  square: { backgroundColor: color.fog },
   tactics: { paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.xxl },
   plate: {
     position: 'absolute',

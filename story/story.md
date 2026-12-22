@@ -2232,7 +2232,7 @@ Thắng là vào tứ kết. Đối thủ là Hoshizora FC, nhà vô địch Nh�
 **Isagi:** Một đội thú vị. Nhưng chưa đủ.
 {hlv} ghi vào sổ ba chữ: "Chưa đủ – lúc này." Rồi gạch chân hai chữ cuối.
 
-## Màn 10: Chung kết – Tấm vé đến Siêu cúp REDLOCK
+## Màn 10: Chung kết – Tấm vé đến Siêu cúp B4F
 
 ```man
 doi_thu: tu_sinh
@@ -2252,12 +2252,12 @@ ten: Mộc Gia Hưng
 vi_tri: ST
 suc_manh: 96
 skill: kaiser-shot
-gioi_thieu: Vua phá lưới, nhà vô địch, và là người duy nhất còn đứng giữa {doi_nha} với Siêu cúp REDLOCK.
+gioi_thieu: Vua phá lưới, nhà vô địch, và là người duy nhất còn đứng giữa {doi_nha} với Siêu cúp B4F.
 ```
 
 ### Mở đầu
 [Cảnh: Chung kết Cúp Quốc gia – sân vận động quốc gia, năm mươi nghìn khán giả]
-Nhà vô địch Cúp Quốc gia năm nay nhận tấm vé cuối cùng dự Siêu cúp REDLOCK, nơi quy tụ những câu lạc bộ mạnh nhất châu lục.
+Nhà vô địch Cúp Quốc gia năm nay nhận tấm vé cuối cùng dự Siêu cúp B4F, nơi quy tụ những câu lạc bộ mạnh nhất châu lục.
 Bốn năm trước, {hlv} ngồi ở tầng mười hai, vẽ sơ đồ chiến thuật lên mặt sau tờ hoá đơn. Hôm nay, tờ hoá đơn ấy được đóng khung treo trong phòng thay đồ.
 **Ông Đạt:** Cậu có nhớ ngày đầu tiên không? Mười bốn cầu thủ, một cái quạt trần, và một ông già bán cây keo trả lương.
 **{hlv}:** Em nhớ từng ngày, chú ạ.
@@ -2268,9 +2268,9 @@ Trên khán đài, một chàng trai Nhật Bản đội mũ lưỡi trai ngồi
 **{hlv}:** Cả đội nghe đây. Từ sân đất Đá Bạc đến đây, ta chưa bao giờ đá vì chiếc cúp. Ta đá vì nhau. Hôm nay cũng vậy.
 
 ### Thắng
-{doi_nha} vô địch Cúp Quốc gia. Tấm vé dự Siêu cúp REDLOCK thuộc về một câu lạc bộ đến từ thị trấn nhỏ tên là Đá Bạc.
+{doi_nha} vô địch Cúp Quốc gia. Tấm vé dự Siêu cúp B4F thuộc về một câu lạc bộ đến từ thị trấn nhỏ tên là Đá Bạc.
 Isagi Yoichi bước xuống sân giữa cơn mưa pháo giấy, đi thẳng đến chỗ {hlv}.
-**Isagi:** Tôi muốn thấy thứ bóng đá mà anh nhìn thấy. Ở Siêu cúp REDLOCK, hãy để tôi khoác áo {doi_nha}.
+**Isagi:** Tôi muốn thấy thứ bóng đá mà anh nhìn thấy. Ở Siêu cúp B4F, hãy để tôi khoác áo {doi_nha}.
 **{hlv}:** Chào mừng cậu, Isagi. Ở đội này, không ai đứng một mình.
 Isagi Yoichi gia nhập {doi_nha}. Đêm đó, Thu Hà gửi {hlv} một đoạn băng: một tiền đạo sút như sấm sét, rê bóng như tia chớp. Người ta gọi anh ta là Loki. Mùa sau, giấc mơ còn lớn hơn nữa.
 

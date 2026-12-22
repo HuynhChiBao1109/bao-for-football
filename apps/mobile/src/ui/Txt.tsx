@@ -8,7 +8,7 @@ export type TxtProps = TextProps & {
 };
 
 /** All text goes through here so type roles stay consistent. */
-export function Txt({ variant = 'body', tone = 'chalk', center, style, ...rest }: TxtProps) {
+export function Txt({ variant = 'body', tone = 'ink', center, style, ...rest }: TxtProps) {
   return (
     <Text
       allowFontScaling={false}

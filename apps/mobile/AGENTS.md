@@ -40,10 +40,10 @@ Docs: https://docs.expo.dev/eas/index.md
 - Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
 - Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
 
-# REDLOCK mobile: how this app is built
+# B4F mobile: how this app is built
 
-The mobile app is a second client of the same game server as `apps/web`. The web app is the
-source of truth for features, API calls and game rules; the look is the mobile app's own.
+The mobile app is the client of the game server in `apps/server`. It started as a second client
+next to a web app that is no longer in this repository; the types, hooks and API calls come from it.
 
 ## Code layout
 
@@ -53,11 +53,11 @@ source of truth for features, API calls and game rules; the look is the mobile a
 - `src/match/` the live pitch, scoreboard and match overlays.
 - `src/ui/` the UI kit. Import from `@/ui`. `src/theme/` the tokens. Import from `@/theme`.
 - `src/hooks/`, `src/lib/`, `src/types/`, `src/enums/`, `src/onboarding/*.ts`, `src/tutorial/tutorial*.ts`
-  are copies of the web files (same names, same exports). Do not reformat them and do not change
-  their behaviour; when web changes, copy again. The mobile-specific ones are `lib/apiClient.ts`,
+  came from the web app (same names, same exports) and mirror the server contract. Do not reformat
+  them. The ones written for mobile are `lib/apiClient.ts`,
   `lib/config.ts`, `lib/storage.ts`, `lib/referenceImage.ts`, `lib/socketWire.ts`,
   `hooks/useAuth.tsx`, `hooks/useSocketSession.tsx`, `hooks/useTeam.ts`.
-- Images from `apps/web/public` are bundled by `npm run sync-assets` into `assets/game` and
+- Game images live in `assets/game`; `npm run sync-assets` writes their require() table,
   `src/lib/assetRegistry.ts`. Show them with `<GameImage>` and the resolvers in `lib/referenceImage.ts`
   (`resolveClubImage`, `resolveCountryImage`, `resolveAnyImage`, `resolvePlayerImage`, `crestSource`,
   `skillIconSource`). Never build an image URL by hand.
@@ -76,23 +76,47 @@ source of truth for features, API calls and game rules; the look is the mobile a
 Leaving a match: `router.dismissTo('/story')`, `router.dismissTo('/tour')` or `router.dismissTo('/home')`.
 Starting one from pre-match: `router.replace('/match/<id>')`.
 
-## Design: the red card
+## Design: the home shirt
 
-Red and black, and red is a surface, not an outline. Emphasis is one solid red plane with black
-type on it, cut at the 9 degree lean of the club mark (`<Slab>`, `<Button>`). Everything else is
-black, flat and quiet. One red plane per screen is the target; two is the limit.
+White, cyan and ink. White is the ground, cyan is the shirt, and the figures on it are ink.
+Emphasis is one solid cyan plane with ink type on it, cut at the lean of the letters in the mark
+(`<Slab>`, `<Button>`). Everything else is white, flat and quiet. One cyan plane per screen is the
+target; two is the limit.
 
-- Colours only from `color` in `@/theme`: black, coal, slate, line, red, redDown, redDeep, redInk,
-  chalk, ash, smoke, gold, ok, grass, grassDark. Gold is for money, rewards and rarity only.
-  Green is for the pitch only. Small red text on black uses `redInk`.
+- Colours only from `color` in `@/theme`. Pick by what the thing is, not by how it looks:
+
+  | Token | Use it for |
+  | --- | --- |
+  | `paper` | the page, sheets, the dock |
+  | `mist`, `fog` | a resting surface; a raised one (inputs, chips, pressed rows, quiet buttons) |
+  | `line` | hairlines and empty tracks |
+  | `cyan`, `cyanDown` | a filled plane and its pressed state. Figures on it are `ink`, never white |
+  | `cyanWash` | a pale cyan plane behind content that belongs to a cyan thing |
+  | `cyanInk` | cyan as small text, an icon or a line of 2 points or less on white |
+  | `ink`, `inkDown` | primary text; figures on cyan, gold or white; the dark plane and its pressed state |
+  | `ash`, `smoke` | secondary text; tertiary text and disabled |
+  | `white`, `frost` | primary and secondary figures on an ink plane, on the pitch or over artwork |
+  | `gold`, `goldInk` | money, rewards and rarity only: `gold` as a filled shape (ink figures on it) or on a dark plane, `goldInk` as text or an icon on white |
+  | `ok`, `danger` | gains and success; errors, losses and the referee's red card |
+  | `grass`, `grassDark` | the pitch, nowhere else |
+  | `scrim` | the veil behind a sheet or over artwork |
+
 - Type only through `<Txt variant>`: `hero`, `h1`, `h2`, `h3` (Barlow Condensed italic, for names,
   scores and titles), `figure`, `figureSm` (upright condensed numbers), `title`, `body`,
-  `bodyStrong`, `small`, `smallStrong`, `micro` (Be Vietnam Pro).
+  `bodyStrong`, `small`, `smallStrong`, `micro` (Be Vietnam Pro). The default tone is `ink`.
+- The name is drawn by `<Wordmark>` (on a cyan or ink plane) and `<BrandMark>` (on white) from
+  `@/components/Brand`; as text it is `BRAND_NAME` and `BRAND_FULL_NAME` from `@/lib/brand`.
+  The logo files are in `assets/brand` (SVG) and `assets/images` (the PNG exports of them).
 - Sentence case everywhere. No all-caps labels, no small label above a heading, no middle dots
   between facts, no arrows on buttons, no emoji, no gradients, no drop shadows, no glass.
 - Left aligned. Lists are rows divided by a hairline (`color.line`), not a grid of rounded cards.
   Corner radius is `radius.sm` or `radius.md`; nothing is a pill.
-- Home side is red with black figures, away side is chalk with black figures.
+- Home side is cyan with ink figures, away side is ink with white figures.
+- Buttons: `primary` (cyan) is the one main action; `dark` (ink) is the main action when it sits
+  on a cyan plane, or a second strong action on white; `light` (white) only on a cyan or ink plane;
+  `quiet` (grey) is everything else.
+- Text needs a contrast of 4.5 to 1 with what is under it. That is why cyan and gold are never text
+  on white (`cyanInk`, `goldInk`) and white is never text on cyan.
 - Motion: one moment per screen at most, and only where it means something (a goal, a gacha
   reveal, a sheet opening). Use React Native `Animated` (not reanimated), `useNativeDriver` off on
   web. Haptics through `hapticTap`, `hapticImpact`, `hapticSuccess`, `hapticWarning`.
@@ -111,4 +135,4 @@ black, flat and quiet. One red plane per screen is the target; two is the limit.
 
 The tour (`src/tutorial/`) finds things by name. Wrap an element in `<Tut id="name">` to make it
 highlightable, and call `useTutMark('name')` to state a fact while a component is on screen. The
-names are the `data-tutorial` values of the web app; keep them.
+names are the ones `src/tutorial/tutorialSteps.ts` refers to; keep them.

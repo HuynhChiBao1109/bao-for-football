@@ -24,7 +24,7 @@ type CountrySectionProps = {
   error: string;
   onToggle: () => void;
   onPlay: (team: TourTeamView) => void;
-  /** The red ticket, so the screen can bring it into view. */
+  /** The cyan ticket, so the screen can bring it into view. */
   ticketRef?: RefObject<ComponentRef<typeof View> | null>;
   onTicketLayout?: () => void;
 };
@@ -70,7 +70,7 @@ export function CountrySection({
               <Flag slug={country.slug} name={country.name} large />
             </View>
             <View style={styles.headText}>
-              <Txt variant="h3" tone={locked ? 'smoke' : 'chalk'} numberOfLines={1}>
+              <Txt variant="h3" tone={locked ? 'smoke' : 'ink'} numberOfLines={1}>
                 {country.name}
               </Txt>
               <View style={styles.headState}>
@@ -85,7 +85,7 @@ export function CountrySection({
               </View>
             </View>
             <View style={styles.headBonus}>
-              <Txt variant="figureSm" tone={country.finished ? 'ok' : locked ? 'smoke' : 'gold'}>
+              <Txt variant="figureSm" tone={country.finished ? 'ok' : locked ? 'smoke' : 'goldInk'}>
                 {bonus}
               </Txt>
               <Txt variant="micro" tone="smoke">
@@ -97,7 +97,7 @@ export function CountrySection({
         )}
       </Pressable>
       {/* The divider under a country is also how far it has been played. */}
-      <Meter value={country.teamCount ? country.clearedCount / country.teamCount : 0} tone="chalk" height={2} />
+      <Meter value={country.teamCount ? country.clearedCount / country.teamCount : 0} tone="ink" height={2} />
 
       {open ? (
         <View style={styles.body}>
@@ -109,7 +109,7 @@ export function CountrySection({
             </Txt>
             <Txt variant="small" tone="ash">
               {country.finished ? 'Đã nhận thưởng xong nước: ' : 'Thưởng xong nước: '}
-              <Txt variant="smallStrong" tone={country.finished ? 'ok' : 'gold'}>
+              <Txt variant="smallStrong" tone={country.finished ? 'ok' : 'goldInk'}>
                 {bonus}
               </Txt>
               {card ? ` và ${card}` : ''}
@@ -173,7 +173,7 @@ export function CountrySection({
                   sub={
                     <Txt variant="small" tone={status === 'locked' ? 'smoke' : 'ash'} numberOfLines={1}>
                       {team.isBoss ? (
-                        <Txt variant="smallStrong" tone={status === 'locked' ? 'smoke' : 'gold'}>
+                        <Txt variant="smallStrong" tone={status === 'locked' ? 'smoke' : 'goldInk'}>
                           Đội trùm
                         </Txt>
                       ) : null}
@@ -182,7 +182,7 @@ export function CountrySection({
                   }
                   right={
                     <>
-                      <Txt variant="figureSm" tone={status === 'locked' ? 'smoke' : 'gold'}>
+                      <Txt variant="figureSm" tone={status === 'locked' ? 'smoke' : 'goldInk'}>
                         +{formatMoney(team.reward)}
                       </Txt>
                       {status === 'cleared' ? (
@@ -192,7 +192,7 @@ export function CountrySection({
                       ) : status === 'locked' ? (
                         <Icon name="lock-outline" size={16} tone="smoke" />
                       ) : (
-                        <Txt variant="micro" tone="redInk">
+                        <Txt variant="micro" tone={status === 'retry' ? 'danger' : 'cyanInk'}>
                           {STATUS_LABEL[status]}
                         </Txt>
                       )}
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingVertical: space.md,
   },
-  headPressed: { backgroundColor: color.coal },
+  headPressed: { backgroundColor: color.mist },
   flagLocked: { opacity: 0.4 },
   headText: { flex: 1, gap: 2 },
   headState: { flexDirection: 'row', alignItems: 'center', gap: 4 },

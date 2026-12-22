@@ -4,17 +4,22 @@
  * Story mode character portraits.
  *
  * Reads story/art/manifest.json and writes one SVG per character per emotion to
- * story/art/characters/<character id>/<emotion id>.svg (600x800 bust, transparent).
+ * story/art/characters/<character id>/<emotion id>.svg (600x800, thigh-up, transparent).
  *
  *   node scripts/story-art/portraits.js            # every character in the manifest
  *   node scripts/story-art/portraits.js luc me     # only the ids given
  *
  * Node built-ins only, no randomness: a re-run writes byte-identical files.
  *
- * Shared layout so the UI can align any two portraits: head centre x = 300,
- * eye line y = 330, chin about y = 470, shoulders run off the bottom edge.
+ * Everything is drawn in "figure space" and scaled into the canvas by FIG
+ * (0.66): head centre x = 300, eye line y = 330, chin about y = 470, belt
+ * about y = 985, canvas edge at mid-thigh. On the canvas that puts the head
+ * centre at x = 300, the eye line at y ≈ 170 and the chin at y ≈ 262; the UI
+ * crops the name badge from these numbers.
+ * Each emotion also picks a gesture (GESTURE): where both arms go and which
+ * hand shape each ends in. CAST can swap gestures per character.
  * Colours come from each character's `look` in the manifest; the CAST table
- * below only picks shapes (face, hair cut, collar, accessories) per id.
+ * below only picks shapes (face, hair cut, collar, build, accessories) per id.
  * Plain shapes, clip paths and one gradient at most: no filters, masks, text,
  * rasters or external references, so the files render the same in browsers,
  * react-native-svg and Android.
@@ -29,6 +34,10 @@ const OUT_DIR = path.join(ROOT, 'story', 'art', 'characters');
 
 const CX = 300;
 const EYE_Y = 330;
+/** Figure space -> canvas: x' = 102 + .66x, y' = -48 + .66y (keeps x = 300 fixed). */
+const FIG = 'translate(102 -48) scale(.66)';
+/** Figure-space y the canvas bottom edge reaches (800 + 48) / .66, plus a margin. */
+const BOTTOM = 1300;
 const INK = '#1b1213';
 const WHITE = '#f7f2ee';
 const MOUTH_IN = '#5a1a22';
@@ -217,7 +226,7 @@ function cel(ctx, d, fill, shadow, o = {}) {
   const id = ctx.clip(d, o.rule);
   if (o.glow) o.glow.push(id + 'p');
   if (o.ids) o.ids.push(id + 'p');
-  let s = `<g clip-path="url(#${id})"><rect width="600" height="850" fill="${shadow}"/>`;
+  let s = `<g clip-path="url(#${id})"><rect x="-400" y="-100" width="1400" height="1500" fill="${shadow}"/>`;
   s += path_(d, { fill, transform: `translate(${off[0]} ${off[1]})`, 'fill-rule': o.rule });
   s += (o.inner || '') + '</g>';
   if (o.outline !== false) s += line(d, INK, o.sw || 4);
@@ -310,120 +319,144 @@ const CAST = {
     face: face('oval'), S: 228, N: 40, bodyY: -8,
     eye: { iris: '#2b1f1b' }, brow: { t: 6.5, arch: 1 }, nose: { w: 11 }, mouth: { w: 20 },
     hair: 'sidePartMessy', outfit: 'officeShirt', glasses: 'rect', extras: ['pen', 'whistleRed'],
+    build: 'slim', tuck: 1, legs: 'trousers', gestures: { 'binh-thuong': 'clipboard' },
   },
   'thu-ha': {
-    face: face('heart'), S: 222, N: 33,
-    eye: { w: 23, ht: 16, lash: 1, iris: '#2a1d19' }, brow: { t: 7, arch: -1, sharp: 1 }, nose: { w: 9 }, mouth: { w: 17, lips: 1 },
-    hair: 'ponytail', outfit: 'hoodie', extras: ['pencil', 'usb'],
+    face: face('heart', { R: 104, hwC: 102, hwJ: 78, jawY: 414, chinW: 17, chinY: 464 }), S: 176, N: 29,
+    eye: { w: 24, ht: 16.5, lash: 2, iris: '#4a2c1c', irisK: 1.3, dx: 45 }, brow: { t: 5, arch: 2, sharp: 1 }, nose: { w: 8 }, mouth: { w: 16, lips: 1, gloss: 1 }, lip: '#d4606c',
+    hair: 'ponytail', outfit: 'fittedTop', extras: ['pencil', 'usb', 'hoops'], blush: 0.22,
+    build: 'female', tuck: 1, legs: 'jeans', belt: 930, gestures: { 'binh-thuong': 'hipTablet' },
   },
   'ong-dat': {
     face: face('square', { R: 110 }), S: 252, N: 52,
     eye: { w: 20, ht: 13, iris: '#33241e' }, brow: { t: 11, arch: 1 }, nose: { w: 14 }, mouth: { w: 22 },
     hair: 'receding', facial: 'mustacheShort', outfit: 'workShirt',
     age: { forehead: 3, deep: 1, crow: 1, naso: 1, under: 1 }, extras: ['tanNeck'],
+    build: 'stocky', tuck: 1, legs: 'trousers', gestures: { 'binh-thuong': 'hips' },
   },
   'thay-cuong': {
     face: face('roundSquare'), S: 256, N: 52,
     eye: { w: 20, ht: 13, iris: '#2e1f1a' }, brow: { t: 13, arch: 2 }, nose: { w: 14 }, mouth: { w: 23 },
     hair: 'combOver', facial: 'mustacheThick', outfit: 'polo', headgear: 'sunglasses',
     age: { forehead: 2, crow: 1, naso: 1 }, extras: ['whistleSilver', 'flushed'],
+    build: 'heavy', tuck: 1, legs: 'track', stripe: '#f4f4f2', gestures: { 'binh-thuong': 'crossed' },
   },
   luc: {
     face: face('square', { hwJ: 108, chinW: 50, jawY: 432 }), S: 262, N: 56,
     eye: { w: 20, ht: 12.5, iris: '#2a1d18' }, brow: { t: 12, arch: 0, dy: 5 }, nose: { w: 14 }, mouth: { w: 22 },
     hair: 'buzz', facial: 'stubble', outfit: 'jersey', extras: ['scar', 'armband', 'dust'],
+    build: 'athletic', legs: 'shorts', gestures: { 'binh-thuong': 'crossed' },
   },
   khanh: {
     face: face('round'), S: 238, N: 44,
     eye: { w: 22, ht: 15, iris: '#2e211c' }, brow: { t: 8, arch: 6 }, nose: { w: 11 }, mouth: { w: 22 },
     hair: 'undercut', outfit: 'tieShirt', extras: ['badge'],
+    build: 'soft', tuck: 1, legs: 'trousers', gestures: { 'binh-thuong': 'wave' },
   },
   'chi-ngan': {
-    face: face('oval', { R: 102, hwC: 102, hwJ: 84 }), S: 214, N: 33,
-    eye: { w: 22, ht: 14, lash: 1, iris: '#2e201b' }, brow: { t: 6.5, arch: 2 }, nose: { w: 9 }, mouth: { w: 17, lips: 1 },
-    hair: 'bob', outfit: 'blazer', headgear: 'readers', age: { crow: 0.5 }, extras: ['pearls'],
+    face: face('oval', { R: 102, hwC: 102, hwJ: 84 }), S: 186, N: 30,
+    eye: { w: 22, ht: 14.5, lash: 2, iris: '#2e201b', irisK: 1.12 }, brow: { t: 6.5, arch: 2 }, nose: { w: 9 }, mouth: { w: 17, lips: 1 },
+    hair: 'bob', outfit: 'blazer', headgear: 'readers', age: { crow: 0.5 }, extras: ['pearls'], blush: 0.1,
+    build: 'woman', legs: 'skirt', belt: 935, gestures: { 'binh-thuong': 'folder' },
   },
   'thay-si': {
     face: face('long', { R: 98, hwC: 98, hwJ: 82 }), S: 222, N: 36,
     eye: { w: 19, ht: 12, deep: 1, iris: '#2e211c' }, brow: { t: 6, arch: 1, sparse: 1, dy: 3 }, nose: { w: 12, long: 1 }, mouth: { w: 19 },
     hair: 'thinShort', facial: 'stubbleWhite', outfit: 'trackJacket',
     age: { forehead: 3, deep: 1, crow: 1, naso: 1.3, under: 1, neck: 1, hollow: 1 }, extras: ['whistleCord'],
+    build: 'thin', legs: 'track', gestures: { 'binh-thuong': 'behindBack', buon: 'behindBack' },
   },
   'ong-binh': {
     face: face('oval', { R: 100, hwC: 100, hwJ: 82, chinY: 474 }), S: 218, N: 37,
     eye: { w: 19, ht: 12, iris: '#33241e', gy: -3 }, brow: { t: 5.5, arch: 2, sparse: 1, dy: -3 }, nose: { w: 12, long: 1 }, mouth: { w: 18 },
     hair: 'bald', glasses: 'roundLow', outfit: 'shortSleeve',
     age: { forehead: 2, crow: 1, naso: 1, under: 1, neck: 1, hollow: 1 }, extras: ['penBlue'],
+    build: 'thin', tuck: 1, legs: 'trousers', gestures: { 'binh-thuong': 'ledger' },
   },
   'chu-thin': {
     face: face('round', { R: 110, hwC: 118, hwJ: 112, jawY: 430, chinW: 54, chinY: 474 }), S: 254, N: 54,
     eye: { w: 20, ht: 13, iris: '#2e1f1a' }, brow: { t: 11, arch: 4 }, nose: { w: 14 }, mouth: { w: 24 },
     hair: 'slick', outfit: 'floralShirt', age: { crow: 0.6, naso: 0.8, chin2: 1 }, extras: ['chain'],
+    build: 'heavy', legs: 'trousers', gestures: { 'binh-thuong': 'hips' },
   },
   son: {
     face: face('narrow'), S: 218, N: 36,
     eye: { w: 21, ht: 14, iris: '#24180f', gy: 2 }, brow: { t: 6, arch: 1, over: 1 }, nose: { w: 10 }, mouth: { w: 17 },
     hair: 'shaggy', outfit: 'oliveTee', extras: ['sunburn'],
+    build: 'thin', legs: 'shorts', gestures: { 'binh-thuong': 'claspLow' },
   },
   tiago: {
     face: face('oval', { R: 106, hwC: 110, hwJ: 92, chinW: 30 }), S: 248, N: 48,
     eye: { w: 21, ht: 14, iris: '#24160f', crease: 1 }, brow: { t: 10, arch: 3 }, nose: { w: 15, broad: 1 }, mouth: { w: 22, full: 1 },
     hair: 'curls', facial: 'beard', outfit: 'whiteTee', age: { cheekbone: 1 }, extras: ['studL', 'smudge'],
+    build: 'athletic', legs: 'jeans',
   },
   'la-tuan': {
     face: face('oval', { R: 104, hwC: 106, hwJ: 90 }), S: 246, N: 44,
     eye: { w: 21, ht: 13.5, iris: '#2a1d18' }, brow: { t: 7, arch: 3 }, nose: { w: 11 }, mouth: { w: 20 },
     hair: 'glossyPart', outfit: 'suit', age: { naso: 0.5 }, extras: ['lapelPin'],
+    build: 'male', legs: 'trousers', gestures: { 'binh-thuong': 'pocket' },
   },
   me: {
-    face: face('round', { R: 104, hwC: 106, hwJ: 92, chinW: 36 }), S: 206, N: 32,
+    face: face('round', { R: 104, hwC: 106, hwJ: 92, chinW: 36 }), S: 188, N: 31,
     eye: { w: 21, ht: 13.5, lash: 1, iris: '#33241e' }, brow: { t: 6, arch: 3, soft: 1 }, nose: { w: 10 }, mouth: { w: 17, lips: 1 },
     hair: 'lowBun', outfit: 'floralBlouse', age: { crow: 1, naso: 0.8, under: 0.6 },
+    build: 'matron', legs: 'trousers', gestures: { 'binh-thuong': 'claspLow', vui: 'claspChest' },
   },
   bo: {
     face: face('long', { R: 98, hwC: 98, hwJ: 84 }), S: 220, N: 38, mute: 0.45,
     eye: { w: 19, ht: 12, iris: '#33241e' }, brow: { t: 7, arch: 0 }, nose: { w: 11, long: 1 }, mouth: { w: 18, thin: 1 },
     hair: 'neatGrey', glasses: 'thick', outfit: 'buttonedShirt', age: { forehead: 2, crow: 0.8, naso: 1, under: 0.6 },
+    build: 'thin', tuck: 1, legs: 'trousers',
+    gestures: { 'binh-thuong': 'behindBack', vui: 'behindBack', cuoi: 'behindBack', gian: 'behindBack', 'ngac-nhien': 'behindBack', 'lo-lang': 'behindBack', buon: 'relaxed' },
   },
   khiem: {
     face: face('angular'), S: 246, N: 46,
     eye: { w: 21, ht: 12.5, iris: '#2a1d18', gy: 1 }, brow: { t: 8, arch: -1, dy: 4 }, nose: { w: 12 }, mouth: { w: 20 },
     hair: 'fade', facial: 'stubbleLight', outfit: 'blackTee',
+    build: 'athletic', legs: 'track', stripe: '#e10a23', gestures: { 'binh-thuong': 'crossed' },
   },
   quy: {
     face: face('oval', { R: 102, hwC: 103, hwJ: 86 }), S: 230, N: 40,
     eye: { w: 22, ht: 15, iris: '#2e201a' }, brow: { t: 6, arch: 3 }, nose: { w: 10 }, mouth: { w: 21 },
     hair: 'spiky', outfit: 'mechanicShirt', extras: ['oil'],
+    build: 'slim', tuck: 1, legs: 'trousers',
   },
   tung: {
     face: face('long'), S: 240, N: 44,
     eye: { w: 21, ht: 14, iris: '#2e201a' }, brow: { t: 7, arch: 2, soft: 1 }, nose: { w: 11, long: 1 }, mouth: { w: 20 },
     hair: 'shortBand', outfit: 'gkJersey',
+    build: 'male', legs: 'shorts', hands: 'glove',
   },
   'chi-hoa': {
-    face: face('round', { R: 104, hwC: 108, hwJ: 94, chinW: 36 }), S: 216, N: 34,
-    eye: { w: 22, ht: 15, lash: 1, iris: '#2a1d19' }, brow: { t: 6.5, arch: 3, soft: 1 }, nose: { w: 10 }, mouth: { w: 19, lips: 1 },
-    hair: 'scarf', outfit: 'apron',
+    face: face('round', { R: 104, hwC: 108, hwJ: 94, chinW: 36 }), S: 188, N: 31,
+    eye: { w: 22, ht: 15.5, lash: 2, iris: '#2a1d19', irisK: 1.12 }, brow: { t: 6.5, arch: 3, soft: 1 }, nose: { w: 10 }, mouth: { w: 19, lips: 1 },
+    hair: 'scarf', outfit: 'apron', blush: 0.12,
+    build: 'woman', tuck: 1, legs: 'trousers', gestures: { 'binh-thuong': 'hipOne', cuoi: 'laughHip' },
   },
   'chu-pan': {
     face: face('square', { R: 104, hwC: 106, hwJ: 98, chinW: 40 }), S: 230, N: 42,
     eye: { w: 20, ht: 12.5, iris: '#2a1d18' }, brow: { t: 11, arch: 1 }, nose: { w: 13 }, mouth: { w: 20 },
     hair: 'shortBlack', outfit: 'collarless', age: { forehead: 2, crow: 1, naso: 0.8 },
+    build: 'thin', legs: 'trousers', gestures: { 'binh-thuong': 'behindBack' },
   },
   dario: {
     face: face('long', { R: 106, hwC: 108, hwJ: 100, chinW: 42, jawY: 438 }), S: 266, N: 56,
     eye: { w: 19, ht: 12, deep: 1, crease: 1, iris: '#5d7c96' }, brow: { t: 9, arch: 1, ridge: 1, dy: 4 }, nose: { w: 13, long: 1 }, mouth: { w: 21 },
     hair: 'blond', facial: 'beard', outfit: 'greyHoodie',
+    build: 'athletic', legs: 'jeans',
   },
   oren: {
     face: face('long', { R: 100, hwC: 102, hwJ: 88 }), S: 236, N: 44,
     eye: { w: 20, ht: 13, crease: 1, iris: '#6b7656' }, brow: { t: 8, arch: 2 }, nose: { w: 12, long: 1 }, mouth: { w: 20 },
     hair: 'manBun', facial: 'stubble', outfit: 'coachJacket',
+    build: 'slim', legs: 'track', stripe: '#34c77b', gestures: { 'binh-thuong': 'crossed' },
   },
   caio: {
     face: face('oval', { R: 104, hwC: 104, hwJ: 86, chinW: 26 }), S: 236, N: 42,
     eye: { w: 22, ht: 15.5, crease: 1, iris: '#24160f' }, brow: { t: 6, arch: 3 }, nose: { w: 13, broad: 1 }, mouth: { w: 21, full: 1 },
     hair: 'twists', outfit: 'trainingTop',
+    build: 'athletic', legs: 'shorts', stripe: '#e3c23a',
   },
 };
 
@@ -599,10 +632,13 @@ function hairStyle(name, F, C) {
           inner: strands([[[372, 470], [400, 540], [410, 620], [408, 680]], [[388, 470], [414, 540], [420, 610]]]) +
             path_(spline(X([[360, 462], [398, 452], [404, 474], [366, 486]])), { fill: C.accent, stroke: INK, 'stroke-width': 3 }),
         }],
-        front: [{
-          d: spline(X(front)),
-          inner: hiArc(-2, 205, 255, 12, 0.6) + strands([[[348, 206], [312, 230], [270, 256], [240, 290]], [[348, 206], [330, 194], [300, 186]], [[350, 210], [384, 250], [398, 330], [404, 420]]]),
-        }],
+        front: [
+          {
+            d: spline(X(front)),
+            inner: hiArc(-2, 205, 255, 12, 0.6) + strands([[[348, 206], [312, 230], [270, 256], [240, 290]], [[348, 206], [330, 194], [300, 186]], [[350, 210], [384, 250], [398, 330], [404, 420]]]),
+          },
+          { d: spline(X([[206, 276, 1], [196, 330], [194, 392], [202, 444], [214, 474, 1], [208, 430], [207, 372], [212, 312]])), inner: strands([[[202, 300], [200, 380], [208, 450]]], 2, C.hairHi, 0.5) },
+        ],
       };
     }
     case 'thinShort': {
@@ -799,6 +835,10 @@ function eyeSvg(ctx, o) {
   const u1b = [u1[0], u1[1] - t * 0.5];
   s += path_(`${upper}L${P1(O2)}C${P1(u2b)} ${P1(u1b)} ${P1([ix, iy - 1.5])}Z`, { fill: INK, stroke: INK, 'stroke-width': 2.5 });
   if (o.lash) s += line(`M${P1([ox - dir * 5, oy - ht * 0.75 - t * 0.6])}l${r1(dir * 7)} -6`, INK, 3);
+  if (o.lash > 1) {
+    s += line(`M${P1([ox + dir * 3, oy - t * 0.5])}l${r1(dir * 9)} -2M${P1([ox - dir * 13, oy - ht * 1.02 - t * 0.6])}l${r1(dir * 4)} -7`, INK, 3);
+    s += line(`M${P1([ox - dir * 3, oy + 3])}l${r1(dir * 6)} 3`, INK, 2.5, { opacity: 0.8 });
+  }
   if (o.crease) {
     const cy2 = cy - ht * 1.05 - 8 + (o.tin + o.tout) * 0.4;
     s += line(`M${P1([ix + dir * w * 0.25, cy2 + 6 + o.tin * 0.4])}Q${P1([cx, cy2 - 4])} ${P1([ox - dir * 1, oy - 7])}`, o.crease, 2.2, { opacity: 0.8 });
@@ -841,7 +881,10 @@ function mouthSvg(M, m, C, my) {
   const lw = m.thin ? 4.4 : 5.4;
   const lowerLip = (y, ww = w * 0.45) => line(`M${P1([CX - ww, y])}Q${CX} ${r1(y + 4)} ${P1([CX + ww, y])}`, C.skinSh, 3, { opacity: 0.85 });
   const lipsTint = (y) =>
-    m.lips ? `<ellipse cx="${CX}" cy="${r1(y)}" rx="${r1(w * 0.62)}" ry="4.5" fill="${C.lip}" opacity=".75"/>` : '';
+    m.lips
+      ? `<ellipse cx="${CX}" cy="${r1(y)}" rx="${r1(w * 0.62)}" ry="4.5" fill="${C.lip}" opacity=".75"/>` +
+        (m.gloss ? `<ellipse cx="${CX + 4}" cy="${r1(y + 1)}" rx="4" ry="1.6" fill="#fff" opacity=".6"/>` : '')
+      : '';
   const interior = (d, teeth, tongue) => {
     let out = path_(d, { fill: MOUTH_IN });
     if (teeth) out += path_(teeth, { fill: '#fbf7f2' });
@@ -1000,19 +1043,27 @@ function beardD(F, grow, my, mw) {
 
 function torsoRight(G) {
   const { S, N } = G;
-  return [
+  const p = [
     [CX + N + 6, 526, 1],
     [CX + N + 34, 546],
-    [CX + S * 0.62, 567],
-    [CX + S - 24, 588],
-    [CX + S - 4, 620],
-    [CX + S + 4, 700],
-    [CX + S + 8, 840, 1],
+    [CX + S * 0.62, G.fem ? 574 : 567],
+    [CX + S - 24, G.fem ? 600 : 590],
+    [CX + S - 8, G.fem ? 632 : 624],
+    [CX + S - 22, 680],
+    [CX + G.chest + 2, 736],
   ];
+  if (G.bust) p.push([CX + G.chest + 10 * G.bust, 796], [CX + G.chest - 10, 858]);
+  else p.push([CX + G.chest, 806]);
+  if (G.belly) p.push([CX + G.waist + 8, 905], [CX + G.waist + 6, 975]);
+  else p.push([CX + G.waist, 940]);
+  if (G.tuck) p.push(G.belly ? [CX + G.waist - 20, G.belt + 12, 1] : [CX + G.waist + 2, G.belt + 40, 1]);
+  else p.push([CX + (G.waist + G.hemW) / 2 + 3, (940 + G.hem) / 2 + 14], [CX + G.hemW, G.hem, 1]);
+  return p;
 }
 function torsoD(G, neckline) {
   const R = torsoRight(G);
-  return spline([...R, ...R.slice().reverse().map(mx), ...neckline]);
+  const end = R[R.length - 1];
+  return spline([...R, [CX, end[1] + (G.tuck ? 0 : 7)], ...R.slice().reverse().map(mx), ...neckline]);
 }
 const crewPts = (G, dip) => [[CX - G.N * 0.55, 526 + dip * 0.8], [CX, 526 + dip], [CX + G.N * 0.55, 526 + dip * 0.8]];
 const veePts = (y) => [[CX, y, 1]];
@@ -1062,7 +1113,9 @@ function outfit(ctx, G, C, kind, extras) {
   const acc = C.accent;
   const out = { back: '', under: '', front: '', acc: '', inner: '' };
   const fold = (d) => line(d, sh, 3, { opacity: 0.8 });
-  const armFolds = fold(`M${CX - S + 40} 650Q${CX - S + 52} 720 ${CX - S + 46} 800M${CX + S - 40} 650Q${CX + S - 52} 720 ${CX + S - 46} 800`);
+  // arms are drawn as limbs (armSvg), so the torso carries no sleeve folds
+  const armFolds = '';
+  const HEM = G.tuck ? G.belt + 40 : G.hem;
   const castSh = `<ellipse cx="${CX + 8}" cy="548" rx="${N + 36}" ry="26" fill="${sh}" opacity=".8"/>`;
   let neckline;
 
@@ -1070,9 +1123,9 @@ function outfit(ctx, G, C, kind, extras) {
     out.back += collarBack(ctx, G, opts.collar || mix(main, '#2a1430', 0.12), style === 'polo' ? 466 : 488);
     const depth = { open: 606, wide: 624, small: 582, closed: 556, polo: 584 }[style];
     neckline = style === 'closed' ? crewPts(G, 30) : veePts(depth);
-    out.inner += castSh + armFolds + line(`M${CX + 4} ${depth}L${CX + 6} 840`, sh, 3);
+    out.inner += castSh + armFolds + line(`M${CX + 4} ${depth}L${CX + 6} ${HEM}`, sh, 3);
     out.front += leaf(ctx, LEAF[style](N), opts.collar || main, sh, style === 'polo' ? ctx.glowBody : null);
-    if (opts.buttons !== false) out.front += buttons(CX + 10, style === 'closed' ? [566, 640, 720, 800] : [depth + 30, depth + 100, depth + 170].filter((y) => y < 820), opts.btn || hi);
+    if (opts.buttons !== false) out.front += buttons(CX + 10, style === 'closed' ? [566, 640, 720, 800, 880, 960].filter((y) => y < HEM - 24) : [depth + 30, depth + 100, depth + 170, depth + 240, depth + 310, depth + 380].filter((y) => y < HEM - 24), opts.btn || hi);
   };
 
   switch (kind) {
@@ -1092,7 +1145,7 @@ function outfit(ctx, G, C, kind, extras) {
       break;
     case 'shortSleeve':
       shirt('small', { btn: mix(main, '#c8c4bc', 0.5) });
-      out.inner += pocket(CX + S * 0.42, 648, sh) + fold(`M${CX - S - 4} 770Q${CX - S + 30} 776 ${CX - S + 52} 768M${CX + S + 4} 770Q${CX + S - 30} 776 ${CX + S - 52} 768`);
+      out.inner += pocket(CX + S * 0.42, 648, sh);
       break;
     case 'buttonedShirt':
       shirt('closed', { btn: mix(main, '#ffffff', 0.4) });
@@ -1102,7 +1155,8 @@ function outfit(ctx, G, C, kind, extras) {
       shirt('open', { buttons: false });
       const tie = mix(acc, '#2a1430', 0.1);
       out.front =
-        flat(ctx, `M${CX - 10} 614L${CX + 10} 614L${CX + 30} 790L${CX} 840L${CX - 26} 790Z`, tie, mix(tie, '#000', 0.3), { sw: 3.5 }) +
+        flat(ctx, `M${CX - 10} 614L${CX + 10} 614L${CX + 34} ${G.belt - 74}L${CX + 2} ${G.belt - 30}L${CX - 30} ${G.belt - 74}Z`, tie, mix(tie, '#000', 0.3), { sw: 3.5 }) +
+        line(`M${CX - 4} 640L${CX + 18} ${G.belt - 80}`, mix(tie, '#fff', 0.25), 3, { opacity: 0.6 }) +
         flat(ctx, `M${CX - 16} 590L${CX + 16} 590L${CX + 11} 616L${CX - 11} 616Z`, tie, mix(tie, '#000', 0.3), { sw: 3.5 }) +
         out.front;
       break;
@@ -1113,7 +1167,7 @@ function outfit(ctx, G, C, kind, extras) {
       break;
     case 'floralShirt': {
       shirt('wide', { btn: acc });
-      const fl = [[110, 646], [204, 716], [140, 800], [398, 700], [476, 626], [494, 770], [356, 808], [212, 604], [424, 586]];
+      const fl = [[110, 646], [204, 716], [140, 800], [398, 700], [476, 626], [494, 770], [356, 808], [212, 604], [424, 586], [118, 930], [236, 870], [176, 1010], [262, 1060], [384, 880], [470, 960], [350, 1000], [440, 1060], [86, 1060]];
       let petals = '';
       let centres = '';
       for (const [x, y] of fl) {
@@ -1129,8 +1183,7 @@ function outfit(ctx, G, C, kind, extras) {
     case 'jersey': {
       neckline = veePts(588);
       out.back += innerBack(G, mix(main, '#000', 0.35));
-      out.inner += castSh + armFolds + line(`M${CX - N - 6} 526L${CX} 588L${CX + N + 6} 526`, acc, 9) +
-        line(`M${CX + S - 40} 600L${CX + S - 10} 840M${CX - S + 40} 600L${CX - S + 10} 840`, hi, 4, { opacity: 0.5 });
+      out.inner += castSh + armFolds + line(`M${CX - N - 6} 526L${CX} 588L${CX + N + 6} 526`, acc, 9);
       break;
     }
     case 'gkJersey': {
@@ -1145,8 +1198,8 @@ function outfit(ctx, G, C, kind, extras) {
     case 'trainingTop': {
       neckline = crewPts(G, 24);
       out.back += innerBack(G, mix(acc, '#000', 0.2));
-      const rag = (s) => `M${CX + s * (N + 10)} 528L${CX + s * (S + 30)} 590L${CX + s * (S + 30)} 840L${CX + s * (S - 46)} 840L${CX + s * (S - 60)} 680Z`;
-      out.inner += castSh + path_(rag(1) + rag(-1), { fill: acc }) + line(`M${CX + N + 10} 528L${CX + S - 60} 680L${CX + S - 46} 840M${CX - N - 10} 528L${CX - S + 60} 680L${CX - S + 46} 840`, INK, 3) +
+      const rag = (s) => `M${CX + s * (N + 10)} 528L${CX + s * (S + 30)} 590L${CX + s * (S + 30)} 760L${CX + s * (S - 60)} 680Z`;
+      out.inner += castSh + path_(rag(1) + rag(-1), { fill: acc }) + line(`M${CX + N + 10} 528L${CX + S - 60} 680M${CX - N - 10} 528L${CX - S + 60} 680`, INK, 3) +
         line(crewCurve(G, 24, 4), acc, 10);
       break;
     }
@@ -1159,7 +1212,7 @@ function outfit(ctx, G, C, kind, extras) {
       const band = kind === 'blackTee' ? acc : mix(main, '#2a1430', 0.12);
       out.inner += castSh + armFolds + line(crewCurve(G, dip, 4), band, kind === 'blackTee' ? 6 : 9);
       if (kind === 'blackTee') out.inner += fold(`M${CX - 70} 660Q${CX - 30} 676 ${CX - 4} 664M${CX + 70} 660Q${CX + 30} 676 ${CX + 4} 664`);
-      if (kind === 'oliveTee') out.inner += fold(`M${CX - S + 30} 600Q${CX - S + 60} 640 ${CX - S + 64} 700M${CX + S - 30} 600Q${CX + S - 60} 640 ${CX + S - 64} 700M${CX - 40} 700Q${CX - 10} 740 ${CX - 30} 800`);
+      if (kind === 'oliveTee') out.inner += fold(`M${CX - 40} 700Q${CX - 10} 740 ${CX - 30} 800M${CX + 70} 900Q${CX + 40} 960 ${CX + 60} 1030M${CX - 110} 960Q${CX - 90} 1010 ${CX - 100} 1060`);
       if (extras.includes('smudge')) out.inner += `<ellipse cx="${CX - 70}" cy="690" rx="26" ry="12" fill="${mix(acc, main, 0.35)}" opacity=".45" transform="rotate(-20 ${CX - 70} 690)"/><ellipse cx="${CX - 52}" cy="706" rx="12" ry="6" fill="${acc}" opacity=".3"/>`;
       break;
     }
@@ -1173,6 +1226,12 @@ function outfit(ctx, G, C, kind, extras) {
       out.inner += castSh + armFolds + line(crewCurve(G, 30, 4), sh, 10);
       out.front += line(`M${CX - 18} 560Q${CX - 24} 610 ${CX - 20} 668M${CX + 18} 560Q${CX + 26} 620 ${CX + 24} 680`, str, 5) +
         line(`M${CX - 20} 668v14M${CX + 24} 680v14`, mix(str, INK, 0.5), 7);
+      const pw = G.waist - 26;
+      out.inner += path_(`M${CX - pw + 20} 930L${CX + pw - 20} 930L${CX + pw} 1040L${CX - pw} 1040Z`, { fill: mix(main, '#000', 0.08), stroke: sh, 'stroke-width': 3.5 }) +
+        line(`M${CX - pw + 20} 930Q${CX - pw + 4} 990 ${CX - pw + 24} 1040M${CX + pw - 20} 930Q${CX + pw - 4} 990 ${CX + pw - 24} 1040`, INK, 3.5) +
+        path_(`M${CX - G.hemW - 10} ${HEM - 30}Q${CX} ${HEM - 22} ${CX + G.hemW + 10} ${HEM - 30}L${CX + G.hemW + 10} ${HEM + 10}L${CX - G.hemW - 10} ${HEM + 10}Z`, { fill: mix(main, '#000', 0.16) }) +
+        line(`M${CX - G.hemW - 10} ${HEM - 30}Q${CX} ${HEM - 22} ${CX + G.hemW + 10} ${HEM - 30}`, INK, 3);
+      out.ownHem = 1;
       break;
     }
     case 'trackJacket':
@@ -1181,7 +1240,7 @@ function outfit(ctx, G, C, kind, extras) {
       out.back += collarBack(ctx, G, mix(main, '#000', 0.15), 480);
       const st = acc;
       const band = spline([[CX + N + 6, 484, 1], [CX + N + 10, 530, 1], [CX + 6, 568, 1], [CX + 4, 540, 1]]);
-      out.inner += castSh + armFolds + line(`M${CX + 3} 566L${CX + 3} 840`, kind === 'coachJacket' ? acc : mix(main, '#c8c4bc', 0.5), 3.5, { 'stroke-dasharray': '3 3' });
+      out.inner += castSh + armFolds + line(`M${CX + 3} 566L${CX + 3} ${HEM}`, kind === 'coachJacket' ? acc : mix(main, '#c8c4bc', 0.5), 3.5, { 'stroke-dasharray': '3 3' });
       if (kind === 'trackJacket') {
         out.inner += line(`M${CX + N + 18} 540Q${CX + S * 0.7} 556 ${CX + S - 2} 640M${CX + N + 30} 556Q${CX + S * 0.66} 572 ${CX + S - 14} 650`, st, 7) +
           line(`M${CX - N - 18} 540Q${CX - S * 0.7} 556 ${CX - S + 2} 640M${CX - N - 30} 556Q${CX - S * 0.66} 572 ${CX - S + 14} 650`, st, 7);
@@ -1208,7 +1267,15 @@ function outfit(ctx, G, C, kind, extras) {
         out.back += collarBack(ctx, G, shirtC, 488);
       }
       const lap = (s) => [[CX + s * (N + 6), 528, 1], [CX + s * (N + 30), 546], [CX + s * (N + 58), 606, 1], [CX + s * (N + 40), 616, 1], [CX + s * (N + 26), 652], [CX + s * 4, vy, 1], [CX + s * (N * 0.5), 620]];
-      out.inner += castSh + armFolds;
+      const gap = `M${CX - 4} ${vy}L${CX + 4} ${vy}L${CX + 50} ${HEM + 12}L${CX - 56} ${HEM + 12}Z`;
+      const gapId = ctx.clip(gap);
+      const below = C.bottom;
+      out.inner += castSh + armFolds + `<g clip-path="url(#${gapId})"><rect x="${CX - 70}" y="${vy - 10}" width="140" height="${HEM - vy + 30}" fill="${shirtC}"/>` +
+        `<rect x="${CX - 70}" y="${G.belt}" width="140" height="${HEM - G.belt + 30}" fill="${below}"/>` +
+        (kind === 'suit' ? `<rect x="${CX - 70}" y="${G.belt}" width="140" height="24" fill="#1c1616"/>` + path_(`M${CX - 14} ${G.belt + 2}h28v20h-28z`, { fill: '#c9ced4', stroke: INK, 'stroke-width': 2.5 }) + buttons(CX + 3, [780, 850, 920].filter((y) => y < G.belt - 10), mix(shirtC, '#000', 0.2)) : line(`M${CX - 60} ${G.belt + 2}h120`, mix(below, '#000', 0.4), 4)) +
+        '</g>' + line(`M${CX + 4} ${vy}Q${CX + 14} ${(vy + HEM) / 2} ${CX + 50} ${HEM + 4}M${CX - 4} ${vy}Q${CX - 16} ${(vy + HEM) / 2} ${CX - 56} ${HEM + 4}`, INK, 4) +
+        `<circle cx="${CX + 34}" cy="${G.belt - 4}" r="7" fill="${mix(main, '#000', 0.35)}" stroke="${INK}" stroke-width="2.5"/>` +
+        line(`M${CX + G.chest - 60} ${G.belt + 50}h50M${CX - G.chest + 10} ${G.belt + 50}h50`, sh, 4);
       out.front += flat(ctx, spline(lap(1)) + spline(lap(-1)), hi, main, { sw: 3.5, stop: 0.8 });
       if (kind === 'suit') out.front += leaf(ctx, LEAF.open(N).map((p) => [p[0], p[1] - 6, p[2]]), shirtC, shirtSh, null);
       break;
@@ -1217,15 +1284,15 @@ function outfit(ctx, G, C, kind, extras) {
       neckline = [[CX - N * 0.55, 548], [CX - 4, 556, 1], [CX, 580, 1], [CX + 4, 556, 1], [CX + N * 0.55, 548]];
       out.back += innerBack(G, mix(main, '#000', 0.35));
       out.inner += castSh + armFolds + line(`M${CX - N - 6} 528Q${CX - N * 0.4} 552 ${CX - 4} 556M${CX + N + 6} 528Q${CX + N * 0.4} 552 ${CX + 4} 556`, mix(main, '#000', 0.2), 8) +
-        line(`M${CX + 2} 580L${CX + 4} 840`, sh, 3);
-      out.front += [610, 670, 730, 790].map((y) => line(`M${CX - 12} ${y}h24`, acc, 4) + `<circle cx="${CX + 2}" cy="${y}" r="5.5" fill="${acc}" stroke="${INK}" stroke-width="2.5"/>`).join('');
+        line(`M${CX + 2} 580L${CX + 4} ${HEM}`, sh, 3);
+      out.front += [610, 670, 730, 790, 850, 910, 970, 1030].filter((y) => y < HEM - 20).map((y) => line(`M${CX - 12} ${y}h24`, acc, 4) + `<circle cx="${CX + 2}" cy="${y}" r="5.5" fill="${acc}" stroke="${INK}" stroke-width="2.5"/>`).join('');
       break;
     }
     case 'floralBlouse': {
       neckline = crewPts(G, 38);
       out.back += innerBack(G, mix(main, '#000', 0.3));
       let dots = '';
-      for (let y = 560, row = 0; y < 840; y += 34, row++) dots += `M${60 + (row % 2) * 17} ${y}H560`;
+      for (let y = 560, row = 0; y < HEM; y += 34, row++) dots += `M${60 + (row % 2) * 17} ${y}H560`;
       const dash = { 'stroke-dasharray': '0.1 33.9' };
       out.inner += castSh + armFolds + line(dots, acc, 9, { opacity: 0.75, ...dash }) + line(dots, mix(main, '#ffffff', 0.5), 3, dash) +
         line(crewCurve(G, 38, 4), mix(acc, main, 0.3), 6);
@@ -1235,18 +1302,645 @@ function outfit(ctx, G, C, kind, extras) {
       neckline = crewPts(G, 26);
       out.back += innerBack(G, mix(acc, '#000', 0.25));
       out.inner += castSh + armFolds + line(crewCurve(G, 26, 4), mix(acc, '#2a1430', 0.14), 8);
-      const bib = spline([[CX - 88, 640, 1], [CX + 88, 640, 1], [CX + 124, 840, 1], [CX - 124, 840, 1]]);
+      const bibR = [[CX + 80, 640, 1], [CX + 90, 800], [CX + G.waist - 4, G.belt - 8, 1], [CX + G.hip + 6, G.belt + 120], [CX + G.hip + 16, BOTTOM, 1]];
+      const bib = spline([...bibR, ...bibR.slice().reverse().map(mx)]);
       out.front += line(`M${CX - 78} 644L${CX - N - 6} 528M${CX + 78} 644L${CX + N + 6} 528`, INK, 16) + line(`M${CX - 78} 644L${CX - N - 6} 528M${CX + 78} 644L${CX + N + 6} 528`, main, 9);
-      out.front += cel(ctx, bib, main, C.mainSh, { off: [-14, -4], inner: line(`M${CX - 84} 654h168`, mix(main, '#fff', 0.3), 2.5, { 'stroke-dasharray': '6 5' }) + path_(`M${CX - 40} 760h80v50h-80z`, { fill: 'none', stroke: C.mainSh, 'stroke-width': 3 }) });
+      out.front += cel(ctx, bib, main, C.mainSh, { off: [-14, -4], inner: line(`M${CX - 84} 654h168`, mix(main, '#fff', 0.3), 2.5, { 'stroke-dasharray': '6 5' }) + path_(`M${CX - 40} 740h80v50h-80z`, { fill: 'none', stroke: C.mainSh, 'stroke-width': 3 }) +
+        path_(`M${CX - 70} ${G.belt + 70}h140v80q0 10-10 10h-120q-10 0-10-10z`, { fill: 'none', stroke: C.mainSh, 'stroke-width': 3 }) + line(`M${CX} ${G.belt + 70}v90`, C.mainSh, 3) +
+        line(`M${CX - 60} ${G.belt + 200}Q${CX - 50} ${G.belt + 260} ${CX - 66} ${BOTTOM}M${CX + 70} ${G.belt + 190}Q${CX + 84} ${G.belt + 260} ${CX + 76} ${BOTTOM}`, C.mainSh, 3, { opacity: 0.8 }) });
+      out.front += line(`M${CX - G.waist - 6} ${G.belt - 14}Q${CX} ${G.belt - 4} ${CX + G.waist + 6} ${G.belt - 14}`, INK, 17) + line(`M${CX - G.waist - 6} ${G.belt - 14}Q${CX} ${G.belt - 4} ${CX + G.waist + 6} ${G.belt - 14}`, main, 10);
       out.torsoFill = acc;
       out.torsoSh = mix(acc, '#2a1430', 0.25);
+      break;
+    }
+    case 'fittedTop': {
+      neckline = crewPts(G, 34);
+      out.back += innerBack(G, mix(main, '#000', 0.3));
+      let rib = '';
+      for (let x = CX - S + 30; x < CX + S - 20; x += 15) rib += `M${x} 560V${HEM}`;
+      out.inner += castSh + line(rib, sh, 2.5, { opacity: 0.3 }) + line(crewCurve(G, 34, 5), mix(main, '#2a1430', 0.18), 9) +
+        line(`M${CX - G.waist - 4} 900Q${CX - G.waist + 18} 940 ${CX - G.waist - 2} 990M${CX + G.waist + 4} 900Q${CX + G.waist - 18} 940 ${CX + G.waist + 2} 990`, sh, 3, { opacity: 0.7 });
       break;
     }
     default:
       throw new Error('unknown outfit ' + kind);
   }
+  if (!G.tuck && !out.ownHem) out.inner += line(`M${CX - G.hemW - 10} ${HEM - 16}Q${CX} ${HEM - 8} ${CX + G.hemW + 10} ${HEM - 16}`, sh, 3.5, { opacity: 0.85 });
   out.neckline = neckline;
   return out;
+}
+
+// ---------------------------------------------------------------- builds
+
+/*
+ * Torso half widths as offsets from S: chest (y 806), waist (y 940), hip
+ * (y 1095) and thigh (canvas edge). arm scales limb thickness, hand the hands.
+ * bust gives a woman's chest line and the shading under it; belly pushes the
+ * waist out and lets it hang over the belt.
+ */
+const BUILDS = {
+  male: { chest: -58, waist: -84, hip: -78, thigh: -86, arm: 1, hand: 1.12 },
+  slim: { chest: -64, waist: -90, hip: -86, thigh: -92, arm: 0.92, hand: 1.08 },
+  soft: { chest: -56, waist: -70, hip: -70, thigh: -80, arm: 1, hand: 1.1 },
+  stocky: { chest: -50, waist: -62, hip: -66, thigh: -74, arm: 1.1, hand: 1.18 },
+  athletic: { chest: -44, waist: -100, hip: -94, thigh: -98, arm: 1.16, hand: 1.18 },
+  heavy: { chest: -48, waist: -26, hip: -56, thigh: -66, arm: 1.12, hand: 1.16, belly: 1 },
+  thin: { chest: -68, waist: -92, hip: -90, thigh: -96, arm: 0.86, hand: 1.06 },
+  female: { chest: -32, waist: -74, hip: -16, thigh: -40, arm: 0.74, hand: 0.88, bust: 1 },
+  woman: { chest: -36, waist: -68, hip: -18, thigh: -40, arm: 0.78, hand: 0.9, bust: 0.85 },
+  matron: { chest: -36, waist: -50, hip: -14, thigh: -36, arm: 0.82, hand: 0.92, bust: 0.7 },
+};
+
+/** How each outfit's sleeves end. */
+const SLEEVE = {
+  officeShirt: 'rolled', workShirt: 'rolled', mechanicShirt: 'short', shortSleeve: 'short', buttonedShirt: 'long',
+  tieShirt: 'long', polo: 'short', floralShirt: 'short', jersey: 'short', gkJersey: 'long', trainingTop: 'long',
+  blackTee: 'short', whiteTee: 'short', oliveTee: 'short', hoodie: 'long', greyHoodie: 'long', trackJacket: 'long',
+  coachJacket: 'long', blazer: 'long', suit: 'long', collarless: 'long', floralBlouse: 'elbow', apron: 'short',
+  fittedTop: 'pushed',
+};
+/** Extra half width of an untucked hem over the hip line. */
+const LOOSE = {
+  blackTee: 4, whiteTee: 10, oliveTee: 16, jersey: 10, gkJersey: 12, trainingTop: 8, hoodie: 16, greyHoodie: 16,
+  trackJacket: 8, coachJacket: 10, blazer: 4, suit: 6, collarless: 8, floralBlouse: 6, floralShirt: 10, apron: 4,
+};
+const HEM_Y = { blazer: 1092, suit: 1096, trackJacket: 1088, coachJacket: 1090, hoodie: 1090, greyHoodie: 1090 };
+
+function bodyGeometry(cast) {
+  const b = BUILDS[cast.build || 'male'];
+  if (!b) throw new Error('unknown build ' + cast.build);
+  const S = cast.S;
+  const G = {
+    S,
+    N: cast.N,
+    chest: S + b.chest,
+    waist: S + b.waist,
+    hip: S + b.hip,
+    thigh: S + b.thigh,
+    bust: b.bust || 0,
+    belly: b.belly || 0,
+    arm: b.arm,
+    hand: b.hand,
+    fem: Boolean(b.bust),
+    tuck: Boolean(cast.tuck),
+  };
+  G.belt = cast.belt || (G.fem ? 955 : 985);
+  G.hem = HEM_Y[cast.outfit] || 1076;
+  G.hemW = Math.max(G.waist, G.hip) + (LOOSE[cast.outfit] ?? 6);
+  G.sleeve = SLEEVE[cast.outfit] || 'long';
+  return G;
+}
+
+// ---------------------------------------------------------------- vectors
+
+const V = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1]],
+  mul: (a, k) => [a[0] * k, a[1] * k],
+  len: (a) => Math.hypot(a[0], a[1]),
+  norm: (a) => {
+    const l = Math.hypot(a[0], a[1]) || 1;
+    return [a[0] / l, a[1] / l];
+  },
+  lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+  perp: (a) => [-a[1], a[0]],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1],
+};
+
+/**
+ * Outline of a limb through 2 or 3 joints with a width at each joint: round
+ * cap at the first joint, square end at the last, a rounded outer elbow and a
+ * creased inner elbow.
+ */
+function tube(P, W) {
+  const n = P.length;
+  const u = [];
+  for (let i = 0; i < n - 1; i++) u.push(V.norm(V.sub(P[i + 1], P[i])));
+  const nr = u.map(V.perp);
+  const off = (p, d, w) => V.add(p, V.mul(d, w / 2));
+  const A = [off(P[0], nr[0], W[0])];
+  const B = [off(P[0], nr[0], -W[0])];
+  for (let i = 1; i < n; i++) {
+    const m = V.lerp(P[i - 1], P[i], 0.5);
+    const wm = (W[i - 1] + W[i]) / 2;
+    A.push(off(m, nr[i - 1], wm));
+    B.push(off(m, nr[i - 1], -wm));
+    if (i === n - 1) break;
+    const w = W[i];
+    const bis = V.norm(V.add(nr[i - 1], nr[i]));
+    const ang = Math.acos(Math.max(-1, Math.min(1, V.dot(u[i - 1], u[i]))));
+    if (ang < 0.5) {
+      A.push(off(P[i], bis, w));
+      B.push(off(P[i], bis, -w));
+      continue;
+    }
+    // bending toward the A side makes A the inside of the elbow
+    const out = V.dot(u[i], nr[i - 1]) > 0 ? -1 : 1;
+    const outer = [off(P[i], nr[i - 1], out * w), off(P[i], bis, out * w * 1.06), off(P[i], nr[i], out * w)];
+    const k = Math.min(1 / Math.max(Math.cos(ang / 2), 0.3), 1.45);
+    const inner = [...off(P[i], bis, -out * w * k * 0.9), 1];
+    if (out > 0) {
+      A.push(...outer);
+      B.push(inner);
+    } else {
+      B.push(...outer);
+      A.push(inner);
+    }
+  }
+  A.push([...off(P[n - 1], nr[n - 2], W[n - 1]), 1]);
+  B.push([...off(P[n - 1], nr[n - 2], -W[n - 1]), 1]);
+  const cap = V.sub(P[0], V.mul(u[0], W[0] * 0.42));
+  return [cap, ...A, ...B.reverse()];
+}
+
+/** Point at distance t (0..1 of the total length) along a polyline, with the segment direction. */
+function along(P, t) {
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < P.length - 1; i++) {
+    const l = V.len(V.sub(P[i + 1], P[i]));
+    segs.push(l);
+    total += l;
+  }
+  let d = t * total;
+  for (let i = 0; i < segs.length; i++) {
+    if (d <= segs[i] || i === segs.length - 1) {
+      const k = segs[i] ? Math.min(1, d / segs[i]) : 0;
+      return { p: V.lerp(P[i], P[i + 1], k), u: V.norm(V.sub(P[i + 1], P[i])), seg: i };
+    }
+    d -= segs[i];
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- hands
+
+/*
+ * Hands are authored in a local frame: wrist at (0, 0), fingers toward -y,
+ * thumb on the +x side, sized for a man's hand. Every part is a capsule (a
+ * round-capped stroke) or the palm polygon; an ink pass under a fill pass
+ * merges them into one outlined shape. `front` parts get their own outline
+ * so they read in front (a thumb folded over the fingers).
+ */
+const HANDS = {
+  open: {
+    palm: [[-22, 4], [22, 4], [30, -30], [31, -60], [14, -72], [-8, -74], [-28, -66], [-31, -34]],
+    fingers: [
+      [[19, -60], [24, -94], [27, -118], 15],
+      [[6, -66], [7, -104], [8, -130], 15.5],
+      [[-8, -64], [-11, -98], [-13, -122], 15],
+      [[-21, -58], [-27, -84], [-31, -102], 13],
+      [[22, -18], [40, -36], [52, -56], 17],
+    ],
+    lines: [[[-16, -40], [2, -48], [18, -44]], [[10, -12], [18, -32]]],
+  },
+  relax: {
+    palm: [[-20, 4], [20, 4], [26, -26], [25, -58], [-21, -62], [-26, -30]],
+    fingers: [
+      [[15, -54], [19, -80], [15, -100], 14],
+      [[4, -58], [6, -90], [1, -110], 14.5],
+      [[-7, -58], [-8, -86], [-12, -102], 14],
+      [[-17, -53], [-19, -74], [-22, -86], 12],
+      [[22, -16], [33, -40], [31, -60], 16],
+    ],
+    seps: [[[10, -66], [12, -90]], [[-1, -66], [-2, -96]], [[-12, -64], [-15, -88]]],
+  },
+  flat: {
+    palm: [[-20, 4], [20, 4], [26, -28], [25, -60], [-22, -62], [-26, -28]],
+    fingers: [
+      [[16, -56], [17, -108], 13.5],
+      [[4, -58], [4, -118], 13.5],
+      [[-8, -58], [-8, -112], 13.5],
+      [[-18, -54], [-19, -96], 12],
+      [[21, -12], [31, -40], 15],
+    ],
+    seps: [[[10, -64], [10.5, -104]], [[-2, -64], [-2, -110]], [[-13, -62], [-13.5, -98]]],
+    lines: [[[-14, -50], [0, -54], [14, -52]]],
+  },
+  fist: {
+    palm: [[-22, 4], [18, 4], [28, -20], [28, -66], [-22, -74], [-30, -42]],
+    fingers: [
+      [[-22, -64], [18, -66], 17],
+      [[-26, -47], [20, -48], 17],
+      [[-26, -30], [20, -31], 16.5],
+      [[-20, -14], [16, -15], 14],
+    ],
+    front: [[[25, -20], [23, -46], [-4, -58], 15.5]],
+    seps: [[[-30, -56], [8, -57]], [[-32, -39], [8, -40]], [[-28, -22], [6, -23]]],
+  },
+  thumb: {
+    palm: [[-22, 4], [18, 4], [28, -20], [28, -66], [-22, -74], [-30, -42]],
+    fingers: [
+      [[-22, -64], [18, -66], 17],
+      [[-26, -47], [20, -48], 17],
+      [[-26, -30], [20, -31], 16.5],
+      [[-20, -14], [16, -15], 14],
+      [[16, -66], [20, -96], [18, -118], 18],
+    ],
+    seps: [[[-30, -56], [8, -57]], [[-32, -39], [8, -40]], [[-28, -22], [6, -23]]],
+    lines: [[[8, -88], [16, -90]]],
+  },
+  /** Two hands folded together, centred on the origin; the wrists sit at (+-44, 0). */
+  clasp: {
+    palm: [[-48, -16], [-26, -32], [6, -34], [34, -26], [50, -6], [44, 18], [10, 30], [-26, 28], [-48, 12]],
+    fingers: [
+      [[-6, -22], [28, -16], [44, -4], 13],
+      [[-8, -8], [28, -2], [42, 12], 13],
+      [[-8, 6], [24, 12], [34, 24], 13],
+      [[-6, 19], [16, 25], 11],
+    ],
+    front: [[[-32, -24], [-6, -32], 14]],
+    seps: [[[6, -15], [36, -8]], [[6, -1], [34, 6]], [[6, 12], [26, 19]]],
+    lines: [[[-30, 4], [-22, 22]]],
+  },
+};
+
+/** Maps a hand's local frame onto the figure: wrist at `at`, fingers along `dir`. */
+function handFrame(at, dir, scale, flip) {
+  const d = V.norm(dir);
+  const ang = Math.atan2(d[0], -d[1]);
+  const c = Math.cos(ang);
+  const s = Math.sin(ang);
+  return (p) => {
+    const x = (flip ? -p[0] : p[0]) * scale;
+    const y = p[1] * scale;
+    return [at[0] + x * c - y * s, at[1] + x * s + y * c];
+  };
+}
+
+/** Whether the thumb (local +x) has to be mirrored to point toward `want`: -1 left, 1 right or 'up'. */
+function thumbFlip(dir, want) {
+  const d = V.norm(dir);
+  const ang = Math.atan2(d[0], -d[1]);
+  if (want === 'up') return Math.sin(ang) > 0;
+  return Math.cos(ang) * want < 0;
+}
+
+function handSvg(spec, xf, scale, col) {
+  const cap = (f) => {
+    const pts = f.slice(0, -1).map(xf);
+    return { d: open(pts), w: f[f.length - 1] * scale };
+  };
+  const fingers = (spec.fingers || []).map(cap);
+  const fronts = (spec.front || []).map(cap);
+  const palm = spec.palm ? spline(spec.palm.map(xf)) : '';
+  let s = '';
+  if (palm) s += path_(palm, { fill: INK, stroke: INK, 'stroke-width': 8 });
+  for (const f of fingers) s += line(f.d, INK, r1(f.w + 8));
+  if (palm) s += path_(palm, { fill: col.sh });
+  for (const f of fingers) s += line(f.d, col.sh, r1(f.w));
+  // light tone, nudged up-left so a sliver of shadow stays on the lower right
+  let light = '';
+  if (spec.palm) {
+    const c = spec.palm.reduce((a, p) => [a[0] + p[0] / spec.palm.length, a[1] + p[1] / spec.palm.length], [0, 0]);
+    light += path_(spline(spec.palm.map((p) => V.lerp(c, p, 0.86)).map(xf)), { fill: col.base });
+  }
+  for (const f of fingers) light += line(f.d, col.base, r1(Math.max(3, f.w - 5)));
+  s += g(light, { transform: 'translate(-2 -2)' });
+  for (const pts of spec.seps || []) s += line(open(pts.map(xf)), col.line, 2.6);
+  for (const pts of spec.lines || []) s += line(open(pts.map(xf)), col.line, 2.2, { opacity: 0.6 });
+  for (const f of fronts) s += line(f.d, INK, r1(f.w + 8)) + line(f.d, col.sh, r1(f.w)) + g(line(f.d, col.base, r1(Math.max(3, f.w - 5))), { transform: 'translate(-2 -2)' });
+  return s;
+}
+
+// ---------------------------------------------------------------- arms
+
+/** Shoulder joint of side s (-1 = viewer's left, the character's right arm). */
+const shoulder = (G, s) => [CX + s * (G.S - 44), 640];
+
+function armSvg(ctx, a, G, C, opt) {
+  const k = G.arm;
+  const w = [80 * k, 62 * k, 46 * k];
+  const P = [a.J, a.E, a.W];
+  const sl = a.sleeve || G.sleeve;
+  let s = '';
+  // where the sleeve stops, as a fraction of the whole arm
+  const L1 = V.len(V.sub(a.E, a.J));
+  const L2 = V.len(V.sub(a.W, a.E));
+  const frac = { short: 0.5 * L1, long: L1 + 0.95 * L2, rolled: L1 + 0.32 * L2, pushed: L1 + 0.44 * L2, elbow: L1 + 0.5 * L2 }[sl] / (L1 + L2);
+  const end = along(P, frac);
+  const widthAt = (t) => {
+    const d = t * (L1 + L2);
+    return d <= L1 ? w[0] + (w[1] - w[0]) * (d / L1) : w[1] + (w[2] - w[1]) * ((d - L1) / L2);
+  };
+  if (sl !== 'long') {
+    const castLine = V.add(end.p, V.mul(end.u, 10));
+    const n = V.perp(end.u);
+    const sh = line(`M${P0(V.add(castLine, V.mul(n, 60)))}L${P0(V.sub(castLine, V.mul(n, 60)))}`, C.skinSh, 16, { opacity: 0.7 });
+    let crease = '';
+    if (Math.acos(Math.max(-1, Math.min(1, V.dot(V.norm(V.sub(a.E, a.J)), V.norm(V.sub(a.W, a.E)))))) > 0.6) {
+      const u1 = V.norm(V.sub(a.E, a.J));
+      const u2 = V.norm(V.sub(a.W, a.E));
+      const side = V.dot(u2, V.perp(u1)) > 0 ? 1 : -1;
+      const ip = V.add(a.E, V.mul(V.norm(V.add(V.perp(u1), V.perp(u2))), (side * w[1]) / 2 - side * 8));
+      crease = line(`M${P0(V.sub(ip, V.mul(u1, 14)))}Q${P0(ip)} ${P0(V.add(ip, V.mul(u2, 14)))}`, C.skinLn, 2.6, { opacity: 0.55 });
+    }
+    s += cel(ctx, spline(tube(P, w)), C.skin, C.skinSh, { off: [-9, -6], glow: ctx.glowBody, inner: sh + crease });
+  }
+  // sleeve
+  const add = { short: 18, long: 12, rolled: 12, pushed: 8, elbow: 14 }[sl];
+  const sp = end.seg === 0 ? [a.J, end.p] : [a.J, a.E, end.p];
+  const sw = end.seg === 0 ? [w[0] + add, widthAt(frac) + add] : [w[0] + add, w[1] + add, widthAt(frac) + add];
+  let inner = '';
+  if (opt.stripes) {
+    // two stripes down the outer side of the sleeve
+    const outward = (p, d) => [p[0] + a.s * d, p[1]];
+    const pts = sp.map((p) => outward(p, w[0] * 0.18));
+    const pts2 = sp.map((p) => outward(p, w[0] * 0.34));
+    inner += line(open(pts), opt.stripes, 6) + line(open(pts2), opt.stripes, 6);
+  }
+  if (end.seg === 1 && sl !== 'short') {
+    // folds where the sleeve bunches at the elbow
+    const u1 = V.norm(V.sub(a.E, a.J));
+    const n = V.perp(u1);
+    const e = a.E;
+    inner += line(`M${P0(V.add(e, V.mul(n, w[1] * 0.4)))}q${r0(-u1[0] * 14)} ${r0(-u1[1] * 14)} ${r0(-n[0] * 20)} ${r0(-n[1] * 20)}M${P0(V.add(V.sub(e, V.mul(u1, 30)), V.mul(n, -w[1] * 0.35)))}q${r0(n[0] * 10)} ${r0(n[1] * 10)} ${r0(n[0] * 22 - u1[0] * 6)} ${r0(n[1] * 22 - u1[1] * 6)}`, opt.sh, 3, { opacity: 0.8 });
+  }
+  s += cel(ctx, spline(tube(sp, sw)), opt.fill, opt.sh, { off: [-10, -7], glow: ctx.glowBody, inner });
+  // the sleeve's end: rolled cuff, ribbed cuff or a plain hem
+  const n = V.perp(end.u);
+  const half = (widthAt(frac) + add) / 2 + 2;
+  const bw = { short: 12, long: 20, rolled: 26, pushed: 24, elbow: 14 }[sl];
+  const b0 = V.sub(end.p, V.mul(end.u, bw));
+  const band = [V.add(b0, V.mul(n, half)), V.add(end.p, V.mul(n, half + 1)), V.sub(end.p, V.mul(n, half + 1)), V.sub(b0, V.mul(n, half))];
+  if (sl === 'rolled' || sl === 'pushed') {
+    const mid = V.sub(end.p, V.mul(end.u, bw / 2));
+    const bulge = [band[0], V.add(mid, V.mul(n, half + 5)), band[1], V.add(end.p, V.mul(end.u, 3)), band[2], V.sub(mid, V.mul(n, half + 5)), band[3], V.sub(b0, V.mul(end.u, 3))];
+    s += flat(ctx, spline(bulge), opt.cuff || mix(opt.fill, '#ffffff', 0.18), opt.sh, { sw: 3.5 });
+    s += line(`M${P0(V.add(mid, V.mul(n, half)))}L${P0(V.sub(mid, V.mul(n, half)))}`, opt.sh, 3, { opacity: 0.8 });
+  } else if (sl === 'long') {
+    s += flat(ctx, `M${P0(band[0])}L${P0(band[1])}L${P0(band[2])}L${P0(band[3])}Z`, opt.cuff || mix(opt.fill, '#000', 0.16), mix(opt.cuff || opt.fill, '#000', 0.34), { sw: 3.5 });
+  } else {
+    s += line(`M${P0(V.add(b0, V.mul(n, half - 3)))}L${P0(V.sub(b0, V.mul(n, half - 3)))}`, opt.sh, 3, { opacity: 0.9 });
+  }
+  if (opt.band) {
+    // the captain's armband on the upper arm
+    const m = along(P, 0.27);
+    const bn = V.perp(m.u);
+    const hw = (w[0] + add) / 2 + 3;
+    const a0 = V.sub(m.p, V.mul(m.u, 22));
+    const a1 = V.add(m.p, V.mul(m.u, 22));
+    s += path_(`M${P0(V.add(a0, V.mul(bn, hw)))}L${P0(V.add(a1, V.mul(bn, hw)))}L${P0(V.sub(a1, V.mul(bn, hw)))}L${P0(V.sub(a0, V.mul(bn, hw)))}Z`, { fill: opt.band, stroke: INK, 'stroke-width': 3.5 });
+    // Dark "C": a red crescent on white would read as the Red Crescent emblem.
+    const c = V.add(m.p, V.mul(bn, a.s * hw * 0.25));
+    s += line(`M${P0(V.add(c, [6, -9]))}a10 10 0 1 0 1 18`, INK, 5);
+  }
+  return s;
+}
+
+// ---------------------------------------------------------------- props
+
+function propSvg(kind, at, rot, C) {
+  let s = '';
+  const T = `translate(${r0(at[0])} ${r0(at[1])}) rotate(${r0(rot)})`;
+  if (kind === 'clipboard' || kind === 'ledger' || kind === 'folder') {
+    if (kind === 'clipboard') {
+      s += path_('M-75-100h150v200h-150z', { fill: '#a8763e', stroke: INK, 'stroke-width': 4 });
+      s += path_('M57-92h10v184h-10z', { fill: '#7f5428' });
+      s += path_('M-62-80h120v168h-120z', { fill: '#f6f3ea', stroke: INK, 'stroke-width': 2.5 });
+      s += path_('M-30-112h60v28h-60z', { fill: '#c9ced4', stroke: INK, 'stroke-width': 3 });
+      s += line('M-50-56h70M-50-40h50', '#a3999a', 3);
+      s += line('M-40 60m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M10 40l14 14M24 40l-14 14M-24 10Q0-20 26 0', '#2b3a55', 3.5);
+      s += line('M20-6l8 8-11 2', '#e10a23', 3.5);
+    } else if (kind === 'ledger') {
+      s += path_('M-110-72h220v144h-220z', { fill: '#efe6d6', stroke: INK, 'stroke-width': 4 });
+      s += path_('M-116-78h218v144h-218z', { fill: '#5e2a2c', stroke: INK, 'stroke-width': 4 });
+      s += path_('M-116-78h26v144h-26z', { fill: '#41191b' });
+      s += line('M-90-78v144', INK, 3);
+      s += path_('M-60-40h120v48h-120z', { fill: '#efe6d6', stroke: INK, 'stroke-width': 3 });
+      s += line('M-48-24h96M-48-8h70', '#a3999a', 3);
+    } else {
+      s += path_('M-76-92h152v196h-152z', { fill: '#f6f3ea', stroke: INK, 'stroke-width': 3 });
+      s += path_('M-82-100h60l10 12h94v196h-164z', { fill: '#d9b56a', stroke: INK, 'stroke-width': 4 });
+      s += path_('M50-88h32v196h-32z', { fill: '#b8923f' });
+      s += line('M-60-60h70', '#9b7a33', 3);
+    }
+  } else if (kind === 'tablet') {
+    s += path_('M-62-100h124q14 0 14 14v172q0 14-14 14h-124q-14 0-14-14v-172q0-14 14-14z', { fill: '#25282e', stroke: INK, 'stroke-width': 4 });
+    s += path_('M-62-88h124v168h-124z', { fill: '#2f8a57' });
+    s += line('M-52-78h104v148h-104zM-52-4h104M-22-78v22h44v-22M-22 70v-22h44v22', '#e8f5ea', 2.5, { opacity: 0.9 });
+    s += line('M-4-4m-16 0a16 16 0 1 0 32 0a16 16 0 1 0-32 0', '#e8f5ea', 2.5, { opacity: 0.9 });
+    s += line('M-30 30h0M10 26h0M30 46h0M-12 50h0', '#e10a23', 11) + line('M-26-40h0M18-30h0M0-60h0', '#f4f4f2', 11);
+    s += line('M-30 30L-12 50M10 26l20 20', '#e8b04b', 3, { 'stroke-dasharray': '6 5' });
+    s += path_('M-58-88l40 0-60 120z', { fill: '#ffffff', opacity: 0.08 });
+  }
+  return g(s, { transform: T });
+}
+
+// ---------------------------------------------------------------- gestures
+
+/*
+ * A gesture places both arms: elbow E and wrist W per side, the hand shape at
+ * the wrist and the layer it is drawn in ('back' behind the torso, 'body' in
+ * front of it, 'top' over the face). `at` points come from the head so a hand
+ * meets the chin or the mouth whatever the head pose.
+ */
+const DEFAULT_GESTURE = {
+  'binh-thuong': 'relaxed',
+  vui: 'thumbUp',
+  cuoi: 'laugh',
+  buon: 'claspLow',
+  gian: 'fists',
+  'ngac-nhien': 'handsUp',
+  'lo-lang': 'claspChest',
+  'suy-tu': 'chinThink',
+  met: 'neckRub',
+};
+
+function gesturePlan(name, G, H) {
+  const { S } = G;
+  const hs = G.hand;
+  const J = (s) => shoulder(G, s);
+  const arm = (s, E, W, hand, more = {}) => ({ s, J: J(s), E, W, hand, ...more });
+  const relaxed = (s) => arm(s, [CX + s * (S - 24), 900], [CX + s * (G.hip + 14), 1140], { kind: 'relax', dir: [s * -0.1, 1], thumb: -s });
+  const hip = (s) => arm(s, [CX + s * (S + 58), 858], [CX + s * (G.waist + 12), G.fem ? 952 : 992], { kind: 'flat', dir: [-s * 0.8, 1], thumb: 'up' });
+  const clasp = (y) => [
+    arm(-1, [CX - (S - 30), y < 900 ? 935 : 905], [CX - 44 * hs, y], null),
+    arm(1, [CX + (S - 30), y < 900 ? 935 : 905], [CX + 44 * hs, y], null, { clasp: { at: [CX, y + 2], scale: hs } }),
+  ];
+  const fistSide = (s) => arm(s, [CX + s * (S - 18), 900], [CX + s * (G.hip + 8), 1112], { kind: 'fist', dir: [0, 1], thumb: -s });
+  const holdSide = (s, prop) =>
+    arm(s, [CX + s * (S - 14), 892], [CX + s * (G.hip + 30), 1076], { kind: 'relax', dir: [s * 0.12, 1], thumb: -s, under: { kind: prop, at: [CX + s * (G.hip + 44), 1150], rot: s * 6 } });
+  const cover = () => {
+    const dir = [0.86, -0.5];
+    const W = V.sub(H.mouth, V.mul(V.norm(dir), 86 * hs));
+    return arm(-1, [CX - (S + 30), 770], W, { kind: 'flat', dir, thumb: 1 }, { layer: 'top' });
+  };
+  const belly = (s) => arm(s, [CX + s * (S + 26), 880], [CX + s * 72, 968], { kind: 'flat', dir: [-s, 0.22], thumb: 'up' });
+  switch (name) {
+    case 'relaxed':
+      return [relaxed(-1), relaxed(1)];
+    case 'hips':
+      return [hip(-1), hip(1)];
+    case 'hipOne':
+      return [relaxed(-1), hip(1)];
+    case 'hipTablet':
+      return [holdSide(-1, 'tablet'), hip(1)];
+    case 'folder':
+      return [holdSide(-1, 'folder'), relaxed(1)];
+    case 'clipboard':
+      return [
+        arm(-1, [CX - (S - 22), 900], [CX - 108, 1000], { kind: 'relax', dir: [0.42, 1], thumb: 1, under: { kind: 'clipboard', at: [CX - 18, 1034], rot: 10 } }),
+        relaxed(1),
+      ];
+    case 'ledger':
+      return [
+        arm(-1, [CX - (S - 30), 905], [CX - 100, 990], { kind: 'relax', dir: [0.3, 1], thumb: 1, under: { kind: 'ledger', at: [CX + 4, 1040], rot: -3 } }),
+        arm(1, [CX + (S - 30), 905], [CX + 100, 990], { kind: 'relax', dir: [-0.3, 1], thumb: -1 }),
+      ];
+    case 'crossed':
+      return [
+        arm(-1, [CX - (S - 26), 900], [CX + 118, 852], null),
+        arm(1, [CX + (S - 26), 884], [CX - 96, 862], { kind: 'flat', dir: [-1, -0.1], thumb: 'up' }),
+      ];
+    case 'behindBack':
+      return [arm(-1, [CX - (S - 14), 905], [CX - 60, 1000], null, { layer: 'back' }), arm(1, [CX + (S - 14), 905], [CX + 60, 1000], null, { layer: 'back' })];
+    case 'pocket':
+      return [arm(-1, [CX - (S - 16), 905], [CX - (G.hip - 30), 1104], { kind: 'pocket' }), relaxed(1)];
+    case 'wave':
+      return [arm(-1, [CX - (S + 34), 820], [CX - (S + 22), 612], { kind: 'open', dir: [-0.22, -1], thumb: 1 }), relaxed(1)];
+    case 'thumbUp':
+      return [arm(-1, [CX - (S - 10), 925], [CX - 84, 846], { kind: 'thumb', dir: [-0.08, -1], thumb: -1 }), relaxed(1)];
+    case 'laugh':
+      if (G.fem) return [cover(), belly(1)];
+      return [arm(-1, [CX - (S + 70), 400], [CX - 70, 250], null), belly(1)];
+    case 'laughHip':
+      return [cover(), hip(1)];
+    case 'claspLow':
+      return clasp(1090);
+    case 'claspChest':
+      return clasp(G.fem ? 860 : 816);
+    case 'fists':
+      return [arm(-1, [CX - (S - 4), 905], [CX - 118, 772], { kind: 'fist', dir: [0.2, -1], thumb: 1 }), fistSide(1)];
+    case 'handsUp':
+      return [-1, 1].map((s) => arm(s, [CX + s * (S + 34), 860], [CX + s * (S + 8), 668], { kind: 'open', dir: [s * 0.25, -1], thumb: -s }));
+    case 'chinThink': {
+      const W = V.add(H.chin, [-14, 6 + 76 * hs]);
+      return [
+        arm(1, [CX + (S - 14), 900], [CX - 40, 862], { kind: 'flat', dir: [-1, -0.12], thumb: 'up' }),
+        arm(-1, [CX - 96, 840], W, { kind: 'fist', dir: [0.16, -1], thumb: 1 }, { layer: 'top' }),
+      ];
+    }
+    case 'neckRub':
+      return [arm(-1, [CX - (S + 64), 562], [CX - 44, 488], null, { layer: 'behind' }), relaxed(1)];
+    default:
+      throw new Error('unknown gesture ' + name);
+  }
+}
+
+// ---------------------------------------------------------------- legs
+
+function legsSvg(ctx, G, C, cast) {
+  const kind = cast.legs || 'trousers';
+  const col = C.bottom;
+  const sh = clothSh(col);
+  const hi = clothHi(col);
+  const top = G.belt;
+  const wTop = G.belly ? G.waist - 18 : G.waist + 6;
+  const hipY = Math.max(top + 100, 1095);
+  const R =
+    kind === 'skirt'
+      ? [[CX + wTop, top, 1], [CX + G.hip - 6, top + 80], [CX + G.hip + 2, hipY], [CX + G.hip - 12, BOTTOM, 1]]
+      : [[CX + wTop, top, 1], [CX + G.hip - 12, top + 70], [CX + G.hip, hipY], [CX + G.thigh + 6, 1210], [CX + G.thigh, BOTTOM, 1]];
+  const gap = kind === 'skirt' ? [] : [[CX + (G.fem ? 16 : 10), BOTTOM, 1], [CX, G.fem ? 1226 : 1246, 1], [CX - (G.fem ? 16 : 10), BOTTOM, 1]];
+  const d = spline([...R, ...gap, ...R.slice().reverse().map(mx)]);
+  let inner = '';
+  const crotch = 1196;
+  if (kind !== 'skirt') {
+    inner += path_(`M${CX} ${crotch - 10}L${CX + 16} ${BOTTOM}L${CX - 16} ${BOTTOM}Z`, { fill: sh });
+    inner += line(`M${CX} ${crotch - 14}L${CX} ${BOTTOM}`, INK, 3.5);
+    inner += line(`M${CX - 60} ${crotch + 10}Q${CX - 30} ${crotch - 6} ${CX - 8} ${crotch - 4}M${CX + 60} ${crotch + 14}Q${CX + 30} ${crotch} ${CX + 8} ${crotch - 2}`, sh, 3, { opacity: 0.8 });
+  }
+  if (kind === 'trousers' || kind === 'jeans') {
+    inner += line(`M${CX + 6} ${top + 26}V${crotch - 70}Q${CX + 6} ${crotch - 34} ${CX - 16} ${crotch - 30}`, sh, 3.5);
+    inner += line(`M${CX - wTop + 30} ${top + 24}Q${CX - G.hip + 30} ${top + 60} ${CX - G.hip + 8} ${top + 124}M${CX + wTop - 30} ${top + 24}Q${CX + G.hip - 30} ${top + 60} ${CX + G.hip - 8} ${top + 124}`, INK, 3);
+    if (kind === 'trousers') inner += line(`M${CX - G.thigh * 0.52} ${hipY + 40}L${CX - G.thigh * 0.5} ${BOTTOM}M${CX + G.thigh * 0.52} ${hipY + 40}L${CX + G.thigh * 0.5} ${BOTTOM}`, hi, 3, { opacity: 0.5 });
+    if (kind === 'jeans') {
+      const st = { 'stroke-dasharray': '5 4' };
+      inner += line(`M${CX + 16} ${top + 30}V${crotch - 72}Q${CX + 16} ${crotch - 22} ${CX - 14} ${crotch - 18}`, '#d9a441', 2.2, st);
+      inner += line(`M${CX - wTop + 40} ${top + 30}Q${CX - G.hip + 40} ${top + 64} ${CX - G.hip + 14} ${top + 120}M${CX + wTop - 40} ${top + 30}Q${CX + G.hip - 40} ${top + 64} ${CX + G.hip - 14} ${top + 120}`, '#d9a441', 2.2, st);
+      inner += line(`M${CX - G.thigh * 0.5} ${hipY + 30}Q${CX - G.thigh * 0.4} ${hipY + 70} ${CX - G.thigh * 0.5} ${BOTTOM}`, hi, 9, { opacity: 0.35 });
+      inner += `<circle cx="${CX - wTop + 34}" cy="${top + 34}" r="3.5" fill="#d9a441"/><circle cx="${CX + wTop - 34}" cy="${top + 34}" r="3.5" fill="#d9a441"/>`;
+    }
+  }
+  if (kind === 'skirt') {
+    inner += line(`M${CX - G.hip * 0.42} ${hipY}Q${CX - G.hip * 0.36} ${hipY + 100} ${CX - G.hip * 0.44} ${BOTTOM}M${CX + G.hip * 0.3} ${hipY + 20}Q${CX + G.hip * 0.26} ${hipY + 110} ${CX + G.hip * 0.34} ${BOTTOM}`, sh, 3, { opacity: 0.8 });
+    inner += line(`M${CX + 30} ${top + 40}Q${CX + 50} ${top + 70} ${CX + 70} ${top + 80}`, sh, 3, { opacity: 0.7 });
+  }
+  if (kind === 'track' || kind === 'shorts') {
+    if (cast.stripe) {
+      inner += line(`M${CX - wTop + 4} ${top + 20}Q${CX - G.hip - 4} ${hipY} ${CX - G.thigh + 4} ${BOTTOM}M${CX + wTop - 4} ${top + 20}Q${CX + G.hip + 4} ${hipY} ${CX + G.thigh - 4} ${BOTTOM}`, cast.stripe, 12);
+    }
+    inner += line(`M${CX - G.hip + 30} ${top + 110}Q${CX - G.hip + 20} ${top + 60} ${CX - wTop + 36} ${top + 30}M${CX + G.hip - 30} ${top + 110}Q${CX + G.hip - 20} ${top + 60} ${CX + wTop - 36} ${top + 30}`, sh, 3, { opacity: 0.8 });
+  }
+  // waistband
+  const band = `M${CX - wTop - 4} ${top - 2}Q${CX} ${top + 6} ${CX + wTop + 4} ${top - 2}L${CX + wTop + 6} ${top + 24}Q${CX} ${top + 32} ${CX - wTop - 6} ${top + 24}Z`;
+  if (kind === 'trousers' || kind === 'jeans') {
+    const belt = kind === 'jeans' ? '#8a5a34' : '#1c1616';
+    inner += path_(band, { fill: belt });
+    inner += line(`M${CX - wTop - 4} ${top + 24}Q${CX} ${top + 32} ${CX + wTop + 4} ${top + 24}`, INK, 3);
+    inner += path_(`M${CX - 16} ${top}h32v26h-32z`, { fill: kind === 'jeans' ? '#e8c46a' : '#c9ced4', stroke: INK, 'stroke-width': 3 }) + path_(`M${CX - 8} ${top + 7}h16v12h-16z`, { fill: belt });
+    inner += line(`M${CX - wTop * 0.6} ${top - 4}v32M${CX + wTop * 0.6} ${top - 4}v32`, mix(col, '#000', 0.25), 6);
+  } else {
+    inner += path_(band, { fill: mix(col, '#000', kind === 'skirt' ? 0.1 : 0.22) }) + line(`M${CX - wTop - 4} ${top + 24}Q${CX} ${top + 32} ${CX + wTop + 4} ${top + 24}`, sh, 3);
+    if (kind !== 'skirt') inner += line(`M${CX - 8} ${top + 26}l-4 34M${CX + 8} ${top + 26}l4 30`, '#f4f4f2', 4);
+  }
+  return cel(ctx, d, col, sh, { off: [-24, -8], glow: ctx.glowBody, inner });
+}
+
+/** Shading that gives a fitted top a woman's chest line. */
+function bustSvg(G, C) {
+  if (!G.bust) return '';
+  const b = G.bust;
+  const x = G.chest - 20;
+  const y = 836;
+  let s = '';
+  for (const k of [-1, 1]) {
+    const o = r0(CX + k * (x + 10));
+    const lo = `M${o} ${y - 44}Q${r0(CX + k * x * 0.7)} ${y + 30} ${r0(CX + k * 10)} ${y - 6}`;
+    s += path_(lo + `Q${r0(CX + k * x * 0.62)} ${y + 4} ${o} ${y - 44}Z`, { fill: C.mainSh, opacity: fnum(0.4 * b) });
+    s += line(lo, mix(C.mainSh, INK, 0.25), 3.5, { opacity: fnum(0.8 * b) });
+    s += line(`M${r0(CX + k * (x - 8))} ${y - 74}Q${r0(CX + k * x * 0.5)} ${y - 92} ${r0(CX + k * 30)} ${y - 70}`, C.mainHi, 8, { opacity: fnum(0.45 * b) });
+    // the waist: shading that curves in under the chest and back out to the hip
+    s += line(`M${r0(CX + k * (G.chest - 6))} ${y + 14}Q${r0(CX + k * (G.waist + 6))} ${y + 80} ${r0(CX + k * (G.waist + 2))} ${G.belt}`, C.mainSh, 5, { opacity: fnum(0.5 * b) });
+  }
+  s += line(`M${CX} ${y - 34}L${CX} ${y - 10}`, C.mainSh, 3, { opacity: fnum(0.35 * b) });
+  if (G.tuck) for (const x0 of [-70, -24, 26, 66]) s += line(`M${CX + x0} ${G.belt - 4}q6-12 14-2`, C.mainSh, 3, { opacity: 0.6 });
+  return s;
+}
+
+/** Draws one layer of arms: each limb, then the prop it holds (if any), then its hand over the prop. */
+function armsLayer(ctx, arms, G, C, cast, sleeveOpt) {
+  let s = '';
+  const glove = cast.hands === 'glove';
+  const col = glove ? { base: '#eef3e6', sh: '#b6c4ad', line: '#6f7c66' } : { base: C.skin, sh: C.skinSh, line: C.skinLn };
+  const scale = G.hand * (glove ? 1.24 : 1);
+  for (const a of arms) {
+    s += armSvg(ctx, a, G, C, { ...sleeveOpt, band: a.s > 0 && sleeveOpt.armband ? sleeveOpt.armband : null });
+    const h = a.hand;
+    if (h && h.kind === 'pocket') {
+      // the hand is inside the trouser pocket: the pocket's lip covers the wrist
+      const W = a.W;
+      s += path_(`M${r0(W[0] - 40)} ${r0(W[1] - 8)}L${r0(W[0] + 36)} ${r0(W[1] - 18)}L${r0(W[0] + 44)} ${r0(W[1] + 50)}L${r0(W[0] - 36)} ${r0(W[1] + 60)}Z`, { fill: C.bottom });
+      s += line(`M${r0(W[0] - 40)} ${r0(W[1] - 8)}Q${r0(W[0])} ${r0(W[1] - 6)} ${r0(W[0] + 36)} ${r0(W[1] - 18)}`, INK, 4);
+    } else if (h) {
+      const flip = thumbFlip(h.dir, h.thumb);
+      const xf = handFrame(a.W, h.dir, scale, flip);
+      if (h.under) s += propSvg(h.under.kind, h.under.at, h.under.rot, C);
+      s += handSvg(HANDS[h.kind], xf, scale, col);
+      if (glove) {
+        const d = V.norm(h.dir);
+        const n = V.perp(d);
+        const c0 = V.add(a.W, V.mul(d, -4));
+        s += line(`M${P0(V.add(c0, V.mul(n, 30 * scale)))}L${P0(V.sub(c0, V.mul(n, 30 * scale)))}`, INK, 22) + line(`M${P0(V.add(c0, V.mul(n, 28 * scale)))}L${P0(V.sub(c0, V.mul(n, 28 * scale)))}`, C.accent, 15);
+      }
+    }
+    if (a.clasp) {
+      const xf = handFrame(a.clasp.at, [0, -1], a.clasp.scale * (glove ? 1.2 : 1), false);
+      s += handSvg(HANDS.clasp, xf, a.clasp.scale, col);
+    }
+  }
+  return s;
 }
 
 // ---------------------------------------------------------------- portrait
@@ -1268,8 +1962,9 @@ function palette(L, cast) {
     mainSh: clothSh(main),
     mainHi: clothHi(main),
     accent: L.outfit.accent,
+    bottom: L.bottom ? L.bottom.color : '#2b2f3a',
     lipLine: mix(skin, '#3a0e14', 0.72),
-    lip: mix(skin, '#c4505a', 0.4),
+    lip: cast.lip ? mix(skin, cast.lip, 0.7) : mix(skin, '#c4505a', 0.4),
   };
   C.hairBase = dark ? mix(hair, '#3a3440', 0.12) : hair;
   C.brow = cast.brow.color || (lum(hair) > 0.45 ? mix(hair, '#4a3a38', 0.35) : mix(hair, INK, 0.1));
@@ -1288,7 +1983,7 @@ function portrait(ch, emo, ci, ei) {
   const C = palette(L, cast);
   const ctx = new Ctx(ci.toString(36) + ei.toString(36));
   const extras = cast.extras || [];
-  const G = { S: cast.S, N: cast.N };
+  const G = bodyGeometry(cast);
 
   const [rot, pdx, pdy] = E.pose;
   const headT = rot || pdx || pdy ? `rotate(${r1(rot)} 300 480) translate(${r1(pdx)} ${r1(pdy)})`.replace(' translate(0 0)', '') : undefined;
@@ -1327,11 +2022,15 @@ function portrait(ch, emo, ci, ei) {
   const neck = cel(ctx, neckD, neckSkin, mix(neckSkin, '#7a2e34', 0.3), { off: [-12, 0], inner: neckInner, glow: ctx.glowBody });
 
   const tD = torsoD(G, fit.neckline);
+  const shaped = ['blazer', 'apron'].includes(cast.outfit) ? '' : bustSvg(G, C);
   const torso = cel(ctx, tD, fit.torsoFill || C.main, fit.torsoSh || C.mainSh, {
     off: [-34, -10],
     glow: ctx.glowBody,
-    inner: fit.inner + (lum(C.main) < 0.14 ? line(`M${CX - G.S + 2} 640Q${CX - G.S + 14} 596 ${CX - G.N - 50} 556`, C.mainHi, 5, { opacity: 0.9 }) : ''),
+    inner: fit.inner + shaped + (lum(C.main) < 0.14 ? line(`M${CX - G.S + 2} 640Q${CX - G.S + 14} 596 ${CX - G.N - 50} 556`, C.mainHi, 5, { opacity: 0.9 }) : ''),
   });
+  const legs = legsSvg(ctx, G, C, cast);
+  // a belly hanging over a tucked-in belt
+  const overhang = G.belly && G.tuck ? line(`M${CX - G.waist + 6} ${G.belt - 6}Q${CX} ${G.belt + 22} ${CX + G.waist - 6} ${G.belt - 6}`, C.mainSh, 5) : '';
 
   // body accessories
   let acc = '';
@@ -1358,12 +2057,6 @@ function portrait(ch, emo, ci, ei) {
     acc += line(ch, '#6a4210', 7, { opacity: 0.7 }) + line(ch, '#f2c45e', 4.5, { 'stroke-dasharray': '5 3' });
   }
   if (extras.includes('lapelPin')) acc += `<circle cx="${CX + G.N + 40}" cy="640" r="7" fill="#e8b04b" stroke="${INK}" stroke-width="2.5"/><circle cx="${CX + G.N + 38}" cy="638" r="2" fill="#fff"/>`;
-  if (extras.includes('armband')) {
-    const ax = CX + G.S;
-    acc += path_(`M${ax - 52} 694Q${ax - 22} 702 ${ax + 8} 690L${ax + 9} 730Q${ax - 22} 742 ${ax - 54} 734Z`, { fill: L.outfit.accent, stroke: INK, 'stroke-width': 3.5 }) +
-      // Dark "C": a red crescent on white would read as the Red Crescent emblem.
-      line(`M${ax - 14} 704a10 10 0 1 0 2 20`, INK, 5);
-  }
 
   // ---- head
   let head = '';
@@ -1374,6 +2067,9 @@ function portrait(ch, emo, ci, ei) {
   let ears = cel(ctx, spline(earPts), C.skin, C.skinSh, { off: [-7, -4], glow: ctx.glowHead, inner: line(earIn, C.skinSh, 4) });
   ears += cel(ctx, spline(earPts.map(mx)), C.skin, C.skinSh, { off: [-3, -4], glow: ctx.glowHead, inner: line(`M${CX - ex - 4} 312Q${CX - ex - 15} 316 ${CX - ex - 13} 338Q${CX - ex - 11} 352 ${CX - ex - 3} 356`, C.skinSh, 4) });
   if (extras.includes('pearls')) ears += `<circle cx="${CX + ex + 7}" cy="376" r="5" fill="#f6f2ea" stroke="${INK}" stroke-width="2"/>`;
+  if (extras.includes('hoops')) {
+    for (const k of [-1, 1]) ears += line(`M${CX + k * (ex + 8)} 372m-9 0a9 11 0 1 0 18 0a9 11 0 1 0-18 0`, '#e8b04b', 3.5);
+  }
   if (extras.includes('studL')) ears += `<circle cx="${CX + ex + 8}" cy="372" r="4" fill="#e8b04b" stroke="${INK}" stroke-width="2"/>`;
 
   // face base + clipped details (hair cast shadow, cheeks, stubble)
@@ -1394,7 +2090,7 @@ function portrait(ch, emo, ci, ei) {
   }
   if (extras.includes('sunburn')) faceIn += `<ellipse cx="${CX}" cy="372" rx="78" ry="13" fill="#e2563f" opacity=".22"/>`;
   if (extras.includes('flushed')) faceIn += `<ellipse cx="${CX - 66}" cy="384" rx="26" ry="13" fill="#e2453f" opacity=".3"/><ellipse cx="${CX + 66}" cy="384" rx="26" ry="13" fill="#e2453f" opacity=".3"/>`;
-  const bl = E.blush;
+  const bl = Math.max(E.blush, cast.blush || 0);
   if (bl > 0.05) {
     faceIn += `<ellipse cx="${CX - 64}" cy="382" rx="24" ry="11" fill="#ff5a6a" opacity="${r1(0.3 * bl + 0.05)}"/><ellipse cx="${CX + 64}" cy="382" rx="24" ry="11" fill="#ff5a6a" opacity="${r1(0.3 * bl + 0.05)}"/>`;
     if (bl > 0.8) faceIn += line(`M${CX - 74} 384l6-8M${CX - 62} 386l6-8M${CX + 58} 384l6-8M${CX + 70} 386l6-8`, '#e04a5a', 2.2, { opacity: 0.7 });
@@ -1431,13 +2127,13 @@ function portrait(ch, emo, ci, ei) {
       smile: ee.smile,
       gx: ee.gx + (eyeBase.gx || 0),
       gy: ee.gy + (eyeBase.gy || 0),
-      irisR: 11.5 * ee.iris,
+      irisR: 11.5 * ee.iris * (eyeBase.irisK || 1),
       pupil: ee.pupil,
       iris: eyeBase.iris,
       irisHi: mix(eyeBase.iris, '#c89a70', 0.45),
       lidSh,
       lowLid: mix(C.skin, INK, 0.45),
-      lidW: eyeBase.lash ? 5 : 4,
+      lidW: eyeBase.lash > 1 ? 6 : eyeBase.lash ? 5 : 4,
       lash: eyeBase.lash,
       closed: ee.closed,
       crease: eyeBase.crease || eyeBase.lash || ageCfg ? mix(C.skin, '#2a0c0e', 0.45) : null,
@@ -1565,6 +2261,31 @@ function portrait(ch, emo, ci, ei) {
     );
   }
 
+  // ---- arms (before the glow, which outlines every limb drawn so far)
+  // head-space point -> body space, so a hand meets the face whatever the head pose
+  const headPt = (p) => {
+    const a = (rot * Math.PI) / 180;
+    const x = p[0] + pdx - 300;
+    const y = p[1] + pdy - 480;
+    return [300 + x * Math.cos(a) - y * Math.sin(a), 480 + x * Math.sin(a) + y * Math.cos(a) - bodyDy];
+  };
+  const H = { chin: headPt([CX, F.chinY]), mouth: headPt([CX + 2, my + 2]) };
+  const gestureName = (cast.gestures && cast.gestures[emo.id]) || DEFAULT_GESTURE[emo.id] || 'relaxed';
+  const arms = gesturePlan(gestureName, G, H);
+  const sleeveFill = { trainingTop: C.accent, apron: C.accent }[cast.outfit] || C.main;
+  const sleeveOpt = {
+    fill: sleeveFill,
+    sh: clothSh(sleeveFill),
+    cuff: { blazer: C.accent, suit: C.accent, tieShirt: mix(C.main, '#2a1430', 0.08) }[cast.outfit],
+    stripes: cast.outfit === 'trackJacket' ? C.accent : null,
+    armband: extras.includes('armband') ? L.outfit.accent : null,
+  };
+  const layer = (name) => armsLayer(ctx, arms.filter((a) => (a.layer || 'body') === name), G, C, cast, sleeveOpt);
+  const armsBehind = layer('behind');
+  const armsBack = layer('back');
+  const armsBody = layer('body');
+  const armsTop = layer('top');
+
   // ---- assemble
   const tone = ch.tone || '#f4f4f2';
   const glowC = lum(tone) < 0.3 ? mix(tone, '#f4f4f2', 0.4) : tone;
@@ -1574,18 +2295,22 @@ function portrait(ch, emo, ci, ei) {
   const hairBack = (hair.back || []).map(hairPart).join('');
   const hairOver = (hair.over || []).map(hairPart).join('');
 
-  const body1 = g(fit.back, { transform: bodyT });
-  const body2 = g(neck + (fit.under || '') + torso + fit.front + acc, { transform: bodyT });
+  // tucked-in tops go under the waistband; loose ones hang over it
+  const body1 = g(armsBehind, { transform: bodyT }) ;
+  const body2 = g(fit.back + armsBack + (G.tuck ? '' : legs), { transform: bodyT });
+  const body3 = g(neck + (fit.under || '') + torso + (G.tuck ? legs + overhang : '') + fit.front + acc + armsBody, { transform: bodyT });
 
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 800" width="600" height="800">`;
   svg += `<defs>${ctx.defs.join('')}</defs>`;
-  svg += `<g fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">`;
+  svg += `<g transform="${FIG}" fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">`;
   svg += glow;
-  svg += g(hairBack, { transform: headT });
   svg += body1;
+  svg += g(hairBack, { transform: headT });
   svg += body2;
+  svg += body3;
   svg += g(hairOver, { transform: headT });
   svg += g(head, { transform: headT });
+  svg += g(armsTop, { transform: bodyT });
   svg += '</g></svg>\n';
   return mergePaths(svg);
 }

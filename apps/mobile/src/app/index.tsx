@@ -33,6 +33,6 @@ export default function Gate() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.black, justifyContent: 'center', padding: space.xxl, gap: space.md },
+  page: { flex: 1, backgroundColor: color.paper, justifyContent: 'center', padding: space.xxl, gap: space.md },
   actions: { flexDirection: 'row', gap: space.md, marginTop: space.md },
 });

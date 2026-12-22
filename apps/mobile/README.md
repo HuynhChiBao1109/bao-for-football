@@ -1,7 +1,7 @@
-# REDLOCK mobile
+# B4F mobile
 
-Ứng dụng di động (iOS, Android) của REDLOCK, viết bằng React Native với Expo SDK 58 và expo-router.
-Nó dùng chung máy chủ với bản web (`apps/server`): cùng API, cùng socket trận đấu, cùng tài khoản.
+Ứng dụng di động (iOS, Android) của B4F (Bao For Football), viết bằng React Native với Expo SDK 58 và expo-router.
+Nó nối với máy chủ trò chơi ở `apps/server`: API, socket trận đấu và tài khoản.
 
 ## Chạy thử
 
@@ -26,7 +26,7 @@ Máy chủ phải dùng cùng định dạng socket với app (`SOCKET_WIRE_FORM
 | `npx expo start` | chạy app |
 | `npm run typecheck` | kiểm tra kiểu |
 | `npm run lint` | lint |
-| `npm run sync-assets` | chép lại logo CLB, cờ, huy hiệu, icon skill từ `apps/web/public` |
+| `npm run sync-assets` | ghi lại bảng ảnh (`src/lib/assetRegistry.ts`) sau khi thêm, bớt ảnh trong `assets/game` |
 | `node scripts/make-whistles.mjs` | tạo lại tiếng còi trọng tài |
 
 ## Cấu trúc
@@ -36,13 +36,21 @@ Máy chủ phải dùng cùng định dạng socket với app (`SOCKET_WIRE_FORM
 - `src/match` sân đấu trực tiếp, bảng tỉ số, kết quả.
 - `src/components` phần dùng chung giữa các màn hình.
 - `src/ui`, `src/theme` bộ giao diện và màu, chữ.
-- `src/hooks`, `src/lib`, `src/types`, `src/enums` chép từ `apps/web` (giữ nguyên tên và nội dung để dễ đồng bộ).
+- `src/hooks`, `src/lib`, `src/types`, `src/enums` kiểu dữ liệu, hook và lời gọi API, lấy từ bản web cũ và giữ nguyên tên.
+- `assets/brand` logo B4F (SVG gốc); `assets/images` là bản PNG của chúng cho biểu tượng ứng dụng và màn chờ.
+- `assets/game` logo CLB, cờ, huy hiệu đội, icon kỹ năng.
 - `src/tutorial`, `src/onboarding` phần mở đầu và hướng dẫn tân thủ.
 
 Quy ước thiết kế và cách viết thêm màn hình nằm trong `AGENTS.md`.
 
-## Khác với bản web
+## Nhận diện
 
-- Trang quản trị chỉ có trên web. Tài khoản quản trị đăng nhập ở đây sẽ được nhắc dùng bản web.
-- Phòng tập (training room) và chiến dịch AI cũ (`/match/ai`) không có lối vào từ sảnh web nên chưa đưa sang.
-- PvP đang "sắp ra mắt" như trên web.
+Tên ngắn B4F, nền trắng, mảng cyan `#10C4EE` với chữ xanh mực `#0A2533`. Logo là chữ B4F trên một mảng cyan
+nghiêng theo nét chữ, số 4 màu trắng. Muốn đổi logo: sửa các tệp SVG trong `assets/brand`, xuất lại PNG cùng
+tên và cùng kích thước vào `assets/images`, rồi build lại app (biểu tượng và màn chờ không đổi qua Expo Go).
+
+## Chưa có
+
+- Trang quản trị. Tài khoản quản trị đăng nhập ở đây chỉ thấy lời nhắc.
+- Phòng tập (training room) và chiến dịch AI cũ (`/match/ai`).
+- PvP: mới có màn hình "đang cập nhật".

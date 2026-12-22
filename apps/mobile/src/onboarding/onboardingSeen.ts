@@ -1,7 +1,7 @@
 import { kv } from '../lib/storage';
 
 /** logic.md 1.9 OB1: the opening plays once per account, remembered on this device. */
-const KEY_PREFIX = 'redlock-onboarding-seen:';
+const KEY_PREFIX = 'b4f-onboarding-seen:';
 
 function keyOf(userId: number | string | null | undefined) {
   return userId === null || userId === undefined || userId === '' ? null : `${KEY_PREFIX}${userId}`;

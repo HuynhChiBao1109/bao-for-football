@@ -60,7 +60,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
         onPress={() => onPick(card.userPlayerId)}
         style={({ pressed }) => [styles.rowMain, pressed ? styles.rowPressed : null]}
       >
-        <Txt variant="h3" tone={dimmed ? 'smoke' : 'chalk'} numberOfLines={1} style={styles.position}>
+        <Txt variant="h3" tone={dimmed ? 'smoke' : 'ink'} numberOfLines={1} style={styles.position}>
           {primaryPosition(card)}
         </Txt>
         <View style={[styles.who, dimmed ? styles.dimmed : null]}>
@@ -70,7 +70,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
           <View style={styles.meta}>
             <Txt
               variant="small"
-              tone={row.current ? 'redInk' : 'ash'}
+              tone={row.current ? 'cyanInk' : 'ash'}
               numberOfLines={1}
               style={plain ? styles.noteAlone : styles.note}
             >
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.xl,
     paddingVertical: space.sm,
   },
-  rowPressed: { backgroundColor: color.coal },
+  rowPressed: { backgroundColor: color.mist },
   position: { width: 46 },
   who: { flex: 1, gap: 2 },
   meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

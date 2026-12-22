@@ -41,7 +41,7 @@ export function AuthorNotes({ sample, issues }: { sample: boolean; issues: Story
         <View>
           {issues.map((item, index) => (
             <View key={`${item.line}-${index}`} style={styles.issue}>
-              <Txt variant="smallStrong" tone={item.level === 'error' ? 'redInk' : 'ash'}>
+              <Txt variant="smallStrong" tone={item.level === 'error' ? 'danger' : 'ash'}>
                 {item.level === 'error' ? 'Lỗi' : 'Cảnh báo'}, dòng {item.line}
                 {item.stage ? ` (${item.stage})` : item.chapter ? ` (${item.chapter})` : ''}
               </Txt>

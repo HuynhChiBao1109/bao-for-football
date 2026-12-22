@@ -2,9 +2,10 @@ import { Redirect, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Emblem } from '@/components/Emblem';
+import { Wordmark } from '@/components/Brand';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoginMutation, useRegisterMutation } from '@/hooks/useAuthMutations';
+import { BRAND_FULL_NAME } from '@/lib/brand';
 import { DEFAULT_API_BASE_URL, getApiBaseUrl, getServerOverride, setServerOverride } from '@/lib/config';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Button, Field, hapticSuccess, Notice, Segmented, Sheet, Slab, Txt } from '@/ui';
@@ -101,14 +102,12 @@ export function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.column}>
-          <Slab shape="drop" drop={44} fill={color.red} style={[styles.hero, { paddingTop: insets.top + space.xxl }]}>
-            <View style={styles.emblem}>
-              <Emblem size={168} />
-            </View>
-            <Txt variant="hero" tone="black" accessibilityRole="header">
-              REDLOCK
+          <Slab shape="drop" drop={44} fill={color.cyan} style={[styles.hero, { paddingTop: insets.top + space.xl }]}>
+            <Wordmark size={132} />
+            <Txt variant="h3" accessibilityRole="header">
+              {BRAND_FULL_NAME}
             </Txt>
-            <Txt variant="bodyStrong" tone="black" style={styles.pitch}>
+            <Txt variant="bodyStrong" style={styles.pitch}>
               Một đội bóng, một chiếc ghế huấn luyện viên. Đội hình, chiến thuật và từng trận đấu là của bạn.
             </Txt>
           </Slab>
@@ -204,12 +203,11 @@ export function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.black },
+  page: { flex: 1, backgroundColor: color.paper },
   scroll: { flexGrow: 1, alignItems: 'center' },
   column: { width: '100%', maxWidth: MAX_WIDTH },
   hero: { paddingHorizontal: space.xl, paddingBottom: 76, overflow: 'hidden' },
-  emblem: { position: 'absolute', right: -26, bottom: 18 },
-  pitch: { maxWidth: 250, marginTop: space.xs },
+  pitch: { maxWidth: 300, marginTop: space.sm },
   form: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
   server: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   sheetActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.md },

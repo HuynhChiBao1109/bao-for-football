@@ -6,7 +6,7 @@ import { Txt } from './Txt';
 
 type NoticeTone = 'error' | 'ok' | 'info' | 'gold';
 
-const BAR: Record<NoticeTone, ColorName> = { error: 'redInk', ok: 'ok', info: 'ash', gold: 'gold' };
+const BAR: Record<NoticeTone, ColorName> = { error: 'danger', ok: 'ok', info: 'ash', gold: 'gold' };
 
 /** A message in the flow of the page: what happened and what to do next. */
 export function Notice({ tone = 'info', children }: { tone?: NoticeTone; children: ReactNode }) {
@@ -15,7 +15,7 @@ export function Notice({ tone = 'info', children }: { tone?: NoticeTone; childre
       accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'}
       style={[styles.notice, { borderLeftColor: color[BAR[tone]] }]}
     >
-      <Txt variant="small" tone={tone === 'error' ? 'redInk' : 'chalk'}>
+      <Txt variant="small" tone={tone === 'error' ? 'danger' : 'ink'}>
         {children}
       </Txt>
     </View>
@@ -25,7 +25,7 @@ export function Notice({ tone = 'info', children }: { tone?: NoticeTone; childre
 export function Loading({ label = 'Đang tải…' }: { label?: string }) {
   return (
     <View style={styles.center}>
-      <ActivityIndicator color={color.red} size="large" />
+      <ActivityIndicator color={color.cyanInk} size="large" />
       <Txt variant="small" tone="ash">
         {label}
       </Txt>
@@ -61,7 +61,7 @@ export function EmptyState({
 const styles = StyleSheet.create({
   notice: {
     borderLeftWidth: 3,
-    backgroundColor: color.coal,
+    backgroundColor: color.mist,
     paddingVertical: space.md,
     paddingHorizontal: space.lg,
   },

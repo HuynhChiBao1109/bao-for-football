@@ -23,6 +23,6 @@ export default function AdminNotice() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.black, justifyContent: 'center', padding: space.xxl, gap: space.md },
+  page: { flex: 1, backgroundColor: color.paper, justifyContent: 'center', padding: space.xxl, gap: space.md },
   action: { marginTop: space.md },
 });

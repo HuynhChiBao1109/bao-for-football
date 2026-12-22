@@ -19,7 +19,7 @@ function FormationSketch({ formation }: { formation: string }) {
           cx={(slot.x / 100) * SKETCH_WIDTH}
           cy={(slot.y / 100) * SKETCH_HEIGHT}
           r={3}
-          fill={color.red}
+          fill={color.cyan}
         />
       ))}
     </Svg>
@@ -76,7 +76,7 @@ export function FormationSheet({
                   {describe(formation)}
                 </Txt>
               </View>
-              {active ? <Icon name="check" size={24} tone="redInk" /> : null}
+              {active ? <Icon name="check" size={24} tone="cyanInk" /> : null}
             </Pressable>
           );
         })}
@@ -97,7 +97,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },
-  rowActive: { backgroundColor: color.redDeep, borderLeftColor: color.red },
+  rowActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
   rowPressed: { opacity: 0.6 },
   text: { flex: 1 },
 });

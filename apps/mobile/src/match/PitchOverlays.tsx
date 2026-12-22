@@ -130,7 +130,8 @@ export const SkillOverlay = memo(function SkillOverlay({
   /** The charge is over and the skill is playing out. */
   released: boolean;
 }) {
-  const tint = skillAnnounceTone(skill) === 'red' ? color.red : color.chalk;
+  const power = skillAnnounceTone(skill) === 'cyan';
+  const tint = power ? color.cyan : color.white;
   const arrive = useOnce(900, { easing: Easing.linear });
   const label = useRef(new Animated.Value(released ? 0 : 1)).current;
 

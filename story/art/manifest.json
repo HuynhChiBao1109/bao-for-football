@@ -4,7 +4,8 @@
   "portrait": {
     "width": 600,
     "height": 800,
-    "format": "svg"
+    "format": "svg",
+    "framing": "thigh-up"
   },
   "scene": {
     "width": 1600,
@@ -126,6 +127,10 @@
           "main": "#9db8d6",
           "accent": "#2b3a55"
         },
+        "bottom": {
+          "type": "dark navy office trousers, black belt, shirt tucked in",
+          "color": "#2b3448"
+        },
         "extras": [
           "a ballpoint pen clipped in the shirt pocket",
           "a red whistle on a black cord around the neck"
@@ -145,7 +150,7 @@
       "look": {
         "gender": "female",
         "age": 24,
-        "build": "slim",
+        "build": "slim, slender waist",
         "face": "heart",
         "skin": "#e9bf9b",
         "hair": {
@@ -157,15 +162,21 @@
         "glasses": null,
         "headwear": null,
         "outfit": {
-          "type": "oversized hoodie with the sleeves pushed up",
-          "main": "#5d5a5f",
+          "type": "fitted cream ribbed long-sleeve top, sleeves pushed up to the forearms, tucked in",
+          "main": "#efe5d4",
           "accent": "#e8b04b"
+        },
+        "bottom": {
+          "type": "high-waisted blue jeans with a thin tan belt, top tucked in",
+          "color": "#3d5f8f"
         },
         "extras": [
           "a pencil tucked behind the right ear",
-          "a USB lanyard"
+          "a mustard USB lanyard",
+          "a tablet with a tactics board on screen",
+          "small gold hoop earrings"
         ],
-        "note": "Sắc, tỉnh, hơi mệt. Ánh mắt nhìn thẳng."
+        "note": "Sắc, tỉnh, hơi mệt nhưng chăm chút: tóc buộc gọn, vài sợi rơi bên má. Ánh mắt nhìn thẳng."
       }
     },
     {
@@ -195,6 +206,10 @@
           "type": "faded khaki work shirt, top button open",
           "main": "#a8956b",
           "accent": "#5b4c33"
+        },
+        "bottom": {
+          "type": "dark khaki work trousers, worn leather belt",
+          "color": "#5b5140"
         },
         "extras": [
           "deep forehead wrinkles",
@@ -230,6 +245,10 @@
           "type": "red club polo shirt, collar up",
           "main": "#b3202a",
           "accent": "#f4f4f2"
+        },
+        "bottom": {
+          "type": "black track pants with a white side stripe, polo tucked in over the belly",
+          "color": "#1f2024"
         },
         "extras": [
           "silver whistle on a lanyard",
@@ -267,6 +286,10 @@
           "main": "#e10a23",
           "accent": "#f4f4f2"
         },
+        "bottom": {
+          "type": "white home shorts",
+          "color": "#f1efe9"
+        },
         "extras": [
           "small scar through the left eyebrow",
           "a little grey stone dust in the hair"
@@ -299,6 +322,10 @@
           "type": "white office shirt with a loosened tie",
           "main": "#f1f0ec",
           "accent": "#7a0012"
+        },
+        "bottom": {
+          "type": "grey office trousers, black belt",
+          "color": "#3b3f48"
         },
         "extras": [
           "company ID badge on a red lanyard"
@@ -333,6 +360,10 @@
           "main": "#2e2b33",
           "accent": "#efe6d6"
         },
+        "bottom": {
+          "type": "dark knee-length pencil skirt matching the blazer",
+          "color": "#2e2b33"
+        },
         "extras": [
           "small pearl stud earrings"
         ],
@@ -365,6 +396,10 @@
           "type": "old zip-up track jacket with two white stripes on the shoulders",
           "main": "#24452f",
           "accent": "#f4f4f2"
+        },
+        "bottom": {
+          "type": "dark green track pants matching the jacket",
+          "color": "#1c3324"
         },
         "extras": [
           "deep wrinkles",
@@ -400,6 +435,10 @@
           "main": "#ecebe6",
           "accent": "#3a4a6b"
         },
+        "bottom": {
+          "type": "grey trousers, thin belt",
+          "color": "#6b6a66"
+        },
         "extras": [
           "a blue pen in the shirt pocket"
         ],
@@ -433,6 +472,10 @@
           "main": "#3f2a5a",
           "accent": "#e8b04b"
         },
+        "bottom": {
+          "type": "beige trousers, shirt worn loose over the belly",
+          "color": "#c8b48a"
+        },
         "extras": [
           "thin gold chain necklace"
         ],
@@ -464,6 +507,10 @@
           "type": "faded olive T-shirt, slightly too big",
           "main": "#6b7a4a",
           "accent": "#3b4428"
+        },
+        "bottom": {
+          "type": "worn dark shorts",
+          "color": "#4a4038"
         },
         "extras": [
           "sunburnt cheeks"
@@ -498,6 +545,10 @@
           "main": "#f2f0ea",
           "accent": "#1e1214"
         },
+        "bottom": {
+          "type": "faded dark jeans",
+          "color": "#2b3550"
+        },
         "extras": [
           "small gold stud earring in the left ear"
         ],
@@ -531,6 +582,10 @@
           "main": "#1d1d24",
           "accent": "#f6f6f2"
         },
+        "bottom": {
+          "type": "dark suit trousers",
+          "color": "#1d1d24"
+        },
         "extras": [
           "a gold lapel pin"
         ],
@@ -562,6 +617,10 @@
           "type": "simple pastel blouse with a small floral print",
           "main": "#c7d6c4",
           "accent": "#8a6b74"
+        },
+        "bottom": {
+          "type": "loose dark trousers",
+          "color": "#4b4a52"
         },
         "extras": [
           "laugh lines"
@@ -595,6 +654,10 @@
           "main": "#8a8d91",
           "accent": "#4b4e53"
         },
+        "bottom": {
+          "type": "grey trousers, thin belt",
+          "color": "#4b4e53"
+        },
         "extras": [
           "thin lips, a face that rarely moves"
         ],
@@ -627,6 +690,10 @@
           "main": "#1c1c1f",
           "accent": "#e10a23"
         },
+        "bottom": {
+          "type": "black training pants with a red stripe",
+          "color": "#1c1c1f"
+        },
         "extras": [],
         "note": "Tự tin, hơi khinh khỉnh."
       }
@@ -656,6 +723,10 @@
           "type": "navy mechanic work shirt",
           "main": "#2c3d5a",
           "accent": "#a3999a"
+        },
+        "bottom": {
+          "type": "navy work trousers",
+          "color": "#24324a"
         },
         "extras": [
           "a smear of engine oil on the cheek"
@@ -689,6 +760,10 @@
           "main": "#2f9e5b",
           "accent": "#0d3a22"
         },
+        "bottom": {
+          "type": "black goalkeeper shorts",
+          "color": "#16181c"
+        },
         "extras": [],
         "note": "Hiền, mê tín."
       }
@@ -720,6 +795,10 @@
           "main": "#9b3b3b",
           "accent": "#efe6d6"
         },
+        "bottom": {
+          "type": "dark trousers under the apron",
+          "color": "#3a3036"
+        },
         "extras": [],
         "note": "Nhanh nhảu, cười dễ."
       }
@@ -750,6 +829,10 @@
           "type": "dark indigo collarless shirt with cloth buttons",
           "main": "#2b3454",
           "accent": "#c8b27a"
+        },
+        "bottom": {
+          "type": "loose black trousers",
+          "color": "#1e1e22"
         },
         "extras": [
           "weathered skin"
@@ -784,6 +867,10 @@
           "main": "#6a6d73",
           "accent": "#2a2c30"
         },
+        "bottom": {
+          "type": "dark jeans",
+          "color": "#2c3a52"
+        },
         "extras": [],
         "note": "Người khổng lồ trầm lặng."
       }
@@ -815,6 +902,10 @@
           "main": "#202224",
           "accent": "#34c77b"
         },
+        "bottom": {
+          "type": "black track pants",
+          "color": "#202224"
+        },
         "extras": [],
         "note": "Bình thản."
       }
@@ -845,6 +936,10 @@
           "type": "yellow and green training top",
           "main": "#e3c23a",
           "accent": "#1f7a43"
+        },
+        "bottom": {
+          "type": "green training shorts",
+          "color": "#1f7a43"
         },
         "extras": [],
         "note": "Tươi, nhanh nhảu."

@@ -15,7 +15,7 @@ type Frame = { y: number; height: number };
  *   scroll + onViewport   the scroll view
  *   list + onList         a direct child of the scroll view that holds the run
  *   section + onSection   optional: where the view should start (an open country)
- *   target + onTarget     optional: what must end up on screen (the red ticket)
+ *   target + onTarget     optional: what must end up on screen (the cyan ticket)
  * `wants` says which of the two the current key has, so the hook waits for
  * their layout before it moves.
  */

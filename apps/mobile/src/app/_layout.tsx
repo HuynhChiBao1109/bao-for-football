@@ -7,7 +7,7 @@ import { BeVietnamPro_600SemiBold } from '@expo-google-fonts/be-vietnam-pro/600S
 import { BeVietnamPro_700Bold } from '@expo-google-fonts/be-vietnam-pro/700Bold';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
-import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -22,14 +22,14 @@ import { PortalHost, PortalProvider } from '@/ui';
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 const NAV_THEME = {
-  ...DarkTheme,
+  ...DefaultTheme,
   colors: {
-    ...DarkTheme.colors,
-    background: color.black,
-    card: color.black,
+    ...DefaultTheme.colors,
+    background: color.paper,
+    card: color.paper,
     border: color.line,
-    primary: color.red,
-    text: color.chalk,
+    primary: color.cyanInk,
+    text: color.ink,
   },
 };
 
@@ -44,7 +44,7 @@ function Shell() {
           screenOptions={{
             headerShown: false,
             animation: 'fade',
-            contentStyle: { backgroundColor: color.black },
+            contentStyle: { backgroundColor: color.paper },
           }}
         />
         {/* Sheets sit above the screens; the tour draws itself above both. */}
@@ -83,7 +83,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <SocketProvider>
-            <StatusBar style="light" />
+            <StatusBar style="dark" />
             <Shell />
           </SocketProvider>
         </AuthProvider>

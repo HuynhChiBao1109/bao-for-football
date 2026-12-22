@@ -47,7 +47,7 @@ Sơ đồ thư mục `story/` và các việc thường làm: `README.md`. Ảnh
 | Quán bánh đa trộn của chị Hoa | Đầu dốc. Ở đây không ai bao ai |
 | Tạp hoá nhà Hà | Bao mì chính, thùng nước mắm, mẹ Hà ho ở buồng trong. Mẹ Hà thu mua thêm đồng nát |
 
-**Giải đấu:** Hạng Ba (bảng 10 đội, 18 vòng) → Hạng Nhì → Hạng Nhất → giải Vô địch Quốc gia. Đích cuối: **tấm vé dự Siêu cúp REDLOCK** (khớp với cảnh mở đầu của game).
+**Giải đấu:** Hạng Ba (bảng 10 đội, 18 vòng) → Hạng Nhì → Hạng Nhất → giải Vô địch Quốc gia. Đích cuối: **tấm vé dự Siêu cúp B4F** (khớp với cảnh mở đầu của game).
 
 **Các đội quen mặt**
 | Đội | Là ai |
@@ -64,7 +64,7 @@ Sơ đồ thư mục `story/` và các việc thường làm: `README.md`. Ảnh
 ## 3. Những thứ đã có trong game (không được mâu thuẫn)
 
 - **{hlv}** là tên người chơi đặt (mặc định "Huy"). Lời kể gọi là "anh". **{doi_nha}** là tên CLB người chơi đặt, và là đội bóng của thị trấn Đá Bạc.
-- **Cảnh mở đầu** (`apps/web/src/onboarding/onboardingScript.ts`, OPENING): chung kết Siêu cúp REDLOCK. Đây là cảnh giới thiệu đỉnh cao, không phải một trận của {doi_nha}. Truyện chỉ cần đi tới tấm vé dự giải đó.
+- **Cảnh mở đầu** (`apps/web/src/onboarding/onboardingScript.ts`, OPENING): chung kết Siêu cúp B4F. Đây là cảnh giới thiệu đỉnh cao, không phải một trận của {doi_nha}. Truyện chỉ cần đi tới tấm vé dự giải đó.
 - **Lời dẫn** (PROLOGUE, logic.md OB9): văn phòng tầng mười hai, {hlv} hai mươi tám tuổi, vẽ sơ đồ lên mặt sau tờ hoá đơn. Khánh hỏi "Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?". "Tại sao lại không?". Vài tháng sau, một CLB ở thị trấn nhỏ. C1 M1 nối tiếp ngay sau đó: những tờ hoá đơn là sơ đồ cho đội bóng phong trào của công ty.
 - **Hướng dẫn** (`tutorialSteps.ts`): "Trợ lý Thu Hà", gọi "thầy {hlv}", xưng "em", là "trợ lý kiêm phân tích". Sảnh CLB và phần hướng dẫn là **hiện tại** của câu chuyện ({hlv} đã là HLV). Chương 1 kể lại anh đã đến đó thế nào.
 - **Cầu thủ đặc biệt thưởng cuối chương** (`cau_thu`, có trong bảng players): C1 Tiago Marlen · C2 Dario Brask · C3 Oren Kastell · C4 Caio Venturim · C5 Isagi Yoichi. Màn 9 mỗi chương cho đối thủ dùng cầu thủ đó (`ngoi_sao`).
@@ -317,9 +317,9 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | 10 | Hạng đấu cao nhất | Lên hạng. Caio gia nhập (`cau_thu`). Ở nhà hai ngày |
 
 ### Chương 5: Lại một ngày thứ Hai
-**Thời gian:** mùa giải hạng cao nhất cùng giải đấu giành vé dự Siêu cúp REDLOCK.
+**Thời gian:** mùa giải hạng cao nhất cùng giải đấu giành vé dự Siêu cúp B4F.
 **Cảm xúc:** choáng ngợp → vững → đối mặt với quá khứ (Phúc, Lã Tuấn, Khiêm, Hà) → yên.
-**Kết chương:** giành vé dự Siêu cúp REDLOCK. Cảnh cuối là sáng thứ Hai sau đó: năm rưỡi, cổng sân, Lực đứng chờ với hai cốc cà phê, cái quạt vẫn kêu. Ông Đạt định thay quạt, cả đội không cho. Sáu giờ chiều {hlv} gập máy, về ăn cơm.
+**Kết chương:** giành vé dự Siêu cúp B4F. Cảnh cuối là sáng thứ Hai sau đó: năm rưỡi, cổng sân, Lực đứng chờ với hai cốc cà phê, cái quạt vẫn kêu. Ông Đạt định thay quạt, cả đội không cho. Sáu giờ chiều {hlv} gập máy, về ăn cơm.
 
 | Màn | Tên dự kiến | Chuyện chính |
 |---|---|---|
@@ -332,7 +332,7 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | 7 | Cuộc đua vô địch | Dấu hiệu kiệt sức quay lại, lần này anh nhận ra sớm và dừng lại |
 | 8 | Lá thư từ châu Âu | Lời mời cho Tiago. Tiago chọn gì là chuyện của Tiago |
 | 9 | Đội bên kia có Hà | Hà phân tích cho đối thủ. File gửi trước trận: "Em gửi thầy. Không ai nhờ, em tự làm." |
-| 10 | Tấm vé | Giành vé dự Siêu cúp REDLOCK. Sáng thứ Hai (`cau_thu` theo cấu hình) |
+| 10 | Tấm vé | Giành vé dự Siêu cúp B4F. Sáng thứ Hai (`cau_thu` theo cấu hình) |
 
 ---
 

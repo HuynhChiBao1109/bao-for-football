@@ -11,7 +11,7 @@ function chapterState(chapter: StoryChapterView) {
 }
 
 /**
- * The chapters of the season, side by side. The chosen one carries the red
+ * The chapters of the season, side by side. The chosen one carries the cyan
  * mark and shows its whole title: it is also the heading of the run below.
  */
 export function ChapterStrip({
@@ -46,7 +46,7 @@ export function ChapterStrip({
         {chapters.map((chapter) => {
           const selected = chapter.key === activeKey;
           const state = chapterState(chapter);
-          const ink = selected ? 'chalk' : chapter.unlocked ? 'ash' : 'smoke';
+          const ink = selected ? 'ink' : chapter.unlocked ? 'ash' : 'smoke';
           return (
             <Pressable
               key={chapter.key}
@@ -93,7 +93,7 @@ export function ChapterStrip({
                   </View>
                 </View>
               </View>
-              {selected ? <Slab shape="skew" fill={color.red} style={styles.marker} /> : <View style={styles.marker} />}
+              {selected ? <Slab shape="skew" fill={color.cyan} style={styles.marker} /> : <View style={styles.marker} />}
             </Pressable>
           );
         })}

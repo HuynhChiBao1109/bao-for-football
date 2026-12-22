@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { formatMoney, useStory, useTour } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
+import { BRAND_NAME } from '@/lib/brand';
 import { DEFAULT_MANAGER_NAME } from '@/lib/story';
 import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
 import { color, space } from '@/theme';
@@ -18,7 +19,7 @@ import { nextStoryFixture, nextTourFixture, storyProgressLabel, tourProgressLabe
 type ModeRowProps = {
   name: string;
   status: string;
-  statusTone?: 'ash' | 'gold' | 'smoke';
+  statusTone?: 'ash' | 'goldInk' | 'smoke';
   onPress: () => void;
   tut: string;
 };
@@ -52,7 +53,7 @@ function ModeRow({ name, status, statusTone = 'ash', onPress, tut }: ModeRowProp
 function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
   if (loading && !fixture) {
     return (
-      <Slab shape="drop" fill={color.redDeep} style={styles.fixture}>
+      <Slab shape="drop" fill={color.cyanWash} style={styles.fixture}>
         <Txt variant="h3" tone="ash">
           Đang xem lịch thi đấu…
         </Txt>
@@ -62,11 +63,11 @@ function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; load
 
   if (!fixture) {
     return (
-      <Slab shape="drop" fill={color.red} style={styles.fixture}>
-        <Txt variant="h1" tone="black">
+      <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
+        <Txt variant="h1" tone="ink">
           Hết trận chờ
         </Txt>
-        <Txt variant="bodyStrong" tone="black">
+        <Txt variant="bodyStrong" tone="ink">
           Bạn đã qua mọi màn đang mở. Chỉnh đội hình hoặc chiêu mộ thêm cầu thủ trong lúc chờ nội dung mới.
         </Txt>
       </Slab>
@@ -79,16 +80,16 @@ function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; load
   ].filter(Boolean);
 
   return (
-    <Slab shape="drop" fill={color.red} style={styles.fixture}>
-      <Txt variant="bodyStrong" tone="black">
+    <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
+      <Txt variant="bodyStrong" tone="ink">
         {fixture.context}
         {fixture.retry ? ', cần đá lại' : ''}
       </Txt>
-      <Txt variant="h1" tone="black" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
+      <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
         {fixture.title}
       </Txt>
       {facts.length ? (
-        <Txt variant="body" tone="black">
+        <Txt variant="body" tone="ink">
           {facts.join(', ')}
         </Txt>
       ) : null}
@@ -169,7 +170,7 @@ export function HubScreen() {
             <Txt variant="small" tone="ash">
               Ngân sách
             </Txt>
-            <Txt variant="figure" tone="gold" numberOfLines={1} adjustsFontSizeToFit>
+            <Txt variant="figure" tone="goldInk" numberOfLines={1} adjustsFontSizeToFit>
               {formatMoney(team.budget)}
             </Txt>
           </View>
@@ -194,7 +195,7 @@ export function HubScreen() {
         <ModeRow
           name="Điểm danh"
           status={dailyStatus}
-          statusTone={daily?.canClaim ? 'gold' : 'ash'}
+          statusTone={daily?.canClaim ? 'goldInk' : 'ash'}
           onPress={() => setDailyOpen(true)}
           tut="hub-card-daily-login"
         />
@@ -222,7 +223,7 @@ export function HubScreen() {
       />
       <Confirm
         visible={confirmLogout}
-        title="Đăng xuất khỏi REDLOCK?"
+        title={`Đăng xuất khỏi ${BRAND_NAME}?`}
         message="Đội bóng và tiến trình của bạn vẫn được giữ trên máy chủ."
         confirmLabel="Đăng xuất"
         cancelLabel="Ở lại"
@@ -255,7 +256,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  modeRowPressed: { backgroundColor: color.coal },
+  modeRowPressed: { backgroundColor: color.mist },
   modeStatus: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
   modeStatusText: { flexShrink: 1, textAlign: 'right' },
 });

@@ -22,8 +22,8 @@ export function Field({ label, error, hint, style, onFocus, onBlur, ref, ...rest
         ref={ref}
         accessibilityLabel={label}
         placeholderTextColor={color.smoke}
-        selectionColor={color.red}
-        cursorColor={color.red}
+        selectionColor={color.cyanInk}
+        cursorColor={color.cyanInk}
         autoCapitalize="none"
         autoCorrect={false}
         allowFontScaling={false}
@@ -38,12 +38,12 @@ export function Field({ label, error, hint, style, onFocus, onBlur, ref, ...rest
         }}
         style={[
           styles.input,
-          { borderBottomColor: error ? color.redInk : focused ? color.red : color.line },
+          { borderBottomColor: error ? color.danger : focused ? color.cyanInk : color.line },
           style,
         ]}
       />
       {error ? (
-        <Txt variant="small" tone="redInk" accessibilityLiveRegion="polite">
+        <Txt variant="small" tone="danger" accessibilityLiveRegion="polite">
           {error}
         </Txt>
       ) : hint ? (
@@ -60,14 +60,14 @@ const styles = StyleSheet.create({
   input: {
     height: 52,
     paddingHorizontal: space.lg,
-    backgroundColor: color.slate,
+    backgroundColor: color.mist,
     borderTopLeftRadius: radius.sm,
     borderTopRightRadius: radius.sm,
     borderBottomWidth: 2,
-    color: color.chalk,
+    color: color.ink,
     fontFamily: font.bodyMedium,
     fontSize: 16,
-    // Web only: the browser's own focus ring. The red underline already shows focus.
+    // Web only: the browser's own focus ring. The underline already shows focus.
     outlineWidth: 0,
   },
 });

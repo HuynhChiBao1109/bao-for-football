@@ -346,4 +346,4 @@ export const PLAYER_IMAGES: Record<string, number> = {
   "loki": require('../../assets/game/player/loki.png'),
 };
 
-export const BRAND_MARK: number = require('../../assets/game/brand/redlock-mark.svg');
+export const BRAND_MARK: number = require('../../assets/brand/b4f-tile.svg');

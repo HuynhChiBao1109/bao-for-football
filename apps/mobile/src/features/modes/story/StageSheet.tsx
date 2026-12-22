@@ -151,7 +151,7 @@ export function StageSheet({ visible, stage, status, busy, error, onClose, onPla
           <Bullets items={stage.objective} />
         </Fact>
         <Fact label="Thưởng lần đầu">
-          <Txt variant="figure" tone="gold">
+          <Txt variant="figure" tone="goldInk">
             +{formatMoney(stage.reward)}
           </Txt>
           {stage.card ? (
@@ -241,11 +241,11 @@ const styles = StyleSheet.create({
   factLabel: { width: 104, paddingTop: 2 },
   factValue: { flex: 1, gap: 2 },
   section: { gap: space.sm, paddingTop: space.sm },
-  // Black, so the style badge (a slate chip) still reads on it.
+  // Paper, so the style badge (a fog chip) still reads on it.
   rewardPlayer: {
     gap: space.sm,
     padding: space.lg,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
     borderLeftWidth: 3,
     borderLeftColor: color.gold,
   },

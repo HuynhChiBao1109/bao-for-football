@@ -8,7 +8,7 @@ import { kv } from '../lib/storage';
 export type TutorialStatus = 'prologue' | 'running' | 'done';
 export type TutorialProgress = { status: TutorialStatus; step: string | null };
 
-const KEY_PREFIX = 'redlock-tutorial:';
+const KEY_PREFIX = 'b4f-tutorial:';
 
 function keyOf(userId: number | string | null | undefined) {
   return userId === null || userId === undefined || userId === '' ? null : `${KEY_PREFIX}${userId}`;
