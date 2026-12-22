@@ -2,76 +2,78 @@
  * How a player card is read on screen. Same numbers and groups as the web
  * player sheet (apps/web/src/pages/PlayerDetailPage.tsx).
  */
+import { lazyTexts, withTexts, type TKey } from '@/i18n';
 import type { StatKey } from '@/lib/constants';
 import { DEFAULT_PLAYER_SOURCE, resolveMedia, specialPlayerArt, type ImageSource } from '@/lib/referenceImage';
 import { identityOf } from '@/lib/squadIdentity';
 import { storyPositionLabel } from '@/lib/story';
 import type { UserPlayerCard } from '@/types';
 
-export const STAT_LABELS: Record<StatKey, string> = {
-  finish: 'Dứt điểm',
-  heading: 'Đánh đầu',
-  kickingPower: 'Lực sút',
-  lowPass: 'Chuyền sệt',
-  loftedPass: 'Chuyền bổng',
-  vision: 'Tầm nhìn',
-  attackingAwareness: 'Nhận thức tấn công',
-  defensiveAwareness: 'Nhận thức phòng thủ',
-  duels: 'Tranh chấp',
-  pace: 'Tốc độ',
-  stamina: 'Thể lực',
-  balance: 'Thăng bằng',
-  jumping: 'Bật nhảy',
-  technique: 'Kỹ thuật',
-  determination: 'Quyết đoán',
-  strength: 'Sức mạnh',
-  standingTackle: 'Tắc bóng',
-  slidingTackle: 'Xoạc bóng',
-  dribbling: 'Rê bóng',
-  curve: 'Sút xoáy',
-  gkParrying: 'Cản phá',
-  gkReflex: 'Phản xạ',
-  gkReach: 'Tầm với',
-};
+/**
+ * The texts of the four catalogues below are read from the dictionary
+ * (`stats.*`) each time they are read, so they follow the language. Read them
+ * while rendering; a copy kept in a constant or a memo keeps the old language.
+ */
+export const STAT_LABELS: Readonly<Record<StatKey, string>> = lazyTexts({
+  finish: 'stats.attr.finish',
+  heading: 'stats.attr.heading',
+  kickingPower: 'stats.attr.kickingPower',
+  lowPass: 'stats.attr.lowPass',
+  loftedPass: 'stats.attr.loftedPass',
+  vision: 'stats.attr.vision',
+  attackingAwareness: 'stats.attr.attackingAwareness',
+  defensiveAwareness: 'stats.attr.defensiveAwareness',
+  duels: 'stats.attr.duels',
+  pace: 'stats.attr.pace',
+  stamina: 'stats.attr.stamina',
+  balance: 'stats.attr.balance',
+  jumping: 'stats.attr.jumping',
+  technique: 'stats.attr.technique',
+  determination: 'stats.attr.determination',
+  strength: 'stats.attr.strength',
+  standingTackle: 'stats.attr.standingTackle',
+  slidingTackle: 'stats.attr.slidingTackle',
+  dribbling: 'stats.attr.dribbling',
+  curve: 'stats.attr.curve',
+  gkParrying: 'stats.attr.gkParrying',
+  gkReflex: 'stats.attr.gkReflex',
+  gkReach: 'stats.attr.gkReach',
+});
+
+function statGroup(title: TKey, items: StatKey[]): { title: string; items: StatKey[] } {
+  return withTexts({ items }, { title });
+}
+
+function radarAxis(key: string, label: TKey, items: StatKey[]): { key: string; label: string; items: StatKey[] } {
+  return withTexts({ key, items }, { label });
+}
 
 /** The reading groups of the profile. A stat can sit in more than one. */
 export const STAT_GROUPS: { title: string; items: StatKey[] }[] = [
-  {
-    title: 'Sút và chuyền',
-    items: ['finish', 'heading', 'kickingPower', 'curve', 'lowPass', 'loftedPass', 'vision'],
-  },
-  {
-    title: 'Thể chất',
-    items: ['stamina', 'pace', 'balance', 'strength', 'jumping', 'duels', 'determination'],
-  },
-  {
-    title: 'Tư duy',
-    items: ['attackingAwareness', 'defensiveAwareness', 'vision', 'determination', 'technique'],
-  },
-  {
-    title: 'Kỹ thuật',
-    items: ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'lowPass', 'curve'],
-  },
-  { title: 'Thủ môn', items: ['gkParrying', 'gkReflex', 'gkReach'] },
+  statGroup('stats.group.shootingPassing', ['finish', 'heading', 'kickingPower', 'curve', 'lowPass', 'loftedPass', 'vision']),
+  statGroup('stats.group.physical', ['stamina', 'pace', 'balance', 'strength', 'jumping', 'duels', 'determination']),
+  statGroup('stats.group.mentality', ['attackingAwareness', 'defensiveAwareness', 'vision', 'determination', 'technique']),
+  statGroup('stats.group.technique', ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'lowPass', 'curve']),
+  statGroup('stats.group.goalkeeping', ['gkParrying', 'gkReflex', 'gkReach']),
 ];
 
 /** Every stat once, for the allocation sheet. */
 export const ALLOCATE_GROUPS: { title: string; items: StatKey[] }[] = [
-  { title: 'Tấn công', items: ['finish', 'heading', 'kickingPower', 'curve', 'attackingAwareness'] },
-  { title: 'Chuyền bóng', items: ['lowPass', 'loftedPass', 'vision'] },
-  { title: 'Kỹ thuật', items: ['dribbling', 'technique', 'balance'] },
-  { title: 'Thể chất', items: ['pace', 'stamina', 'strength', 'jumping', 'duels', 'determination'] },
-  { title: 'Phòng ngự', items: ['defensiveAwareness', 'standingTackle', 'slidingTackle'] },
-  { title: 'Thủ môn', items: ['gkParrying', 'gkReflex', 'gkReach'] },
+  statGroup('stats.group.attacking', ['finish', 'heading', 'kickingPower', 'curve', 'attackingAwareness']),
+  statGroup('stats.group.passing', ['lowPass', 'loftedPass', 'vision']),
+  statGroup('stats.group.technique', ['dribbling', 'technique', 'balance']),
+  statGroup('stats.group.physical', ['pace', 'stamina', 'strength', 'jumping', 'duels', 'determination']),
+  statGroup('stats.group.defending', ['defensiveAwareness', 'standingTackle', 'slidingTackle']),
+  statGroup('stats.group.goalkeeping', ['gkParrying', 'gkReflex', 'gkReach']),
 ];
 
 export const RADAR_AXES: { key: string; label: string; items: StatKey[] }[] = [
-  { key: 'speed', label: 'Tốc độ', items: ['pace', 'stamina'] },
-  { key: 'defense', label: 'Phòng ngự', items: ['defensiveAwareness', 'standingTackle', 'slidingTackle'] },
-  { key: 'pass', label: 'Chuyền', items: ['lowPass', 'loftedPass', 'vision'] },
-  { key: 'dribble', label: 'Rê bóng', items: ['dribbling', 'technique', 'balance'] },
-  { key: 'shoot', label: 'Sút', items: ['finish', 'kickingPower', 'curve'] },
-  { key: 'offense', label: 'Tấn công', items: ['finish', 'heading', 'attackingAwareness', 'pace'] },
+  radarAxis('speed', 'stats.radar.speed', ['pace', 'stamina']),
+  radarAxis('defense', 'stats.radar.defense', ['defensiveAwareness', 'standingTackle', 'slidingTackle']),
+  radarAxis('pass', 'stats.radar.pass', ['lowPass', 'loftedPass', 'vision']),
+  radarAxis('dribble', 'stats.radar.dribble', ['dribbling', 'technique', 'balance']),
+  radarAxis('shoot', 'stats.radar.shoot', ['finish', 'kickingPower', 'curve']),
+  radarAxis('offense', 'stats.radar.offense', ['finish', 'heading', 'attackingAwareness', 'pace']),
 ];
 
 export function statOf(card: UserPlayerCard, key: StatKey): number {
@@ -100,6 +102,7 @@ export function rankOf(value: number): string {
 
 export type RadarAxis = { key: string; label: string; value: number; rank: string };
 
+/** The labels are the texts of the moment of the call: a memo of the result also depends on the language. */
 export function radarOf(card: UserPlayerCard): RadarAxis[] {
   return RADAR_AXES.map((axis) => {
     const value = average(axis.items.map((key) => statOf(card, key)));

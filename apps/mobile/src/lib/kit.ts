@@ -8,35 +8,41 @@
  *
  * Kit colours are team data, like a crest: they are not UI tokens and never
  * colour anything but a shirt.
+ *
+ * The texts are in the two languages of the app (i18n/locales/kit.ts) and are
+ * read each time they are asked for: the labels and names below are getters,
+ * the messages are built when a kit is checked. In Vietnamese they are the
+ * server's own words.
  */
+import { lazyTexts, t, withTexts } from '@/i18n';
 import type { KitDesign, KitPattern, TeamKits } from '../types';
 
 export const KIT_PATTERNS: ReadonlyArray<{ value: KitPattern; label: string }> = [
-  { value: 'solid', label: 'Trơn' },
-  { value: 'stripes', label: 'Sọc dọc' },
-  { value: 'hoops', label: 'Sọc ngang' },
-  { value: 'halves', label: 'Hai nửa' },
-  { value: 'sash', label: 'Dải chéo' },
+  withTexts({ value: 'solid' as const }, { label: 'kit.pattern.solid' }),
+  withTexts({ value: 'stripes' as const }, { label: 'kit.pattern.stripes' }),
+  withTexts({ value: 'hoops' as const }, { label: 'kit.pattern.hoops' }),
+  withTexts({ value: 'halves' as const }, { label: 'kit.pattern.halves' }),
+  withTexts({ value: 'sash' as const }, { label: 'kit.pattern.sash' }),
 ];
 
 /** KT1: the 16 colours the editor offers. */
 export const KIT_PALETTE: ReadonlyArray<{ hex: string; name: string }> = [
-  { hex: '#FFFFFF', name: 'Trắng' },
-  { hex: '#8FA5B0', name: 'Xám' },
-  { hex: '#0A2533', name: 'Xanh đen' },
-  { hex: '#D92D3A', name: 'Đỏ' },
-  { hex: '#6E1423', name: 'Đỏ đô' },
-  { hex: '#F2711C', name: 'Cam' },
-  { hex: '#FFC83D', name: 'Vàng' },
-  { hex: '#9BD636', name: 'Xanh chanh' },
-  { hex: '#1E9E57', name: 'Xanh lá' },
-  { hex: '#0B8FB0', name: 'Xanh cổ vịt' },
-  { hex: '#10C4EE', name: 'Xanh ngọc' },
-  { hex: '#7CC6F2', name: 'Xanh da trời' },
-  { hex: '#1F5FD0', name: 'Xanh dương' },
-  { hex: '#14285A', name: 'Xanh than' },
-  { hex: '#6B3FA0', name: 'Tím' },
-  { hex: '#E85D9A', name: 'Hồng' },
+  withTexts({ hex: '#FFFFFF' }, { name: 'kit.colour.white' }),
+  withTexts({ hex: '#8FA5B0' }, { name: 'kit.colour.grey' }),
+  withTexts({ hex: '#0A2533' }, { name: 'kit.colour.ink' }),
+  withTexts({ hex: '#D92D3A' }, { name: 'kit.colour.red' }),
+  withTexts({ hex: '#6E1423' }, { name: 'kit.colour.maroon' }),
+  withTexts({ hex: '#F2711C' }, { name: 'kit.colour.orange' }),
+  withTexts({ hex: '#FFC83D' }, { name: 'kit.colour.gold' }),
+  withTexts({ hex: '#9BD636' }, { name: 'kit.colour.lime' }),
+  withTexts({ hex: '#1E9E57' }, { name: 'kit.colour.green' }),
+  withTexts({ hex: '#0B8FB0' }, { name: 'kit.colour.teal' }),
+  withTexts({ hex: '#10C4EE' }, { name: 'kit.colour.cyan' }),
+  withTexts({ hex: '#7CC6F2' }, { name: 'kit.colour.sky' }),
+  withTexts({ hex: '#1F5FD0' }, { name: 'kit.colour.blue' }),
+  withTexts({ hex: '#14285A' }, { name: 'kit.colour.navy' }),
+  withTexts({ hex: '#6B3FA0' }, { name: 'kit.colour.purple' }),
+  withTexts({ hex: '#E85D9A' }, { name: 'kit.colour.pink' }),
 ];
 
 const WHITE = '#FFFFFF';
@@ -62,10 +68,15 @@ export const KIT_BALANCE = {
   numberContrast: 3,
 } as const;
 
-export const KIT_LABELS = { home: 'Áo sân nhà', away: 'Áo sân khách' } as const;
+export const KIT_LABELS: Readonly<Record<'home' | 'away', string>> = lazyTexts({
+  home: 'kit.label.home',
+  away: 'kit.label.away',
+});
 
-export const KIT_CLASH_MESSAGE =
-  'Áo sân khách quá giống áo sân nhà. Hãy chọn màu khác để đổi áo được khi trùng màu với đối thủ.';
+/** KT5: what is said when the away kit cannot replace the home kit. A function, so it follows the language. */
+export function kitClashMessage(): string {
+  return t('kit.errorClash');
+}
 
 /** The name of a colour for screen readers; the hex code for a colour outside the palette. */
 export function kitColourName(hex: string): string {
@@ -146,10 +157,10 @@ export function kitsClash(first: KitDesign, second: KitDesign): boolean {
 /** KT4: what is wrong with one shirt, in the server's words; null when it is fine. */
 export function checkKitDesign(kit: KitDesign, label: string): string | null {
   if (!numberReadsOn(kit.number, kit.primary)) {
-    return `${label}: màu số quá gần màu chính nên khó đọc. Hãy chọn màu số khác.`;
+    return t('kit.errorNumberUnreadable', { label });
   }
   if (kit.pattern !== 'solid' && colourDistance(kit.primary, kit.secondary) < KIT_BALANCE.patternDistance) {
-    return `${label}: màu phụ quá gần màu chính nên không thấy hoa văn. Hãy chọn màu phụ khác hoặc kiểu trơn.`;
+    return t('kit.errorPatternHidden', { label });
   }
   return null;
 }
@@ -159,7 +170,7 @@ export function checkTeamKits(kits: TeamKits): string | null {
   return (
     checkKitDesign(kits.home, KIT_LABELS.home) ??
     checkKitDesign(kits.away, KIT_LABELS.away) ??
-    (kitsClash(kits.home, kits.away) ? KIT_CLASH_MESSAGE : null)
+    (kitsClash(kits.home, kits.away) ? kitClashMessage() : null)
   );
 }
 

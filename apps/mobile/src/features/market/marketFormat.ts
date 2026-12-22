@@ -1,22 +1,20 @@
 import { GachaBannerStatus } from '@/enums/gacha';
 import { PlayerSeason } from '@/enums/player';
+import { formatDateTime, lazyTexts, t } from '@/i18n';
 import type { GachaBanner } from '@/types';
 
-function two(value: number) {
-  return String(value).padStart(2, '0');
-}
-
-/** 12/01/2027 08:00 in the phone's time zone, or null when there is no usable date. */
+/**
+ * 12/01/2027 08:00 (in English 12 Jan 2027, 08:00) in the phone's time zone,
+ * or null when there is no usable date.
+ */
 export function formatExpiry(value?: string | null): string | null {
   if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return `${two(date.getDate())}/${two(date.getMonth() + 1)}/${date.getFullYear()} ${two(date.getHours())}:${two(date.getMinutes())}`;
+  return formatDateTime(value);
 }
 
 export function expiryLine(banner: Pick<GachaBanner, 'expiredAt'>): string {
-  const text = formatExpiry(banner.expiredAt);
-  return text ? `Hết hạn ${text}` : 'Chưa có ngày hết hạn';
+  const date = formatExpiry(banner.expiredAt);
+  return date ? t('market.bannerExpires', { date }) : t('market.bannerNoExpiry');
 }
 
 /** The server labels are English ("Active"); the status code is what is shown. */
@@ -24,16 +22,17 @@ export function bannerIsOpen(banner: Pick<GachaBanner, 'status'>): boolean {
   return Number(banner.status) === GachaBannerStatus.Active;
 }
 
-const SEASON_LABELS: Record<string, string> = {
-  [PlayerSeason.Normal]: 'Thường',
-  [PlayerSeason.SpecialYear]: 'Mùa giải đặc biệt',
-  [PlayerSeason.SpecialMatch]: 'Trận đấu đặc biệt',
-  [PlayerSeason.MomentTime]: 'Khoảnh khắc trận đấu',
-};
+/** The label of each season code of the server, read from the dictionary on each access. */
+const SEASON_LABELS: Readonly<Record<string, string>> = lazyTexts({
+  [PlayerSeason.Normal]: 'market.season.normal',
+  [PlayerSeason.SpecialYear]: 'market.season.special_year',
+  [PlayerSeason.SpecialMatch]: 'market.season.special_match',
+  [PlayerSeason.MomentTime]: 'market.season.moment_time',
+});
 
 export function seasonLabel(season?: string | null): string {
   const value = String(season ?? '').trim();
-  if (!value) return 'Chưa rõ';
+  if (!value) return t('market.seasonUnknown');
   return SEASON_LABELS[value.toLowerCase()] ?? value;
 }
 
@@ -41,13 +40,9 @@ export function seasonLabel(season?: string | null): string {
 export function rollErrorText(error: Error): string {
   const raw = String(error.message || '').trim();
   const key = raw.toLowerCase();
-  if (key.includes('insufficient budget')) {
-    return 'Không đủ ngân sách để quay. Thắng thêm trận để nhận tiền thưởng rồi quay lại.';
-  }
-  if (key.includes('banner not found')) {
-    return 'Banner này chưa có cầu thủ để quay. Chọn banner khác.';
-  }
-  if (key.includes('bannercode is required')) return 'Chọn một banner trước khi quay.';
-  if (key.includes('userid is required')) return 'Chưa tải được tài khoản. Đợi vài giây rồi quay lại.';
-  return raw || 'Lượt quay chưa thực hiện được. Thử lại sau ít phút.';
+  if (key.includes('insufficient budget')) return t('market.errorBudget');
+  if (key.includes('banner not found')) return t('market.errorBannerEmpty');
+  if (key.includes('bannercode is required')) return t('market.errorNoBanner');
+  if (key.includes('userid is required')) return t('market.errorNoAccount');
+  return raw || t('market.errorSpinFailed');
 }

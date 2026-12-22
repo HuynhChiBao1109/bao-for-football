@@ -35,7 +35,7 @@ export function fillStorySteps(
   );
 }
 
-/** "Anh Lực" → "AL", "Huy" → "H": first letter of the first and the last word. */
+/** "Anh Luke" → "AL", "Huy" → "H": first letter of the first and the last word. */
 export function speakerInitials(name: string) {
   const words = name.normalize('NFC').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return '?';

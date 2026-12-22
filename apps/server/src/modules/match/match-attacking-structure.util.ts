@@ -1,10 +1,13 @@
 import {
   assignMidfieldDuties,
+  getLaneClearance,
   getMidfieldDutyTarget,
   getOwnGoalDepth,
   getPossessionZone,
   type MidfieldDuty,
+  type MidfieldFunnelInput,
 } from "./match-midfield.util";
+import { funnelMetersBetween, MIDFIELD_FUNNEL_BALANCE } from "./match-midfield-routes.util";
 import { toMatchRole } from "./match-roles.util";
 
 export type StructurePoint = { x: number; y: number };
@@ -40,6 +43,8 @@ export type AttackingStructurePlayer = {
   position: StructurePoint;
   formationAnchor?: StructurePoint;
   velocity?: StructurePoint;
+  /** logic.md 28 MF1 / MF3: how well he reads where to offer himself (missing = 65). */
+  stats?: { attackAwareness?: number };
 };
 
 export type AttackingStructureAssignment = {
@@ -90,6 +95,12 @@ export type AttackingStructureInput = {
   /** N45 / N46: who was the connector, and who played the last pass. */
   previousConnectorId?: number | null;
   lastPasserId?: number | null;
+  /**
+   * logic.md 28 MF1 / MF3: the decision tick. With it the connector may show
+   * for the ball and the midfielders pick their pocket by a draw; without it
+   * they stand at the fixed offsets, as before.
+   */
+  tick?: number;
 };
 
 export const ATTACKING_STRUCTURE_BALANCE = Object.freeze({
@@ -178,11 +189,12 @@ export function evaluateAttackingStructure(
   assignRestMarks(input, roles);
   const placedTargets: StructurePoint[] = [];
   const zoneOccupancy: Record<string, number> = {};
+  const funnel = createMidfieldFunnelBase(input, offBall);
 
   const assignments = roles
     .sort((left, right) => getPlacementPriority(right.supportRole) - getPlacementPriority(left.supportRole))
     .map((assignment, index) => {
-      let target = buildRoleTarget(input, assignment, direction, index);
+      let target = buildRoleTarget(input, assignment, direction, index, funnel);
       target = moveOutOfCongestedZone(target, assignment.supportRole, direction, zoneOccupancy);
       target = separateTarget(target, assignment.player.id, assignment.supportRole, direction, placedTargets);
       const targetZone = getAttackingTargetZone(target, input.side);
@@ -427,11 +439,37 @@ function allocateSupportRoles(
   return result;
 }
 
+/**
+ * logic.md 28 MF1 / MF3: what every midfielder of the team reads this tick
+ * (his own awareness is added per player). Null without a tick or in the
+ * final third.
+ */
+function createMidfieldFunnelBase(
+  input: AttackingStructureInput,
+  offBall: AttackingStructurePlayer[],
+): Omit<MidfieldFunnelInput, "awareness"> | null {
+  if (input.tick === undefined || getPossessionZone(input.side, input.ball.y) === "finish")
+    return null;
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const outfield = (input.opponents ?? [])
+    .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+    .map((opponent) => opponent.position);
+  const hasOutlet = offBall.some(
+    (player) =>
+      ["DM", "CM", "AM"].includes(normalizeRole(player.role)) &&
+      funnelMetersBetween(player.position, input.ball) <= balance.showOutletMeters &&
+      outfield.every((opponent) => distance(opponent, player.position) >= balance.showOutletGap) &&
+      getLaneClearance(input.ball, player.position, outfield) >= balance.showOutletLane,
+  );
+  return { tick: input.tick, carrierPressure: input.pressure, hasOutlet };
+}
+
 function buildRoleTarget(
   input: AttackingStructureInput,
   assignment: MutableRoleAssignment,
   direction: -1 | 1,
   order: number,
+  funnel: Omit<MidfieldFunnelInput, "awareness"> | null,
 ): StructurePoint {
   const player = assignment.player;
   const anchor = player.formationAnchor ?? player.position;
@@ -451,6 +489,9 @@ function buildRoleTarget(
       carrierRole: input.carrierRole,
       player,
       opponents: (input.opponents ?? []).map((opponent) => opponent.position),
+      ...(funnel
+        ? { funnel: { ...funnel, awareness: player.stats?.attackAwareness ?? 65 } }
+        : {}),
     });
   } else if (assignment.fullBack) {
     target = getFullBackTarget(input, anchor, assignment.fullBack, direction);

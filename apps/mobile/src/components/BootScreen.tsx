@@ -1,16 +1,18 @@
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { color, space } from '@/theme';
 import { Txt } from '@/ui';
 import { BrandMark } from './Brand';
 
 /** Shown while the session is being checked. */
-export function BootScreen({ label = 'Đang vào sân…' }: { label?: string }) {
+export function BootScreen({ label }: { label?: string }) {
+  const t = useT();
   return (
     <View style={styles.page}>
       <BrandMark height={76} style={styles.mark} />
       <ActivityIndicator color={color.cyanInk} />
       <Txt variant="small" tone="ash">
-        {label}
+        {label ?? t('common.bootLabel')}
       </Txt>
     </View>
   );

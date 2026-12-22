@@ -1,27 +1,34 @@
+import { withTexts, type TKey } from '../i18n';
+
+/** One attribute of a card: `{ key, label }`. The label is read from the dictionary each time it is read. */
+function field<K extends string>(key: K, label: TKey) {
+  return withTexts({ key }, { label });
+}
+
 export const STAT_FIELDS = [
-  { key: 'finish', label: 'Dứt điểm' },
-  { key: 'heading', label: 'Đánh đầu' },
-  { key: 'kickingPower', label: 'Lực sút' },
-  { key: 'lowPass', label: 'Chuyền sệt' },
-  { key: 'loftedPass', label: 'Chuyền bổng' },
-  { key: 'vision', label: 'Tầm nhìn' },
-  { key: 'attackingAwareness', label: 'Nhận thức tấn công' },
-  { key: 'defensiveAwareness', label: 'Nhận thức phòng thủ' },
-  { key: 'duels', label: 'Tranh chấp' },
-  { key: 'pace', label: 'Tốc độ' },
-  { key: 'stamina', label: 'Thể lực' },
-  { key: 'balance', label: 'Thăng bằng' },
-  { key: 'jumping', label: 'Bật nhảy' },
-  { key: 'technique', label: 'Kỹ thuật' },
-  { key: 'determination', label: 'Quyết đoán' },
-  { key: 'strength', label: 'Sức mạnh' },
-  { key: 'standingTackle', label: 'Tắc bóng' },
-  { key: 'slidingTackle', label: 'Xoạc bóng' },
-  { key: 'dribbling', label: 'Rê bóng' },
-  { key: 'curve', label: 'Sút xoáy' },
-  { key: 'gkParrying', label: 'GK Parrying' },
-  { key: 'gkReflex', label: 'GK Reflex' },
-  { key: 'gkReach', label: 'GK Reach' },
+  field('finish', 'stats.attr.finish'),
+  field('heading', 'stats.attr.heading'),
+  field('kickingPower', 'stats.attr.kickingPower'),
+  field('lowPass', 'stats.attr.lowPass'),
+  field('loftedPass', 'stats.attr.loftedPass'),
+  field('vision', 'stats.attr.vision'),
+  field('attackingAwareness', 'stats.attr.attackingAwareness'),
+  field('defensiveAwareness', 'stats.attr.defensiveAwareness'),
+  field('duels', 'stats.attr.duels'),
+  field('pace', 'stats.attr.pace'),
+  field('stamina', 'stats.attr.stamina'),
+  field('balance', 'stats.attr.balance'),
+  field('jumping', 'stats.attr.jumping'),
+  field('technique', 'stats.attr.technique'),
+  field('determination', 'stats.attr.determination'),
+  field('strength', 'stats.attr.strength'),
+  field('standingTackle', 'stats.attr.standingTackle'),
+  field('slidingTackle', 'stats.attr.slidingTackle'),
+  field('dribbling', 'stats.attr.dribbling'),
+  field('curve', 'stats.attr.curve'),
+  field('gkParrying', 'stats.attr.gkParrying'),
+  field('gkReflex', 'stats.attr.gkReflex'),
+  field('gkReach', 'stats.attr.gkReach'),
 ] as const;
 
 export type StatKey = (typeof STAT_FIELDS)[number]['key'];

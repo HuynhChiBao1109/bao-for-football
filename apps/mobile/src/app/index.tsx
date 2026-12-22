@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { BootScreen } from '@/components/BootScreen';
 import { useAuth } from '@/hooks/useAuth';
 import { useSession } from '@/hooks/useSession';
+import { useT } from '@/i18n';
 import { color, space } from '@/theme';
 import { Button, Txt } from '@/ui';
 
@@ -10,6 +11,7 @@ import { Button, Txt } from '@/ui';
 export default function Gate() {
   const { token, isAdmin, setSession } = useAuth();
   const session = useSession();
+  const t = useT();
 
   if (!token) return <Redirect href="/login" />;
   if (isAdmin) return <Redirect href="/admin" />;
@@ -18,11 +20,11 @@ export default function Gate() {
   if (session.isError) {
     return (
       <View style={styles.page}>
-        <Txt variant="h2">Chưa vào được câu lạc bộ</Txt>
+        <Txt variant="h2">{t('common.gateErrorTitle')}</Txt>
         <Txt tone="ash">{session.error.message}</Txt>
         <View style={styles.actions}>
-          <Button label="Thử lại" onPress={() => session.refetch()} loading={session.isRefetching} />
-          <Button label="Đăng xuất" variant="quiet" onPress={() => setSession(null)} />
+          <Button label={t('common.retry')} onPress={() => session.refetch()} loading={session.isRefetching} />
+          <Button label={t('common.signOut')} variant="quiet" onPress={() => setSession(null)} />
         </View>
       </View>
     );

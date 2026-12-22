@@ -674,6 +674,7 @@ export function collectAttackingSituation(
     opponents: input.opponents,
     previousConnectorId: input.previousConnectorId ?? null,
     lastPasserId: input.previousPasserId ?? null,
+    tick: input.tick,
   });
   return {
     ...base,
@@ -1771,6 +1772,7 @@ export function createAttackingIntentions(
         previousConnectorId: situation.previousConnectorId ?? null,
         // N46: the midfielder who plays the ball forward follows his pass.
         lastPasserId: situation.carrier.id,
+        tick: situation.tick,
       })
     : situation.attackingStructure;
   // WS1 is limited to the midfield duties: width, rest defence and runners
@@ -1791,6 +1793,7 @@ export function createAttackingIntentions(
           defensiveLine: situation.tactics.defensiveLine,
           previousConnectorId: situation.previousConnectorId ?? null,
           lastPasserId: situation.previousPasserId ?? null,
+          tick: situation.tick,
         })
           .assignments.filter((assignment) => assignment.duty)
           .map((assignment) => [assignment.playerId, assignment]),

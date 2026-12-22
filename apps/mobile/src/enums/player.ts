@@ -1,3 +1,5 @@
+import { withTexts } from '../i18n';
+
 export const PlayerSeason = {
   Normal: 'normal',
   SpecialYear: 'special year',
@@ -7,11 +9,12 @@ export const PlayerSeason = {
 
 export type PlayerSeason = (typeof PlayerSeason)[keyof typeof PlayerSeason];
 
+/** Each `label` is read from the dictionary on each access (`market.seasonOption.*`). */
 export const PLAYER_SEASON_OPTIONS = [
-  { value: PlayerSeason.Normal, label: 'Bình thường (Normal)' },
-  { value: PlayerSeason.SpecialYear, label: 'Mùa giải đặc biệt (Special Year)' },
-  { value: PlayerSeason.SpecialMatch, label: 'Trận đấu đặc biệt (Special Match)' },
-  { value: PlayerSeason.MomentTime, label: 'Khoảnh khắc trận đấu (Moment Time)' },
+  withTexts({ value: PlayerSeason.Normal }, { label: 'market.seasonOption.normal' }),
+  withTexts({ value: PlayerSeason.SpecialYear }, { label: 'market.seasonOption.special_year' }),
+  withTexts({ value: PlayerSeason.SpecialMatch }, { label: 'market.seasonOption.special_match' }),
+  withTexts({ value: PlayerSeason.MomentTime }, { label: 'market.seasonOption.moment_time' }),
 ] as const;
 
 export const PlayerPosition = {

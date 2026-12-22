@@ -120,6 +120,34 @@ export const MIDFIELD_FUNNEL_BALANCE = Object.freeze({
   wideRunBonus: 5,
   wideRunMinCompletion: 0.68,
   wideRunSkillFloor: 0.5,
+  /**
+   * MF1: with a defender or the holding midfielder on the ball, the connector
+   * may come short for it. One draw per window of ticks: a small base chance,
+   * much more when nobody is on for a short pass, more when the carrier is
+   * pressed and with the midfielder's attack awareness.
+   */
+  showWindowTicks: 6,
+  showBaseChance: 0.12,
+  showNoOutletChance: 0.4,
+  showPressureChance: 0.2,
+  showAwarenessChance: 0.2,
+  showMinChance: 0.08,
+  showMaxChance: 0.92,
+  /** He shows this far from the ball (m), this far (degrees) off the line of attack. */
+  showMinMeters: 8,
+  showMaxMeters: 14,
+  showMinAngleDegrees: 25,
+  showMaxAngleDegrees: 60,
+  /** An outlet: a midfielder this close (m), this free and with this open a lane (units). */
+  showOutletMeters: 14,
+  showOutletGap: 4,
+  showOutletLane: 3.6,
+  /** MF3: weight of receiving half-turned in the pocket search... */
+  openBodyWeight: 0.35,
+  /** ...and the pockets this close to the best one are drawn from, sharper with awareness. */
+  pocketDrawBand: 0.12,
+  pocketDrawTemperatureMax: 0.1,
+  pocketDrawTemperatureMin: 0.03,
   /** MF3 / MF6: a ball received this far (degrees) off the line of attack opens the body. */
   openBodyMinDegrees: 20,
   openBodyMaxDegrees: 70,
@@ -473,6 +501,58 @@ export function evaluateWideRun(input: {
     balance.wideRunSkillFloor +
     (1 - balance.wideRunSkillFloor) * funnelQuality(input.passerLowPass);
   return { adjustment: balance.wideRunBonus * skill, codes: ["MF9"] };
+}
+
+/**
+ * MF1 (logic.md 28.3): the chance, for one window, that the connector comes
+ * short for the ball. Coming short is easy, so everybody does it; awareness
+ * makes him do it more often when it is needed. The anchor is already the
+ * safe outlet (N6) and the advanced midfielder keeps his pocket (N10 / N50).
+ */
+export function getShowForBallChance(input: {
+  duty: MidfieldDuty;
+  role: MatchRole;
+  hasOutlet: boolean;
+  carrierPressure: number;
+  awareness: number;
+}): number {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (input.duty !== "connector" || input.role === "AM") return 0;
+  return clamp(
+    balance.showBaseChance +
+      (input.hasOutlet ? 0 : balance.showNoOutletChance) +
+      balance.showPressureChance * clamp(input.carrierPressure, 0, 1) +
+      balance.showAwarenessChance * funnelQuality(input.awareness),
+    balance.showMinChance,
+    balance.showMaxChance,
+  );
+}
+
+/**
+ * MF3: one of the pockets close to the best, drawn by weight: the better the
+ * pocket the likelier, and a player who reads the game picks the best more often.
+ */
+export function drawSupportPocket<T extends { score: number }>(
+  pockets: T[],
+  draw: { roll: number; awareness: number },
+): T | null {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (pockets.length === 0) return null;
+  const best = pockets.reduce((top, pocket) => Math.max(top, pocket.score), -Infinity);
+  const band = pockets.filter((pocket) => pocket.score >= best - balance.pocketDrawBand);
+  if (band.length === 1) return band[0];
+  const temperature =
+    balance.pocketDrawTemperatureMax +
+    (balance.pocketDrawTemperatureMin - balance.pocketDrawTemperatureMax) *
+      funnelQuality(draw.awareness);
+  const weights = band.map((pocket) => Math.exp((pocket.score - best) / temperature));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let mark = clamp(draw.roll, 0, 0.999999) * total;
+  for (let index = 0; index < band.length; index += 1) {
+    mark -= weights[index];
+    if (mark < 0) return band[index];
+  }
+  return band[band.length - 1];
 }
 
 /** Q(stat) of logic.md 7.7: 55 and below = 0, 95 and above = 1. */

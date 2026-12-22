@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { ClipPath, Defs, G, Path, Polygon, Rect } from 'react-native-svg';
+import { useT } from '@/i18n';
 import { kitColourName, kitPatternLabel } from '@/lib/kit';
 import { color } from '@/theme';
 import type { KitDesign } from '@/types';
@@ -42,16 +43,20 @@ export const KitShirt = memo(function KitShirt({
   outline = color.ink,
   style,
 }: KitShirtProps) {
+  // Memoised, so it reads the language itself (the names below are read as it renders).
+  const t = useT();
   const shown = number === undefined || number === null || number === '' ? '' : String(number);
-  const spoken = [
-    label,
-    `kiểu ${kitPatternLabel(kit.pattern).toLowerCase()}`,
-    `màu chính ${kitColourName(kit.primary).toLowerCase()}`,
-    `màu phụ ${kitColourName(kit.secondary).toLowerCase()}`,
-    shown ? `số ${shown} màu ${kitColourName(kit.number).toLowerCase()}` : '',
-  ]
-    .filter(Boolean)
-    .join(', ');
+  const facts = {
+    label: label ?? '',
+    pattern: kitPatternLabel(kit.pattern).toLowerCase(),
+    primary: kitColourName(kit.primary).toLowerCase(),
+    secondary: kitColourName(kit.secondary).toLowerCase(),
+    number: shown,
+    numberColour: kitColourName(kit.number).toLowerCase(),
+  };
+  const spoken = label
+    ? t(shown ? 'kit.shirtLabelledNumberedA11y' : 'kit.shirtLabelledA11y', facts)
+    : t(shown ? 'kit.shirtNumberedA11y' : 'kit.shirtA11y', facts);
 
   return (
     <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={[{ width: size, height: size }, style]}>

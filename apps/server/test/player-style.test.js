@@ -28,18 +28,9 @@ const { PlayerService } = src("modules/player/player.service.ts");
 const { ReferenceService } = src("modules/reference/reference.service.ts");
 const { grantStoryPlayer } = src("modules/match/match.repository.ts");
 const seed = require(path.join(root, "src/database/migrations/migrate.js"));
-/** The mobile package is an ES module: transpile its (import-free) copy to CommonJS here. */
-function loadWebPlayerStyle() {
-  const ts = require(path.join(root, "node_modules/typescript"));
-  const file = path.join(root, "../mobile/src/lib/playerStyle.ts");
-  const output = ts.transpileModule(fs.readFileSync(file, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const mod = new (require("node:module"))(file);
-  mod._compile(output, file);
-  return mod.exports;
-}
-const web = loadWebPlayerStyle();
+const { loadMobileModule, setMobileLanguage } = require("./helpers/mobile-module");
+/** The client's copy, with the app's real dictionaries: Vietnamese until setMobileLanguage("en"). */
+const web = loadMobileModule("lib/playerStyle.ts");
 const specials = JSON.parse(
   fs.readFileSync(path.join(root, "src/database/migrations/special_player.json"), "utf8"),
 ).players;
@@ -313,6 +304,33 @@ test("client copy (apps/mobile/src/lib/playerStyle.ts) matches the server table 
     }
   }
   assert.deepEqual(web.getPlayerStylePositions("hole_player"), ["CAM", "LM", "RM", "SS"]);
+
+  // logic.md 29.2: in English the descriptions are English and a style goes by its English name alone.
+  const fields = ["traits", "strengths", "weaknesses", "pairsWith"];
+  const vietnamese = Object.fromEntries(
+    style.PLAYER_STYLE_KEYS.map((key) => [key, { ...web.PLAYER_STYLE_INFO[key] }]),
+  );
+  setMobileLanguage("en");
+  try {
+    for (const key of style.PLAYER_STYLE_KEYS) {
+      const info = web.PLAYER_STYLE_INFO[key];
+      // The two names are data: they do not follow the language.
+      assert.equal(info.vi, style.PLAYER_STYLE_LABELS[key].vi, `${key} vi name in English`);
+      assert.equal(info.en, style.PLAYER_STYLE_LABELS[key].en, `${key} en name in English`);
+      assert.equal(web.playerStyleName(key), style.PLAYER_STYLE_LABELS[key].en, `${key} shown name in English`);
+      for (const field of fields) {
+        assert.equal(typeof info[field], "string", `${key} ${field} in English`);
+        assert.ok(info[field].trim().length > 0, `${key} ${field} is empty in English`);
+        assert.notEqual(info[field], vietnamese[key][field], `${key} ${field} is not translated`);
+      }
+    }
+    assert.equal(web.playerStyleName(null), null);
+  } finally {
+    // The other tests of this file read the client copy in Vietnamese.
+    setMobileLanguage("vi");
+  }
+  assert.equal(web.playerStyleName("goal_poacher"), "Tiền đạo cắm · Goal Poacher");
+  assert.equal(web.PLAYER_STYLE_INFO.goal_poacher.traits, vietnamese.goal_poacher.traits, "Vietnamese again");
 });
 
 const TEMPLATE = {

@@ -7,11 +7,17 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { evaluateBuildUpPass } = require("../src/modules/match/match-build-up.util.ts");
 const {
+  findSupportPocket,
+  getMidfieldDutyTarget,
+  getShowForBallPoint,
+} = require("../src/modules/match/match-midfield.util.ts");
+const {
   MIDFIELD_ROUTES,
   MIDFIELD_ROUTE_CODES,
   classifyMidfieldRoute,
   countBypassedOpponents,
   crossesMidfieldLine,
+  drawSupportPocket,
   evaluateCrowdSwitch,
   evaluateLinePass,
   evaluateMidfieldFeed,
@@ -20,6 +26,7 @@ const {
   funnelRoll,
   getOpenBodyValue,
   getOpponentMidfieldLineY,
+  getShowForBallChance,
   isBallSideCrowded,
   isFeetPassToFreeMan,
 } = require("../src/modules/match/match-midfield-routes.util.ts");
@@ -320,4 +327,140 @@ test("MF9: a midfielder plays the wide man on the ball side into his run", () =>
   assert.equal(wide({ zone: "launch" }).adjustment, 0);
   assert.equal(wide({ zone: "finish" }).adjustment, 0);
   assert.equal(wide({ completion: 0.5 }).adjustment, 0);
+});
+
+// --- MF1 / MF3: midfielders make themselves available --------------------------
+
+const metres = (a, b) => Math.hypot((a.x - b.x) * 0.68, (a.y - b.y) * 1.05);
+
+test("MF1: coming short is likelier with no outlet, a pressed carrier and awareness", () => {
+  const chance = (overrides = {}) =>
+    getShowForBallChance({
+      duty: "connector",
+      role: "CM",
+      hasOutlet: true,
+      carrierPressure: 0,
+      awareness: 55,
+      ...overrides,
+    });
+  assert.ok(Math.abs(chance() - 0.12) < 1e-9, "anybody comes short now and then");
+  assert.ok(Math.abs(chance({ hasOutlet: false }) - 0.52) < 1e-9, "mostly when nobody is on");
+  assert.ok(Math.abs(chance({ carrierPressure: 1 }) - 0.32) < 1e-9);
+  assert.ok(Math.abs(chance({ awareness: 95 }) - 0.32) < 1e-9);
+  // Never a certainty.
+  const most = chance({ hasOutlet: false, carrierPressure: 1, awareness: 99 });
+  assert.ok(most > 0.9 && most <= 0.92, String(most));
+  // Only the connector: the anchor is already deep, the advanced midfielder and the CAM keep their pocket.
+  assert.equal(chance({ duty: "advanced" }), 0);
+  assert.equal(chance({ duty: "anchor", role: "DM" }), 0);
+  assert.equal(chance({ role: "CAM" }), 0.12, "a role label is read through toMatchRole by the caller");
+  assert.equal(chance({ role: "AM" }), 0);
+});
+
+test("MF1: he shows 8-14 m from the ball, off the line of attack, on the open side", () => {
+  const ball = { x: 44, y: 80 };
+  const current = { x: 40, y: 60 };
+  const angleOf = (point) =>
+    (Math.atan2(Math.abs(point.x - ball.x) * 0.68, (ball.y - point.y) * 1.05) * 180) / Math.PI;
+  const open = getShowForBallPoint({ side: "home", ball, current, opponents: [{ x: 50, y: 40 }] });
+  assert.ok(metres(open, ball) >= 8 && metres(open, ball) <= 14, String(metres(open, ball)));
+  assert.ok(open.y < ball.y, "ahead of the ball");
+  assert.ok(angleOf(open) >= 25 && angleOf(open) <= 60, String(angleOf(open)));
+  // Opponents in the left lane: he shows on the right.
+  const blocked = getShowForBallPoint({
+    side: "home",
+    ball,
+    current: { x: 44, y: 62 },
+    opponents: [{ x: 38, y: 74 }, { x: 35, y: 70 }],
+  });
+  assert.ok(blocked.x > ball.x, "away from the blocked lane");
+  // On the touchline only the inside is left.
+  const wide = getShowForBallPoint({
+    side: "home",
+    ball: { x: 6, y: 70 },
+    current,
+    opponents: [{ x: 50, y: 40 }],
+  });
+  assert.ok(wide.x > 6);
+  // Away attacks the other way.
+  const away = getShowForBallPoint({
+    side: "away",
+    ball: { x: 44, y: 20 },
+    current: { x: 40, y: 40 },
+    opponents: [{ x: 50, y: 60 }],
+  });
+  assert.ok(away.y > 20);
+});
+
+test("MF1: with a centre back on the ball the connector comes short in some windows, not all", () => {
+  const ball = { x: 44, y: 80 };
+  const opponents = [{ x: 30, y: 52 }, { x: 50, y: 50 }, { x: 68, y: 52 }, { x: 50, y: 66 }];
+  const target = (tick, awareness, overrides = {}) =>
+    getMidfieldDutyTarget({
+      duty: "connector",
+      side: "home",
+      ball,
+      carrierRole: "CB",
+      player: { id: 8, role: "CM", position: { x: 34, y: 60 } },
+      opponents,
+      funnel: { tick, awareness, carrierPressure: 0.2, hasOutlet: false },
+      ...overrides,
+    });
+  const shows = (awareness, overrides) =>
+    Array.from({ length: 300 }, (_, window) => target(window * 6, awareness, overrides)).filter(
+      (point) => metres(point, ball) <= 16,
+    ).length / 300;
+  const aware = shows(95);
+  const plain = shows(55);
+  assert.ok(plain > 0.35 && plain < 0.75, `plain ${plain}`);
+  assert.ok(aware > plain + 0.08 && aware < 0.95, `aware ${aware}`);
+  // The advanced midfielder and the CAM do not drop; a forward on the ball calls nobody short.
+  assert.equal(shows(95, { duty: "advanced" }), 0);
+  assert.equal(shows(95, { player: { id: 8, role: "CAM", position: { x: 34, y: 60 } } }), 0);
+  assert.equal(shows(95, { carrierRole: "ST" }), 0);
+  // The draw holds for the whole window.
+  assert.deepEqual(target(60, 75), target(65, 75));
+  // Without the funnel input nothing changes: the fixed offset and the best pocket.
+  assert.ok(metres(target(0, 75, { funnel: undefined }), ball) > 16);
+});
+
+test("MF3: the pocket is drawn among the best, the best one most often", () => {
+  const pockets = [
+    { name: "best", score: 1.5 },
+    { name: "close", score: 1.44 },
+    { name: "far", score: 1.2 },
+  ];
+  const picks = (awareness) => {
+    const counts = { best: 0, close: 0, far: 0 };
+    for (let index = 0; index < 1000; index += 1)
+      counts[drawSupportPocket(pockets, { roll: (index + 0.5) / 1000, awareness }).name] += 1;
+    return counts;
+  };
+  const plain = picks(55);
+  const aware = picks(95);
+  assert.equal(plain.far, 0, "a clearly worse pocket is never drawn");
+  assert.ok(plain.best > plain.close && plain.close > 200, JSON.stringify(plain));
+  assert.ok(aware.best > plain.best && aware.close > 50, JSON.stringify(aware));
+  assert.equal(drawSupportPocket([], { roll: 0.5, awareness: 70 }), null);
+  assert.equal(drawSupportPocket([pockets[2]], { roll: 0.9, awareness: 70 }).name, "far");
+
+  // In the pocket search: with a marker behind him he steps toward the ball;
+  // counting the receiving angle, he steps off the line straight ahead of it.
+  const from = { x: 50, y: 74 };
+  const search = (extra) =>
+    findSupportPocket({
+      base: { x: 50, y: 62 },
+      from,
+      current: { x: 50, y: 62 },
+      opponents: [{ x: 50, y: 56 }],
+      ...extra,
+    });
+  const straight = search({});
+  assert.equal(straight.x, 50, JSON.stringify(straight));
+  const angled = search({ attackDirection: HOME });
+  assert.ok(Math.abs(angled.x - 50) >= 7, JSON.stringify(angled));
+  assert.equal(getOpenBodyValue(from, angled, HOME), 1);
+  assert.ok(getOpenBodyValue(from, straight, HOME) < 1);
+  const draw = { roll: 0.4, awareness: 70 };
+  assert.deepEqual(search({ attackDirection: HOME, draw }), search({ attackDirection: HOME, draw }));
 });

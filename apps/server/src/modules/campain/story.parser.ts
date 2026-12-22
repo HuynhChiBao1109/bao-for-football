@@ -5,7 +5,7 @@
  *   ## Màn 1: Tên màn
  *   ```man
  *   doi_thu: tu_sinh            (or: tour vietnam 3)
- *   ten_doi: Học viện Sao Đỏ
+ *   ten_doi: Red Star Academy
  *   quoc_gia: vietnam
  *   suc_manh: 58
  *   so_do: 4-3-3
@@ -21,7 +21,7 @@
  *   cau_thu: Tiago Marlen       (S13: a special player joins on the first clear)
  *   ```
  *   ```sao                       (0–2 blocks, S10: a star of the opponent)
- *   ten: Lê Hoàng Phong
+ *   ten: Leo Baxter
  *   vi_tri: ST
  *   suc_manh: 72
  *   skill: shoot-thunder
@@ -47,7 +47,7 @@ import { TOUR_COUNTRIES, getTourTeamSpecs } from "./tour.config";
 
 /**
  * logic.md 1.8 S11: one click of the story dialogue. S14: a line may name an
- * emotion ("**Thu Hà (vui):** …"); story.art.ts adds the portrait of the
+ * emotion ("**Hannah (vui):** …"); story.art.ts adds the portrait of the
  * speaker and the background of the scene card when story/art has them.
  */
 export type StoryStep =
@@ -159,7 +159,7 @@ export function resolveSkillSlug(value: string): EPlayerSkill | null {
 }
 
 /**
- * S14: "Thu Hà (vui)" → speaker "Thu Hà", emotion "vui"; "Ông Đạt (ngạc nhiên)"
+ * S14: "Hannah (vui)" → speaker "Hannah", emotion "vui"; "Ông Dalton (ngạc nhiên)"
  * → "ngac-nhien" (no diacritics, words joined by "-"). No brackets: no emotion.
  */
 export function splitSpeakerEmotion(raw: string): { speaker: string; emotion: string | null } {

@@ -472,10 +472,14 @@ export class MatchService implements IMatchService {
   /** logic.md 7.8 IA: a coach never reads the stored instructions of a team that is not his. */
   private hideOtherTeamsInstructions(match: MatchEntity, coachedSide: MatchCommandSide | null) {
     if (match.homeTeam && coachedSide !== "home") {
-      match.homeTeam = Object.assign(new TeamEntity(), match.homeTeam, { playerInstructions: undefined });
+      match.homeTeam = Object.assign(new TeamEntity(), match.homeTeam, {
+        playerInstructions: undefined,
+      });
     }
     if (match.awayTeam && coachedSide !== "away") {
-      match.awayTeam = Object.assign(new TeamEntity(), match.awayTeam, { playerInstructions: undefined });
+      match.awayTeam = Object.assign(new TeamEntity(), match.awayTeam, {
+        playerInstructions: undefined,
+      });
     }
   }
 
@@ -540,7 +544,11 @@ export class MatchService implements IMatchService {
       (current, command) => applyMatchCommand(current, command),
       this.getRuntimeLineups(runtimeState),
     );
-    const playerInstructions = this.trackAppliedInstructions(runtimeState, appliedCommands, lineups);
+    const playerInstructions = this.trackAppliedInstructions(
+      runtimeState,
+      appliedCommands,
+      lineups,
+    );
     const nextTick = generateNextMatchTick({
       previousTicks: buildEngineHistory(runtimeState.history, runtimeState.latestSnapshot),
       homeLineup: lineups.homeLineup,
@@ -977,7 +985,12 @@ export class MatchService implements IMatchService {
     switch (type) {
       case "tactics":
         return isObject
-          ? { command: { type, payload: normalizeTeamTactics(payload as TeamTacticsInput, ownedTeam) } }
+          ? {
+              command: {
+                type,
+                payload: normalizeTeamTactics(payload as TeamTacticsInput, ownedTeam),
+              },
+            }
           : { message: `Invalid ${type} command payload` };
       case "instructions": {
         // logic.md 7.8 PI10: refused with the reason, never fixed silently.

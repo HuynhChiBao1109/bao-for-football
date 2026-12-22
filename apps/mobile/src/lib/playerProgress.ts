@@ -2,6 +2,7 @@
  * logic.md 5.8 L1–L3, mirrored for previews only (the server decides): how
  * much EXP a level needs, and where a training card would take a player.
  */
+import { formatMoney as formatAmount, lazyTexts } from '../i18n';
 
 export const MAX_PLAYER_LEVEL = 30;
 
@@ -42,29 +43,33 @@ export function previewExpGain(totalExp: number, level: number, exp: number) {
   };
 }
 
-/** Engine stat keys of statGains, in Vietnamese (logic.md 5.0). */
-export const ENGINE_STAT_LABELS: Record<string, string> = {
-  finish: 'Dứt điểm',
-  heading: 'Đánh đầu',
-  kickingPower: 'Lực sút',
-  lowPass: 'Chuyền sệt',
-  loftedPass: 'Chuyền bổng',
-  vision: 'Tầm nhìn',
-  jumping: 'Bật nhảy',
-  attackAwareness: 'Nhận thức tấn công',
-  defenseAwareness: 'Nhận thức phòng thủ',
-  tackle: 'Tắc bóng',
-  balance: 'Thăng bằng',
-  dribbling: 'Rê bóng',
-  acceleration: 'Tăng tốc',
-  speed: 'Tốc độ',
-  stamina: 'Thể lực',
-  gkKeeping: 'Bắt bóng',
-  gkReflex: 'Phản xạ',
-  gkDiving: 'Đổ người',
-  gkReach: 'Tầm với',
-};
+/**
+ * Engine stat keys of statGains, named in the current language (logic.md 5.0).
+ * Each name is read from the dictionary when it is read: `ENGINE_STAT_LABELS[key] ?? key`.
+ */
+export const ENGINE_STAT_LABELS: Readonly<Record<string, string>> = lazyTexts({
+  finish: 'stats.attr.finish',
+  heading: 'stats.attr.heading',
+  kickingPower: 'stats.attr.kickingPower',
+  lowPass: 'stats.attr.lowPass',
+  loftedPass: 'stats.attr.loftedPass',
+  vision: 'stats.attr.vision',
+  jumping: 'stats.attr.jumping',
+  attackAwareness: 'stats.attr.attackingAwareness',
+  defenseAwareness: 'stats.attr.defensiveAwareness',
+  tackle: 'stats.attr.standingTackle',
+  balance: 'stats.attr.balance',
+  dribbling: 'stats.attr.dribbling',
+  acceleration: 'stats.attr.acceleration',
+  speed: 'stats.attr.pace',
+  stamina: 'stats.attr.stamina',
+  gkKeeping: 'stats.attr.gkKeeping',
+  gkReflex: 'stats.attr.gkReflex',
+  gkDiving: 'stats.attr.gkDiving',
+  gkReach: 'stats.attr.gkReach',
+});
 
+/** Whole amounts with the separators of the current language: 361.000.000 or 361,000,000. */
 export function formatMoney(value: number): string {
-  return Math.round(Number(value) || 0).toLocaleString('vi-VN');
+  return formatAmount(value);
 }

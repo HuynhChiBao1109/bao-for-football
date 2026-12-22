@@ -1,3 +1,10 @@
+import {
+  drawSupportPocket,
+  funnelRoll,
+  getOpenBodyValue,
+  getShowForBallChance,
+  MIDFIELD_FUNNEL_BALANCE,
+} from "./match-midfield-routes.util";
 import { toMatchRole } from "./match-roles.util";
 
 /**
@@ -139,6 +146,17 @@ export function assignMidfieldDuties(input: {
   return duties;
 }
 
+/** logic.md 28 MF1 / MF3: what a midfielder reads to make himself available. */
+export type MidfieldFunnelInput = {
+  /** Decision tick: his draws hold for a window of ticks. */
+  tick: number;
+  /** His attack awareness (0–100). */
+  awareness: number;
+  carrierPressure: number;
+  /** A midfielder is already on for a short pass. */
+  hasOutlet: boolean;
+};
+
 export type MidfieldTargetInput = {
   duty: MidfieldDuty;
   side: MidfieldSide;
@@ -146,6 +164,8 @@ export type MidfieldTargetInput = {
   carrierRole?: string;
   player: MidfieldPlayer;
   opponents: MidfieldPoint[];
+  /** Missing: the fixed offset and the best pocket, as before logic.md 28. */
+  funnel?: MidfieldFunnelInput;
 };
 
 /** The base point of the duty for the zone the ball is in (table of logic.md 26.3). */
@@ -244,14 +264,105 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
   return { x: 50 - ballSide * HALF_SPACE_OFFSET, y: ahead(isForwardCarrier ? 3 : 10) };
 }
 
+function getFunnelWindow(tick: number) {
+  return Math.floor(tick / MIDFIELD_FUNNEL_BALANCE.showWindowTicks);
+}
+
+/**
+ * logic.md 28 MF1: where a midfielder shows for the ball: 8–14 m from it,
+ * 25–60 degrees off the line of attack, on the side with the open lane and
+ * the room, not far from where he is. Null when no such point is on the pitch.
+ */
+export function getShowForBallPoint(input: {
+  side: MidfieldSide;
+  ball: MidfieldPoint;
+  current: MidfieldPoint;
+  opponents: MidfieldPoint[];
+}): MidfieldPoint | null {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const direction = attackDirectionOf(input.side);
+  let best: MidfieldPoint | null = null;
+  let bestScore = -Infinity;
+  for (const lateral of [-1, 1]) {
+    for (const angleShare of [0.15, 0.5, 0.85]) {
+      for (const meterShare of [0.25, 0.75]) {
+        const radians =
+          ((balance.showMinAngleDegrees +
+            (balance.showMaxAngleDegrees - balance.showMinAngleDegrees) * angleShare) *
+            Math.PI) /
+          180;
+        const meters =
+          balance.showMinMeters + (balance.showMaxMeters - balance.showMinMeters) * meterShare;
+        const point = {
+          x: input.ball.x + (lateral * Math.sin(radians) * meters) / 0.68,
+          y: input.ball.y + (direction * Math.cos(radians) * meters) / 1.05,
+        };
+        if (point.x < 6 || point.x > 94 || point.y < 6 || point.y > 94) continue;
+        const nearest = input.opponents.length
+          ? Math.min(...input.opponents.map((opponent) => distance(opponent, point)))
+          : 99;
+        const score =
+          clamp(nearest / MIDFIELD_BALANCE.pocketSpaceRadius, 0, 1) +
+          clamp(
+            getLaneClearance(input.ball, point, input.opponents) / MIDFIELD_BALANCE.pocketLaneRadius,
+            0,
+            1,
+          ) *
+            1.1 -
+          (distance(point, input.current) / 45) * 0.5;
+        if (score > bestScore + 1e-6) {
+          bestScore = score;
+          best = point;
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /** Base point adjusted to the nearest free pocket the carrier can actually reach. */
 export function getMidfieldDutyTarget(input: MidfieldTargetInput): MidfieldPoint {
-  const base = getMidfieldBasePoint(input);
+  const funnel =
+    input.funnel && getPossessionZone(input.side, input.ball.y) !== "finish" ? input.funnel : null;
+  let base = getMidfieldBasePoint(input);
+  // logic.md 28 MF1: with a defender or the holding midfielder on the ball the
+  // connector may come short for it, one draw per window.
+  if (funnel && ["GK", "CB", "FB", "DM"].includes(toMatchRole(input.carrierRole ?? ""))) {
+    const chance = getShowForBallChance({
+      duty: input.duty,
+      role: toMatchRole(input.player.role),
+      hasOutlet: funnel.hasOutlet,
+      carrierPressure: funnel.carrierPressure,
+      awareness: funnel.awareness,
+    });
+    if (
+      chance > 0 &&
+      funnelRoll(getFunnelWindow(funnel.tick) * 104_729 + input.player.id * 7_919 + 17) < chance
+    ) {
+      base =
+        getShowForBallPoint({
+          side: input.side,
+          ball: input.ball,
+          current: input.player.position,
+          opponents: input.opponents,
+        }) ?? base;
+    }
+  }
   return findSupportPocket({
     base: { x: clamp(base.x, 8, 92), y: clamp(base.y, 8, 92) },
     from: input.ball,
     current: input.player.position,
     opponents: input.opponents,
+    // MF3: the receiving angle counts, and the pocket is drawn among the best.
+    ...(funnel
+      ? {
+          attackDirection: attackDirectionOf(input.side),
+          draw: {
+            roll: funnelRoll(getFunnelWindow(funnel.tick) * 1_013 + input.player.id * 31 + 7),
+            awareness: funnel.awareness,
+          },
+        }
+      : {}),
   });
 }
 
@@ -264,11 +375,16 @@ export function findSupportPocket(input: {
   from: MidfieldPoint;
   current?: MidfieldPoint;
   opponents: MidfieldPoint[];
+  /** logic.md 28 MF3: counts receiving half-turned (missing: not counted). */
+  attackDirection?: -1 | 1;
+  /** MF3: draws among the pockets close to the best (missing: the best one). */
+  draw?: { roll: number; awareness: number };
 }): MidfieldPoint {
   const balance = MIDFIELD_BALANCE;
   if (!input.opponents.length) return input.base;
   let best = input.base;
   let bestScore = -Infinity;
+  const pockets: Array<{ point: MidfieldPoint; score: number }> = [];
   for (let stepX = -balance.pocketSteps; stepX <= balance.pocketSteps; stepX += 1) {
     for (let stepY = -balance.pocketSteps; stepY <= balance.pocketSteps; stepY += 1) {
       const point = {
@@ -286,14 +402,23 @@ export function findSupportPocket(input: {
       );
       const drift = distance(point, input.base) / 9;
       const travel = input.current ? distance(point, input.current) / 45 : 0;
-      const score = space + lane * 1.1 - drift * 0.5 - travel * 0.25;
+      const score =
+        space +
+        lane * 1.1 -
+        drift * 0.5 -
+        travel * 0.25 +
+        (input.attackDirection
+          ? MIDFIELD_FUNNEL_BALANCE.openBodyWeight *
+            getOpenBodyValue(input.from, point, input.attackDirection)
+          : 0);
+      if (input.draw) pockets.push({ point, score });
       if (score > bestScore + 1e-6) {
         bestScore = score;
         best = point;
       }
     }
   }
-  return best;
+  return (input.draw ? drawSupportPocket(pockets, input.draw)?.point : null) ?? best;
 }
 
 /** logic.md 25.34 BU1 / BU2: support the moment the team wins the ball. */

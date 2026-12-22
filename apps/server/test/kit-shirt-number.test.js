@@ -860,20 +860,17 @@ test("SN4: a number that cannot be written never fails the join", async () => {
 
 // ─── The client copy ─────────────────────────────────────────────────────────
 
-/** The mobile package is an ES module: transpile its (import-free) copy to CommonJS here. */
-function loadMobileKit() {
-  const ts = require(path.join(root, "node_modules/typescript"));
-  const file = path.join(root, "../mobile/src/lib/kit.ts");
-  const output = ts.transpileModule(fs.readFileSync(file, "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-  }).outputText;
-  const mod = new (require("node:module"))(file);
-  mod._compile(output, file);
-  return mod.exports;
-}
+/**
+ * The mobile copy reads its texts from the app's dictionaries (logic.md 29.2), so it is loaded with
+ * its imports: the real dictionaries and the real `t`, in Vietnamese until setMobileLanguage("en").
+ */
+const { loadMobileModule, setMobileLanguage } = require("./helpers/mobile-module");
+
+/** Letters that Vietnamese has and English does not. */
+const VIETNAMESE_LETTER = /[ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ]/iu;
 
 test("client copy (apps/mobile/src/lib/kit.ts) has the server's colours, rules and messages", () => {
-  const mobile = loadMobileKit();
+  const mobile = loadMobileModule("lib/kit.ts");
   const palette = mobile.KIT_PALETTE.map((item) => item.hex);
   assert.deepEqual(palette, Object.values(C));
   assert.ok(mobile.KIT_PALETTE.every((item) => item.name.length > 1));
@@ -881,7 +878,8 @@ test("client copy (apps/mobile/src/lib/kit.ts) has the server's colours, rules a
   assert.deepEqual(mobile.KIT_PATTERNS.map((item) => item.value), [...kit.KIT_PATTERNS]);
   assert.deepEqual({ ...mobile.KIT_BALANCE }, { ...kit.KIT_BALANCE });
   assert.deepEqual([...mobile.GOALKEEPER_COLOURS], [...kit.GOALKEEPER_COLOURS]);
-  assert.equal(mobile.KIT_CLASH_MESSAGE, kit.KIT_CLASH_MESSAGE);
+  // The message is read when it is asked for, so it follows the language: a function, no longer a constant.
+  assert.equal(mobile.kitClashMessage(), kit.KIT_CLASH_MESSAGE);
 
   for (const first of palette) {
     assert.equal(mobile.pickNumberColour(first), kit.pickNumberColour(first), first);
@@ -932,4 +930,96 @@ test("client copy (apps/mobile/src/lib/kit.ts) has the server's colours, rules a
   assert.equal(mobile.kitColourName("#123456"), "#123456");
   assert.equal(mobile.kitPatternLabel("sash"), "Dải chéo");
   assert.deepEqual([7, 0, 100, null, undefined].map(mobile.shirtNumberLabel), ["7", "–", "–", "–", "–"]);
+
+  // logic.md 29.2: in English the same exports give English texts, and the rules give the same verdicts.
+  const vietnamese = {
+    colours: mobile.KIT_PALETTE.map((item) => item.name),
+    patterns: mobile.KIT_PATTERNS.map((item) => item.label),
+    labels: [mobile.KIT_LABELS.home, mobile.KIT_LABELS.away],
+    clash: mobile.kitClashMessage(),
+  };
+  const isEnglish = (text) => typeof text === "string" && text.length > 1 && !VIETNAMESE_LETTER.test(text);
+  setMobileLanguage("en");
+  try {
+    const english = {
+      colours: mobile.KIT_PALETTE.map((item) => item.name),
+      patterns: mobile.KIT_PATTERNS.map((item) => item.label),
+      labels: [mobile.KIT_LABELS.home, mobile.KIT_LABELS.away],
+      clash: mobile.kitClashMessage(),
+    };
+    for (const group of ["colours", "patterns", "labels"]) {
+      assert.equal(english[group].length, vietnamese[group].length, group);
+      assert.ok(unique(english[group]), group);
+      english[group].forEach((text, index) => {
+        assert.ok(isEnglish(text), `${group}: "${text}"`);
+        assert.notEqual(text, vietnamese[group][index], group);
+      });
+    }
+    assert.ok(isEnglish(english.clash), english.clash);
+    assert.notEqual(english.clash, vietnamese.clash);
+    assert.match(english.clash, /away kit/i);
+    assert.equal(mobile.kitColourName("#d92d3a"), "Red");
+    assert.equal(mobile.kitColourName("#123456"), "#123456");
+    assert.equal(mobile.kitPatternLabel("sash"), "Sash");
+    assert.deepEqual([7, 0, 100, null, undefined].map(mobile.shirtNumberLabel), ["7", "–", "–", "–", "–"]);
+
+    // The colour maths knows no language.
+    for (const first of palette) {
+      assert.equal(mobile.pickNumberColour(first), kit.pickNumberColour(first), first);
+      for (const second of palette) {
+        assert.equal(mobile.colourDistance(first, second), kit.colourDistance(first, second));
+        assert.equal(mobile.colourContrast(first, second), kit.colourContrast(first, second));
+        assert.equal(
+          mobile.numberReadsOn(first, second),
+          kit.colourContrast(first, second) >= kit.KIT_BALANCE.numberContrast,
+        );
+      }
+    }
+
+    // The same shirts as above: refused and accepted as the server does, and what is wrong is said in English.
+    const messages = new Set();
+    let englishRefused = 0;
+    let englishAccepted = 0;
+    for (const pattern of kit.KIT_PATTERNS) {
+      for (const primary of palette) {
+        for (const secondary of [C.white, C.ink, C.red, primary]) {
+          for (const number of [C.white, C.ink, C.gold]) {
+            const home = { pattern, primary, secondary, number };
+            for (const away of others) {
+              const server = kit.validateTeamKits({ home, away });
+              const client = mobile.checkTeamKits({ home, away });
+              assert.equal(client === null, server.ok, JSON.stringify({ home, away }));
+              assert.equal(mobile.kitsClash(home, away), kit.kitsClash(home, away));
+              if (client === null) {
+                englishAccepted += 1;
+              } else {
+                englishRefused += 1;
+                messages.add(client);
+                assert.notEqual(client, server.message);
+              }
+            }
+          }
+        }
+      }
+    }
+    assert.deepEqual([englishAccepted, englishRefused], [accepted, refused]);
+    assert.ok(messages.has(english.clash));
+    assert.ok(messages.size >= 3, [...messages].join(" | "));
+    for (const message of messages) assert.ok(isEnglish(message), message);
+
+    for (const crest of STARTER_CRESTS) {
+      const kits = kit.getDefaultTeamKits({ imgUrl: crestImageUrl(crest) });
+      assert.deepEqual(
+        mobile.getGoalkeeperKit([kits.home, kits.away]),
+        kit.getGoalkeeperKit([kits.home, kits.away]),
+        crest,
+      );
+      assert.equal(mobile.sameKit(kits.home, { ...kits.home }), true);
+      assert.equal(mobile.sameKit(kits.home, kits.away), false);
+    }
+  } finally {
+    // Everything else reads the copy in Vietnamese.
+    setMobileLanguage("vi");
+  }
+  assert.equal(mobile.kitClashMessage(), kit.KIT_CLASH_MESSAGE);
 });

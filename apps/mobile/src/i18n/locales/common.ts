@@ -15,6 +15,7 @@ export const common = defineLocale({
   cancel: { vi: 'Huỷ', en: 'Cancel' },
   save: { vi: 'Lưu', en: 'Save' },
   continue: { vi: 'Tiếp tục', en: 'Continue' },
+  next: { vi: 'Tiếp', en: 'Next' },
   skip: { vi: 'Bỏ qua', en: 'Skip' },
   retry: { vi: 'Thử lại', en: 'Try again' },
   reload: { vi: 'Tải lại', en: 'Reload' },
@@ -30,6 +31,15 @@ export const common = defineLocale({
   tabLineup: { vi: 'Đội hình', en: 'Lineup' },
   tabPlayers: { vi: 'Cầu thủ', en: 'Players' },
   tabMarket: { vi: 'Chợ', en: 'Market' },
+
+  // The shell: while the session is checked, when it cannot be read, and the admin notice.
+  bootLabel: { vi: 'Đang vào sân…', en: 'Heading to the pitch…' },
+  gateErrorTitle: { vi: 'Chưa vào được câu lạc bộ', en: 'Could not open your club' },
+  adminTitle: { vi: 'Tài khoản quản trị', en: 'Admin account' },
+  adminBody: {
+    vi: 'Trang quản trị chỉ có trên bản web. Đăng xuất rồi đăng nhập bằng tài khoản huấn luyện viên để chơi trên điện thoại.',
+    en: 'The admin pages are on the web only. Sign out, then sign in with a coach account to play on your phone.',
+  },
 
   // Errors the app writes itself (the server writes its own, logic.md 29.2 LG4).
   errorSessionExpired: {

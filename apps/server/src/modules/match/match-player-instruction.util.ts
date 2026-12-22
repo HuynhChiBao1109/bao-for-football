@@ -218,6 +218,9 @@ function neutralTendency(name: TendencyKey): number {
   return Number(DEFAULT_PLAYER_AI_PROFILE.tendencies[name] ?? 1);
 }
 
+/** Added to the code of a profile whose tendencies an instruction changed. */
+const INSTRUCTION_PROFILE_SUFFIX = "+instructions";
+
 /**
  * IT / PI5: the AI profile with the instructions' tendencies, on top of
  * whatever the player style did (a new object; the input is untouched).
@@ -277,8 +280,6 @@ export function applyInstructionTendencies(
     tendencies,
   };
 }
-
-const INSTRUCTION_PROFILE_SUFFIX = "+instructions";
 
 /**
  * Whether a profile already holds instruction tendencies (it came out of
@@ -816,7 +817,9 @@ export function applyPlayerInstructionsOrder(
         opponents.filter(isOnPitch).map(toMarkCandidate),
         {
           assigned: own
-            .filter((mate, mateIndex) => mateIndex !== index && isOnPitch(mate) && hasManOrder(mate))
+            .filter(
+              (mate, mateIndex) => mateIndex !== index && isOnPitch(mate) && hasManOrder(mate),
+            )
             .map((mate) => mate.markTargetId),
         },
       );

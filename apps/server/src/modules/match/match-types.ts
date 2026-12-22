@@ -6,7 +6,10 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import type { PlayerAiProfile } from "src/modules/player/player-ai.types";
 import { ETeamFormation } from "src/modules/team/enums/team-formation.enum";
 import type { CoachPlayStyle, TeamMentality, TeamPlayStyle } from "src/modules/team/team-tactics";
-import type { PlayerInstructions, TeamPlayerInstructions } from "src/modules/team/player-instructions";
+import type {
+  PlayerInstructions,
+  TeamPlayerInstructions,
+} from "src/modules/team/player-instructions";
 import type { PlayerStyleKey } from "../player/player-style.util";
 import { EMatchEvent } from "./enums";
 import type { LoftedDefencePlan } from "./match-aerial-duel.util";

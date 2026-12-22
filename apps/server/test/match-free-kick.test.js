@@ -73,13 +73,15 @@ test("F16: on a short free kick the receiver waits where the pass goes (no run a
 });
 
 test("25.13: a short free kick goes to the team-mate waiting next to the ball", () => {
-  kicks
-    .filter((item) => item.choice === "short" && item.distance <= 45)
-    .forEach((item) => {
-      assert.match(item.kick.highlight.label, /da phat ngan cho/);
-      assert.ok(
-        metres(item.setup.ball, item.kick.ball) <= 14,
-        `short free kick of ${metres(item.setup.ball, item.kick.ball).toFixed(1)} m`,
-      );
-    });
+  const short = kicks.filter((item) => item.choice === "short" && item.distance <= 45);
+  const lengths = short.map((item) => metres(item.setup.ball, item.kick.ball));
+  short.forEach((item, index) => {
+    assert.match(item.kick.highlight.label, /da phat ngan cho/);
+    // F18: the free man among the team-mates within 18 units of the ball
+    // (18.9 m along the pitch) may get it instead of the nearest one.
+    assert.ok(lengths[index] <= 19, `short free kick of ${lengths[index].toFixed(1)} m`);
+  });
+  // The man waiting next to the ball is still the usual receiver.
+  const near = lengths.filter((length) => length <= 14).length;
+  assert.ok(near >= short.length * 0.6, `${near} of ${short.length} within 14 m`);
 });

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { formatMoney as formatAmount, lazyTexts, withTexts } from '../i18n';
 import { apiClient } from '../lib/apiClient';
 import { useAuth } from './useAuth';
 import type { GameMode, StageStatus, StoryView, TourCountryView } from '../types';
@@ -76,56 +77,63 @@ export function useReplayStage() {
   });
 }
 
-export const TRAINING_CARD_NAMES: Record<string, string> = {
-  training_card_s: 'Thẻ huấn luyện Đồng',
-  training_card_m: 'Thẻ huấn luyện Bạc',
-  training_card_l: 'Thẻ huấn luyện Vàng',
-};
+/** Names of the training cards paid as rewards, read from the dictionary on each access (`modes.card.*`). */
+export const TRAINING_CARD_NAMES: Readonly<Record<string, string>> = lazyTexts({
+  training_card_s: 'modes.card.training_card_s',
+  training_card_m: 'modes.card.training_card_m',
+  training_card_l: 'modes.card.training_card_l',
+});
 
 export function trainingCardName(code: string | null | undefined) {
   if (!code) return '';
   return TRAINING_CARD_NAMES[code] ?? code;
 }
 
-/** Same grouping as the club hub budget (361.000.000). */
+/** Same grouping as the club hub budget: 361.000.000 in Vietnamese, 361,000,000 in English. */
 export function formatMoney(value: number) {
-  return Math.round(Number(value) || 0).toLocaleString('vi-VN');
+  return formatAmount(value);
 }
 
-export const STATUS_LABEL: Record<StageStatus, string> = {
-  locked: 'Chưa mở',
-  open: 'Đang mở',
-  retry: 'Cần đá lại',
-  cleared: 'Đã qua',
-};
+/** Read from the dictionary on each access (`modes.status.*`). */
+export const STATUS_LABEL: Readonly<Record<StageStatus, string>> = lazyTexts({
+  locked: 'modes.status.locked',
+  open: 'modes.status.open',
+  retry: 'modes.status.retry',
+  cleared: 'modes.status.cleared',
+});
+
+// Each text is read from the dictionary when it is read (`modes.result.*`), so the panel follows the language.
+const TOUR_COPY = withTexts(
+  { modal: 'campaign' as const },
+  {
+    eyebrow: 'modes.result.tour.eyebrow',
+    continueLabel: 'modes.result.tour.continueLabel',
+    backLabel: 'modes.result.tour.backLabel',
+    completed: 'modes.result.tour.completed',
+    next: 'modes.result.tour.next',
+    notCleared: 'modes.result.tour.notCleared',
+    wonTitle: 'modes.result.tour.wonTitle',
+    lostTitle: 'modes.result.tour.lostTitle',
+  },
+);
+
+const STORY_COPY = withTexts(
+  { modal: 'story' as const },
+  {
+    eyebrow: 'modes.result.story.eyebrow',
+    continueLabel: 'modes.result.story.continueLabel',
+    backLabel: 'modes.result.story.backLabel',
+    completed: 'modes.result.story.completed',
+    next: 'modes.result.story.next',
+    notCleared: 'modes.result.story.notCleared',
+    wonTitle: 'modes.result.story.wonTitle',
+    lostTitle: 'modes.result.story.lostTitle',
+  },
+);
 
 /** Words of the match result panel for each mode (logic.md 1.3 / 1.7 / 1.8). */
 export function getStageModeCopy(mode: GameMode | null | undefined) {
-  if (mode === 'tour') {
-    return {
-      eyebrow: 'Kết quả Du đấu',
-      continueLabel: 'Tiếp tục du đấu',
-      backLabel: 'Về Du đấu',
-      completed: 'Đã thắng đội cuối. Bạn đã hoàn thành chuyến du đấu ở nước này.',
-      next: 'Đã thắng. Đội kế tiếp đã được mở khoá.',
-      notCleared: 'Bạn cần thắng để gặp đội kế tiếp. Điều chỉnh đội hình rồi đá lại.',
-      wonTitle: 'Chiến thắng',
-      lostTitle: 'Chưa thắng',
-      modal: 'campaign' as const,
-    };
-  }
-  if (mode === 'story') {
-    return {
-      eyebrow: 'Kết quả Story',
-      continueLabel: 'Tiếp tục Story',
-      backLabel: 'Về Story',
-      completed: 'Đạt mục tiêu. Bạn đã hoàn thành chương này.',
-      next: 'Đạt mục tiêu. Màn kế tiếp đã được mở khoá.',
-      notCleared: 'Chưa đạt mục tiêu của màn. Điều chỉnh đội hình rồi đá lại.',
-      wonTitle: 'Đạt mục tiêu',
-      lostTitle: 'Chưa đạt mục tiêu',
-      modal: 'story' as const,
-    };
-  }
+  if (mode === 'tour') return TOUR_COPY;
+  if (mode === 'story') return STORY_COPY;
   return null;
 }

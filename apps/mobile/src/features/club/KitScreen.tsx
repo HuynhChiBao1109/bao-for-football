@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
 import { useSaveTeamKit, useTeamKit } from '@/hooks/useKit';
 import { useTeam } from '@/hooks/useTeam';
+import { useT, type TFunction } from '@/i18n';
 import {
   checkTeamKits,
   getGoalkeeperKit,
@@ -26,24 +27,24 @@ import { Button, EmptyState, hapticTap, Loading, Notice, Screen, ScreenHeader, S
 
 type KitSide = 'home' | 'away';
 type ColourPart = 'primary' | 'secondary' | 'number';
-
-const SIDES: { value: KitSide; label: string }[] = [
-  { value: 'home', label: 'Sân nhà' },
-  { value: 'away', label: 'Sân khách' },
-];
+/** What the editor has just done by itself. Kept as a fact, so it is said in the language of the moment. */
+type EditorNote = { kind: 'numberChanged'; number: string } | { kind: 'defaultRestored' } | null;
 
 /** The number on the preview shirts. */
 const PREVIEW_NUMBER = 10;
 const SWATCH = 44;
 
-function describeKit(kit: KitDesign) {
-  const primary = kitColourName(kit.primary).toLowerCase();
-  const secondary = kitColourName(kit.secondary).toLowerCase();
-  const pattern = kitPatternLabel(kit.pattern);
-  return kit.pattern === 'solid' ? `${pattern}, ${primary}, viền ${secondary}` : `${pattern}, ${primary} và ${secondary}`;
+function describeKit(kit: KitDesign, t: TFunction) {
+  const facts = {
+    pattern: kitPatternLabel(kit.pattern),
+    primary: kitColourName(kit.primary).toLowerCase(),
+    secondary: kitColourName(kit.secondary).toLowerCase(),
+  };
+  return kit.pattern === 'solid' ? t('kit.describeSolid', facts) : t('kit.describePatterned', facts);
 }
 
 function PatternPicker({ kit, onPick }: { kit: KitDesign; onPick: (pattern: KitPattern) => void }) {
+  const t = useT();
   return (
     <View accessibilityRole="radiogroup" style={styles.patterns}>
       {KIT_PATTERNS.map((item) => {
@@ -53,7 +54,7 @@ function PatternPicker({ kit, onPick }: { kit: KitDesign; onPick: (pattern: KitP
             key={item.value}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
-            accessibilityLabel={`Kiểu ${item.label.toLowerCase()}`}
+            accessibilityLabel={t('kit.patternA11y', { pattern: item.label.toLowerCase() })}
             onPress={() => {
               if (selected) return;
               hapticTap();
@@ -86,6 +87,7 @@ function ColourPicker({
   /** A colour that cannot be chosen here (a number nobody could read). */
   isBlocked?: (hex: string) => boolean;
 }) {
+  const t = useT();
   return (
     <View style={styles.section}>
       <View style={styles.sectionHead}>
@@ -108,7 +110,7 @@ function ColourPicker({
               key={item.hex}
               accessibilityRole="radio"
               accessibilityState={{ selected, disabled: blocked }}
-              accessibilityLabel={blocked ? `${item.name}, khó đọc trên màu chính` : item.name}
+              accessibilityLabel={blocked ? t('kit.colourBlockedA11y', { colour: item.name }) : item.name}
               disabled={blocked}
               onPress={() => {
                 if (selected) return;

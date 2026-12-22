@@ -70,6 +70,7 @@ next to a web app that is no longer in this repository; the types, hooks and API
 | `/home`, `/squad`, `/players`, `/market` | the four dock tabs (`market?tab=gacha` or `shop`) |
 | `/story`, `/tour`, `/pvp` | game modes, pushed over the tabs |
 | `/kit` | the club's home and away shirts (logic.md 6.6), opened from the hub |
+| `/settings` | settings, built from a list of items (logic.md 29.3): language, app version; opened from the hub |
 | `/pre-match?campaignMatchId=` | review the saved lineup, then start the match |
 | `/match/[id]` | the live match |
 | `/player/[id]` | one player card (`id` = `userPlayerId`) |
@@ -130,7 +131,11 @@ target; two is the limit.
   `useLocalSearchParams()` and `useIsFocused()` do not.
 - Every screen starts with `<Screen>`; tab screens pass `dock`; pushed screens use
   `<ScreenHeader title>`.
-- Copy is Vietnamese, plain and active. A button says what it does and the result uses the same
+- Copy is in two languages, Vietnamese and English (logic.md 29.2). No text is written in a
+  screen: every text is an entry of a dictionary in `src/i18n/locales/` with both languages, read
+  with `useT()` / `t()` from `@/i18n`. Read `src/i18n/README.md` and `src/i18n/GLOSSARY.md` first;
+  `npm run check-i18n` checks the dictionaries and lists texts still written in the code.
+  Copy is plain and active. A button says what it does and the result uses the same
   word. Errors say what went wrong and what to do. The attacking midfielder is written CAM (a
   stored `AM` is shown as CAM).
 - Touch targets are at least 44 points. Give every pressable an `accessibilityLabel` when its
