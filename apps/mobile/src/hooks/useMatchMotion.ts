@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EPlayerSkill } from '../enums/skill';
-import type { MatchPitchPlayer, MatchSnapshot } from '../types';
+import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot } from '../types';
 
 /**
  * Presentation only. A skill plays in two beats: `charge`, where the pitch
@@ -35,6 +35,11 @@ export type RenderedMatchSnapshot = MatchSnapshot & {
     trail?: BallTrail | null;
   };
   skillCast?: SkillCast | null;
+  /**
+   * Presentation only (logic.md 25.39 OF3): an offside frame in which the
+   * offside player has not touched the ball yet. Play looks live: no banner.
+   */
+  whistlePending?: boolean;
 };
 
 const PASS_EVENT = 35;
@@ -54,6 +59,7 @@ const CORNER_KICK_EVENT = 51;
 const GOAL_KICK_EVENT = 52;
 const THROW_IN_EVENT = 50;
 const PENALTY_EVENT = 53;
+const OFFSIDE_EVENT = 47;
 /** Pitch size in metres: snapshot x runs across (68 m), y runs goal to goal (105 m). */
 const PITCH_WIDTH_M = 68;
 const PITCH_LENGTH_M = 105;
@@ -178,27 +184,80 @@ function arc(progress: number) {
 /** logic.md 25.40 GK6: height of each kind of shot when it reaches the goal (m). */
 const SHOT_HEIGHT_AT_GOAL_M = { low: 0, mid: 1, high: 2.2, over: 3.2, chip: 1.8 };
 
+/** The two goal lines (snapshot y). */
+const GOAL_LINE_NEAR_Y = 4.2;
+const GOAL_LINE_FAR_Y = 95.8;
+
 /**
- * logic.md 25.40 GK6: a shot that goes in or misses is drawn at the height the
- * engine gives it (`shotHeight`), still that high when it reaches the goal: a
- * ball into the top corner flies over the keeper's hands, a chip drops in
- * behind him. Null: no such shot (or one off the woodwork), drawn as before.
+ * logic.md 25.40 GK6: how high a shot of this kind is `share` of its way to
+ * the goal (0 at the kick, 1 at the goal); `flightMetres` is that whole way.
  */
-function getShotHeight(snapshot: MatchSnapshot, from: { x: number; y: number }, progress: number) {
-  const event = snapshot.highlight?.event;
-  const height = snapshot.highlight?.shotHeight;
-  const outcome = String(snapshot.highlight?.outcome ?? '');
-  if (!height || (event !== GOAL_EVENT && event !== SHOOT_EVENT)) return null;
-  if (snapshot.ball.ownerPlayerId || outcome === 'S18' || outcome === 'S19') return null;
-  const share = clamp(progress, 0, 1);
+function getShotHeightAt(height: MatchShotHeight, share: number, flightMetres: number) {
   if (height === 'low') return 0.35 * arc(share);
   if (height === 'chip') {
-    const flightMetres = metresBetween(from, snapshot.ball);
     return SHOT_HEIGHT_AT_GOAL_M.chip * share + clamp(flightMetres * 0.2, 4, 6) * arc(share);
   }
   // Climbs early and levels off as it reaches the goal.
   const rise = 1 - (1 - share) * (1 - share);
   return SHOT_HEIGHT_AT_GOAL_M[height] * rise + 0.4 * arc(share);
+}
+
+/**
+ * logic.md 25.40 GK2 / GK6: a shot the keeper saves or a defender blocks keeps
+ * its height too. It climbs as far as it would have by the place where it is
+ * stopped, then comes down off him; a catch stays in the keeper's hands.
+ */
+function getStoppedShotHeight(
+  snapshot: MatchSnapshot,
+  from: { x: number; y: number },
+  share: number,
+  height: MatchShotHeight,
+  contact: ContactTiming,
+) {
+  const end = { x: snapshot.ball.x, y: snapshot.ball.y };
+  const point = contact.point ?? end;
+  // How much of its way to the goal line the shot had covered when it was stopped.
+  const wayToGoal = Math.abs((point.y >= from.y ? GOAL_LINE_FAR_Y : GOAL_LINE_NEAR_Y) - from.y);
+  const reach = wayToGoal > 0.5 ? clamp(Math.abs(point.y - from.y) / wayToGoal, 0.15, 1) : 1;
+  const flightMetres = metresBetween(from, point) / reach;
+  const contactShare = Math.max(0.05, contact.alpha);
+  if (share <= contactShare) {
+    const climbing = getShotHeightAt(height, (share / contactShare) * reach, flightMetres);
+    const inHands =
+      Boolean(snapshot.ball.ownerPlayerId) && snapshot.highlight?.event === GOALKEEPER_SAVE_EVENT;
+    // Kept at a defender's feet, or a path with no turn in it: down on the grass at its end.
+    return contact.point || inHands ? climbing : climbing * (1 - share * share * share);
+  }
+  const after = (share - contactShare) / Math.max(0.01, 1 - contactShare);
+  const reboundPeak = clamp(metresBetween(point, end) * 0.1, 0.2, 1.2);
+  return getShotHeightAt(height, reach, flightMetres) * (1 - after) + reboundPeak * arc(after);
+}
+
+/**
+ * logic.md 25.40 GK6: a shot is drawn at the height the engine gives it
+ * (`shotHeight`). One that goes in or misses is still that high when it
+ * reaches the goal: a ball into the top corner flies over the keeper's hands,
+ * a chip drops in behind him. One that is saved or blocked (`touch`: where it
+ * is stopped) is that high for as far as it gets. Null: no such shot (or one
+ * off the woodwork), drawn as before.
+ */
+function getShotHeight(
+  snapshot: MatchSnapshot,
+  from: { x: number; y: number },
+  progress: number,
+  touch: ContactTiming | null,
+) {
+  const event = snapshot.highlight?.event;
+  const height = snapshot.highlight?.shotHeight;
+  if (!height) return null;
+  const share = clamp(progress, 0, 1);
+  if (event === GOAL_EVENT || event === SHOOT_EVENT) {
+    const outcome = String(snapshot.highlight?.outcome ?? '');
+    if (snapshot.ball.ownerPlayerId || outcome === 'S18' || outcome === 'S19') return null;
+    return getShotHeightAt(height, share, metresBetween(from, snapshot.ball));
+  }
+  if ((event !== GOALKEEPER_SAVE_EVENT && event !== BLOCK_EVENT) || !touch) return null;
+  return getStoppedShotHeight(snapshot, from, share, height, touch);
 }
 
 /** The ball comes off a defender, the keeper or the woodwork during this frame. */
