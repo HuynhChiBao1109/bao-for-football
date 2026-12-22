@@ -1,0 +1,125 @@
+import { useIsFocused, useRouter } from 'expo-router';
+import type { ReactNode } from 'react';
+import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
+import { Tut, TutFocusContext } from '@/tutorial/targets';
+import { IconButton } from './Button';
+import { Txt } from './Txt';
+
+type ScreenProps = {
+  children: ReactNode;
+  /** Sits above the content and does not scroll. */
+  header?: ReactNode;
+  /** Sits under the content and does not scroll. */
+  footer?: ReactNode;
+  scroll?: boolean;
+  /** Leave room for the bottom dock (tab screens). */
+  dock?: boolean;
+  /** No side padding: the screen lays out edge to edge itself. */
+  bleed?: boolean;
+  contentStyle?: StyleProp<ViewStyle>;
+  background?: string;
+};
+
+/** Black page, safe-area aware, never wider than a phone. */
+export function Screen({ children, header, footer, scroll = true, dock, bleed, contentStyle, background }: ScreenProps) {
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const bottomPad = (dock ? DOCK_HEIGHT : 0) + insets.bottom + space.xl;
+  const side = bleed ? 0 : space.xl;
+
+  return (
+    <TutFocusContext.Provider value={focused}>
+      <View style={[styles.page, { backgroundColor: background ?? color.black, paddingTop: insets.top }]}>
+        <View style={styles.column}>
+          {header}
+          {scroll ? (
+            <ScrollView
+              style={styles.fill}
+              contentContainerStyle={[{ paddingHorizontal: side, paddingBottom: footer ? space.xl : bottomPad }, contentStyle]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={[styles.fill, { paddingHorizontal: side, paddingBottom: footer ? 0 : bottomPad }, contentStyle]}>
+              {children}
+            </View>
+          )}
+          {footer ? (
+            <View style={[styles.footer, { paddingBottom: bottomPad - space.sm }]}>{footer}</View>
+          ) : null}
+        </View>
+      </View>
+    </TutFocusContext.Provider>
+  );
+}
+
+type ScreenHeaderProps = {
+  title: string;
+  /** One line under the title. */
+  hint?: string;
+  /** Hide the back arrow (tab roots). */
+  root?: boolean;
+  onBack?: () => void;
+  right?: ReactNode;
+  /** Name of the back arrow for the guided tour. */
+  tutBack?: string;
+};
+
+export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: ScreenHeaderProps) {
+  const router = useRouter();
+
+  function goBack() {
+    if (onBack) onBack();
+    else if (router.canGoBack()) router.back();
+    else router.replace('/home');
+  }
+
+  return (
+    <View style={[styles.header, root ? styles.headerRoot : null]}>
+      {root ? null : (
+        <Tut id={tutBack}>
+          <IconButton icon="chevron-left" size={32} label="Quay lại" onPress={goBack} />
+        </Tut>
+      )}
+      <View style={styles.headerText}>
+        <Txt variant="h1" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">
+          {title}
+        </Txt>
+        {hint ? (
+          <Txt variant="small" tone="ash" numberOfLines={2}>
+            {hint}
+          </Txt>
+        ) : null}
+      </View>
+      {right}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, alignItems: 'center' },
+  column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
+  fill: { flex: 1 },
+  footer: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.md,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+    backgroundColor: color.black,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingRight: space.lg,
+    paddingLeft: space.xs,
+    paddingTop: space.sm,
+    paddingBottom: space.md,
+    gap: space.xs,
+  },
+  headerRoot: { paddingLeft: space.xl },
+  headerText: { flex: 1 },
+});

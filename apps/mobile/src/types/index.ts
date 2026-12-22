@@ -1,0 +1,1128 @@
+import type { StatKey } from '../lib/constants';
+
+// ─── Auth ─────────────────────────────────────────────────────────────────────
+
+export type SessionUser = {
+  id: number;
+  username: string;
+  isAdmin: boolean;
+};
+
+export type Session = {
+  token: string;
+  user: SessionUser;
+};
+
+// ─── Club ─────────────────────────────────────────────────────────────────────
+
+export type Club = {
+  id: number;
+  name: string;
+  slug?: string;
+  logo?: string;
+  imgUrl?: string;
+  leagueId?: number;
+  leagueName?: string;
+  budget?: number;
+};
+
+export type League = {
+  id: number;
+  name: string;
+  countryId?: number;
+  country?: Country;
+  logo?: string;
+};
+
+export type Country = {
+  id: number;
+  name: string;
+  code?: string;
+  slug?: string;
+  flag?: string;
+};
+
+export type PreferredFoot = 'left' | 'right';
+
+export type ClubPlayerPreview = {
+  id: number;
+  name: string;
+  season?: string;
+  countryId?: number | null;
+  clubId?: number | null;
+  height?: number;
+  bodyType?: string;
+  lowPass?: number;
+  loftedPass?: number;
+  vision?: number;
+  finish?: number;
+  heading?: number;
+  jumping?: number;
+  kickingPower?: number;
+  /** logic.md 25.27: reading the game with / without the ball. */
+  attackAwareness?: number;
+  defenseAwareness?: number;
+  tackle?: number;
+  balance?: number;
+  dribbling?: number;
+  acceleration?: number;
+  speed?: number;
+  stamina?: number;
+  /** logic.md 25.38: strong foot and weak-foot level 1–5. */
+  preferredFoot?: PreferredFoot | null;
+  weakFoot?: number | null;
+  /** logic.md 5.0: display only. */
+  age?: number | null;
+  /** logic.md 5.8: position OVR from the server, the same one levels raise by 10. */
+  overall?: number;
+  /** logic.md 5.10: player style key (null = No style) and its "Việt · English" name. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  positions?: Array<{
+    position: string;
+    rating?: number;
+    effect?: number;
+  }>;
+};
+
+// ─── Player (user card) ────────────────────────────────────────────────────────
+
+export type PlayerStats = Record<StatKey, number>;
+
+export type UserPlayerCard = {
+  userPlayerId: number;
+  templateId: number;
+  name: string;
+  /** logic.md 6.5: the footballer behind the card; one version per matchday squad. */
+  identityKey?: string;
+  imageUrl?: string;
+  clubImage?: string;
+  clubSlug?: string;
+  baseClub?: string;
+  season?: string;
+  /** logic.md 25.38: strong foot, weak-foot level 1–5 and its name. */
+  preferredFoot?: PreferredFoot;
+  weakFoot?: number;
+  weakFootName?: string;
+  /** logic.md 5.0: display only. */
+  age?: number;
+  /**
+   * logic.md 5.10: the card's player style (null = No style) and its
+   * "Việt · English" name; it only works at the positions of its list (ST3).
+   */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  level: number;
+  /** logic.md 5.8: 30. */
+  maxLevel?: number;
+  /** EXP inside the current level. */
+  currentExp: number;
+  /** EXP the current level needs; 0 at the max level. */
+  expToNextLevel?: number;
+  totalExp?: number;
+  currentPoints: number;
+  baseStats: PlayerStats;
+  bonusStats: PlayerStats;
+  /** Points gained by levelling up, per card stat. */
+  growthStats?: PlayerStats;
+  totalStats: PlayerStats;
+  nationality?: string;
+  avatarUrl?: string;
+  skills?: SpecialSkill[];
+  country?: Country;
+  positions?: Array<{
+    position: string;
+    effect: number;
+  }>;
+};
+
+// ─── Admin Player ──────────────────────────────────────────────────────────────
+
+export type AdminPlayer = {
+  id: number;
+  name: string;
+  countryId: number;
+  clubId: number;
+  country?: Country;
+  avatar?: string;
+  nationality?: string;
+  baseClub: string;
+  season: string;
+  sourceType: string;
+  specialSkill?: string;
+  skills?: SpecialSkill[];
+  positions?: Array<{
+    position: string;
+    effect: number;
+  }>;
+} & Partial<PlayerStats>;
+
+export type AdminPlayerFilter = {
+  name?: string;
+  countryId?: number | null;
+  baseClub?: string;
+  season?: string;
+};
+
+// ─── Skills ───────────────────────────────────────────────────────────────────
+
+export type SpecialSkill = {
+  id: number;
+  name: string;
+  description?: string;
+  buffType?: string;
+  buffValue?: number;
+};
+
+// ─── Session Data (from /me) ───────────────────────────────────────────────────
+
+export type SessionData = {
+  user?: { id: number; userName: string };
+  team?: {
+    id: number;
+    userId: number;
+    teamName: string;
+    imgUrl?: string;
+    rankPoint: number;
+    budget?: number;
+    /** logic.md 1.9 OB7: the manager (player's) name; story {hlv}. */
+    managerName?: string | null;
+  } | null;
+};
+
+// ─── Tactics ──────────────────────────────────────────────────────────────────
+
+export type TacticsGameplay = {
+  passSpeedScale: number;
+  interceptionRadius: number;
+  gkBuildUpBias: number;
+  tempoScale: number;
+};
+
+export type TacticsMentality =
+  | 'park_the_bus'
+  | 'ultra_defensive'
+  | 'defensive'
+  | 'balanced'
+  | 'attacking'
+  | 'ultra_attacking'
+  | 'high_line';
+
+export type TacticsPlayStyle =
+  | 'long_ball'
+  | 'short_passing'
+  | 'balanced'
+  | 'counter_attack';
+
+/** logic.md 7.7: the coach's play style; null = never picked (plays as before). */
+export type CoachPlayStyle =
+  | 'possession_game'
+  | 'quick_counter'
+  | 'long_ball_counter'
+  | 'out_wide'
+  | 'long_ball'
+  | 'overload';
+
+export type Tactics = {
+  formation: string;
+  passRatio: number;
+  shotRatio: number;
+  pressure: number;
+  mentality: TacticsMentality;
+  defensiveWidth: number;
+  defensiveDepth: number;
+  buildUpPlay: TacticsPlayStyle;
+  chanceCreation: TacticsPlayStyle;
+  attackingWidth: number;
+  playersInBox: number;
+  corners: number;
+  freeKicks: number;
+  playStyle: CoachPlayStyle | null;
+  mode: string;
+  lineup?: Array<{
+    slotId: string;
+    position: string;
+    userPlayerId: number;
+    x?: number;
+    y?: number;
+  }>;
+  gameplay: TacticsGameplay;
+};
+
+// ─── AI Campaign ──────────────────────────────────────────────────────────────
+
+export type AiStage = {
+  stageNo: number;
+  clubName: string;
+  enemyStatBonus: number;
+  rewardMoney: number;
+  rewardExp: number;
+  isUnlocked: boolean;
+  isCleared: boolean;
+};
+
+export type CampaignMatch = {
+  id: number | string;
+  campainId: number | string;
+  level: number;
+  campainLevel?: number;
+  competitorId?: number | string;
+  matchReward: number | string;
+  campain?: {
+    id: number | string;
+    level: number;
+  };
+  competitor?: {
+    id: number | string;
+    name: string;
+    imgUrl?: string;
+    type?: number | string;
+  };
+  match?: {
+    id: number | string;
+    status: string;
+    homeTeamId?: number | string;
+    awayTeamId?: number | string;
+    homeScore?: number | null;
+    awayScore?: number | null;
+  } | null;
+};
+
+export type PlayerMoveIntent =
+  | 'anchor'
+  | 'run'
+  | 'press'
+  | 'support'
+  | 'pass_support'
+  | 'attack_space'
+  | 'chase'
+  | 'cover'
+  | 'cover_space'
+  | 'mark'
+  | 'track'
+  | 'overlap'
+  | 'underlap'
+  | 'cut_inside'
+  | 'hold_width'
+  | 'hold_depth'
+  | 'hold_line'
+  | 'idle'
+  | 'kickoff'
+  | 'recover';
+
+export type PlayerMotion = {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  intent: PlayerMoveIntent;
+  directionX?: number;
+  directionY?: number;
+  targetX?: number;
+  targetY?: number;
+};
+
+export type PlayerAIState =
+  | 'IDLE'
+  | 'HOLD_POSITION'
+  | 'MOVE_TO_SPACE'
+  | 'PRESS_BALL'
+  | 'SUPPORT_ATTACK'
+  | 'MARK_OPPONENT'
+  | 'RECEIVE_PASS'
+  | 'DRIBBLE'
+  | 'PASS_SUPPORT'
+  | 'ATTACK_SPACE'
+  | 'OVERLAP'
+  | 'UNDERLAP'
+  | 'CUT_INSIDE'
+  | 'HOLD_WIDTH'
+  | 'HOLD_DEPTH'
+  | 'COVER_SPACE'
+  | 'MARK_MAN'
+  | 'TRACK_RUNNER'
+  | 'RECOVER_SHAPE'
+  | 'HOLD_LINE'
+  | 'RECOVER_DEFENSE'
+  | 'BLOCK_LANE'
+  | 'INTERCEPT'
+  | 'RETREAT'
+  | 'STAY_ONSIDE'
+  | 'CHECK_BACK_ONSIDE'
+  | 'CURVED_RUN'
+  | 'DELAY_RUN'
+  | 'ATTACK_SPACE_BEHIND'
+  | 'RUN_ON_SHOULDER'
+  | 'DIAGONAL_RUN'
+  | 'THIRD_MAN_RUN'
+  | 'BACK_POST_RUN'
+  | 'DROP_SHORT'
+  | 'KEEPER_DIVE'
+  | 'KEEPER_CATCH'
+  | 'KEEPER_HOLD'
+  | 'TACKLE_APPROACH'
+  | 'TACKLE_COMMIT'
+  | 'TACKLE_RECOVERY';
+
+export type PlayerTackleState = {
+  phase: 'idle' | 'approach' | 'commit' | 'recovery';
+  style: 'standing' | 'sliding' | null;
+  targetPlayerId: number | null;
+  phaseStartedTick: number;
+  recoveryUntilTick: number;
+  cooldownUntilTick: number;
+  approachTarget: { x: number; y: number } | null;
+  lastOutcome: 'won' | 'loose_ball' | 'foul' | 'beaten' | null;
+};
+
+export type OffsideDebug = {
+  isOffsidePosition: boolean;
+  offsideLineY: number;
+  safeLineY: number;
+  distanceToOffsideLine: number;
+  runTimingState: PlayerAIState;
+  isRequestingThroughBall: boolean;
+  isCheckingBack: boolean;
+  isLegalReceiver: boolean;
+  status?: OffsidePositionStatus;
+  predictedStatus?: OffsidePositionStatus;
+  predictedRunnerPosition?: PitchPoint;
+  predictedOffsideLineY?: number;
+  runTarget?: PitchPoint;
+  runPath?: PitchPoint[];
+  timingState?: RunTimingState;
+  runSignals?: RunTimingSignal[];
+};
+
+export type PitchPoint = { x: number; y: number };
+export type OffsidePositionStatus = 'onside' | 'near_line' | 'offside';
+export type RunTimingState =
+  | 'HoldPosition'
+  | 'OfferSupport'
+  | 'PrepareRun'
+  | 'TriggerRun'
+  | 'CurveRun'
+  | 'CheckBack'
+  | 'ReceivePass'
+  | 'AbortRun';
+export type TimedRunType =
+  | 'BehindLine'
+  | 'Diagonal'
+  | 'HalfSpace'
+  | 'Wide'
+  | 'CrossFace'
+  | 'DropShort'
+  | 'ThirdMan'
+  | 'Support';
+export type RunTimingSignal = 'RequestRun' | 'HoldRun' | 'TriggerRun' | 'DelayPass';
+export type AttackingRunDecision = {
+  playerId: number | string;
+  state: RunTimingState;
+  runType: TimedRunType;
+  lane: 'left_wide' | 'left_half' | 'central' | 'right_half' | 'right_wide';
+  target: PitchPoint;
+  path: PitchPoint[];
+  currentStatus: OffsidePositionStatus;
+  predictedStatus: OffsidePositionStatus;
+  currentPosition: PitchPoint;
+  predictedRunnerPosition: PitchPoint;
+  currentOffsideLine: number;
+  predictedOffsideLine: number;
+  safeLineY: number;
+  passReleaseTime: number;
+  estimatedBallArrivalTime: number;
+  predictedOffsideRisk: number;
+  timingQuality: number;
+  passLaneQuality: number;
+  carrierCanRelease: boolean;
+  signals: RunTimingSignal[];
+  utility: number;
+  reason: string;
+  rejectedPassReason: string | null;
+  scores: Array<{ state: RunTimingState; runType: TimedRunType; score: number }>;
+};
+
+export type AttackingRunTimingEvaluation = {
+  side: 'home' | 'away';
+  currentLine: { effectiveLineY: number; safeLineY: number };
+  predictedLine: { effectiveLineY: number; safeLineY: number };
+  passReleaseTime: number;
+  defenseDepth: 'high' | 'balanced' | 'deep';
+  offsideTrapActive: boolean;
+  decisions: AttackingRunDecision[];
+  rejectedPasses: Array<{
+    playerId: number | string;
+    reason: string;
+    currentStatus: OffsidePositionStatus;
+    predictedStatus: OffsidePositionStatus;
+    predictedPosition: PitchPoint;
+    predictedLineY: number;
+    passReleaseTime: number;
+  }>;
+};
+
+export type AttackingPassStyle =
+  | 'short'
+  | 'long'
+  | 'through'
+  | 'one_touch'
+  | 'one_two'
+  | 'cross'
+  | 'switch'
+  | 'cut_back'
+  | 'back';
+
+export type AttackingShotStyle =
+  | 'normal'
+  | 'long_range'
+  | 'first_time'
+  | 'placed'
+  | 'power'
+  | 'header';
+
+export type AttackingActionKind = 'hold' | 'wait' | 'carry_ball' | 'dribble' | 'pass' | 'shoot';
+
+export type AttackingActionMemory = {
+  currentAction: AttackingActionKind | null;
+  actionStartedTick: number;
+  lastEvaluationTick: number;
+  lastEvaluationPosition: { x: number; y: number };
+  minimumCommitUntilTick: number;
+  dribbleCooldownUntilTick: number;
+  decisionCooldownUntilTick?: number;
+};
+
+export type AttackingSupportRole =
+  | 'BallSupport'
+  | 'ForwardOption'
+  | 'WidthProvider'
+  | 'DepthSupport'
+  | 'Runner'
+  | 'RestDefense'
+  | 'BoxOccupier';
+
+export type AttackingLateralZone =
+  | 'left_wing'
+  | 'left_half_space'
+  | 'center'
+  | 'right_half_space'
+  | 'right_wing';
+
+export type AttackingVerticalZone = 'defensive_third' | 'middle_third' | 'final_third';
+
+export type AttackingTargetZone = {
+  lane: AttackingLateralZone;
+  third: AttackingVerticalZone;
+  key: string;
+};
+
+export type AttackingStructureAssignment = {
+  playerId: number | string;
+  supportRole: AttackingSupportRole;
+  target: { x: number; y: number };
+  targetZone: AttackingTargetZone;
+  occupiedZoneCount: number;
+  nearestTeammateDistance: number;
+  formationInfluence: number;
+  ballShiftInfluence: number;
+  reason: string;
+};
+
+export type AttackingStructureEvaluation = {
+  side: 'home' | 'away';
+  assignments: AttackingStructureAssignment[];
+  zoneOccupancy: Record<string, number>;
+  warnings: string[];
+  shape: {
+    ballSupportCount: number;
+    forwardOptionCount: number;
+    leftWidthCount: number;
+    rightWidthCount: number;
+    depthThreatCount: number;
+    restDefenseCount: number;
+  };
+};
+
+export type AttackingIntent = {
+  playerId: number | string;
+  runType:
+    | 'RECEIVE'
+    | 'ONE_TWO_RETURN'
+    | 'THIRD_MAN_RUN'
+    | 'OVERLAP'
+    | 'UNDERLAP'
+    | 'BOX_RUN'
+    | 'STRETCH'
+    | 'SUPPORT'
+    | 'HOLD_POSITION';
+  communication: 'request_ball' | 'announce_run' | 'offer_support' | 'hold_position';
+  target: { x: number; y: number };
+  priority: number;
+  expiresAtTick: number;
+  runSignal?: RunTimingSignal;
+  timingState?: RunTimingState;
+  runTiming?: AttackingRunDecision;
+  supportRole?: AttackingSupportRole;
+  targetZone?: AttackingTargetZone;
+  occupiedZoneCount?: number;
+  nearestTeammateDistance?: number;
+  structureReason?: string;
+};
+
+export type DefensiveState =
+  | 'HoldShape'
+  | 'TrackRunner'
+  | 'MarkOpponent'
+  | 'PressBall'
+  | 'Cover'
+  | 'BlockLane'
+  | 'Tackle'
+  | 'Intercept'
+  | 'Retreat';
+
+export type DefensiveAssignment = {
+  defenderId: number | string;
+  state: DefensiveState;
+  target: { x: number; y: number };
+  opponentId: number | string | null;
+  utility: number;
+  confidence: number;
+  reason: string;
+  scores: Array<{ state: DefensiveState; score: number }>;
+};
+
+export type MatchPitchPlayer = {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  position: string;
+  jerseyNumber?: number | string;
+  teamSide?: 'home' | 'away';
+  skills?: number[];
+  skillCharges?: Array<{ skill: number; charge: number }>;
+  /** Current match stamina, 0-100 (the engine drains it from the player's stamina stat). */
+  stamina?: number | null;
+  x: number;
+  y: number;
+  homeX?: number;
+  homeY?: number;
+  vx?: number;
+  vy?: number;
+  targetX?: number;
+  targetY?: number;
+  aiState?: PlayerAIState;
+  hasBall: boolean;
+  card?: 'yellow' | 'red' | null;
+  tackleState?: PlayerTackleState;
+  activeSkill?: number | null;
+  offside?: OffsideDebug;
+  attackingIntent?: AttackingIntent | null;
+  runTiming?: AttackingRunDecision | null;
+  defensiveAssignment?: DefensiveAssignment | null;
+  move?: PlayerMotion;
+  /** logic.md 25.37 LB6: presentation only: when his save dive starts (ms into the frame). */
+  diveDelayMs?: number;
+};
+
+export type MatchTeamSummary = {
+  shots: number;
+  shotsOnTarget: number;
+  passesAttempted: number;
+  passesCompleted: number;
+  possessionMs: number;
+  tackles: number;
+  fouls: number;
+  offsides: number;
+  corners: number;
+  saves: number;
+};
+
+export type MatchGoalScorer = {
+  playerId: number | string;
+  name: string;
+  side: 'home' | 'away';
+  goals: number;
+  minutes: number[];
+};
+
+export type MatchSummary = {
+  home: MatchTeamSummary;
+  away: MatchTeamSummary;
+  scorers: MatchGoalScorer[];
+};
+
+/** logic.md 25.40 GK2: how high a shot is when it reaches the goal. */
+export type MatchShotHeight = 'low' | 'mid' | 'high' | 'over' | 'chip';
+
+export type MatchSnapshot = {
+  simulationRunId?: string;
+  frameId?: number;
+  tick?: number;
+  durationMs?: number;
+  matchStep?:
+    | 'first_half_start'
+    | 'play'
+    | 'goal_celebration'
+    | 'half_time'
+    | 'second_half_start'
+    | 'full_time';
+  minute: number;
+  second?: number;
+  displaySecond?: number;
+  clockLabel: string;
+  phase?: string;
+  homeScore: number;
+  awayScore: number;
+  possession: 'home' | 'away';
+  ball: {
+    x: number;
+    y: number;
+    fromX?: number;
+    fromY?: number;
+    ownerPlayerId: string | null;
+    speed?: number;
+    ownerSide?: 'home' | 'away' | null;
+    trajectory?: Array<{ x: number; y: number }>;
+    skillTrajectory?: number | null;
+  };
+  highlight: {
+    event: number | null;
+    label: string;
+    teamSide?: 'home' | 'away' | null;
+    actorPlayerId?: string | null;
+    secondaryPlayerId?: string | null;
+    skill?: number | null;
+    /** Case id of logic.md section 25 (S17, P4, B9…); unset for the plain outcome. */
+    outcome?: string | null;
+    /** Pass style of a PASS event (short, through, long, lob, cross, switch…). */
+    passStyle?: string | null;
+    kickoffWhistle?: boolean;
+    /** Last part of a set-up frame (ms) in which everybody stands still before the whistle. */
+    restartHoldMs?: number | null;
+    /** logic.md 25.9 T12: the taker's run-up at the start of a set kick (ms). */
+    runUpMs?: number | null;
+    /** logic.md 25.40 GK2: how high a shot goes in (unset: drawn as before). */
+    shotHeight?: MatchShotHeight | null;
+  };
+  homePlayers: MatchPitchPlayer[];
+  awayPlayers: MatchPitchPlayer[];
+  tactical?: {
+    phase:
+      | 'IN_POSSESSION_BUILDUP'
+      | 'IN_POSSESSION_ATTACK'
+      | 'DEFENSIVE_PRESS'
+      | 'DEFENSIVE_BLOCK'
+      | 'TRANSITION_LOST_BALL'
+      | 'TRANSITION_WON_BALL';
+    possessionTicks: number;
+    attackingDecision?: {
+      actorPlayerId: number | string;
+      kind: AttackingActionKind;
+      passStyle?: AttackingPassStyle;
+      shotStyle?: AttackingShotStyle;
+      receiverId?: number | string;
+      utility: number;
+      executionError: number;
+      actionMemory: AttackingActionMemory;
+      scores: {
+        carryBall: number | null;
+        dribble: number | null;
+        pass: number | null;
+        shoot: number | null;
+        hold: number | null;
+        selected: AttackingActionKind;
+        passRequiredAdvantage: number;
+        currentAction: AttackingActionKind | null;
+        pressure: number;
+        selectedReceiverId: number | string | null;
+        rejectedPasses: Array<{
+          id: string;
+          receiverId: number | string | null;
+          reason: string;
+        }>;
+        rejectedShots: Array<{ id: string; reason: string }>;
+      };
+      runTiming: AttackingRunTimingEvaluation;
+      attackingStructure: AttackingStructureEvaluation;
+      debugLog: string[];
+    };
+    defensiveDecision?: {
+      side: 'home' | 'away';
+      phase: 'settled' | 'counter_press' | 'retreat';
+      primaryPresserId: number | string | null;
+      secondaryPresserIds: Array<number | string>;
+      coverPlayerId: number | string | null;
+      pressTriggers: Array<
+        | 'turnover'
+        | 'poor_touch'
+        | 'back_to_goal'
+        | 'touchline_trap'
+        | 'isolated_carrier'
+        | 'risky_pass'
+      >;
+      threats: Array<{
+        attackerId: number | string;
+        position: { x: number; y: number };
+        predictedPosition: { x: number; y: number };
+        score: number;
+        goalProximity: number;
+        centrality: number;
+        openSpace: number;
+        receiveThreat: number;
+        runThreat: number;
+        isCarrier: boolean;
+      }>;
+      assignments: DefensiveAssignment[];
+    };
+  };
+  matchStats?: MatchSummary;
+  restart?: {
+    kind: 'direct_free_kick' | 'indirect_free_kick';
+    source: 'foul' | 'offside';
+    spot: { x: number; y: number };
+    takerPlayerId: number | string;
+    wallPlayerIds: Array<number | string>;
+    distanceToGoal: number;
+    quick: boolean;
+  } | null;
+};
+
+export type MatchEventRecord = {
+  id?: number | string;
+  minute: number;
+  event: number;
+  teamId?: number | string | null;
+  actorPlayerId?: number | string | null;
+  secondaryPlayerId?: number | string | null;
+  payload?: Record<string, unknown> | null;
+};
+
+export type MatchPlayerStats = {
+  id?: number | string;
+  playerId: number | string;
+  goals: number;
+  assists: number;
+  rating: number;
+  shots: number;
+  passes: number;
+  tackles: number;
+};
+
+export type MatchState = {
+  id: number | string;
+  simulationRunId?: string;
+  status: string;
+  homeTeamId?: number | string;
+  awayTeamId?: number | string;
+  homeTeam?: {
+    id: number | string;
+    teamName: string;
+    imgUrl?: string | null;
+  } | null;
+  awayTeam?: {
+    id: number | string;
+    teamName: string;
+    imgUrl?: string | null;
+  } | null;
+  homeScore: number;
+  awayScore: number;
+  currentMinute: number;
+  clockSeconds: number;
+  latestSnapshot?: MatchSnapshot | null;
+  homeLineup?: Array<Record<string, unknown>> | null;
+  awayLineup?: Array<Record<string, unknown>> | null;
+  matchEvents?: MatchEventRecord[];
+  matchPlayerStats?: MatchPlayerStats[];
+  campainMatch?: {
+    id: number | string;
+    level: number;
+    matchReward: number | string;
+    /** logic.md 1.7 / 1.8: "tour:vietnam:3", "story:chuong-1/man-2". */
+    stageKey?: string | null;
+    campain?: {
+      id: number | string;
+      level: number;
+      teamId?: number | string;
+      mode?: GameMode;
+    };
+  };
+};
+
+export type MatchStartResponse = {
+  matchId: string;
+  status?: string;
+  latestSnapshot?: MatchSnapshot | null;
+  homeLineup?: Array<Record<string, unknown>> | null;
+  awayLineup?: Array<Record<string, unknown>> | null;
+};
+
+export type CampaignCompletion = {
+  stageCleared: boolean;
+  completedLevel: number;
+  unlockedLevel: number | null;
+  nextStageUnlocked: boolean;
+  campaignCompleted: boolean;
+  rewardGranted: number;
+  /** logic.md 1.7 / 1.8 */
+  mode?: GameMode;
+  stageKey?: string | null;
+  objectiveChecks?: StoryObjectiveCheck[] | null;
+  stageTitle?: string | null;
+  storyText?: string | null;
+  /** 1.8 S11: the "Thắng" / "Thua" text as dialogue steps. */
+  storySteps?: StoryStep[] | null;
+  bonusGranted?: number;
+  itemGranted?: string | null;
+  /** 1.8 S13: the special player who joined the club on this first clear. */
+  playerGranted?: StoryPlayerGrant | null;
+};
+
+/** logic.md 1.8 S13: a special player given by a story stage. */
+export type StoryPlayerGrant = {
+  userPlayerId: number;
+  playerId: number;
+  name: string;
+  position: string | null;
+  skills: number[];
+  skillSlugs: string[];
+  /** logic.md 5.10: his player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  /** Already owned a version of him: the new copy waits outside the squad (6.5). */
+  duplicate: boolean;
+};
+
+// ─── Game modes: tour (logic.md 1.7) and story (1.8) ─────────────────────────
+
+export type GameMode = 'normal' | 'tour' | 'story';
+
+export type StageStatus = 'locked' | 'open' | 'retry' | 'cleared';
+
+export type StageMatchView = {
+  id: number;
+  status: string;
+  homeScore: number | null;
+  awayScore: number | null;
+} | null;
+
+export type TourTeamView = {
+  campaignMatchId: number | null;
+  stageKey: string;
+  index: number;
+  name: string;
+  strength: number;
+  isBoss: boolean;
+  reward: number;
+  status: StageStatus;
+  match: StageMatchView;
+};
+
+export type TourCountryView = {
+  countryId: number | null;
+  slug: string;
+  name: string;
+  imgUrl: string | null;
+  index: number;
+  teamCount: number;
+  unlocked: boolean;
+  started: boolean;
+  finished: boolean;
+  clearedCount: number;
+  bonus: number;
+  card: string;
+  teams: TourTeamView[];
+};
+
+export type StoryObjectiveCheck = { code: string; label: string; met: boolean };
+
+export type StoryIssue = {
+  level: 'error' | 'warning';
+  line: number;
+  chapter: string | null;
+  stage: string | null;
+  message: string;
+};
+
+/** logic.md 1.8 S11: one click of the story dialogue. */
+export type StoryStep =
+  | { kind: 'scene'; text: string }
+  | { kind: 'line'; speaker: string; text: string }
+  | { kind: 'narration'; text: string };
+
+/** logic.md 1.8 S12: an opponent star shown at kickoff. */
+export type StoryStarCard = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  intro: string;
+  source: 'story' | 'player';
+};
+
+/** logic.md 1.8 S13: the reward player shown on a stage. */
+export type StoryRewardPlayer = {
+  name: string;
+  position: string | null;
+  rating: number | null;
+  skill: number | null;
+  skillSlug: string | null;
+  /** logic.md 5.10: his player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  /** False when story.md names a player the game does not have. */
+  available: boolean;
+};
+
+export type StoryStageView = {
+  stageKey: string;
+  index: number;
+  title: string;
+  intro: string;
+  winText: string;
+  loseText: string;
+  /** S11: the texts as dialogue steps ({doi_nha} already filled). */
+  introSteps?: StoryStep[];
+  winSteps?: StoryStep[];
+  loseSteps?: StoryStep[];
+  objective: string[];
+  reward: number;
+  card: string | null;
+  /** S13: the special player of the first clear (stage 10 of each chapter). */
+  rewardPlayer?: StoryRewardPlayer | null;
+  opponent: {
+    name: string;
+    strength: number;
+    source: 'tour' | 'generated';
+    stars: string[];
+    starCards?: StoryStarCard[];
+  };
+  campaignMatchId: number | null;
+  status: StageStatus;
+  match: StageMatchView;
+};
+
+export type StoryChapterView = {
+  key: string;
+  index: number;
+  title: string;
+  unlocked: boolean;
+  started: boolean;
+  finished: boolean;
+  clearedCount: number;
+  stages: StoryStageView[];
+};
+
+export type StoryView = {
+  sample: boolean;
+  chapters: StoryChapterView[];
+  issues: StoryIssue[];
+};
+
+/** logic.md 5.8: EXP one player got from a finished match. */
+export type PlayerProgressAward = {
+  userPlayerId: number;
+  teamId: number;
+  name: string;
+  expGained: number;
+  totalExp: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
+  statGains: Record<string, number> | null;
+};
+
+export type MatchNextTickResponse = {
+  snapshot: MatchSnapshot;
+  event: MatchEventRecord;
+  campaignCompletion?: CampaignCompletion | null;
+  playerProgress?: PlayerProgressAward[];
+};
+
+// ─── Gacha ────────────────────────────────────────────────────────────────────
+
+export type GachaBanner = {
+  id: number;
+  bannerCode: string;
+  bannerName: string;
+  bannerImageUrl: string;
+  playerId: number;
+  expiredAt?: string;
+  status: number;
+  statusLabel: string;
+  createdAt: string;
+};
+
+export type GachaResult = {
+  userId: number;
+  rarity: string;
+  bannerCode: string;
+  season: string;
+  isSpecial: boolean;
+  isPityTriggered: boolean;
+  totalRolls: number;
+  rollsSinceLastSpecial: number;
+  nextRollGuaranteedHint: boolean;
+  // Player obtained from this roll
+  playerId: number;
+  playerName: string;
+  playerImageUrl: string;
+  /** logic.md 5.10: the pulled card's player style. */
+  playStyle?: string | null;
+  playStyleName?: string | null;
+  costDeducted: number;
+};
+
+// ─── Shop (logic.md 5.9) ──────────────────────────────────────────────────────
+
+export type ShopItemType = 'training_card';
+
+export type ShopItem = {
+  code: string;
+  type: ShopItemType;
+  name: string;
+  description: string;
+  /** Price in team budget. */
+  price: number;
+  /** training_card: EXP it gives one player. */
+  exp: number;
+  sortOrder: number;
+  /** How many the user owns. */
+  owned: number;
+};
+
+export type ShopState = {
+  budget: number;
+  items: ShopItem[];
+};
+
+export type ShopPurchaseResult = {
+  purchaseId: number;
+  itemCode: string;
+  quantity: number;
+  totalPrice: number;
+  owned: number;
+  budget: number;
+  /** The same request was already handled; nothing was charged again. */
+  repeated: boolean;
+};
+
+export type ItemUseResult = {
+  useId: number;
+  itemCode: string;
+  userPlayerId: number;
+  expGained: number;
+  /** EXP lost past the max level. */
+  expWasted: number;
+  totalExp: number;
+  levelBefore: number;
+  levelAfter: number;
+  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
+  statGains: Record<string, number> | null;
+  remaining: number;
+  level: number;
+  maxLevel: number;
+  currentExp: number;
+  expToNextLevel: number;
+  repeated: boolean;
+};

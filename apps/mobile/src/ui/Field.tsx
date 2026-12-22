@@ -1,0 +1,69 @@
+import { useState } from 'react';
+import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { color, font, radius, space } from '@/theme';
+import { Txt } from './Txt';
+
+type FieldProps = TextInputProps & {
+  label: string;
+  error?: string | null;
+  hint?: string;
+};
+
+export function Field({ label, error, hint, style, onFocus, onBlur, ...rest }: FieldProps) {
+  const [focused, setFocused] = useState(false);
+
+  return (
+    <View style={styles.wrap}>
+      <Txt variant="smallStrong" tone="ash">
+        {label}
+      </Txt>
+      <TextInput
+        accessibilityLabel={label}
+        placeholderTextColor={color.smoke}
+        selectionColor={color.red}
+        cursorColor={color.red}
+        autoCapitalize="none"
+        autoCorrect={false}
+        allowFontScaling={false}
+        {...rest}
+        onFocus={(event) => {
+          setFocused(true);
+          onFocus?.(event);
+        }}
+        onBlur={(event) => {
+          setFocused(false);
+          onBlur?.(event);
+        }}
+        style={[
+          styles.input,
+          { borderBottomColor: error ? color.redInk : focused ? color.red : color.line },
+          style,
+        ]}
+      />
+      {error ? (
+        <Txt variant="small" tone="redInk" accessibilityLiveRegion="polite">
+          {error}
+        </Txt>
+      ) : hint ? (
+        <Txt variant="small" tone="smoke">
+          {hint}
+        </Txt>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: { gap: 6 },
+  input: {
+    height: 52,
+    paddingHorizontal: space.lg,
+    backgroundColor: color.slate,
+    borderTopLeftRadius: radius.sm,
+    borderTopRightRadius: radius.sm,
+    borderBottomWidth: 2,
+    color: color.chalk,
+    fontFamily: font.bodyMedium,
+    fontSize: 16,
+  },
+});

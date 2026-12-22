@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Cầu thủ">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="34%" r="72%">
+      <stop offset="0" stop-color="#2a191c"/>
+      <stop offset="1" stop-color="#0d0708"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg)"/>
+  <path d="M38 256c4-48 30-72 68-80l22 20 22-20c38 8 64 32 68 80z" fill="#e10a23"/>
+  <path d="M38 256c4-48 30-72 68-80l6 6c-30 10-50 32-54 74z" fill="#000" opacity=".2"/>
+  <path d="M218 256c-4-48-30-72-68-80l-6 6c30 10 50 32 54 74z" fill="#000" opacity=".12"/>
+  <path d="M112 148h32v28l-16 14-16-14z" fill="#3a2427"/>
+  <path d="M106 176l22 30 22-30-8-4-14 18-14-18z" fill="#f4f4f2"/>
+  <ellipse cx="128" cy="112" rx="40" ry="46" fill="#3a2427"/>
+  <path d="M88 110c-3-33 15-48 40-48 27 0 43 16 41 45-8-14-22-20-41-19-18 0-32 7-40 22z" fill="#160c0e"/>
+</svg>

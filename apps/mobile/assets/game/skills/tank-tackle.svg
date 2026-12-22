@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Tank Tackle">
+  <rect width="128" height="128" rx="18" fill="#120a0b"/>
+  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#e10a23" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M64 20l36 13v27c0 24-15 40-36 48-21-8-36-24-36-48V33z" fill="#e10a23"/>
+  <path d="M64 32l24 9v19c0 16-10 27-24 33-14-6-24-17-24-33V41z" fill="#000"/>
+  <path d="M46 64h36M50 76h28M56 52h16" stroke="#f4f4f2" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Kaiser Shot">
+  <rect width="128" height="128" rx="18" fill="#120a0b"/>
+  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#e10a23" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M34 50 30 22l18 14 16-20 16 20 18-14-4 28z" fill="#e10a23" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+  <circle cx="64" cy="84" r="24" fill="#f4f4f2"/>
+  <path d="M64 70l-10 7 4 12h12l4-12z" fill="#000"/>
+  <path d="M18 72h14M14 86h16M18 100h14" stroke="#e10a23" stroke-width="5" stroke-linecap="round"/>
+</svg>
