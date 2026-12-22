@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Line, Polygon } from 'react-native-svg';
 import { EPlayerSkill } from '@/enums/skill';
+import { useT } from '@/i18n';
 import { color } from '@/theme';
 import { clampPercent } from './matchEvents';
 import { EASE_IN_OUT, EASE_OUT, turn, useLoop, useOnce } from './motion';
@@ -335,6 +336,8 @@ export function Ball({
   castTone,
   frameKey,
 }: BallProps) {
+  // The ball draws on every animation frame: one label is read, nothing is built.
+  const t = useT();
   const glow = GLOW_TONE[skill];
   // A ball carrying a skill is drawn a little larger.
   const size = glow ? plainSize * 1.24 : plainSize;
@@ -350,7 +353,7 @@ export function Ball({
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={airborne ? 'Bóng đang bay' : 'Bóng'}
+      accessibilityLabel={airborne ? t('match.ballAirborneA11y') : t('match.ballA11y')}
       style={[
         styles.ball,
         {

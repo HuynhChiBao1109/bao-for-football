@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { RenderedMatchSnapshot } from '@/hooks/useMatchMotion';
+import { useT } from '@/i18n';
 import { color, radius } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { MatchAppearance } from '@/types';
@@ -50,6 +51,8 @@ export function MatchPitch({
   appearance?: MatchAppearance | null;
   children?: ReactNode;
 }) {
+  // Once per render: the pitch reads one label of its own, the announcements read theirs.
+  const t = useT();
   const [box, setBox] = useState({ width: 0, height: 0 });
 
   function handleLayout(event: LayoutChangeEvent) {
@@ -88,7 +91,7 @@ export function MatchPitch({
 
   return (
     <Tut id="match-pitch" style={styles.shell}>
-      <View style={styles.pitch} onLayout={handleLayout} accessibilityLabel="Sân đấu nhìn từ trên xuống">
+      <View style={styles.pitch} onLayout={handleLayout} accessibilityLabel={t('match.pitchA11y')}>
         <View style={styles.surface}>{measured ? <PitchSurface width={width} height={height} /> : null}</View>
         {measured ? (
           <>

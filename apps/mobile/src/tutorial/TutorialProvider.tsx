@@ -272,6 +272,7 @@ function TutorialOverlay({
   onNext: () => void;
   onSkip: () => void;
 }) {
+  const t = useT();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [confirming, setConfirming] = useState<string | null>(null);
@@ -331,7 +332,7 @@ function TutorialOverlay({
       <View
         testID="tutorial-bubble"
         accessibilityRole="alert"
-        accessibilityLabel={`${TUTORIAL_GUIDE.name}: hướng dẫn`}
+        accessibilityLabel={t('tutorial.bubbleA11y', { guide: TUTORIAL_GUIDE.name })}
         style={[styles.bubble, placeBubble(hole, width, height, insets.top, insets.bottom)]}
       >
         <View style={styles.head}>
@@ -343,7 +344,11 @@ function TutorialOverlay({
           <Txt variant="smallStrong" tone="white" style={styles.guide} numberOfLines={1}>
             {TUTORIAL_GUIDE.name}
           </Txt>
-          <Txt variant="figureSm" tone="frost" accessibilityLabel={`Bước ${view.index + 1} trên ${total}`}>
+          <Txt
+            variant="figureSm"
+            tone="frost"
+            accessibilityLabel={t('tutorial.stepOfA11y', { step: view.index + 1, total })}
+          >
             {view.index + 1}/{total}
           </Txt>
         </View>
@@ -352,36 +357,36 @@ function TutorialOverlay({
 
         {step.kind === 'action' && step.target && !view.rect ? (
           <Txt variant="small" tone="gold">
-            {view.offscreen ? 'Kéo màn hình tới mục được chỉ dẫn.' : 'Mở đúng màn hình để làm bước này.'}
+            {view.offscreen ? t('tutorial.targetOffscreen') : t('tutorial.targetMissing')}
           </Txt>
         ) : null}
 
         {confirmOpen ? (
           <View style={styles.confirm}>
             <Txt variant="small" tone="frost">
-              Bỏ qua hướng dẫn? Thầy có thể tự khám phá mọi thứ sau.
+              {t('tutorial.skipConfirm')}
             </Txt>
             <View style={styles.actions}>
               <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(null)}>
                 <Txt variant="smallStrong" tone="white" style={styles.link}>
-                  Tiếp tục hướng dẫn
+                  {t('tutorial.continueTutorial')}
                 </Txt>
               </Pressable>
-              <Button label="Bỏ qua" variant="quiet" size="sm" onPress={onSkip} />
+              <Button label={t('common.skip')} variant="quiet" size="sm" onPress={onSkip} />
             </View>
           </View>
         ) : (
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(step.id)}>
               <Txt variant="small" tone="frost" style={styles.link}>
-                Bỏ qua hướng dẫn
+                {t('tutorial.skipTutorial')}
               </Txt>
             </Pressable>
             {isInfo ? (
-              <Button label={step.nextLabel ?? 'Tiếp'} size="sm" onPress={onNext} />
+              <Button label={step.nextLabel ?? t('common.next')} size="sm" onPress={onNext} />
             ) : (
               <Txt variant="small" tone="frost" style={styles.wait}>
-                Làm theo chỉ dẫn để tiếp tục
+                {t('tutorial.followInstruction')}
               </Txt>
             )}
           </View>

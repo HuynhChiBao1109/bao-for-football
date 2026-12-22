@@ -1,8 +1,10 @@
+import { lazyTexts, withTexts, type TKey } from '../i18n';
 import type { TutorialSignal } from './tutorialSignals';
 
 /*
- * logic.md 1.9 TU2: the guided tour after the prologue. Edit the words freely;
- * {hlv} = the manager's name, {doi_nha} = the club's name.
+ * logic.md 1.9 TU2: the guided tour after the prologue. The words are in the
+ * dictionary, in both languages (i18n/locales/tutorial.ts, keys `tutorial.step.<id>`);
+ * there {hlv} = the manager's name, {doi_nha} = the club's name.
  *
  * kind
  *   info    the bubble has "Tiếp"; the rest of the screen is blocked.
@@ -47,16 +49,36 @@ export type TutorialStep = {
   nextLabel?: string;
 };
 
-export const TUTORIAL_GUIDE = { name: 'Trợ lý Hannah', initials: 'TH' } as const;
+/**
+ * A step as the table below writes it: its texts are dictionary keys. A wait
+ * step has no text. `bindTutorialStep` makes the TutorialStep of it.
+ */
+export type TutorialStepSpec = Omit<TutorialStep, 'text' | 'lostText' | 'nextLabel'> & {
+  text?: TKey;
+  lostText?: TKey;
+  nextLabel?: TKey;
+};
 
-export const TUTORIAL_STEPS: TutorialStep[] = [
+/** The step whose texts are read from the dictionary each time they are read (never copy it with a spread). */
+export function bindTutorialStep({ text, lostText, nextLabel, ...step }: TutorialStepSpec): TutorialStep {
+  const keys: Partial<Record<'text' | 'lostText' | 'nextLabel', TKey>> = {};
+  if (text) keys.text = text;
+  if (lostText) keys.lostText = lostText;
+  if (nextLabel) keys.nextLabel = nextLabel;
+  return withTexts({ ...step, text: '' }, keys as Record<string, TKey>);
+}
+
+/** Who speaks in the bubble: read from the dictionary on each access. */
+export const TUTORIAL_GUIDE = lazyTexts({ name: 'tutorial.guideName', initials: 'tutorial.guideInitials' });
+
+export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
   // a. Welcome on the hub.
   {
     id: 'welcome',
     section: 'welcome',
     place: 'hub',
     kind: 'info',
-    text: 'Chào thầy {hlv}! Em là Hannah, trợ lý kiêm phân tích của {doi_nha}. Em dẫn thầy đi một vòng nhé.',
+    text: 'tutorial.step.welcome',
   },
   {
     id: 'hub-status',
@@ -64,7 +86,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-status',
-    text: 'Đây là sảnh CLB: thứ hạng, tên đội và ngân sách của mình.',
+    text: 'tutorial.step.hub_status',
   },
   // b. Story chapter 1, stage 1.
   {
@@ -73,7 +95,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'hub-card-story',
-    text: 'Câu chuyện của thầy bắt đầu ở Story. Bấm vào thẻ Story.',
+    text: 'tutorial.step.story_card',
     until: { appears: 'story-popup' },
     onWrongPlace: 'match-welcome',
     holdKickoff: true,
@@ -84,7 +106,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'story-play',
-    text: 'Chương 1, Màn 1 đã sẵn sàng. Bấm "Bắt đầu trận": thầy xem đoạn mở đầu rồi vào sân.',
+    text: 'tutorial.step.story_play',
     until: { any: [{ appears: 'tactics-popup' }, { route: 'match' }] },
     onWrongPlace: 'match-welcome',
     holdKickoff: true,
@@ -95,7 +117,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'tactics-start',
-    text: 'Đội hình đã được xếp sẵn. Bấm "Bắt đầu trận" để ra sân.',
+    text: 'tutorial.step.story_tactics',
     until: { route: 'match' },
     onWrongPlace: 'match-welcome',
     holdKickoff: true,
@@ -106,7 +128,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     section: 'match',
     place: 'match',
     kind: 'info',
-    text: 'Đây là màn hình trận đấu trực tiếp. Trận chờ em giới thiệu xong mới giao bóng.',
+    text: 'tutorial.step.match_welcome',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -116,7 +138,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'info',
     target: 'match-scoreboard',
-    text: 'Bảng tỉ số: tên hai đội, đồng hồ trận đấu và tỉ số.',
+    text: 'tutorial.step.match_scoreboard',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -126,7 +148,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'info',
     target: 'match-pitch',
-    text: 'Sân đấu: đội mình áo đỏ, đối thủ áo trắng. Thanh trên đầu cầu thủ là thể lực; chỉ cầu thủ special mới có skill và thêm thanh nộ, nộ đầy thì có vòng sáng và tự dùng skill.',
+    text: 'tutorial.step.match_pitch',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -136,7 +158,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'info',
     target: 'match-insights',
-    text: 'Thống kê, người ghi bàn và diễn biến từng pha bóng cập nhật liên tục ở đây.',
+    text: 'tutorial.step.match_insights',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -146,7 +168,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'info',
     target: 'match-controls',
-    text: '"Chiến thuật" đổi lối chơi ngay trong trận. "Dừng trận" tạm dừng, "Đặt lại trận" đá lại từ đầu.',
+    text: 'tutorial.step.match_controls',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -155,8 +177,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     section: 'match',
     place: 'match',
     kind: 'info',
-    text: 'Xong rồi! Giờ thầy cứ xem đội mình thi đấu tới hết trận nhé.',
-    nextLabel: 'Giao bóng',
+    text: 'tutorial.step.match_kickoff',
+    nextLabel: 'tutorial.step.match_kickoff_next',
     onWrongPlace: 'story-card',
     holdKickoff: true,
   },
@@ -166,7 +188,6 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'wait',
     until: { appears: 'match-result' },
-    text: '',
     onWrongPlace: 'story-card',
   },
   // d. The result.
@@ -177,8 +198,8 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     kind: 'info',
     target: 'match-result',
     onlyIf: { appears: 'match-result' },
-    text: 'Thắng rồi, thầy ơi! Tiền thưởng đã vào ngân sách, cầu thủ nhận thêm EXP.',
-    lostText: 'Chưa thắng cũng không sao, thầy đá lại sau cũng được. Cầu thủ vẫn nhận EXP sau trận.',
+    text: 'tutorial.step.result_reward',
+    lostText: 'tutorial.step.result_reward_lost',
     onWrongPlace: 'close-modal-story',
   },
   {
@@ -187,7 +208,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'match',
     kind: 'action',
     target: 'match-result-continue',
-    text: 'Bấm nút này để về sảnh CLB.',
+    text: 'tutorial.step.result_continue',
     until: { route: 'hub' },
     onWrongPlace: 'close-modal-story',
   },
@@ -197,7 +218,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'club-modal-close',
-    text: 'Đóng cửa sổ này để về sảnh nhé.',
+    text: 'tutorial.step.close_modal_story',
     until: { gone: 'club-modal' },
   },
   // e. Daily login: day 1 is Loki.
@@ -207,7 +228,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'hub-card-daily-login',
-    text: 'Mỗi ngày đăng nhập đều có quà, và quà ngày 1 là một cầu thủ đặc biệt! Bấm Điểm danh.',
+    text: 'tutorial.step.daily_card',
     until: { appears: 'daily-login' },
     skipIf: ['lokiClaimed'],
     requires: ['canClaimDaily'],
@@ -218,7 +239,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'daily-claim',
-    text: 'Bấm "Nhận quà ngày 1" để nhận Loki.',
+    text: 'tutorial.step.daily_claim',
     until: { appears: 'daily-day1-claimed' },
     skipIf: ['lokiClaimed'],
     requires: ['canClaimDaily'],
@@ -230,7 +251,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     kind: 'info',
     target: 'daily-day1',
     onlyIf: { appears: 'daily-login' },
-    text: 'Loki đã về đội! Tiền đạo huyền thoại, nhanh như chớp. Các ngày sau còn tiền thưởng và Isagi ở ngày 7.',
+    text: 'tutorial.step.daily_done',
     requires: ['lokiClaimed'],
   },
   {
@@ -239,7 +260,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'club-modal-close',
-    text: 'Đóng Điểm danh để quay lại sảnh.',
+    text: 'tutorial.step.close_modal_daily',
     until: { gone: 'club-modal' },
   },
   // f. Lineup: Loki into the XI, then his player sheet.
@@ -249,7 +270,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'hub-card-lineup',
-    text: 'Giờ đưa Loki vào đội hình chính. Bấm Đội hình.',
+    text: 'tutorial.step.lineup_card',
     until: { appears: 'lineup-popup' },
     requires: ['lokiOwned'],
   },
@@ -259,7 +280,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'lineup-slot-st',
-    text: 'Bấm vào ô ST (tiền đạo) trên sân để chọn vị trí đó.',
+    text: 'tutorial.step.lineup_slot',
     until: { any: [{ appears: 'lineup-st-selected' }, { appears: 'lineup-loki-in-xi' }] },
     requires: ['lokiOwned'],
   },
@@ -269,7 +290,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'lineup-roster-loki',
-    text: 'Chọn Loki trong danh sách: cậu ấy vào ô ST, người đang ở đó ra dự bị. Muốn đổi chỗ thì kéo thả cầu thủ sang ô khác.',
+    text: 'tutorial.step.lineup_pick',
     until: { appears: 'lineup-loki-in-xi' },
     requires: ['lokiOwned'],
   },
@@ -279,7 +300,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'lineup-save',
-    text: 'Bấm "Lưu đội hình" để giữ thay đổi cho các trận sau.',
+    text: 'tutorial.step.lineup_save',
     until: { signal: 'lineup-saved-with-loki' },
     requires: ['lokiOwned'],
   },
@@ -289,7 +310,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'lineup-loki-detail',
-    text: 'Bấm "Chi tiết" trên thẻ Loki để xem hồ sơ cầu thủ.',
+    text: 'tutorial.step.lineup_detail',
     until: { appears: 'player-detail' },
     requires: ['lokiOwned'],
   },
@@ -300,7 +321,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     kind: 'info',
     target: 'player-detail-id',
     onlyIf: { appears: 'player-detail' },
-    text: 'Vị trí, tuổi và tổng chỉ số. Thanh Cấp là EXP: cầu thủ lên cấp sau mỗi trận, hoặc nhờ thẻ huấn luyện mua ở Shop.',
+    text: 'tutorial.step.detail_id',
     requires: ['lokiOwned'],
   },
   {
@@ -310,7 +331,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     kind: 'info',
     target: 'player-detail-stats',
     onlyIf: { appears: 'player-detail' },
-    text: 'Chỉ số chi tiết: dứt điểm, chuyền, rê bóng, tốc độ, phòng ngự… Skill riêng của Loki tự kích hoạt khi thanh nộ trong trận đầy.',
+    text: 'tutorial.step.detail_stats',
     requires: ['lokiOwned'],
   },
   {
@@ -319,7 +340,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'player-detail-close',
-    text: 'Bấm "Đóng" để quay lại đội hình.',
+    text: 'tutorial.step.detail_close',
     until: { gone: 'player-detail' },
     requires: ['lokiOwned'],
   },
@@ -330,7 +351,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     kind: 'info',
     target: 'lineup-tactics',
     onlyIf: { appears: 'lineup-popup' },
-    text: 'Chiến thuật trước trận (lối chơi, pressing, độ rộng…) nằm ở đây. Thầy chỉnh sau cũng được.',
+    text: 'tutorial.step.lineup_tactics',
     requires: ['lokiOwned'],
   },
   {
@@ -339,7 +360,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'action',
     target: 'club-modal-close',
-    text: 'Đóng Đội hình để về sảnh.',
+    text: 'tutorial.step.close_modal_lineup',
     until: { gone: 'club-modal' },
   },
   // g. The other modes.
@@ -349,7 +370,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-card-campaign',
-    text: 'Du đấu: giao hữu theo từng quốc gia, mỗi nước 5–10 đội. Thắng hết một nước để nhận thưởng và mở nước tiếp theo.',
+    text: 'tutorial.step.mode_campaign',
   },
   {
     id: 'mode-story',
@@ -357,7 +378,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-card-story',
-    text: 'Story: câu chuyện của thầy tiếp tục ở đây, mỗi màn có mục tiêu riêng.',
+    text: 'tutorial.step.mode_story',
   },
   {
     id: 'mode-gacha',
@@ -365,7 +386,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-card-gacha',
-    text: 'Gacha: quay banner để chiêu mộ cầu thủ mới.',
+    text: 'tutorial.step.mode_gacha',
   },
   {
     id: 'mode-shop',
@@ -373,7 +394,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-card-shop',
-    text: 'Shop: thẻ huấn luyện cộng EXP cho cầu thủ.',
+    text: 'tutorial.step.mode_shop',
   },
   {
     id: 'mode-pvp',
@@ -381,7 +402,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-card-pvp',
-    text: 'PvP: đấu với HLV khác. Tính năng này sắp ra mắt.',
+    text: 'tutorial.step.mode_pvp',
   },
   {
     id: 'mode-players',
@@ -389,7 +410,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     place: 'hub',
     kind: 'info',
     target: 'hub-profile',
-    text: 'Bấm vào đây để xem toàn bộ cầu thủ của đội.',
+    text: 'tutorial.step.mode_players',
   },
   // h. Finish.
   {
@@ -397,7 +418,9 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     section: 'finish',
     place: 'hub',
     kind: 'info',
-    text: 'Xong phần hướng dẫn! Từ giờ {doi_nha} là của thầy. Chúc thầy {hlv} đưa đội lên đỉnh cao!',
-    nextLabel: 'Bắt đầu',
+    text: 'tutorial.step.finish',
+    nextLabel: 'tutorial.step.finish_next',
   },
 ];
+
+export const TUTORIAL_STEPS: TutorialStep[] = TUTORIAL_STEP_SPECS.map(bindTutorialStep);
