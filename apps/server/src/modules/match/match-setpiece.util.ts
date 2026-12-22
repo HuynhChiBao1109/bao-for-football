@@ -21,6 +21,7 @@ import type {
   ShotType,
   KeeperReactionAction,
   LooseBallState,
+  MatchShotView,
   MatchRestart,
   CornerDeliveryResult,
   MatchSnapshot,
@@ -70,6 +71,7 @@ import {
   buildShotBallPath,
   carryMissBehindGoalLine,
   evaluateShotAngle,
+  isOverTheBar,
 } from "./match-shot.util";
 import { evaluateTacticalAdvantage, getDebugPassTarget } from "./match-pass.util";
 
@@ -179,6 +181,8 @@ export function resolvePenaltyKickAction(input: {
   isGoal: boolean;
   outcome?: MatchOutcomeCode;
   keeperAction: KeeperReactionAction;
+  /** logic.md 25.40 GK5: how the kick is drawn. */
+  shot: MatchShotView;
   forceAttachBall?: boolean;
 } {
   const keeper = input.defending.find((player) => player.role === "GK") ?? input.defending[0];
@@ -238,6 +242,7 @@ export function resolvePenaltyKickAction(input: {
         keeper,
         isGoal: false,
         keeperAction: dive("dive", 50 + guessedSide * 6),
+        shot: { height: "mid" },
       };
     }
     const missSide = targetX < 50 ? -1 : 1;
@@ -258,6 +263,7 @@ export function resolvePenaltyKickAction(input: {
       keeper,
       isGoal: false,
       keeperAction: dive("dive", 50 + guessedSide * 6),
+      shot: { height: "mid" },
     };
   }
 
@@ -283,6 +289,7 @@ export function resolvePenaltyKickAction(input: {
       outcome: parry?.outcome,
       forceAttachBall: isCaught,
       keeperAction: dive(isCaught ? "catch" : "parry", targetX, savePoint),
+      shot: { height: "mid" },
       label: isCaught
         ? "sut penalty bi thu mon bat gon"
         : `sut penalty bi thu mon can pha${getParryLabel(parry?.outcome)}`,
@@ -314,6 +321,16 @@ export function resolvePenaltyKickAction(input: {
     keeper,
     isGoal: true,
     keeperAction: dive("dive", 50 + guessedSide * 6),
+    // GK5: a wrong guess is beaten on the other side at mid height; the dive
+    // is the engine's and the goal says so (GK7). A right guess has to be
+    // beaten where it shows (GK4): wide of his dive in the corner, over his
+    // hands nearer the middle. A penalty keeps his own guess: no `wrongWay`.
+    shot: {
+      height: "mid",
+      ...(Math.sign(targetX - 50) === guessedSide
+        ? { keeperId: keeper.userPlayerId }
+        : { wrongGuess: true }),
+    },
   };
 }
 
@@ -363,6 +380,8 @@ export function resolveFreeKickAction(input: {
   highlightActorId?: number;
   outcome?: MatchOutcomeCode;
   keeperAction?: KeeperReactionAction | null;
+  /** logic.md 25.40 GK5: how a direct free kick is drawn. */
+  shot?: MatchShotView;
   forceAttachBall?: boolean;
   forceLooseBall?: boolean;
   loose?: LooseBallState;
@@ -500,6 +519,26 @@ export function resolveFreeKickAction(input: {
               possession: input.possession,
               outcome: isCaught ? "catch" : isSaved ? "parry" : "dive",
             }),
+      // GK5: a curled free kick is a high ball, a driven one comes at mid height.
+      // The engine plays no dive on a free-kick goal; the frame shows one (GK4)
+      // without touching his effort, so nothing after it changes (GK1).
+      shot: {
+        height: shouldCurveFreeKick ? "high" : "mid",
+        ...(isGoal
+          ? {
+              keeperId: keeper.userPlayerId,
+              diveTarget: buildKeeperReactionAction({
+                keeper,
+                keeperPosition,
+                shotTarget: goalTarget,
+                possession: input.possession,
+                outcome: "dive",
+              }).target,
+              // GK7: a driven free kick that goes in is a shot like any other.
+              wrongWay: { shooterId: input.taker.userPlayerId, seedTick: input.nextTick },
+            }
+          : {}),
+      },
       forceAttachBall: isCaught,
       forceLooseBall: !isCaught && !isGoal,
       loose: { source: "shot", side: input.possession },
@@ -1310,6 +1349,11 @@ export function resolveCornerDeliveryResult(input: {
       nextOwner: attacker,
       isGoal: true,
       keeperAction: keeperDive,
+      shot: {
+        height: targetSelection.height,
+        keeperId: keeper.userPlayerId,
+        wrongWay: { shooterId: attacker.userPlayerId, seedTick: input.nextTick },
+      },
       durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
       payload: {
         cornerOutcome: "header_goal",
@@ -1411,6 +1455,12 @@ export function resolveCornerDeliveryResult(input: {
     nextOwner: isKeeperSave ? keeper : keeper,
     isGoal: false,
     keeperAction,
+    shot: {
+      height:
+        missEnd != null && isOverTheBar(targetSelection.metadata.finalTargetAfterError)
+          ? "over"
+          : targetSelection.height,
+    },
     forceAttachBall: isCaught,
     durationMsOverride: isCaught ? FRAME_DURATION_MS : CORNER_FINISH_FRAME_DURATION_MS,
     payload: {

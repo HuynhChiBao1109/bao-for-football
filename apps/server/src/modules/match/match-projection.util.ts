@@ -866,7 +866,7 @@ export function projectPlayers(input: {
       const runOnSpeed = Math.min(stepSpeed, MOVEMENT.sprintSpeed);
       movementPlayer.position = { x: setPieceTarget.target.x, y: setPieceTarget.target.y };
       movementPlayer.velocity =
-        stepSpeed > 0.01
+        stepSpeed > 0.01 && !setPieceTarget.stop
           ? { x: (step.x / stepSpeed) * runOnSpeed, y: (step.y / stepSpeed) * runOnSpeed }
           : { x: 0, y: 0 };
     }

@@ -19,6 +19,7 @@ import type {
   PlayerMoveIntent,
   KeeperReactionAction,
   LooseBallState,
+  MatchShotView,
   PassCredit,
   SetPiecePlayerTarget,
   MatchRestart,
@@ -68,6 +69,11 @@ import { getAttackAwarenessShare } from "./match-offside.util";
 import { getFreeKickWallTargets, getFreeKickSetupKind } from "./match-setpiece-setup.util";
 import { isRestartSetupEvent } from "./match-setpiece.util";
 import { projectPlayers } from "./match-projection.util";
+import {
+  getGoalReasonLabel,
+  getWrongWayRoll,
+  resolveBeatenKeeper,
+} from "./match-shot-height.util";
 import { resolveDefensiveUtilityPlan } from "./match-decision.util";
 
 /**
@@ -168,6 +174,8 @@ export function buildSnapshot(input: {
   forceAttachBall?: boolean;
   durationMsOverride?: number;
   keeperAction?: KeeperReactionAction | null;
+  /** logic.md 25.40 GK2 / GK4: the shot of this frame as it is drawn. */
+  shot?: MatchShotView | null;
   setPieceTargetsOverride?: Map<number, SetPiecePlayerTarget>;
   restart?: MatchRestart | null;
   attackingDecision?: AttackingDecision;
@@ -424,6 +432,98 @@ export function buildSnapshot(input: {
     : feetReceiverRenderPlayer
       ? { x: feetReceiverRenderPlayer.x, y: feetReceiverRenderPlayer.y }
       : placeGoalInNet(input.highlight.event, prevBall, ball);
+  const ballTrajectory = alignBallPathEndpoint(input.ballPath, finalBall);
+  // logic.md 25.40 GK4: a goal beats the keeper's reach where it can be seen.
+  // Drawing only (GK1): his stamina and everything decided this frame stay as they were.
+  const beatenKeeperId =
+    input.highlight.event === EMatchEvent.GOAL ? (input.shot?.keeperId ?? null) : null;
+  const beatenKeeper =
+    beatenKeeperId == null
+      ? undefined
+      : allRenderPlayers.find((player) => player.userPlayerId === beatenKeeperId);
+  const keeperStand =
+    beatenKeeperId == null ? undefined : input.positionState.players.get(beatenKeeperId);
+  // GK7: finishing against reflexes, and a roll that is no draw of the engine.
+  const wrongWaySeed = beatenKeeperId == null ? undefined : input.shot?.wrongWay;
+  const wrongWayShooter = wrongWaySeed
+    ? [...input.homeLineup, ...input.awayLineup].find(
+        (player) => player.userPlayerId === wrongWaySeed.shooterId,
+      )
+    : undefined;
+  const wrongWayKeeper = wrongWayShooter
+    ? [...input.homeLineup, ...input.awayLineup].find(
+        (player) => player.userPlayerId === beatenKeeperId,
+      )
+    : undefined;
+  const beatenKeeperView =
+    input.shot && beatenKeeper && keeperStand
+      ? resolveBeatenKeeper({
+          height: input.shot.height,
+          path: [prevBall, ...ballTrajectory],
+          stand: { x: keeperStand.x, y: keeperStand.y },
+          dived:
+            input.keeperAction?.playerId === beatenKeeperId
+              ? { x: beatenKeeper.x, y: beatenKeeper.y }
+              : null,
+          diveTarget: input.shot.diveTarget,
+          wrongWay:
+            wrongWaySeed && wrongWayShooter && wrongWayKeeper
+              ? {
+                  finishing: wrongWayShooter.raw.stats.finish,
+                  reflexes: wrongWayKeeper.raw.stats.gkReflex,
+                  roll: getWrongWayRoll(
+                    wrongWaySeed.seedTick,
+                    input.frameId,
+                    wrongWaySeed.shooterId,
+                  ),
+                  sideRoll: getWrongWayRoll(
+                    wrongWaySeed.seedTick,
+                    input.frameId,
+                    wrongWaySeed.shooterId,
+                    1,
+                  ),
+                }
+              : null,
+        })
+      : null;
+  // GK5 / GK7: a penalty he guessed the wrong way. The engine drew that dive already.
+  const goalReason =
+    beatenKeeperView?.reason ??
+    (input.highlight.event === EMatchEvent.GOAL && input.shot?.wrongGuess ? "wrong_way" : null);
+  if (beatenKeeper && beatenKeeperView?.spot) {
+    const spot = {
+      x: clamp(beatenKeeperView.spot.x, 0, 100),
+      y: clamp(beatenKeeperView.spot.y, 0, 100),
+    };
+    beatenKeeper.x = spot.x;
+    beatenKeeper.y = spot.y;
+    beatenKeeper.vx = 0;
+    beatenKeeper.vy = 0;
+    beatenKeeper.targetX = spot.x;
+    beatenKeeper.targetY = spot.y;
+    beatenKeeper.aiState = "KEEPER_DIVE";
+    if (beatenKeeper.move) {
+      beatenKeeper.move = {
+        ...beatenKeeper.move,
+        toX: spot.x,
+        toY: spot.y,
+        targetX: spot.x,
+        targetY: spot.y,
+      };
+    }
+  }
+  const shotHighlight = input.shot
+    ? {
+        ...input.highlight,
+        shotHeight: beatenKeeperView?.height ?? input.shot.height,
+        ...(goalReason
+          ? {
+              goalReason,
+              label: `${input.highlight.label}, ${getGoalReasonLabel(goalReason)}`,
+            }
+          : {}),
+      }
+    : input.highlight;
   const matchStats = updateMatchSummary({
     previous: input.positionState.matchStats,
     durationMs,
@@ -466,7 +566,7 @@ export function buildSnapshot(input: {
         finalBall,
         durationMs,
       ),
-      trajectory: alignBallPathEndpoint(input.ballPath, finalBall),
+      trajectory: ballTrajectory,
       skillTrajectory: input.activeSkill,
       lastTouchSide,
       lastPasserId:
@@ -530,8 +630,8 @@ export function buildSnapshot(input: {
             restartHoldMs: getRestartHoldMs(input.highlight.event, input.restart, input.possession),
           }
         : runUpMs > 0
-          ? { ...input.highlight, runUpMs }
-          : input.highlight,
+          ? { ...shotHighlight, runUpMs }
+          : shotHighlight,
   };
 }
 

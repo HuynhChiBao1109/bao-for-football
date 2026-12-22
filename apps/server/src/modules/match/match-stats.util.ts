@@ -89,7 +89,9 @@ export function updateMatchSummary(input: {
   } else if (event === EMatchEvent.PASS) {
     summary[eventSide].passesAttempted += 1;
     summary[eventSide].passesCompleted += 1;
-  } else if (event === EMatchEvent.INTERCEPTION || event === EMatchEvent.OFFSIDE) {
+  } else if (event === EMatchEvent.INTERCEPTION) {
+    // logic.md 25.39 OF6: an offside frame counts no pass. The pass was counted
+    // in the frame it was played; the offside frame only takes its completion back.
     summary[oppositeSide(eventSide)].passesAttempted += 1;
   }
 

@@ -199,6 +199,8 @@ export function chooseShotTargetPlan(input: {
   speedScale?: number;
 }): {
   zone: ShotTargetZone;
+  /** logic.md 25.40 GK2: how high the chosen zone is; read off the pick, no draw of its own. */
+  height: ShotHeightProfile;
   score: number;
   lane: ReturnType<typeof evaluateShotLane>;
   metadata: ShotMetadata;
@@ -300,6 +302,7 @@ export function chooseShotTargetPlan(input: {
 
   return {
     zone: selected.zone,
+    height: selected.height,
     score: selected.score,
     lane: selected.lane,
     metadata: {

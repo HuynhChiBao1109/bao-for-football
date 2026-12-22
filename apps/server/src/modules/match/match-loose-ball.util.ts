@@ -31,6 +31,7 @@ import type {
   LooseBallState,
   AerialDrop,
   PassCredit,
+  PendingOffside,
   MatchSnapshot,
   InternalLineupPlayer,
   PositionState,
@@ -84,6 +85,12 @@ type LooseBallContest = {
   passCredit?: PassCredit;
   /** logic.md 8.5 TT2: the contest was a Tank Tackle on the receiver. */
   skill?: EPlayerSkill | null;
+  /**
+   * logic.md 25.39 OF3: the player a pending offside waits for is the first to
+   * play this ball. The whistle goes at his touch; nothing else of the contest
+   * (Tank Tackle, heavy touch, first-time play) happens.
+   */
+  offside?: { offender: InternalLineupPlayer; pending: PendingOffside };
 };
 
 /** AD16: a header covers about this many metres a second. */
@@ -387,6 +394,28 @@ export function resolveLooseBallContest(input: {
     input.nextTick * 37 + 11,
     Math.round(latestTick.ball.x * 10) + 3,
   );
+  // logic.md 25.39 OF3: an offside decided at the pass is called when that
+  // player is the first to play the ball. OF5: a defender or another team-mate
+  // who gets there first plays on, and the pending offside is gone.
+  const pendingOffside = loose.source === "pass" ? (loose.offside ?? null) : null;
+  const offsideTouch = (
+    rival: InternalLineupPlayer | null,
+    at: TrajectoryPoint,
+  ): LooseBallContest | null => {
+    const offender = pendingOffside ? findPlayer(pendingOffside.playerId) : null;
+    if (!pendingOffside || !offender || offender.side !== loose.side) return null;
+    return {
+      sourceEvent: event,
+      loose,
+      ball: at,
+      winner: null,
+      rival,
+      outcome: "B9",
+      lastTouchSide,
+      playsFirstTime: false,
+      offside: { offender, pending: pendingOffside },
+    };
+  };
   // logic.md 25.21 AD16: the aerial duel of a lofted ball is played where it drops.
   if (loose.aerialDrop) {
     const aerialContest = resolveAerialDropContest({
@@ -399,7 +428,31 @@ export function resolveLooseBallContest(input: {
       random,
       positions: input.previousPositionState,
     });
-    if (aerialContest) return aerialContest;
+    if (aerialContest) {
+      // He wins the ball in the air, nods it down, or is fouled while going
+      // for it (Law 11: challenging for the ball is taking part): offside.
+      // The defender heading it first (A3, A4, AD5) or his own foul is not.
+      const offsideId = pendingOffside?.playerId ?? null;
+      const atDrop = { x: latestTick.ball.x, y: latestTick.ball.y };
+      const playsIt =
+        offsideId != null &&
+        (aerialContest.winner?.userPlayerId === offsideId ||
+          aerialContest.foul?.fouled.userPlayerId === offsideId ||
+          (aerialContest.outcome === "AD7" &&
+            aerialContest.loose.side === loose.side &&
+            aerialContest.rival?.userPlayerId === offsideId &&
+            // Only when he really is at the ball: the touch has to be seen.
+            distance(
+              getPlayerPosition(input.previousPositionState, aerialContest.rival),
+              atDrop,
+            ) <= AERIAL_LANDING_BALANCE.winReach));
+      const opponent = aerialContest.foul?.offender ?? aerialContest.rival;
+      return (
+        (playsIt
+          ? offsideTouch(opponent?.userPlayerId === offsideId ? null : (opponent ?? null), atDrop)
+          : null) ?? aerialContest
+      );
+    }
   }
 
   // A pass that is not misplaced belongs to its receiver: he expects it and
@@ -449,6 +502,13 @@ export function resolveLooseBallContest(input: {
     const spill = race.kind === "spill";
     const nearest = spill ? race.contesters[0] : arrivals[0]?.player;
     if (!nearest) return null;
+    // OF3: both got a foot to it; one of them is the offside player.
+    if (spill && pendingOffside) {
+      const isIn = race.contesters.some((item) => item.id === pendingOffside.playerId);
+      const other = race.contesters.find((item) => item.id !== pendingOffside.playerId);
+      const called = isIn ? offsideTouch(other ? findPlayer(other.id) : null, ball) : null;
+      if (called) return called;
+    }
     const angle = random() * Math.PI * 2;
     const spillDistance = 2 + random() * 3;
     return {
@@ -475,6 +535,12 @@ export function resolveLooseBallContest(input: {
   const winner = findPlayer(race.winner.id);
   if (!winner) return null;
   const rival = race.loser ? findPlayer(race.loser.id) : null;
+  // OF3: he is first to the ball. Decided before anything is drawn for the
+  // touch itself, so no Tank Tackle charge is spent on a ball that is dead.
+  if (pendingOffside && winner.userPlayerId === pendingOffside.playerId) {
+    const called = offsideTouch(rival, favouriteIsThere ? landing : ball);
+    if (called) return called;
+  }
   const winnerArrival = arrivals.find((item) => item.player.id === race.winner.id);
   const rivalArrival =
     arrivals.find((item) => item.player.side !== winner.side && !item.player.isGoalkeeper) ?? null;

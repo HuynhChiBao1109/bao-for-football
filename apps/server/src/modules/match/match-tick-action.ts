@@ -243,6 +243,17 @@ export function resolveShotTick(tick: TickTempoState): MatchNextTickResult | und
       focusId: actor.userPlayerId,
       pressId: keeper.userPlayerId,
       keeperAction: shotAction.keeperAction,
+      // logic.md 25.40 GK2 / GK4: the height it is drawn with; a goal beats the keeper's reach.
+      shot: {
+        height: shotAction.shotHeight,
+        ...(shotAction.isGoal
+          ? {
+              keeperId: keeper.userPlayerId,
+              // GK7: he may be drawn diving the wrong way.
+              wrongWay: { shooterId: actor.userPlayerId, seedTick: actionTick },
+            }
+          : {}),
+      },
       forceLooseBall:
         Boolean(shotAction.forceLooseBall) ||
         (shotAction.event === EMatchEvent.GOALKEEPER_SAVE &&

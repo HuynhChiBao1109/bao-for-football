@@ -32,6 +32,7 @@ import type {
   Side,
   ShotType,
   ShotMetadata,
+  MatchShotHeight,
   KeeperReactionAction,
   InternalLineupPlayer,
   PositionState,
@@ -112,6 +113,8 @@ export function resolveDebugShotAction(
   /** logic.md 8.5 IG6: the keeper used Iron Grip on this shot. */
   keeperSkill?: EPlayerSkill | null;
   shotMetadata: ShotMetadata;
+  /** logic.md 25.40 GK2: how high the shot is drawn (`over`: a miss over the bar). */
+  shotHeight: MatchShotHeight;
   keeperAction: KeeperReactionAction | null;
   forceAttachBall?: boolean;
   forceLooseBall?: boolean;
@@ -496,6 +499,7 @@ export function resolveDebugShotAction(
         goalkeeperAction: "none",
         goalkeeperTarget: null,
       },
+      shotHeight: targetSelection.height,
       keeperAction: null,
       forceLooseBall: !isHeld,
     };
@@ -714,6 +718,7 @@ export function resolveDebugShotAction(
       skill,
       skillLabel: skill ? getSkillLabel(skill) : null,
       keeperSkill,
+      shotHeight: targetSelection.height,
       keeperAction: keeperFrozenByKaiser ? null : goalKeeperAction,
       durationMsOverride: getMatchActionDurationMs({
         kind: "shot",
@@ -844,6 +849,11 @@ export function resolveDebugShotAction(
     skill,
     skillLabel: skill ? getSkillLabel(skill) : null,
     keeperSkill,
+    // GK2: a miss between the posts went over the bar (M5) and is drawn that high.
+    shotHeight:
+      missEnd != null && isOverTheBar(targetSelection.metadata.finalTargetAfterError)
+        ? "over"
+        : targetSelection.height,
     keeperAction,
     forceAttachBall: isCaught,
     durationMsOverride: getMatchActionDurationMs({

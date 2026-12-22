@@ -304,7 +304,9 @@ test("the ball path has its corner at the contact point", () => {
 
 // --- whole matches ---------------------------------------------------------
 
-const matches = [0, 1, 2, 3, 4, 5].map((index) => {
+// Match 6 is in the sample for its two passes out of play (P6); the first six
+// matches hold none since logic.md 25.39 changed what follows an offside pass.
+const matches = [0, 1, 2, 3, 4, 5, 6].map((index) => {
   const { home, away, simulationSeed } = createBatchMatchup(
     { matches: 200, seed: 20261216 },
     index,

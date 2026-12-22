@@ -138,6 +138,34 @@ export type ShotTargetZone =
   | "low driven shot"
   | "high powerful shot";
 export type ShotHeightProfile = "low" | "mid" | "high" | "chip";
+/** logic.md 25.40 GK2: the height a shot frame is drawn with; `over` is a miss over the bar. */
+export type MatchShotHeight = ShotHeightProfile | "over";
+/**
+ * logic.md 25.40 GK4 / GK6 / GK7: why the keeper could not reach a goal. `high`
+ * was aimed high; `power` was aimed low or mid, passed within his reach and is
+ * drawn rising past his hands (GK4b); `wrong_way`: he dived to the other side.
+ */
+export type GoalBeatenReason = "wide" | "high" | "chip" | "power" | "wrong_way";
+/** logic.md 25.40 GK2 / GK4: how the shot of a frame is drawn. */
+export type MatchShotView = {
+  height: MatchShotHeight;
+  /**
+   * GK4: the keeper a goal has to beat visibly. Left out when the rule does not
+   * apply (GK5: a penalty he guessed the wrong way).
+   */
+  keeperId?: number;
+  /** GK4: where a dive the engine did not play would take him (direct free kick). */
+  diveTarget?: TrajectoryPoint;
+  /**
+   * GK7: who struck the ball and the frame's tick as the match seed shifts it.
+   * With them a goal aimed low or mid inside the keeper's reach is drawn, by
+   * chance, as a dive the wrong way. Left out when that is never drawn
+   * (a penalty keeps the keeper's own guess).
+   */
+  wrongWay?: { shooterId: number; seedTick: number };
+  /** GK5 / GK7: a penalty scored against a wrong guess. Only the reason is added. */
+  wrongGuess?: boolean;
+};
 export type ShotMetadata = {
   shooterId: number;
   shotType: ShotType;
@@ -217,6 +245,21 @@ export type LooseBallState = {
   aerialDrop?: AerialDrop;
   /** logic.md 25.23 BF6–BF7: m/s the ball still runs on with at the end of this frame. */
   rollSpeed?: number;
+  /** logic.md 25.39 OF1: the pass was played to a player in an offside position. */
+  offside?: PendingOffside;
+};
+
+/**
+ * logic.md 25.39 OF1: an offside decided when the pass was played and not yet
+ * called. It lives in the snapshot, so a replay calls it at the same touch.
+ */
+export type PendingOffside = {
+  /** The player who was in an offside position when the ball was played. */
+  playerId: number;
+  passerId: number;
+  passStyle: PassStyle;
+  /** Y of the offside line when the ball was played. */
+  lineY: number;
 };
 
 /** AD16: what the receive frame needs to play the duel at the drop. */
@@ -248,6 +291,8 @@ export type SetPiecePlayerTarget = {
   urgent?: boolean;
   /** logic.md 8.3 DS4: a skill move puts him exactly here at the end of the frame. */
   exact?: boolean;
+  /** logic.md 25.39 OF3: with `exact`, he has come to a stop when the frame ends. */
+  stop?: boolean;
   /**
    * plan.md 2.6: a run made after the ball was played (box runs on a cross):
    * offside was judged at the pass, so the onside discipline does not hold him.
@@ -276,6 +321,8 @@ export type CornerDeliveryResult = {
   nextOwner: InternalLineupPlayer;
   isGoal: boolean;
   keeperAction: KeeperReactionAction | null;
+  /** logic.md 25.40 GK2: how the header is drawn when the delivery ends in one. */
+  shot?: MatchShotView;
   forceAttachBall?: boolean;
   forceLooseBall?: boolean;
   outcome?: MatchOutcomeCode;
@@ -535,10 +582,21 @@ export type MatchSnapshot = {
     /**
      * logic.md 25.9 T10: the last part of a set-up frame (ms) in which everybody
      * stands still; the referee whistles when it ends and the kick follows.
+     * An offside frame (25.39 OF3) has it too: everybody stands from the whistle on.
      */
     restartHoldMs?: number;
     /** logic.md 25.9 T12: the taker's run-up at the start of the kick frame (ms). */
     runUpMs?: number;
+    /**
+     * logic.md 25.39 OF3: ms into an offside frame at which the offside player
+     * touches the ball; the whistle and the banner come then, and everybody
+     * has stopped by the end of the frame.
+     */
+    whistleAtMs?: number;
+    /** logic.md 25.40 GK2: how high the shot of this frame is drawn. */
+    shotHeight?: MatchShotHeight;
+    /** logic.md 25.40 GK4 / GK7: why the keeper could not reach this goal. */
+    goalReason?: GoalBeatenReason;
     passStyle?: PassStyle;
     combination?: MatchCombination | null;
     /** Case id of logic.md section 25 when the event alone is ambiguous. */

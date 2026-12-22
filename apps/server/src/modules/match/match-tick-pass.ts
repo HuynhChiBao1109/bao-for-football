@@ -17,12 +17,11 @@ import {
   getMatchPassPresentation,
   retargetMatchTrajectory,
 } from "./match-flow.util";
-import type { Side, MatchCombination, MatchNextTickResult } from "./match-types";
+import type { MatchCombination, MatchNextTickResult, PendingOffside } from "./match-types";
 import { TICKS_PER_SECOND, FRAMES_PER_ACTION } from "./match-constants";
 import { createDeterministicSkillRandom } from "./match-random.util";
 import {
   getPlayerPosition,
-  findNearestPlayer,
   distance,
   normalizeRole,
   clamp,
@@ -150,82 +149,10 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
   const defensiveAction = passDecision.interception;
   const offsideReceive = checkOffsideOnReceive(receiver, offsideSnapshot);
 
-  if (offsideReceive.offsideCalledOnReceive) {
-    // logic.md 8.5 AC5: the cross was played; its charge is spent.
-    consumeSkillCharge(actor, passSkill === EPlayerSkill.ARC_CROSS ? passSkill : null);
-    const newPossession: Side = possession === "home" ? "away" : "home";
-    const freeKickTaker =
-      pressDefender ??
-      findNearestPlayer(defending, ballTarget, (player) => player.role !== "GK") ??
-      defending[0];
-    const receiverPositionAtPass =
-      offsideSnapshot?.receiverPositionAtPass ?? getPlayerPosition(previousPositionState, receiver);
-    const offsideSpot = {
-      x: clamp(receiverPositionAtPass.x, 6, 94),
-      y: clamp(receiverPositionAtPass.y, 6, 94),
-    };
-    const snapshot = buildSnapshot({
-      frameId,
-      minute,
-      second,
-      tick: nextTickValue,
-      matchStep: "play",
-      phase,
-      homeScore: Number(latestTick.homeScore ?? 0),
-      awayScore: Number(latestTick.awayScore ?? 0),
-      possession: newPossession,
-      homeLineup,
-      awayLineup,
-      ballOwner: freeKickTaker,
-      ball: offsideSpot,
-      ballPath: retargetMatchTrajectory(intendedPassBallPath, offsideSpot),
-      highlight: createHighlight(
-        EMatchEvent.OFFSIDE,
-        `Tick ${nextTickValue}: ${receiver.shortName} viet vi khi nhan ${getPassStyleLabel(passStyle)}`,
-        newPossession,
-        freeKickTaker.userPlayerId,
-        null,
-        null,
-      ),
-      activeSkill: null,
-      durationMsOverride: passPresentation.durationMs,
-      focusId: freeKickTaker.userPlayerId,
-      pressId: null,
-      forceLooseBall: true,
-      attackingDecision,
-      positionState: previousPositionState,
-    });
-
-    return {
-      snapshot,
-      event: {
-        event: EMatchEvent.OFFSIDE,
-        minute,
-        teamId: freeKickTaker.teamId,
-        actorPlayerId: freeKickTaker.userPlayerId,
-        secondaryPlayerId: receiver.userPlayerId,
-        payload: {
-          label: snapshot.highlight.label,
-          reason: "offside",
-          offenderPlayerId: receiver.userPlayerId,
-          passStyle,
-          passTargetIntent,
-          passSelectionPhase,
-          passEstimatedCompletion,
-          lineY: offside.lineY,
-          offsideSnapshot,
-          receiverWasOffsideAtPass: offsideReceive.receiverWasOffsideAtPass,
-          passWasLegal: false,
-          offsideCalledOnReceive: true,
-          from: { x: latestTick.ball.x, y: latestTick.ball.y },
-          to: offsideSpot,
-          recoveredPossession: newPossession,
-          attackingDecision: serializeAttackingDecision(attackingDecision),
-        },
-      },
-    };
-  }
-
+  // logic.md 25.39 OF1 / OF2: an offside seen when the ball is played is decided
+  // but not called. The pass goes on like any other pass; the whistle comes in
+  // the frame he touches the ball (OF3, match-tick-offside.ts). OF5: a pass the
+  // defence cuts out below never becomes an offside.
   const interceptor = defensiveAction?.defender ?? null;
   if (defensiveAction && interceptor) {
     // logic.md 25.23 BF1: in at the pass's pace, off him at its own.
@@ -301,6 +228,8 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
           receiverWasOffsideAtPass: passDecision.receiverWasOffsideAtPass,
           passWasLegal: passDecision.passWasLegal,
           offsideCalledOnReceive: false,
+          // OF5: he was offside, the defender got to the pass before he could touch it.
+          offsideNotCalled: offsideReceive.offsideCalledOnReceive,
           attackingDecision: serializeAttackingDecision(attackingDecision),
         },
       },
@@ -359,6 +288,17 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
     ? getMisplacedPassTarget({ from: passOrigin, to: accurateTarget, random: deliveryRandom })
     : accurateTarget;
   const passGoesOut = isOutOfPlayBall(deliveredTarget);
+  // OF1: carried in the snapshot (ball.loose), so a replay calls it at the same
+  // touch. A ball that goes out of play is never touched: nothing is pending.
+  const pendingOffside: PendingOffside | null =
+    offsideReceive.offsideCalledOnReceive && !passGoesOut
+      ? {
+          playerId: receiver.userPlayerId,
+          passerId: actor.userPlayerId,
+          passStyle,
+          lineY: offside.lineY,
+        }
+      : null;
   const deliveryArrivals = rankArrivals(
     toRacePlayers([attacking], previousPositionState),
     deliveredTarget,
@@ -498,6 +438,7 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
       side: possession,
       passPending: isMisplaced || loftedOffAim,
       ...(aerialDrop ? { aerialDrop } : {}),
+      ...(pendingOffside ? { offside: pendingOffside } : {}),
       // logic.md 25.23 BF6: where it comes down it runs on, less off a good passer.
       ...(isLoftedPassStyle(passStyle)
         ? {
@@ -558,6 +499,8 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
         receiverWasOffsideAtPass: passDecision.receiverWasOffsideAtPass,
         passWasLegal: passDecision.passWasLegal,
         offsideCalledOnReceive: false,
+        // OF1: decided now, called only if he is the first to touch the ball.
+        offsidePending: pendingOffside != null,
         attackingDecision: serializeAttackingDecision(attackingDecision),
       },
     },

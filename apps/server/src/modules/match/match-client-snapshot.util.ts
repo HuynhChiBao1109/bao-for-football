@@ -69,5 +69,11 @@ export function toClientMatchSnapshot<T extends MatchSnapshot | null | undefined
     copy.homePlayers = toClientMatchLineup(snapshot.homePlayers);
   if (Array.isArray(snapshot.awayPlayers))
     copy.awayPlayers = toClientMatchLineup(snapshot.awayPlayers);
+  // logic.md 25.39 OF1 / OF2: an offside decided at the pass is not announced
+  // before the touch. Clients get the pass frame without it.
+  if (snapshot.ball?.loose?.offside) {
+    const { offside: _pendingOffside, ...loose } = snapshot.ball.loose;
+    copy.ball = { ...snapshot.ball, loose };
+  }
   return copy as unknown as ClientMatchSnapshot;
 }

@@ -31,6 +31,7 @@ const {
   shouldFreezeMatchClock,
 } = require("../src/modules/match/match-simulation.util.ts");
 const { EMatchEvent } = require("../src/modules/match/enums");
+const { getOffsideTouchTiming } = require("../src/modules/match/match-tick-offside.ts");
 const { updatePlayerMovement } = require("../src/modules/match/match-movement.util.ts");
 
 test("shared match pacing reserves four minutes for active play", () => {
@@ -143,6 +144,8 @@ test("lofted pass trajectories curve but always finish exactly at the target", (
 });
 
 test("completed, intercepted and offside long passes share release duration and base trajectory", () => {
+  // logic.md 25.39 OF2: an offside pass is played like any other pass, to the
+  // same place; only an intercepted one stops short.
   const input = {
     from: { x: 14, y: 76 },
     intendedTarget: { x: 82, y: 24 },
@@ -154,28 +157,21 @@ test("completed, intercepted and offside long passes share release duration and 
   const intercepted = getMatchPassPresentation(input);
   const offside = getMatchPassPresentation(input);
   const interceptionPoint = { x: 49, y: 51 };
-  const offsideSpot = { x: 78, y: 31 };
   const interceptedPath = retargetMatchTrajectory(intercepted.trajectory, interceptionPoint);
-  const offsidePath = retargetMatchTrajectory(offside.trajectory, offsideSpot);
 
   assert.equal(intercepted.durationMs, completed.durationMs);
   assert.equal(offside.durationMs, completed.durationMs);
   assert.deepEqual(intercepted.trajectory, completed.trajectory);
   assert.deepEqual(offside.trajectory, completed.trajectory);
   assert.deepEqual(interceptedPath[0], completed.trajectory[0]);
-  assert.deepEqual(offsidePath[0], completed.trajectory[0]);
   assert.deepEqual(interceptedPath.at(-1), interceptionPoint);
-  assert.deepEqual(offsidePath.at(-1), offsideSpot);
+  assert.deepEqual(offside.trajectory.at(-1), completed.trajectory.at(-1));
   assert.ok(completed.durationMs > 700);
 });
 
-test("offside pass flight advances time and keeps the restart ball detached", () => {
-  const longPass = getMatchPassPresentation({
-    from: { x: 18, y: 74 },
-    intendedTarget: { x: 76, y: 21 },
-    style: "long",
-    frames: 7,
-  });
+test("the offside frame advances time and keeps the restart ball detached", () => {
+  // logic.md 25.39 OF3: the frame of the touch and the whistle, not the pass flight.
+  const offsideFrame = getOffsideTouchTiming(600);
 
   assert.equal(shouldFreezeMatchClock(EMatchEvent.OFFSIDE), false);
   assert.equal(shouldFreezeMatchClock(EMatchEvent.FREE_KICK), true);
@@ -183,8 +179,11 @@ test("offside pass flight advances time and keeps the restart ball detached", ()
   assert.equal(resolveMatchPossessionCreditSide(EMatchEvent.OFFSIDE, "away", "away"), "home");
   assert.equal(resolveMatchPossessionCreditSide(EMatchEvent.PASS, "home", "home"), "home");
   assert.equal(
-    getMatchClockAdvanceSeconds(longPass.durationMs, shouldFreezeMatchClock(EMatchEvent.OFFSIDE)),
-    longPass.durationMs / 1000,
+    getMatchClockAdvanceSeconds(
+      offsideFrame.durationMs,
+      shouldFreezeMatchClock(EMatchEvent.OFFSIDE),
+    ),
+    offsideFrame.durationMs / 1000,
   );
 });
 

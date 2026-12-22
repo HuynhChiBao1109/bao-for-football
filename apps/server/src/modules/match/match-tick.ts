@@ -48,6 +48,7 @@ import {
 } from "./match-tick-restart";
 import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match-tick-action";
 import { resolvePassTick } from "./match-tick-pass";
+import { buildOffsideTouchFrame } from "./match-tick-offside";
 
 export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResult | null {
   const tick = readTickInput(input);
@@ -118,6 +119,14 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
     previousPositionState,
     nextTick: actionTick,
   });
+  if (looseBallContest?.offside) {
+    // logic.md 25.39 OF3: the offside player touches the ball; the whistle goes.
+    return buildOffsideTouchFrame(tick, {
+      ...looseBallContest.offside,
+      ball: looseBallContest.ball,
+      loose: looseBallContest.loose,
+    });
+  }
   if (looseBallContest?.winner && looseBallContest.playsFirstTime) {
     // S4 / C2: a rebound in front of goal is hit or cleared without a first
     // touch. The decision code below runs as if he already had the ball.

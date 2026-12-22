@@ -25,6 +25,7 @@ import {
   distance,
   distanceToAttackingGoal,
   normalizeRole,
+  clamp,
 } from "./match-geometry.util";
 import { consumeSkillCharge, getChargedSkill } from "./match-player.util";
 import {
@@ -397,7 +398,9 @@ export function resolveOffsideRestartTick(tick: TickClockState): MatchNextTickRe
     const freeKickSide = latestTick.possession ?? "home";
     const attackingLineup = freeKickSide === "home" ? homeLineup : awayLineup;
     const defendingLineup = freeKickSide === "home" ? awayLineup : homeLineup;
-    const spot = { x: latestTick.ball.x, y: latestTick.ball.y };
+    // logic.md 25.39 OF4: taken where the offside player touched the ball, kept
+    // off the lines.
+    const spot = { x: clamp(latestTick.ball.x, 6, 94), y: clamp(latestTick.ball.y, 6, 94) };
     const quickTaker = findNearestOutfieldPlayer(attackingLineup, spot, previousPositionState);
     const quick = shouldTakeQuickFreeKick({
       possession: freeKickSide,
@@ -576,6 +579,7 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
       focusId: taker.userPlayerId,
       pressId: freeKick.wallPlayerIds[0] ?? null,
       keeperAction: freeKick.keeperAction ?? null,
+      shot: freeKick.shot,
       forceAttachBall: freeKick.forceAttachBall,
       forceLooseBall: freeKick.forceLooseBall,
       loose: freeKick.loose,
@@ -684,6 +688,7 @@ export function resolvePenaltyTick(tick: TickClockState): MatchNextTickResult | 
       focusId: taker.userPlayerId,
       pressId: penalty.keeper.userPlayerId,
       keeperAction: penalty.keeperAction,
+      shot: penalty.shot,
       forceAttachBall: penalty.forceAttachBall,
       loose: { source: "shot", side: penaltySide },
       durationMsOverride: PENALTY_KICK_FRAME_DURATION_MS,
@@ -1162,6 +1167,7 @@ export function resolveCornerDeliveryTick(tick: TickClockState): MatchNextTickRe
       focusId: cornerDelivery.actor.userPlayerId,
       pressId: cornerDelivery.secondaryPlayerId,
       keeperAction: cornerDelivery.keeperAction,
+      shot: cornerDelivery.shot,
       forceLooseBall: cornerDelivery.forceLooseBall,
       loose: cornerDelivery.loose,
       forceAttachBall: cornerDelivery.forceAttachBall,
