@@ -368,7 +368,9 @@ export const SIM_TARGETS: SimTarget[] = [
     min: 0.75,
     max: 0.88,
   },
-  { label: "Việt vị / trận", read: (a) => a.perMatch.offsides, min: 1, max: 5 },
+  // logic.md 25.39 OF5: an offside pass the defence cuts out is an interception,
+  // not an offside. Measured after it: 0.74 a match (1.2 before), so the floor is 0.5.
+  { label: "Việt vị / trận", read: (a) => a.perMatch.offsides, min: 0.5, max: 5 },
   { label: "Phạm lỗi / trận", read: (a) => a.perMatch.fouls, min: 10, max: 25 },
   { label: "Thẻ vàng / trận", read: (a) => a.perMatch.yellowCards, min: 2, max: 5 },
   { label: "Thẻ đỏ / trận", read: (a) => a.perMatch.redCards, min: 0, max: 0.2 },

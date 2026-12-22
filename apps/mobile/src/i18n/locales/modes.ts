@@ -1,6 +1,6 @@
 /**
- * Texts of Story, Tour and PvP: `src/features/modes`, `src/hooks/useGameModes.ts`
- * and `src/components/StoryDialogue.tsx`. Keys are `modes.<key>`.
+ * Texts of Story, Tour and PvP: `src/features/modes`, `src/hooks/useGameModes.ts`,
+ * `src/components/StoryDialogue.tsx` and `src/lib/story.ts`. Keys are `modes.<key>`.
  *
  * Chapter and stage titles, dialogue, objectives, names of opponents, countries
  * and cities come from the server and are shown as they arrive: none of them is here.
@@ -181,6 +181,13 @@ export const modes = defineLocale({
   dialogueProgressA11y: { vi: 'Đoạn {index} trên {total}', en: 'Line {index} of {total}' },
   dialogueSkipA11y: { vi: 'Bỏ qua câu chuyện', en: 'Skip the story' },
   dialogueCloseA11y: { vi: 'Đóng câu chuyện', en: 'Close the story' },
+
+  /**
+   * logic.md 1.9 OB7: what the coach is called when the account has no name at all
+   * (no coach name on the team and no account name). Read only by `resolveManagerName`
+   * in lib/story.ts; never a person's name.
+   */
+  coachNameFallback: { vi: 'HLV', en: 'Coach' },
 
   // Tour: the screen.
   tourTitle: { vi: 'Du đấu', en: 'Tour' },

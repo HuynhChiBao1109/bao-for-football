@@ -113,13 +113,15 @@ test("createByClub still allows only one team per user", async () => {
 
 const {
   normalizeManagerName,
+  resolveManagerName,
+  GENERIC_MANAGER_NAME,
   MANAGER_NAME_RULE_MESSAGE,
 } = src("modules/team/team-name.util.ts");
 const { pickStarterSquad, assignStarterLineup } = src("modules/team/starter-squad.ts");
 const { STARTER_SQUAD_CONFIG, STARTER_CRESTS, STARTER_LINEUP } = src("modules/team/starter-squad.config.ts");
 
 const SQUAD_POSITIONS = STARTER_SQUAD_CONFIG.slots.flatMap((slot) => Array(slot.count).fill(slot.position));
-const { fillStoryPlaceholders, parseStory, DEFAULT_MANAGER_NAME } = src("modules/campain/story.parser.ts");
+const { fillStoryPlaceholders, parseStory } = src("modules/campain/story.parser.ts");
 
 test("OB7: manager name 2–24 characters, letters (Vietnamese) and . ' - only", () => {
   assert.equal(normalizeManagerName("  Lê   Quang Huy "), "Lê Quang Huy");
@@ -294,15 +296,221 @@ test("OB8: a missing position is filled from its fallbacks; one card per footbal
   assert.equal(picks.filter((pick) => pick.name === "P16").length, 1);
 });
 
-test("OB7: {hlv} is the manager's name in text and speakers, Huy when unset", () => {
-  assert.equal(DEFAULT_MANAGER_NAME, "Huy");
+test("OB7: the coach is the team's coach name, else the account's name, else the plain word", () => {
+  // 1. The name typed at the set-up wins over everything.
+  assert.equal(resolveManagerName({ managerName: "Lê Quang Huy", userName: "chis" }), "Lê Quang Huy");
+  assert.equal(resolveManagerName({ managerName: "  Minh ", userName: "chis" }), "Minh");
+  // 2. No coach name (a team older than the set-up screen): the account's name, as it is written.
+  for (const managerName of [null, undefined, "", "   "]) {
+    assert.equal(resolveManagerName({ managerName, userName: "chis1" }), "chis1");
+  }
+  assert.equal(resolveManagerName({ userName: " ui_review_bot " }), "ui_review_bot");
+  // 3. Neither: the plain word, in the language of the text (story.md is Vietnamese).
+  assert.deepEqual({ ...GENERIC_MANAGER_NAME }, { vi: "HLV", en: "Coach" });
+  for (const source of [{}, { managerName: null, userName: null }, { managerName: " ", userName: "" }]) {
+    assert.equal(resolveManagerName(source), "HLV");
+    assert.equal(resolveManagerName({ ...source, language: "vi" }), "HLV");
+    assert.equal(resolveManagerName({ ...source, language: "en" }), "Coach");
+  }
+  assert.equal(resolveManagerName({ language: "fr" }), "HLV", "an unknown language reads as Vietnamese");
+});
+
+test("OB7: {hlv} is filled with the coach in text and speakers; no name is invented", () => {
   assert.equal(fillStoryPlaceholders("{hlv} bật cười.", { managerName: "Lê Quang Huy" }), "Lê Quang Huy bật cười.");
-  assert.equal(fillStoryPlaceholders("Chào { HLV }!", {}), "Chào Huy!");
+  assert.equal(fillStoryPlaceholders("Chào {manager}!", { managerName: "Minh", userName: "chis1" }), "Chào Minh!");
+  assert.equal(fillStoryPlaceholders("Chào { HLV }!", { userName: "chis1" }), "Chào chis1!");
+  assert.equal(fillStoryPlaceholders("Chào { HLV }!", {}), "Chào HLV!");
+  assert.equal(fillStoryPlaceholders("Hello, {hlv}.", { language: "en" }), "Hello, Coach.");
   assert.equal(
     fillStoryPlaceholders("{doi_nha} của {hlv}", { teamName: "Sao Đỏ", managerName: "Minh" }),
     "Sao Đỏ của Minh",
   );
   assert.equal(fillStoryPlaceholders("$& {hlv}", { managerName: "A$1" }), "$& A$1");
+});
+
+// ─── OB7: the story a team is served (GameModesService.getStory) ───────────────
+
+const os = require("node:os");
+const { GameModesService } = src("modules/campain/game-modes.service.ts");
+const { resetStoryCatalogueCache } = src("modules/campain/story.catalogue.ts");
+
+const COACH_STORY = [
+  "# Chương 1: Thử",
+  "## Màn 1: Buổi đầu",
+  "```man",
+  "doi_thu: tu_sinh",
+  "```",
+  "```sao",
+  "ten: Leo Baxter",
+  "vi_tri: ST",
+  "gioi_thieu: Anh ta đã đọc hết sổ tay của {hlv}.",
+  "```",
+  "### Mở đầu",
+  "[Cảnh: Phòng họp của {doi_nha}]",
+  "{hlv} mở cửa.",
+  "**{hlv}:** Chào cả đội.",
+  "**Hannah (vui):** Chào thầy {hlv}!",
+  "### Thắng",
+  "**{hlv}:** Thắng rồi.",
+  "### Thua",
+  "{hlv} im lặng.",
+].join("\n");
+
+/** The story of one team, read through the service with a fake repository (no database). */
+async function readStoryAs({ managerName, userName }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "coach-story-"));
+  const file = path.join(dir, "story.md");
+  fs.writeFileSync(file, COACH_STORY);
+  const previous = process.env.STORY_FILE;
+  process.env.STORY_FILE = file;
+  resetStoryCatalogueCache();
+  try {
+    const service = new GameModesService({
+      findTeamById: async (id) => ({ id, userId: 42, teamName: "Sao Đỏ", managerName }),
+      getModeCampains: async () => [],
+      findPlayersByNames: async () => [],
+    });
+    const story = await service.getStory(7, { id: 42, userName, isAdmin: false });
+    return story.chapters[0].stages[0];
+  } finally {
+    if (previous === undefined) delete process.env.STORY_FILE;
+    else process.env.STORY_FILE = previous;
+    resetStoryCatalogueCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function assertCoachFilled(stage) {
+  const served = JSON.stringify(stage);
+  assert.doesNotMatch(served, /Huy/, "no invented coach name");
+  assert.doesNotMatch(served, /\{\s*(hlv|manager)\s*\}/i, "every {hlv} is filled");
+}
+
+test("OB7: the story is served with the player's own coach name, whatever the account's name", async () => {
+  const stage = await readStoryAs({ managerName: "Lê Quang Minh", userName: "chis2" });
+  assert.deepEqual(stage.introSteps.map((step) => [step.speaker ?? null, step.text]), [
+    [null, "Phòng họp của Sao Đỏ"],
+    [null, "Lê Quang Minh mở cửa."],
+    ["Lê Quang Minh", "Chào cả đội."],
+    ["Hannah", "Chào thầy Lê Quang Minh!"],
+  ]);
+  assert.equal(stage.winSteps[0].speaker, "Lê Quang Minh");
+  assert.equal(stage.loseText, "Lê Quang Minh im lặng.");
+  assert.match(stage.intro, /^\[Cảnh: Phòng họp của Sao Đỏ\]\nLê Quang Minh mở cửa\./);
+  assert.equal(stage.opponent.starCards[0].intro, "Anh ta đã đọc hết sổ tay của Lê Quang Minh.");
+  assert.doesNotMatch(JSON.stringify(stage), /chis2/, "the account's name is not used when the team has a coach name");
+  assertCoachFilled(stage);
+});
+
+test("OB7: a team without a coach name is served the account's name; with neither, the plain word", async () => {
+  for (const managerName of [null, undefined, "", "  "]) {
+    const stage = await readStoryAs({ managerName, userName: "chis1" });
+    assert.equal(stage.introSteps[1].text, "chis1 mở cửa.");
+    assert.equal(stage.introSteps[2].speaker, "chis1");
+    assert.equal(stage.introSteps[3].text, "Chào thầy chis1!");
+    assert.equal(stage.winText, "**chis1:** Thắng rồi.");
+    assert.equal(stage.opponent.starCards[0].intro, "Anh ta đã đọc hết sổ tay của chis1.");
+    assertCoachFilled(stage);
+  }
+  for (const userName of [undefined, null, "", " "]) {
+    const stage = await readStoryAs({ managerName: null, userName });
+    assert.equal(stage.introSteps[1].text, "HLV mở cửa.");
+    assert.equal(stage.introSteps[2].speaker, "HLV");
+    assert.equal(stage.loseSteps[0].text, "HLV im lặng.");
+    assertCoachFilled(stage);
+  }
+});
+
+// ─── OB7: migration 1788614400000, a coach name for the clubs that have none ───
+
+const { BackfillTeamManagerName1788614400000 } = src(
+  "database/migrations/1788614400000-BackfillTeamManagerName.ts",
+);
+
+test("backfill: a club without a coach name gets its account's name, when that name passes the rule", async () => {
+  const queries = [];
+  const unnamedClubs = [
+    { id: 7, userName: "chis" },
+    { id: 8, userName: "ui_review_bot" },
+    { id: 12, userName: "chis1" },
+    { id: 14, userName: "  Lê   Quang Minh " },
+    { id: 15, userName: "x" },
+    { id: 16, userName: null },
+  ];
+  const queryRunner = {
+    query: async (sql, params) => {
+      queries.push({ sql, params });
+      return /^\s*SELECT/i.test(sql) ? unnamedClubs : undefined;
+    },
+  };
+  const migration = new BackfillTeamManagerName1788614400000();
+  await migration.up(queryRunner);
+
+  const [select, ...updates] = queries;
+  // Only a manager's own club without a name: type USER, owned by an account that exists.
+  assert.match(select.sql, /INNER JOIN users u ON u\.id = t\.user_id/);
+  assert.match(select.sql, /t\.type = \?/);
+  assert.match(select.sql, /t\.manager_name IS NULL OR TRIM\(t\.manager_name\) = ''/);
+  assert.deepEqual(select.params, ["1"]);
+  // An account name that breaks the coach-name rule (digit, "_", one letter, none) leaves the row NULL.
+  assert.deepEqual(updates.map((query) => query.params), [
+    ["chis", 7],
+    ["Lê Quang Minh", 14],
+  ]);
+  for (const update of updates) {
+    assert.match(update.sql, /^UPDATE teams SET manager_name = \? WHERE id = \?/);
+    assert.match(update.sql, /manager_name IS NULL OR TRIM\(manager_name\) = ''/, "never replaces a name");
+  }
+
+  // down keeps every name: it runs no query at all.
+  queries.length = 0;
+  await migration.down(queryRunner);
+  assert.deepEqual(queries, []);
+});
+
+// ─── OB7 on the app: apps/mobile/src/lib/story.ts decides in the same order ────
+
+const { loadMobileModule, setMobileLanguage } = require("./helpers/mobile-module");
+
+test("client copy (apps/mobile/src/lib/story.ts): same order as the server, the plain word follows the app's language", () => {
+  const mobile = loadMobileModule("lib/story.ts");
+  assert.equal(mobile.DEFAULT_MANAGER_NAME, undefined, "the app has no default coach name");
+  const accounts = [
+    ["Lê Quang Minh", "chis2"],
+    ["  Minh ", null],
+    [null, "chis1"],
+    ["", " ui_review_bot "],
+    ["   ", "chis"],
+    [null, null],
+    [undefined, undefined],
+    [" ", ""],
+  ];
+  try {
+    for (const language of ["vi", "en"]) {
+      setMobileLanguage(language);
+      const plain = GENERIC_MANAGER_NAME[language];
+      for (const [managerName, userName] of accounts) {
+        const expected = resolveManagerName({ managerName, userName, language });
+        assert.equal(mobile.resolveManagerName(managerName, userName), expected);
+        assert.equal(mobile.ownManagerName(managerName, userName), expected === plain ? null : expected);
+      }
+      // What the screens do: the resolved name goes into the text and into the speaker.
+      const steps = [
+        { kind: "line", speaker: "{hlv}", text: "Chào cả đội {doi_nha}." },
+        { kind: "narration", text: "{ HLV } im lặng." },
+      ];
+      assert.deepEqual(mobile.fillStorySteps(steps, "Sao Đỏ", mobile.resolveManagerName("Minh", "chis")), [
+        { kind: "line", speaker: "Minh", text: "Chào cả đội Sao Đỏ." },
+        { kind: "narration", text: "Minh im lặng." },
+      ]);
+      assert.equal(mobile.fillStoryText("{hlv}", "Sao Đỏ", mobile.resolveManagerName(null, "chis1")), "chis1");
+      // A caller that passes no name at all still never shows an invented one.
+      assert.equal(mobile.fillStoryText("{hlv} / {manager}", "Sao Đỏ"), `${plain} / ${plain}`);
+      assert.equal(mobile.fillStoryText("{hlv}", null, "  "), plain);
+    }
+  } finally {
+    setMobileLanguage("vi");
+  }
 });
 
 test("story.md still parses (5 chapters × 10 stages, no errors) and {hlv} speakers resolve", () => {

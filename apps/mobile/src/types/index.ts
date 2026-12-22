@@ -187,7 +187,10 @@ export type SessionData = {
     imgUrl?: string;
     rankPoint: number;
     budget?: number;
-    /** logic.md 1.9 OB7: the manager (player's) name; story {hlv}. */
+    /**
+     * logic.md 1.9 OB7: the manager (player's) name; story {hlv}. null on a team older than
+     * the set-up screen: screens read the name through `useManagerName()`, not from here.
+     */
     managerName?: string | null;
   } | null;
 };

@@ -117,10 +117,14 @@ export function SquadScreen() {
           x: slot.x,
           y: slot.y,
           name: card ? shortName(card.name) : null,
+          // logic.md 6.6 UI6: his number on the disc, the dash while he has none.
+          number: card ? (card.shirtNumber ?? null) : undefined,
           tut: tut.length ? tut : undefined,
-          accessibilityLabel: card
-            ? t('squad.slotA11y', { position: slot.label, name: card.name })
-            : t('squad.slotEmptyA11y', { position: slot.label }),
+          accessibilityLabel: !card
+            ? t('squad.slotEmptyA11y', { position: slot.label })
+            : card.shirtNumber
+              ? t('squad.slotNumberedA11y', { position: slot.label, name: card.name, number: card.shirtNumber })
+              : t('squad.slotA11y', { position: slot.label, name: card.name }),
         };
       }),
     [editor.startingLineup, selectedSlotId, t],

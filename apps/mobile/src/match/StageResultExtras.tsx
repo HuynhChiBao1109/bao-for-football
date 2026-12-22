@@ -8,9 +8,10 @@ import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { StoryTranscript } from '@/components/StoryDialogue';
 import { skillName } from '@/enums/skill';
 import { trainingCardName } from '@/hooks/useGameModes';
+import { useManagerName } from '@/hooks/useTeam';
 import { formatMoney, useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
-import { storyPositionLabel } from '@/lib/story';
+import { fillStoryText, storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
 import type { CampaignCompletion } from '@/types';
 import { Button, GameImage, Icon, Txt } from '@/ui';
@@ -22,12 +23,14 @@ export function StageResultExtras({
   onReplayStory,
 }: {
   completion?: CampaignCompletion | null;
-  /** Fills {doi_nha} in the story steps (S11). */
+  /** Fills {doi_nha} in the story steps and text (S11). */
   teamName?: string | null;
   /** Plays the "Thắng" / "Thua" dialogue again. */
   onReplayStory?: () => void;
 }) {
   const t = useT();
+  // logic.md 1.9 OB7: the result texts arrive from the server with {hlv} still in them.
+  const managerName = useManagerName();
   if (!completion) return null;
   const checks = completion.objectiveChecks ?? [];
   const bonus = Number(completion.bonusGranted ?? 0);
@@ -60,7 +63,7 @@ export function StageResultExtras({
       ) : completion.storyText ? (
         <View style={styles.story}>
           {completion.stageTitle ? <Txt variant="title">{completion.stageTitle}</Txt> : null}
-          {completion.storyText.split(/\n{2,}/).map((paragraph, index) => (
+          {fillStoryText(completion.storyText, teamName, managerName).split(/\n{2,}/).map((paragraph, index) => (
             <Txt key={index} variant="body" tone="ash">
               {paragraph}
             </Txt>

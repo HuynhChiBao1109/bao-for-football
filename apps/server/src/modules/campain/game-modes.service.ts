@@ -256,9 +256,14 @@ export class GameModesService {
     ]);
     const playerByName = new Map(templatePlayers.map((player) => [player.name, player]));
     const issues = [...catalogue.issues, ...findMissingRewardPlayers(catalogue.chapters, playerByName)];
-    // logic.md 1.9 OB7: {hlv} is the manager's name ("Huy" when unset).
+    // logic.md 1.9 OB7: {hlv} is the coach's name; a team without one (made before
+    // the set-up asked for it) uses the account's name. The team is the user's own.
     const fill = (text: string) =>
-      fillStoryPlaceholders(text, { teamName: team.teamName, managerName: team.managerName });
+      fillStoryPlaceholders(text, {
+        teamName: team.teamName,
+        managerName: team.managerName,
+        userName: user.userName,
+      });
     const chapters: StoryChapterView[] = [];
     catalogue.chapters.forEach((chapter, index) => {
       const campain = campains.find((item) => item.chapterKey === chapter.key) ?? null;

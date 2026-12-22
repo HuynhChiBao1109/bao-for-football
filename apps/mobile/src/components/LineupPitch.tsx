@@ -10,6 +10,7 @@ import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-na
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
 import { useT } from '@/i18n';
 import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
+import { shirtNumberLabel } from '@/lib/kit';
 import { color, font } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { hapticImpact, hapticTap, Txt } from '@/ui';
@@ -22,6 +23,12 @@ export type PitchToken = {
   y: number;
   /** The player's name under the disc; null for an empty slot. */
   name: string | null;
+  /**
+   * The player's shirt number (logic.md 6.6 UI6), written at the foot of the disc.
+   * null = he has none yet: the dash is shown. Left out = no number is known here
+   * (an empty slot, a player whose card is not loaded): nothing is drawn.
+   */
+  number?: number | null;
   /** Guided-tour names of this token. */
   tut?: string | string[];
   accessibilityLabel?: string;
@@ -53,6 +60,15 @@ const TOKEN_WIDTH = 68;
 const DISC = 34;
 const PLATE_HEIGHT = 15;
 const TOKEN_HEIGHT = DISC + 2 + PLATE_HEIGHT;
+/**
+ * logic.md 6.6 UI6: the shirt number is written inside the disc, in an ink band
+ * at its foot, so it takes no room outside the token. Tokens stand as close as
+ * 50 points on a 360-point phone, and a badge on a corner of the disc would
+ * cover the name plate of the player in front.
+ */
+const NUMBER_BAND = 13;
+/** What a player without a number shows, as everywhere else. */
+const NO_NUMBER = shirtNumberLabel(null);
 
 const HOLD_MS = 190;
 const TAP_SLOP = 8;
@@ -265,6 +281,9 @@ const Token = memo(function Token(props: TokenProps) {
   );
 
   const empty = token.name === null;
+  // The dash for a player without a number; null where there is no player or no number is known.
+  const numberText = empty || token.number === undefined ? null : shirtNumberLabel(token.number);
+  const hasNumber = numberText !== null && numberText !== NO_NUMBER;
   const interactive = Boolean(props.onPress || props.onMove);
   const centerX = field.left + (token.x / 100) * field.width;
   const centerY = field.top + (token.y / 100) * field.height;
@@ -285,7 +304,9 @@ const Token = memo(function Token(props: TokenProps) {
           token.accessibilityLabel ??
           (token.name === null
             ? t('squad.tokenEmptyA11y', { position: token.label })
-            : `${token.label}: ${token.name}`)
+            : hasNumber
+              ? t('squad.tokenNumberedA11y', { position: token.label, name: token.name, number: numberText })
+              : `${token.label}: ${token.name}`)
         }
         accessibilityState={{ selected }}
         accessibilityActions={props.onPress ? [{ name: 'activate' }] : undefined}
@@ -296,10 +317,32 @@ const Token = memo(function Token(props: TokenProps) {
       >
         <View style={styles.discWrap}>
           {selected ? <View style={styles.ring} /> : null}
-          <View style={[styles.disc, empty ? styles.discEmpty : styles.discFilled]}>
-            <Txt tone={empty ? 'white' : 'ink'} numberOfLines={1} style={styles.discLabel}>
+          <View
+            style={[
+              styles.disc,
+              empty ? styles.discEmpty : styles.discFilled,
+              numberText === null ? null : styles.discNumbered,
+            ]}
+          >
+            <Txt
+              tone={empty ? 'white' : 'ink'}
+              numberOfLines={1}
+              style={[styles.discLabel, numberText === null ? null : styles.discLabelRaised]}
+            >
               {token.label}
             </Txt>
+            {numberText === null ? null : (
+              <View style={styles.numberBand}>
+                <Txt
+                  variant="figureSm"
+                  tone={hasNumber ? 'white' : 'frost'}
+                  numberOfLines={1}
+                  style={styles.numberText}
+                >
+                  {numberText}
+                </Txt>
+              </View>
+            )}
           </View>
         </View>
         <View style={[styles.plate, selected ? styles.plateSelected : null]}>
@@ -410,6 +453,22 @@ const styles = StyleSheet.create({
     borderColor: color.white,
   },
   discLabel: { fontFamily: font.figure, fontSize: 14, lineHeight: 17 },
+  // The round disc cuts the corners of the number band, as a shirt on the match pitch cuts its pattern.
+  discNumbered: { overflow: 'hidden' },
+  // The role moves up into the cyan part: the widest ones (CDM, CAM) still clear the rim.
+  discLabelRaised: { marginBottom: NUMBER_BAND - 1 },
+  numberBand: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: NUMBER_BAND,
+    alignItems: 'center',
+    backgroundColor: color.ink,
+  },
+  // The figures of the match pitch at its size on a phone (12 points), white on ink. Lifted so
+  // the widest pair (44) stays inside the curve of the rim.
+  numberText: { fontSize: 12, lineHeight: 15, marginTop: -1.5 },
   plate: {
     marginTop: 2,
     height: PLATE_HEIGHT,

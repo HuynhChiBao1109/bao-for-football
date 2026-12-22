@@ -191,7 +191,9 @@ test("on the same cross, a high players-in-box sends more runners into the box",
   const lowRatio = level(1);
   const highRatio = level(10);
   const totals = { pairs: 0, low: 0, high: 0, lowRunners: 0, highRunners: 0 };
-  for (let index = 0; index < 4 && totals.pairs < 12; index += 1) {
+  // 20 crosses: with 12 the margin hung on which crosses came first (0.42–0.58
+  // a pair over the first 12, 0.7–0.8 over all crosses of these matches).
+  for (let index = 0; index < 4 && totals.pairs < 20; index += 1) {
     const matchup = createBatchMatchup({ matches: 4, seed: 20261216 }, index);
     const timeline = replayMatch(
       createSimReplay({
@@ -202,7 +204,7 @@ test("on the same cross, a high players-in-box sends more runners into the box",
     ).timeline;
     timeline.forEach((snapshot, frame) => {
       const style = snapshot.highlight?.passStyle;
-      if ((style !== "cross" && style !== "cut_back") || frame === 0 || totals.pairs >= 12) return;
+      if ((style !== "cross" && style !== "cut_back") || frame === 0 || totals.pairs >= 20) return;
       const side = snapshot.highlight.teamSide;
       const before = timeline[frame - 1];
       const replayWith = (playersInBox) => {

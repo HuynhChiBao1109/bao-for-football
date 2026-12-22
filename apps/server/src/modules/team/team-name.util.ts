@@ -43,6 +43,32 @@ export function normalizeManagerName(value: unknown): string | null {
 }
 
 /**
+ * logic.md 1.9 OB7: the plain word for the coach, by the language of the text
+ * it goes into. The last resort of resolveManagerName, never a made-up name.
+ */
+export const GENERIC_MANAGER_NAME = Object.freeze({ vi: "HLV", en: "Coach" });
+export type ManagerNameLanguage = keyof typeof GENERIC_MANAGER_NAME;
+
+/**
+ * logic.md 1.9 OB7: the name the coach is called by. The one place on the
+ * server that decides it, in this order:
+ *   1. the coach name of the team (teams.manager_name, typed at the set-up);
+ *   2. the account's own name (users.userName): a team made before the set-up
+ *      asked for a coach name has none;
+ *   3. the plain word for the coach in `language` (story.md is Vietnamese).
+ */
+export function resolveManagerName(source: {
+  managerName?: string | null;
+  userName?: string | null;
+  language?: ManagerNameLanguage;
+}): string {
+  const own = [source.managerName, source.userName]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .find(Boolean);
+  return own || (GENERIC_MANAGER_NAME[source.language ?? "vi"] ?? GENERIC_MANAGER_NAME.vi);
+}
+
+/**
  * The name to store: the user's name when he sent one, else the club's name
  * (clients that send no name keep working). A name that breaks the rule is
  * refused, not silently replaced.

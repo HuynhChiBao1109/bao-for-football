@@ -8,7 +8,6 @@ import { useStory, useTour } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
 import { formatMoney, useT } from '@/i18n';
 import { BRAND_NAME } from '@/lib/brand';
-import { DEFAULT_MANAGER_NAME } from '@/lib/story';
 import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
 import { color, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
@@ -167,8 +166,9 @@ export function HubScreen() {
             <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
               {team.teamName}
             </Txt>
+            {/* logic.md 1.9 OB7: the coach's own name; an account with no name at all gets the plain word alone. */}
             <Txt variant="small" tone="ash" numberOfLines={1}>
-              {t('hub.coachLine', { name: team.managerName || DEFAULT_MANAGER_NAME })}
+              {team.hasManagerName ? t('hub.coachLine', { name: team.managerName }) : team.managerName}
             </Txt>
           </View>
           {/* logic.md 29.3 SE1: the way into Settings. */}

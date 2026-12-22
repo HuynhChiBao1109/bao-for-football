@@ -112,8 +112,16 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
         x: slot.x,
         y: slot.y,
         name: slot.card ? shortName(slot.card.name) : slot.playerId ? t('squad.playerFallback') : null,
+        // logic.md 6.6 UI6: the number comes with the card. A saved player whose card is not here has none to show.
+        number: slot.card ? (slot.card.shirtNumber ?? null) : undefined,
         accessibilityLabel: slot.card
-          ? `${slot.label}: ${slot.card.name}`
+          ? slot.card.shirtNumber
+            ? t('squad.tokenNumberedA11y', {
+                position: slot.label,
+                name: slot.card.name,
+                number: slot.card.shirtNumber,
+              })
+            : `${slot.label}: ${slot.card.name}`
           : slot.playerId
             ? t('squad.tokenUnknownA11y', { position: slot.label })
             : t('squad.tokenEmptyA11y', { position: slot.label }),

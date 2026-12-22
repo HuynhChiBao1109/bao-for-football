@@ -1,20 +1,43 @@
+import { t } from '../i18n';
 import type { StoryStep } from '../types';
 
 /**
- * logic.md 1.8 S11: helpers of the story dialogue (fill the user's team name,
- * the speaker badge). The server fills {doi_nha} in the story view; the match
- * result steps are filled here.
+ * logic.md 1.8 S11: helpers of the story dialogue (fill the user's team name
+ * and the coach's name, the speaker badge). The server fills {doi_nha} and
+ * {hlv} in the story view; the match result steps, the prologue and the guided
+ * tour are filled here.
  */
 
 const TEAM_PLACEHOLDER = /\{\s*(?:doi_nha|doi_nha_cua_ban|team)\s*\}/gi;
 /** logic.md 1.9 OB7: {hlv} = the manager's (player's) name. */
 const MANAGER_PLACEHOLDER = /\{\s*(?:hlv|manager)\s*\}/gi;
-/** Who {hlv} is when the team has no manager name (older accounts); same as the server. */
-export const DEFAULT_MANAGER_NAME = 'Huy';
 
+/**
+ * logic.md 1.9 OB7: the coach's own name, or null when the account has none.
+ * The coach name of the team (typed at the set-up); a team made before the
+ * set-up asked for it has none, and the account's own name stands in.
+ */
+export function ownManagerName(managerName?: string | null, userName?: string | null): string | null {
+  return managerName?.trim() || userName?.trim() || null;
+}
+
+/**
+ * logic.md 1.9 OB7: the name to write wherever the coach is named. The one
+ * place in the app that decides it: the coach's own name (above), else the
+ * plain word for a coach in the current language. Never a made-up name. Same
+ * order as the server (team-name.util.ts resolveManagerName).
+ *
+ * Screens do not call this with session data themselves: `useManagerName()`
+ * (hooks/useTeam.ts) does, and follows the language.
+ */
+export function resolveManagerName(managerName?: string | null, userName?: string | null): string {
+  return ownManagerName(managerName, userName) ?? t('modes.coachNameFallback');
+}
+
+/** `managerName` is the name to write for {hlv}: `useManagerName()`, or a name the caller owns. */
 export function fillStoryText(text: string, teamName?: string | null, managerName?: string | null) {
   const name = teamName?.trim();
-  const manager = managerName?.trim() || DEFAULT_MANAGER_NAME;
+  const manager = resolveManagerName(managerName);
   const withTeam = name ? text.replace(TEAM_PLACEHOLDER, () => name) : text;
   return withTeam.replace(MANAGER_PLACEHOLDER, () => manager);
 }
@@ -35,7 +58,7 @@ export function fillStorySteps(
   );
 }
 
-/** "Anh Luke" → "AL", "Huy" → "H": first letter of the first and the last word. */
+/** "Anh Luke" → "AL", "Kenny" → "K": first letter of the first and the last word. */
 export function speakerInitials(name: string) {
   const words = name.normalize('NFC').trim().split(/\s+/).filter(Boolean);
   if (!words.length) return '?';

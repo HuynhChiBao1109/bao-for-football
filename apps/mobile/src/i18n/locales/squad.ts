@@ -19,11 +19,20 @@ export const squad = defineLocale({
   empty: { vi: 'Trống', en: 'Empty' },
   tokenEmptyA11y: { vi: '{position}: trống', en: '{position}: empty' },
   tokenUnknownA11y: { vi: '{position}: cầu thủ', en: '{position}: player' },
+  /** A token of the pitch whose player has a shirt number (logic.md 6.6 UI6). */
+  tokenNumberedA11y: {
+    vi: '{position}: {name}, số áo {number}',
+    en: '{position}: {name}, shirt number {number}',
+  },
 
   // The squad tab (SquadScreen).
   tabLineup: { vi: 'Đội hình', en: 'Lineup' },
   tabTactics: { vi: 'Chiến thuật', en: 'Tactics' },
   slotA11y: { vi: 'Vị trí {position}: {name}', en: 'Position {position}: {name}' },
+  slotNumberedA11y: {
+    vi: 'Vị trí {position}: {name}, số áo {number}',
+    en: 'Position {position}: {name}, shirt number {number}',
+  },
   slotEmptyA11y: { vi: 'Vị trí {position}: trống', en: 'Position {position}: empty' },
   loadFailed: { vi: 'Chưa tải được đội hình', en: 'Could not load the lineup' },
   loading: { vi: 'Đang tải đội hình…', en: 'Loading the lineup…' },

@@ -17,6 +17,7 @@ import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
 import { useSession } from '@/hooks/useSession';
+import { useManagerName } from '@/hooks/useTeam';
 import { useT } from '@/i18n';
 import { resolveMedia, type ImageSource } from '@/lib/referenceImage';
 import { fillStorySteps, speakerInitials, speakerTone } from '@/lib/story';
@@ -36,7 +37,7 @@ type StoryDialogueProps = {
   steps: StoryStep[];
   title?: string | null;
   teamName?: string | null;
-  /** logic.md 1.9 OB7: {hlv}; missing = the session's manager name ("Huy" when unset). */
+  /** logic.md 1.9 OB7: {hlv}; missing = the session's coach (`useManagerName`). */
   managerName?: string | null;
   /** Label of the last tap, e.g. "Vào trận". */
   finalLabel?: string;
@@ -149,9 +150,11 @@ function useReducedMotion() {
 
 function useStoryNames(teamName?: string | null, managerName?: string | null) {
   const { data: session } = useSession();
+  // logic.md 1.9 OB7: the session's coach (team's coach name, else the account's name), never a name made up here.
+  const coach = useManagerName();
   return {
     team: teamName ?? session?.team?.teamName ?? null,
-    manager: managerName ?? session?.team?.managerName ?? null,
+    manager: managerName?.trim() || coach,
   };
 }
 

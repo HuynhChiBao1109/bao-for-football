@@ -33,14 +33,15 @@
  *     **Bà Lan:** Cậu là HLV mới?   dialogue line
  *     anything else                  narration
  *     {doi_nha}                      the user's team name (filled when shown)
- *     {hlv}                          the manager's name (teams.manager_name, "Huy" when unset),
- *                                    also in speaker names: **{hlv}:** …
+ *     {hlv}                          the coach's name (teams.manager_name; a team without one
+ *                                    uses the account's name), also in speaker names: **{hlv}:** …
  *
  * HTML comments (<!-- … -->) are ignored, so the guide can live in the file.
  */
 import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.enum";
 import { isSkillAllowedForRole } from "../match/match-skills.util";
 import { findShopItem } from "../shop/shop.catalogue";
+import { resolveManagerName, type ManagerNameLanguage } from "../team/team-name.util";
 import type { StoryCustomStar } from "./entities/generated-team.entity";
 import { isFormationLabel } from "./generated-team.util";
 import { TOUR_COUNTRIES, getTourTeamSpecs } from "./tour.config";
@@ -188,19 +189,23 @@ export function parseStoryStep(line: string): StoryStep | null {
   return { kind: "narration", text: wrapped ? wrapped[2].trim() : text };
 }
 
-/** logic.md 1.9 OB7: who {hlv} is when the team has no manager name (older accounts). */
-export const DEFAULT_MANAGER_NAME = "Huy";
-
 /**
  * S11: "{doi_nha}" (also {doi_nha_cua_ban}, {team}) → the user's team name;
- * "{hlv}" (also {manager}) → the manager's name, "Huy" when unset.
+ * "{hlv}" (also {manager}) → the coach's name. logic.md 1.9 OB7: the team's
+ * coach name, else the account's name, else the plain word of `language`
+ * (resolveManagerName decides; there is no default name).
  */
 export function fillStoryPlaceholders(
   text: string,
-  values: { teamName?: string | null; managerName?: string | null },
+  values: {
+    teamName?: string | null;
+    managerName?: string | null;
+    userName?: string | null;
+    language?: ManagerNameLanguage;
+  },
 ): string {
   const team = values.teamName?.trim();
-  const manager = values.managerName?.trim() || DEFAULT_MANAGER_NAME;
+  const manager = resolveManagerName(values);
   const withTeam = team ? text.replace(/\{\s*(doi_nha|doi_nha_cua_ban|team)\s*\}/gi, () => team) : text;
   return withTeam.replace(/\{\s*(hlv|manager)\s*\}/gi, () => manager);
 }

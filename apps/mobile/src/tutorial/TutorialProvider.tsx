@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useSession } from '@/hooks/useSession';
+import { useManagerName } from '@/hooks/useTeam';
 import { useT } from '@/i18n';
 import { identityOf } from '@/lib/squadIdentity';
 import { fillStoryText } from '@/lib/story';
@@ -109,7 +110,8 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
     if (stored) setProgressState(stored);
   }, [hasTeam, isAdmin, progress, userId]);
   const teamName = sessionData?.team?.teamName ?? null;
-  const managerName = sessionData?.team?.managerName ?? null;
+  // logic.md 1.9 OB7: {hlv} in the prologue and in the tour's lines.
+  const managerName = useManagerName();
   const daily = useDailyLoginStatus(running && Boolean(sessionData?.team));
   const { data: cards } = usePlayerCards();
   const facts = useMemo<TutorialFacts>(() => {

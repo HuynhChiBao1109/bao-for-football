@@ -609,6 +609,54 @@ test("S5–S8: a story stage is cleared by its objective, with its text and card
   }
 });
 
+test("S11 / OB7: the result steps go out with {hlv} and {doi_nha} still in them, for the app to fill", async () => {
+  // The match knows the two teams, not who is reading: no coach name is written
+  // in here (and none is invented). The app fills both from the session.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "story-"));
+  const file = path.join(dir, "story.md");
+  fs.writeFileSync(
+    file,
+    [
+      "# Chương 1: Thử",
+      "## Màn 1: Buổi đầu",
+      "```man",
+      "doi_thu: tu_sinh",
+      "```",
+      "### Thắng",
+      "**{hlv}:** {doi_nha} thắng rồi.",
+      "### Thua",
+      "{hlv} im lặng.",
+    ].join("\n"),
+  );
+  const previous = process.env.STORY_FILE;
+  process.env.STORY_FILE = file;
+  resetStoryCatalogueCache();
+  try {
+    const chapter = loadStoryCatalogue().chapters[0];
+    const stages = chapter.stages.map((stage) => ({ stageKey: `story:${stage.key}`, reward: stage.reward }));
+    const repository = fakeRepository({ mode: "story", chapterKey: chapter.key, stages });
+    const service = new MatchService(repository, {}, {}, {});
+
+    repository.setMatch(0, { homeScore: 0, awayScore: 1 });
+    const lost = await service.completeCampaignProgress(500);
+    assert.equal(lost.storyText, "{hlv} im lặng.");
+    assert.deepEqual(lost.storySteps, [{ kind: "narration", text: "{hlv} im lặng." }]);
+
+    repository.setMatch(0, { homeScore: 1, awayScore: 0 });
+    const won = await service.completeCampaignProgress(500);
+    assert.equal(won.storyText, "**{hlv}:** {doi_nha} thắng rồi.");
+    assert.equal(won.storySteps.length, 1);
+    assert.equal(won.storySteps[0].speaker, "{hlv}");
+    assert.equal(won.storySteps[0].text, "{doi_nha} thắng rồi.");
+    assert.doesNotMatch(JSON.stringify([lost, won]), /Huy/);
+  } finally {
+    if (previous === undefined) delete process.env.STORY_FILE;
+    else process.env.STORY_FILE = previous;
+    resetStoryCatalogueCache();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("rewards once: completeCampaignMatch pays money and the card only when the level rises", async () => {
   const queries = [];
   let affectedRows = 1;

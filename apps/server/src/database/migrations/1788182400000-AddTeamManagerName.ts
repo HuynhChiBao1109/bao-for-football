@@ -2,7 +2,8 @@ import { MigrationInterface, QueryRunner, TableColumn } from "typeorm";
 
 /**
  * logic.md 1.9 OB7: `teams.manager_name`, the manager (player's) name chosen
- * when the team is created; story text fills {hlv} with it ("Huy" when NULL).
+ * when the team is created; story text fills {hlv} with it (NULL: the account's
+ * name stands in, see resolveManagerName and migration 1788614400000).
  *
  * Nullable VARCHAR, no ENUM, no foreign key. Adds the column only when it is
  * missing (the dev server's synchronize may already have added it), so it is
