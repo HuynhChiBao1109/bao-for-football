@@ -90,7 +90,7 @@ export const LOKI = onboardingPlayerId('home.st');
 export const BRASK = onboardingPlayerId('away.cb');
 export const OREN = onboardingPlayerId('away.gk');
 
-/** Where everyone stands when the counter starts: Bức Tường Thép massed in our half. */
+/** Where everyone stands when the counter starts: Steel Wall massed in our half. */
 const KICK_OFF_SPOTS: Record<PlayerKey, Spot> = {
   'home.gk': { x: 50, y: 94 },
   'home.lcb': { x: 40, y: 84 },

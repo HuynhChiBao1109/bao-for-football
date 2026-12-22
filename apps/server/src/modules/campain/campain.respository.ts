@@ -4,7 +4,7 @@ import { InjectRepository } from "@nestjs/typeorm/dist/common/typeorm.decorators
 import { CampainEntity } from "./entities/campain.entity";
 import { CampainMatchEntity } from "./entities/campain-match.entity";
 import { ECampainType } from "./enum/campain-type.enum";
-import { In } from "typeorm";
+import { In, Not } from "typeorm";
 import { TeamEntity } from "../team/entities/team.entity";
 import { ETeamType } from "../team/enums/team-type.enum";
 import { ETeamFormation } from "../team/enums/team-formation.enum";
@@ -108,7 +108,8 @@ export class CampainRepository {
   /**
    * logic.md 1.7 T5: the BOT `teams` row and `generated_teams` row of a
    * generated opponent. Shared by every user; created once, updated when a
-   * story stage's spec changes. Safe when two requests race (unique key).
+   * story stage's spec changes or the team is renamed (logic.md 29.1 EN10).
+   * Safe when two requests race (unique key).
    */
   async ensureGeneratedTeam(input: {
     key: string;
@@ -161,6 +162,13 @@ export class CampainRepository {
           countryId: input.countryId,
         });
       }
+      // logic.md 29.1 EN10: a rename alone leaves the spec as it was (a tour team,
+      // a story stage without `sao` stars), so the stored name is brought in line
+      // on its own. One UPDATE that matches no row when the name is already right.
+      await this.teamRepository.update(
+        { id: existing.teamId, teamName: Not(input.name) },
+        { teamName: input.name },
+      );
       return existing;
     }
 

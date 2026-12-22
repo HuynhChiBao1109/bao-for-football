@@ -273,9 +273,20 @@ export function applyInstructionTendencies(
   }
   return {
     ...profile,
-    code: `${profile.code}+instructions`,
+    code: `${profile.code}${INSTRUCTION_PROFILE_SUFFIX}`,
     tendencies,
   };
+}
+
+const INSTRUCTION_PROFILE_SUFFIX = "+instructions";
+
+/**
+ * Whether a profile already holds instruction tendencies (it came out of
+ * applyInstructionTendencies changed). Such a profile must not be used as the
+ * base of a new order: the tendencies would stack.
+ */
+export function hasInstructionTendencies(profile: PlayerAiProfile | null | undefined): boolean {
+  return String(profile?.code ?? "").endsWith(INSTRUCTION_PROFILE_SUFFIX);
 }
 
 /**

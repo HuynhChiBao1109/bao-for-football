@@ -47,7 +47,7 @@ export type TutorialStep = {
   nextLabel?: string;
 };
 
-export const TUTORIAL_GUIDE = { name: 'Trợ lý Thu Hà', initials: 'TH' } as const;
+export const TUTORIAL_GUIDE = { name: 'Trợ lý Hannah', initials: 'TH' } as const;
 
 export const TUTORIAL_STEPS: TutorialStep[] = [
   // a. Welcome on the hub.
@@ -56,7 +56,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
     section: 'welcome',
     place: 'hub',
     kind: 'info',
-    text: 'Chào thầy {hlv}! Em là Thu Hà, trợ lý kiêm phân tích của {doi_nha}. Em dẫn thầy đi một vòng nhé.',
+    text: 'Chào thầy {hlv}! Em là Hannah, trợ lý kiêm phân tích của {doi_nha}. Em dẫn thầy đi một vòng nhé.',
   },
   {
     id: 'hub-status',

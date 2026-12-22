@@ -993,8 +993,8 @@ const { buildStoryArt, decorateStory, portraitPath, backgroundPath, resolveScene
 const ART_MANIFEST = JSON.parse(fs.readFileSync(path.resolve(root, "../../story/art/manifest.json"), "utf8"));
 
 test("S14: a line may name an emotion in brackets after the speaker", () => {
-  assert.deepEqual(splitSpeakerEmotion("Thu Hà (vui)"), { speaker: "Thu Hà", emotion: "vui" });
-  assert.deepEqual(splitSpeakerEmotion("Ông Đạt (ngạc nhiên)"), { speaker: "Ông Đạt", emotion: "ngac-nhien" });
+  assert.deepEqual(splitSpeakerEmotion("Hannah (vui)"), { speaker: "Hannah", emotion: "vui" });
+  assert.deepEqual(splitSpeakerEmotion("Ông Dalton (ngạc nhiên)"), { speaker: "Ông Dalton", emotion: "ngac-nhien" });
   assert.deepEqual(splitSpeakerEmotion("{hlv}"), { speaker: "{hlv}", emotion: null });
   assert.deepEqual(parseStoryStep("**{hlv} (lo lắng):** Em chắc rồi."), {
     kind: "line",
@@ -1003,16 +1003,25 @@ test("S14: a line may name an emotion in brackets after the speaker", () => {
     emotion: "lo-lang",
   });
   // No emotion: the step keeps its old shape.
-  assert.deepEqual(parseStoryStep("**Lực:** Ừ."), { kind: "line", speaker: "Lực", text: "Ừ." });
+  assert.deepEqual(parseStoryStep("**Luke:** Ừ."), { kind: "line", speaker: "Luke", text: "Ừ." });
 });
 
 test("S14: scene cards find their background by whole-word keywords, first match wins", () => {
   const art = buildStoryArt(ART_MANIFEST, []);
-  assert.equal(resolveScene(art, "Sân vận động thị trấn Đá Bạc – 8 giờ sáng Chủ nhật"), "san-da-bac");
+  assert.equal(resolveScene(art, "Sân vận động thị trấn Silver Rock – 8 giờ sáng Chủ nhật"), "san-da-bac");
+  assert.equal(resolveScene(art, "Sân Silver Rock – ngày tuyển quân mở"), "san-da-bac");
+  assert.equal(resolveScene(art, "Sân Silver Rock – mưa như trút"), "san-mua");
+  assert.equal(resolveScene(art, "Nhà sàn của chú Pat – đêm"), "ban-lang");
+  assert.equal(resolveScene(art, "Bãi đất cạnh suối, bản Moorland"), "ban-lang");
+  assert.equal(resolveScene(art, "Đèo White Cloud – xe khách chiều thứ Bảy"), "deo-nui");
+  assert.equal(resolveScene(art, "Bãi biển Eastport – 5 giờ sáng"), "bai-bien");
+  assert.equal(resolveScene(art, "Xe khách đêm đi Eastport – 2 giờ sáng"), "xe-dem");
+  assert.equal(resolveScene(art, "Sân Eastport Dockers – vòng 4, gió biển thổi ngang"), "san-hai-dong");
+  assert.equal(resolveScene(art, "Sân Eastmont – khán đài mới xây"), "san-dong-son");
+  // logic.md 29.1 EN11: the place names from before the rename still find their scene.
   assert.equal(resolveScene(art, "Sân Đá Bạc – mưa như trút"), "san-mua");
-  assert.equal(resolveScene(art, "Nhà sàn của chú Pản – đêm"), "ban-lang");
-  assert.equal(resolveScene(art, "Bãi biển Hải Đông – 5 giờ sáng"), "bai-bien");
-  assert.equal(resolveScene(art, "Xe khách đêm đi Hải Đông – 2 giờ sáng"), "xe-dem");
+  assert.equal(resolveScene(art, "Sân Đá Bạc – ngày tuyển quân mở"), "san-da-bac");
+  assert.equal(resolveScene(art, "Sân Cảng Hải Đông – vòng 4"), "san-hai-dong");
   assert.equal(resolveScene(art, "Nhà nghỉ cạnh trung tâm – đêm trước trận"), "phong-dem");
   assert.equal(resolveScene(art, "Một nơi không ai vẽ"), null);
 });
@@ -1026,14 +1035,17 @@ test("S14: portraits follow the speaker's names and emotion, with fallbacks", ()
     "scenes/san-da-bac.svg",
   ];
   const art = buildStoryArt(ART_MANIFEST, files);
+  assert.equal(portraitPath(art, "Hannah", "vui"), "/story-art/characters/thu-ha/vui.svg");
+  assert.equal(portraitPath(art, "Trợ lý Hannah", null), "/story-art/characters/thu-ha/binh-thuong.svg");
+  // An emotion without a file falls back to the default one.
+  assert.equal(portraitPath(art, "Hannah", "gian"), "/story-art/characters/thu-ha/binh-thuong.svg");
+  // logic.md 29.1 EN11: the old names stay as aliases of the same character.
   assert.equal(portraitPath(art, "Thu Hà", "vui"), "/story-art/characters/thu-ha/vui.svg");
   assert.equal(portraitPath(art, "Trợ lý Thu Hà", null), "/story-art/characters/thu-ha/binh-thuong.svg");
-  // An emotion without a file falls back to the default one.
-  assert.equal(portraitPath(art, "Thu Hà", "gian"), "/story-art/characters/thu-ha/binh-thuong.svg");
   // Hand-made art (.png / .webp) wins over the generated .svg.
   assert.equal(portraitPath(art, "{hlv}", null), "/story-art/characters/hlv/binh-thuong.png");
   assert.equal(portraitPath(art, "Người qua đường", null), null);
-  assert.equal(backgroundPath(art, "Sân vận động Đá Bạc – vòng 1"), "/story-art/scenes/san-da-bac.svg");
+  assert.equal(backgroundPath(art, "Sân vận động Silver Rock – vòng 1"), "/story-art/scenes/san-da-bac.svg");
   assert.equal(backgroundPath(art, "Văn phòng công ty vận tải"), null);
 });
 

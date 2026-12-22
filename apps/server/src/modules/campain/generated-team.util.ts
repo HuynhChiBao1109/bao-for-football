@@ -1,7 +1,7 @@
 /**
  * logic.md 1.7 T5 / 1.8 S4: opponents that are generated, not stored as
  * players. The same seed and spec always give the same team, so every user
- * meets the same "Đà Nẵng Hổ Biển".
+ * meets the same "Da Nang Sea Tigers".
  */
 import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.enum";

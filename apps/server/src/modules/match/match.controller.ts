@@ -19,9 +19,10 @@ export class MatchController {
     return this.matchService.startCampaignMatch(user, campainMatchId ?? legacyCampainId);
   }
 
+  /** logic.md 7.8 IA: `instructions` is the asking coach's own side only. */
   @Get(":matchId")
-  async getById(@Param("matchId") matchId: number) {
-    return this.matchService.getById(matchId);
+  async getById(@Param("matchId") matchId: number, @CurrentUser() user: AuthUser) {
+    return this.matchService.getById(matchId, user);
   }
 
   @Post(":matchId/next-tick")
@@ -64,6 +65,21 @@ export class MatchController {
     @Body() body: Record<string, unknown>,
   ) {
     return this.matchService.updateTactics(matchId, user, body);
+  }
+
+  /**
+   * logic.md 7.8 PI9: alias of an "instructions" command. Body
+   * `{ userPlayerId, instructions }` replaces every instruction of one player
+   * on the pitch from the next tick (null or {} clears them); the team's saved
+   * instructions are not changed.
+   */
+  @Patch(":matchId/instructions")
+  async updateInstructions(
+    @Param("matchId") matchId: number,
+    @CurrentUser() user: AuthUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.matchService.updateInstructions(matchId, user, body);
   }
 
   @Post(":matchId/reset")

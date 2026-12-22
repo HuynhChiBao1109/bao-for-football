@@ -1,4 +1,8 @@
 import { applyTeamTacticsToLineup, MatchRenderPlayer, MatchSnapshot } from "./match-simulation.util";
+import {
+  applyPlayerInstructionsOrder,
+  type PlayerInstructionsOrder,
+} from "./match-player-instruction.util";
 import { TeamTactics } from "../team/team-tactics";
 
 /**
@@ -27,7 +31,21 @@ export type MatchTacticsCommand = {
   id?: string;
 };
 
-export type MatchCommand = MatchTacticsCommand;
+/**
+ * logic.md 7.8 PI9: every instruction of one player on the pitch, replaced
+ * from the next tick (null clears them). Only the match changes: nothing is
+ * written to the team.
+ */
+export type MatchInstructionsCommand = {
+  type: "instructions";
+  frameId: number;
+  side: MatchCommandSide;
+  payload: PlayerInstructionsOrder;
+  /** Server id of the queued command (feedback to the coach); not read by the engine. */
+  id?: string;
+};
+
+export type MatchCommand = MatchTacticsCommand | MatchInstructionsCommand;
 
 export type MatchCommandType = MatchCommand["type"];
 
@@ -62,6 +80,7 @@ type MatchCommandTiming = {
  */
 const MATCH_COMMAND_TIMING: Record<MatchCommandType, MatchCommandTiming> = {
   tactics: { applyAt: "next_tick", isDue: () => true },
+  instructions: { applyAt: "next_tick", isDue: () => true },
 };
 
 /** plan.md 2.1: at most one command per type and side within this many frames. */
@@ -203,6 +222,8 @@ export function applyMatchCommand(lineups: MatchLineups, command: MatchCommand):
             homeLineup: lineups.homeLineup,
             awayLineup: applyTeamTacticsToLineup(lineups.awayLineup, command.payload),
           };
+    case "instructions":
+      return applyPlayerInstructionsOrder(lineups, command.side, command.payload);
     default:
       return lineups;
   }

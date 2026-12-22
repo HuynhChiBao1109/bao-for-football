@@ -49,7 +49,7 @@ export const PROLOGUE_SCRIPT = `
 Bảng tính. Hoá đơn. Những cuộc họp kéo dài tới tối.
 {hlv}, hai mươi tám tuổi, nhân viên văn phòng như bao người khác.
 Nhưng mỗi tối, khi thành phố tắt đèn, anh vẫn xem lại những trận bóng cũ và vẽ sơ đồ chiến thuật lên mặt sau tờ hoá đơn.
-**Khánh:** Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?
+**Kenny:** Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?
 {hlv} bật cười. Rồi bỗng im lặng. Tại sao lại không?
 [Cảnh: Vài tháng sau]
 Ở một thị trấn nhỏ, có một câu lạc bộ đang chờ một người dám tin vào nó: {doi_nha}.
@@ -64,14 +64,14 @@ export const CLOSING_FINAL_LABEL = 'Tạo đội của bạn';
 /** The scripted play: scoreboard, captions and the people on the pitch. */
 export const ONBOARDING_MATCH = {
   homeTeam: 'B4F',
-  awayTeam: 'Bức Tường Thép',
+  awayTeam: 'Steel Wall',
   /** Score before the last attack; the play adds one home goal. */
   homeScore: 2,
   awayScore: 2,
   clock: '90:00',
   /** One caption per beat of onboardingTimeline.ts. */
   captions: {
-    setup: 'Phút 90, tỉ số 2–2. Bức Tường Thép dồn hết lên, Isagi đoạt bóng giữa sân nhà.',
+    setup: 'Phút 90, tỉ số 2–2. Steel Wall dồn hết lên, Isagi đoạt bóng giữa sân nhà.',
     carry: 'Phản công! Isagi dẫn bóng lên.',
     eagle: 'Isagi Yoichi – Eagle Eye! Một đường chuyền xuyên qua cả hàng thủ.',
     receive: 'Loki đón bóng trong tư thế lao tới.',
@@ -87,16 +87,16 @@ export const ONBOARDING_MATCH = {
   skipLabel: 'Bỏ qua',
   /** Shirt names and numbers; ids and positions are fixed in the timeline. */
   home: {
-    gk: { name: 'Duy Khang', number: 1 },
-    lcb: { name: 'Minh Quân', number: 4 },
-    rcb: { name: 'Hải Đăng', number: 5 },
-    lb: { name: 'Tuấn Kiệt', number: 3 },
+    gk: { name: 'Dorian Kell', number: 1 },
+    lcb: { name: 'Milan Quist', number: 4 },
+    rcb: { name: 'Harlan Drew', number: 5 },
+    lb: { name: 'Teo Kessler', number: 3 },
     rb: { name: 'Tiago Marlen', number: 2 },
-    lcm: { name: 'Bảo Long', number: 6 },
-    rcm: { name: 'Gia Huy', number: 8 },
+    lcm: { name: 'Benji Lorne', number: 6 },
+    rcm: { name: 'Gael Hollis', number: 8 },
     cam: { name: 'Isagi Yoichi', number: 10 },
     lw: { name: 'Caio Venturim', number: 7 },
-    rw: { name: 'Quốc Anh', number: 17 },
+    rw: { name: 'Quade Arden', number: 17 },
     st: { name: 'Loki', number: 9 },
   },
   away: {
@@ -136,7 +136,7 @@ export function parseScriptLine(line: string): StoryStep | null {
   if (scene) return { kind: 'scene', text: scene[1] };
   const dialogue = /^\*\*\s*([^*]+?)\s*(?::\s*\*\*|\*\*\s*:)\s*(.*)$/u.exec(text);
   if (dialogue && dialogue[1].trim()) {
-    // logic.md 1.8 S14: "**Khánh (cười):** …" names an emotion; the speaker is "Khánh".
+    // logic.md 1.8 S14: "**Kenny (cười):** …" names an emotion; the speaker is "Kenny".
     const named = /^(.*?)\s*\(\s*([^()]*?)\s*\)$/u.exec(dialogue[1].trim());
     const speaker = named && named[1].trim() ? named[1].trim() : dialogue[1].trim();
     const emotion = named && named[1].trim() ? emotionId(named[2]) : null;

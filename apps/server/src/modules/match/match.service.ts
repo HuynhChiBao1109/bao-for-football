@@ -83,6 +83,18 @@ import {
   normalizeTeamTactics,
   type TeamTacticsInput,
 } from "../team/team-tactics";
+import {
+  getActiveInstructions,
+  normalizeStoredTeamInstructions,
+  validatePlayerInstructions,
+  validateTeamInstructions,
+  type TeamPlayerInstructions,
+} from "../team/player-instructions";
+import {
+  hasInstructionTendencies,
+  readLineupInstructions,
+  type ResolvedPlayerInstructions,
+} from "./match-player-instruction.util";
 
 type MatchStartPayload = {
   matchId: string;
@@ -120,9 +132,33 @@ type MatchRuntimeState = {
    * memory. Missing in caches written before the queue existed.
    */
   commandQueue?: MatchCommandQueue;
+  /**
+   * logic.md 7.8 IA: each side's instructions as its coach reads them (a man
+   * order with the opponent it was resolved to), from kick-off and after every
+   * applied `instructions` command. Read by GET /matches/:id and by the checks
+   * of a new command; the engine never reads it. Missing in caches written
+   * before it existed: the lineups are read instead.
+   */
+  playerInstructions?: MatchInstructionView;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
+
+type MatchInstructionView = Record<MatchCommandSide, Record<string, ResolvedPlayerInstructions>>;
+
+/** A command's type and payload in engine form, before it gets its side and id. */
+type MatchCommandBody =
+  | Pick<Extract<QueuedMatchCommand, { type: "tactics" }>, "type" | "payload">
+  | Pick<Extract<QueuedMatchCommand, { type: "instructions" }>, "type" | "payload">;
+
+/** logic.md 7.8 PI9 / PI10: why an `instructions` command is refused (shown to the coach). */
+export const MATCH_INSTRUCTION_MESSAGES = Object.freeze({
+  malformed: "Lệnh chỉ đạo cá nhân không hợp lệ: cần userPlayerId và instructions.",
+  missingPlayer: "Lệnh chỉ đạo cá nhân thiếu mã cầu thủ (userPlayerId).",
+  missingInstructions: "Lệnh chỉ đạo cá nhân thiếu instructions (gửi null để xoá chỉ đạo).",
+  notOnPitch: "Cầu thủ này không có trên sân của đội bạn.",
+  baseProfileLost: "Chưa đổi lại được chỉ đạo của cầu thủ này trong trận ở phiên bản hiện tại.",
+});
 
 type MatchTickOptions = {
   emitSocket?: boolean;
@@ -374,11 +410,18 @@ export class MatchService implements IMatchService {
     };
   }
 
-  async getById(matchId: number): Promise<MatchEntity> {
+  /**
+   * `user`: who asks. logic.md 7.8 IA: the answer carries `instructions`, the
+   * instructions of the side that user coaches with each man order's resolved
+   * target (`{}` for anyone else), and never the other team's stored ones.
+   */
+  async getById(matchId: number, user?: AuthUser | null): Promise<MatchEntity> {
     const match = await this.repository.findMatchById(matchId);
     if (!match) {
       throw new NotFoundException("Match not found");
     }
+    const coachedSide = this.getCoachedSide(match, user);
+    this.hideOtherTeamsInstructions(match, coachedSide);
 
     const runtimeState = await this.readRuntimeState(matchId);
     const persistedRunId = (match.latestSnapshot as MatchSnapshot | null)?.simulationRunId;
@@ -401,13 +444,75 @@ export class MatchService implements IMatchService {
         // Only the latest frame is kept; the web client reads latestSnapshot.
         timeline: latestSnapshot ? [latestSnapshot] : [],
         latestSnapshot,
+        instructions: coachedSide ? this.getSideInstructions(runtimeState, coachedSide) : {},
       });
     }
 
+    const storedLineup = coachedSide === "home" ? match.homeLineup : match.awayLineup;
     return Object.assign(match, {
       simulationRunId: persistedRunId,
       latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
+      instructions: coachedSide
+        ? readLineupInstructions(storedLineup as unknown as MatchRenderPlayer[])
+        : {},
     });
+  }
+
+  /** The side of the match this user coaches, if any. */
+  private getCoachedSide(
+    match: Pick<MatchEntity, "homeTeam" | "awayTeam">,
+    user?: AuthUser | null,
+  ): MatchCommandSide | null {
+    if (!user) return null;
+    const coaches = (team?: TeamEntity | null) =>
+      Boolean(team) && String(team.userId ?? "") === String(user.id);
+    return coaches(match.homeTeam) ? "home" : coaches(match.awayTeam) ? "away" : null;
+  }
+
+  /** logic.md 7.8 IA: a coach never reads the stored instructions of a team that is not his. */
+  private hideOtherTeamsInstructions(match: MatchEntity, coachedSide: MatchCommandSide | null) {
+    if (match.homeTeam && coachedSide !== "home") {
+      match.homeTeam = Object.assign(new TeamEntity(), match.homeTeam, { playerInstructions: undefined });
+    }
+    if (match.awayTeam && coachedSide !== "away") {
+      match.awayTeam = Object.assign(new TeamEntity(), match.awayTeam, { playerInstructions: undefined });
+    }
+  }
+
+  /** logic.md 7.8 IA: one side's instructions as its coach reads them. */
+  private getSideInstructions(
+    state: MatchRuntimeState,
+    side: MatchCommandSide,
+  ): Record<string, ResolvedPlayerInstructions> {
+    if (state.playerInstructions) return state.playerInstructions[side] ?? {};
+    const lineups = this.getRuntimeLineups(state);
+    return readLineupInstructions(side === "home" ? lineups.homeLineup : lineups.awayLineup);
+  }
+
+  /** The view after the commands of one frame: each commanded player as the lineups now have him. */
+  private trackAppliedInstructions(
+    state: MatchRuntimeState,
+    commands: readonly MatchCommand[],
+    lineups: { homeLineup: MatchRenderPlayer[]; awayLineup: MatchRenderPlayer[] },
+  ): MatchInstructionView | undefined {
+    if (!commands.some((command) => command.type === "instructions")) {
+      return state.playerInstructions;
+    }
+    const view: MatchInstructionView = {
+      home: { ...this.getSideInstructions(state, "home") },
+      away: { ...this.getSideInstructions(state, "away") },
+    };
+    for (const command of commands) {
+      if (command.type !== "instructions") continue;
+      const key = String(command.payload.userPlayerId);
+      const lineup = command.side === "home" ? lineups.homeLineup : lineups.awayLineup;
+      const entry = readLineupInstructions(
+        lineup.filter((player) => String(player.userPlayerId) === key),
+      )[key];
+      if (entry) view[command.side][key] = entry;
+      else delete view[command.side][key];
+    }
+    return view;
   }
 
   async getNextTick(matchId: number, options: MatchTickOptions = {}) {
@@ -435,6 +540,7 @@ export class MatchService implements IMatchService {
       (current, command) => applyMatchCommand(current, command),
       this.getRuntimeLineups(runtimeState),
     );
+    const playerInstructions = this.trackAppliedInstructions(runtimeState, appliedCommands, lineups);
     const nextTick = generateNextMatchTick({
       previousTicks: buildEngineHistory(runtimeState.history, runtimeState.latestSnapshot),
       homeLineup: lineups.homeLineup,
@@ -465,6 +571,7 @@ export class MatchService implements IMatchService {
       latestSnapshot: nextTick.snapshot,
       history: appendMatchHistory(runtimeState.history, nextTick.snapshot),
       commandQueue,
+      ...(playerInstructions ? { playerInstructions } : {}),
     };
 
     // Applied commands join the replay log (Redis, and the database as before).
@@ -781,9 +888,9 @@ export class MatchService implements IMatchService {
     if (!isMatchCommandType(type)) {
       throw reject({ reason: "unsupported_type", message: `Unsupported command type: ${String(type)}` });
     }
-    const payload = this.normalizeCommandPayload(type, input.payload, ownedTeam);
-    if (!payload) {
-      throw reject({ reason: "invalid_payload", message: `Invalid ${type} command payload` });
+    const normalized = this.normalizeCommand(type, input.payload, ownedTeam);
+    if ("message" in normalized) {
+      throw reject({ reason: "invalid_payload", message: normalized.message });
     }
     const side: MatchCommandSide =
       Number(ownedTeam.id) === Number(match.homeTeamId) ? "home" : "away";
@@ -799,9 +906,14 @@ export class MatchService implements IMatchService {
         });
       }
 
+      const refusal = this.checkCommandAgainstMatch(normalized.command, side, runtimeState);
+      if (refusal) {
+        throw reject({ reason: "invalid_payload", message: refusal });
+      }
+
       const result = enqueueMatchCommand(
         runtimeState.commandQueue,
-        { id: randomUUID(), type, side, payload },
+        { ...normalized.command, id: randomUUID(), side },
         getNextFrameId(runtimeState.latestSnapshot),
       );
       if (result.ok === false) {
@@ -847,19 +959,88 @@ export class MatchService implements IMatchService {
     };
   }
 
-  /** The command's payload in engine form, or null when it cannot be used. */
-  private normalizeCommandPayload(
+  /**
+   * PATCH /matches/:id/instructions: an `instructions` command (logic.md 7.8
+   * PI9). Body `{ userPlayerId, instructions }`; only the match changes.
+   */
+  async updateInstructions(matchId: number, user: AuthUser, input: unknown) {
+    return this.submitCommand(matchId, user, { type: "instructions", payload: input });
+  }
+
+  /** The command in engine form, or the reason its payload cannot be used. */
+  private normalizeCommand(
     type: MatchCommandType,
     payload: unknown,
     ownedTeam: TeamEntity,
-  ): QueuedMatchCommand["payload"] | null {
+  ): { command: MatchCommandBody } | { message: string } {
     const isObject = Boolean(payload) && typeof payload === "object" && !Array.isArray(payload);
     switch (type) {
       case "tactics":
-        return isObject ? normalizeTeamTactics(payload as TeamTacticsInput, ownedTeam) : null;
+        return isObject
+          ? { command: { type, payload: normalizeTeamTactics(payload as TeamTacticsInput, ownedTeam) } }
+          : { message: `Invalid ${type} command payload` };
+      case "instructions": {
+        // logic.md 7.8 PI10: refused with the reason, never fixed silently.
+        if (!isObject) return { message: MATCH_INSTRUCTION_MESSAGES.malformed };
+        const body = payload as Record<string, unknown>;
+        const userPlayerId = Number(body.userPlayerId);
+        if (!Number.isInteger(userPlayerId) || userPlayerId <= 0) {
+          return { message: MATCH_INSTRUCTION_MESSAGES.missingPlayer };
+        }
+        if (body.instructions === undefined) {
+          return { message: MATCH_INSTRUCTION_MESSAGES.missingInstructions };
+        }
+        const checked = validatePlayerInstructions(body.instructions);
+        if (checked.ok === false) return { message: checked.message };
+        return { command: { type, payload: { userPlayerId, instructions: checked.instructions } } };
+      }
       default:
-        return null;
+        return { message: `Invalid ${String(type)} command payload` };
     }
+  }
+
+  /**
+   * What only the running match can tell about a command: the reason to refuse
+   * it, or null. logic.md 7.8 PI9 / PI10: an `instructions` command needs its
+   * player on the pitch for that side, and the side's orders with his new ones
+   * must keep the team limits (4 man orders, 2 markers per target).
+   */
+  private checkCommandAgainstMatch(
+    command: MatchCommandBody,
+    side: MatchCommandSide,
+    state: MatchRuntimeState,
+  ): string | null {
+    if (command.type !== "instructions") return null;
+    const lineups = this.getRuntimeLineups(state);
+    const onPitch = (side === "home" ? lineups.homeLineup : lineups.awayLineup).filter(
+      (item) => item.card !== "red",
+    );
+    const player = onPitch.find(
+      (item) => Number(item.userPlayerId) === command.payload.userPlayerId,
+    );
+    if (!player) return MATCH_INSTRUCTION_MESSAGES.notOnPitch;
+
+    // An order recomputes his profile from the one he had before any
+    // instruction (aiProfileBase). The engine does not carry that field from
+    // frame to frame yet, so once it is gone a profile that already holds
+    // instruction tendencies cannot be recomputed: refuse instead of stacking.
+    if (!player.aiProfileBase && hasInstructionTendencies(player.aiProfile)) {
+      return MATCH_INSTRUCTION_MESSAGES.baseProfileLost;
+    }
+
+    const current = this.getSideInstructions(state, side);
+    const orders: TeamPlayerInstructions = {};
+    for (const mate of onPitch) {
+      if (mate === player) continue;
+      const { markTargetId: _resolved, ...own } = current[String(mate.userPlayerId)] ?? {};
+      if (Object.keys(own).length) orders[String(mate.userPlayerId)] = own;
+    }
+    const active = getActiveInstructions(command.payload.instructions, player.role);
+    if (active) orders[String(player.userPlayerId)] = active;
+    const checked = validateTeamInstructions(orders, {
+      startingUserPlayerIds: onPitch.map((item) => item.userPlayerId),
+    });
+    return checked.ok === false ? checked.message : null;
   }
 
   /** Side effects of an accepted command outside the match (none for most types). */
@@ -1183,6 +1364,11 @@ export class MatchService implements IMatchService {
       ),
       simulationSeed,
       commandQueue: createMatchCommandQueue(),
+      // logic.md 7.8 IA: what the kick-off lineups carry.
+      playerInstructions: {
+        home: readLineupInstructions((match.homeLineup ?? []) as unknown as MatchRenderPlayer[]),
+        away: readLineupInstructions((match.awayLineup ?? []) as unknown as MatchRenderPlayer[]),
+      },
     };
     // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
     // (The database keeps latestSnapshot but not the timeline, so check both.)
@@ -1541,6 +1727,8 @@ export class MatchService implements IMatchService {
         freeKicks: homeTeam.freeKicks,
         // logic.md 7.7 PS1: null = no style (plays as before).
         playStyle: homeTeam.playStyle ?? null,
+        // logic.md 7.8 PI8: null = no instructions (everyone plays as before).
+        playerInstructions: this.readTeamInstructions(homeTeam),
         players: homePlayers,
       },
       {
@@ -1560,9 +1748,17 @@ export class MatchService implements IMatchService {
         corners: awayTeam.corners,
         freeKicks: awayTeam.freeKicks,
         playStyle: awayTeam.playStyle ?? null,
+        playerInstructions: this.readTeamInstructions(awayTeam),
         players: awayPlayers,
       },
     );
+  }
+
+  /** logic.md 7.8 PI8: the team's stored instructions as a clean map, or null when it has none. */
+  private readTeamInstructions(team: TeamEntity): TeamPlayerInstructions | null {
+    if (!team.playerInstructions) return null;
+    const instructions = normalizeStoredTeamInstructions(team.playerInstructions);
+    return Object.keys(instructions).length ? instructions : null;
   }
 
   /**

@@ -140,8 +140,12 @@
     },
     {
       "id": "thu-ha",
-      "label": "Mai Thu Hà – phân tích số liệu",
+      "label": "Hannah May – phân tích số liệu",
       "names": [
+        "Hannah",
+        "Hannah May",
+        "Trợ lý Hannah",
+        "Assistant Hannah",
         "Thu Hà",
         "Hà",
         "Trợ lý Thu Hà"
@@ -181,8 +185,13 @@
     },
     {
       "id": "ong-dat",
-      "label": "Ông Trịnh Văn Đạt – chủ tịch CLB",
+      "label": "Ông Trevor Dalton – chủ tịch CLB",
       "names": [
+        "Ông Dalton",
+        "Dalton",
+        "Chú Dalton",
+        "Mr. Dalton",
+        "Trevor Dalton",
         "Ông Đạt",
         "Đạt",
         "Chú Đạt"
@@ -220,8 +229,13 @@
     },
     {
       "id": "thay-cuong",
-      "label": "Thầy Quách Văn Cường – HLV trưởng cũ",
+      "label": "Thầy Conrad Quaid – HLV trưởng cũ",
       "names": [
+        "Thầy Conrad",
+        "Conrad",
+        "Ông Conrad",
+        "Coach Conrad",
+        "Conrad Quaid",
         "Thầy Cường",
         "Cường",
         "Ông Cường"
@@ -260,8 +274,11 @@
     },
     {
       "id": "luc",
-      "label": "Phan Văn Lực – đội trưởng",
+      "label": "Luke Farrell – đội trưởng",
       "names": [
+        "Luke",
+        "Anh Luke",
+        "Luke Farrell",
         "Lực",
         "Anh Lực",
         "Phan Văn Lực"
@@ -299,8 +316,10 @@
     },
     {
       "id": "khanh",
-      "label": "Trần Quốc Khánh – bạn đồng nghiệp cũ",
+      "label": "Kenny Travers – bạn đồng nghiệp cũ",
       "names": [
+        "Kenny",
+        "Kenny Travers",
         "Khánh"
       ],
       "tone": "#34c77b",
@@ -335,8 +354,11 @@
     },
     {
       "id": "chi-ngan",
-      "label": "Chị Ngân – trưởng phòng cũ",
+      "label": "Chị Nora – trưởng phòng cũ",
       "names": [
+        "Chị Nora",
+        "Nora",
+        "Cô Nora",
         "Chị Ngân",
         "Ngân"
       ],
@@ -372,8 +394,11 @@
     },
     {
       "id": "thay-si",
-      "label": "Thầy Sĩ – thầy dạy khoá huấn luyện",
+      "label": "Thầy Silas – thầy dạy khoá huấn luyện",
       "names": [
+        "Thầy Silas",
+        "Silas",
+        "Coach Silas",
         "Thầy Sĩ",
         "Sĩ"
       ],
@@ -410,8 +435,11 @@
     },
     {
       "id": "ong-binh",
-      "label": "Ông Bính – thủ quỹ CLB",
+      "label": "Ông Bennett – thủ quỹ CLB",
       "names": [
+        "Ông Bennett",
+        "Bennett",
+        "Mr. Bennett",
         "Ông Bính",
         "Bính"
       ],
@@ -447,8 +475,10 @@
     },
     {
       "id": "chu-thin",
-      "label": "Chú Thìn – phó chủ tịch, chủ quán karaoke",
+      "label": "Chú Tony – phó chủ tịch, chủ quán karaoke",
       "names": [
+        "Chú Tony",
+        "Tony",
         "Chú Thìn",
         "Thìn"
       ],
@@ -484,8 +514,10 @@
     },
     {
       "id": "son",
-      "label": "Lò Văn Sơn – tiền đạo cánh phải",
+      "label": "Sonny Lowe – tiền đạo cánh phải",
       "names": [
+        "Sonny",
+        "Sonny Lowe",
         "Sơn"
       ],
       "tone": "#34c77b",
@@ -557,8 +589,12 @@
     },
     {
       "id": "la-tuan",
-      "label": "Lã Tuấn – chủ tịch Hoàng Gia Đông Sơn",
+      "label": "Tristan Lang – chủ tịch Eastmont Royals",
       "names": [
+        "Tristan Lang",
+        "Tristan",
+        "Anh Tristan",
+        "Mr. Lang",
         "Lã Tuấn",
         "Tuấn"
       ],
@@ -596,7 +632,8 @@
       "id": "me",
       "label": "Mẹ của {hlv}",
       "names": [
-        "Mẹ"
+        "Mẹ",
+        "Mom"
       ],
       "tone": "#ff3b4e",
       "look": {
@@ -632,7 +669,10 @@
       "id": "bo",
       "label": "Bố của {hlv}",
       "names": [
-        "Bố"
+        "Bố",
+        "Dad",
+        "Ông Henry",
+        "Henry"
       ],
       "tone": "#a3999a",
       "look": {
@@ -666,8 +706,9 @@
     },
     {
       "id": "khiem",
-      "label": "Khiêm – bạn cùng khoá huấn luyện",
+      "label": "Kieran – bạn cùng khoá huấn luyện",
       "names": [
+        "Kieran",
         "Khiêm"
       ],
       "tone": "#f4f4f2",
@@ -700,8 +741,10 @@
     },
     {
       "id": "quy",
-      "label": "Nông Minh Quý – tiền vệ, thợ sửa xe",
+      "label": "Quinn Nolan – tiền vệ, thợ sửa xe",
       "names": [
+        "Quinn",
+        "Quinn Nolan",
         "Quý"
       ],
       "tone": "#ff3b4e",
@@ -736,8 +779,10 @@
     },
     {
       "id": "tung",
-      "label": "Đỗ Văn Tùng – thủ môn",
+      "label": "Tucker Dodd – thủ môn",
       "names": [
+        "Tucker",
+        "Tucker Dodd",
         "Tùng"
       ],
       "tone": "#34c77b",
@@ -770,8 +815,10 @@
     },
     {
       "id": "chi-hoa",
-      "label": "Chị Hoa – vợ Lực, bán bánh đa trộn",
+      "label": "Chị Flora – vợ Luke, bán bánh đa trộn",
       "names": [
+        "Chị Flora",
+        "Flora",
         "Chị Hoa",
         "Hoa"
       ],
@@ -805,8 +852,11 @@
     },
     {
       "id": "chu-pan",
-      "label": "Chú Pản – chú của Sơn",
+      "label": "Chú Pat – chú của Sonny",
       "names": [
+        "Chú Pat",
+        "Pat",
+        "Uncle Pat",
         "Chú Pản",
         "Pản"
       ],
@@ -979,7 +1029,7 @@
     },
     {
       "id": "nha-bo-me",
-      "label": "Nhà bố mẹ ở Đá Bạc",
+      "label": "Nhà bố mẹ ở Silver Rock",
       "keywords": [
         "nha bo me",
         "phong khach",
@@ -1007,7 +1057,7 @@
     },
     {
       "id": "tap-hoa",
-      "label": "Tạp hoá nhà Hà, ban đêm",
+      "label": "Tạp hoá nhà Hannah, ban đêm",
       "keywords": [
         "tap hoa"
       ],
@@ -1024,22 +1074,24 @@
     },
     {
       "id": "deo-nui",
-      "label": "Đèo Mây Trắng",
+      "label": "Đèo White Cloud",
       "keywords": [
         "deo may trang",
         "deo nui",
-        "con deo"
+        "con deo",
+        "deo white cloud"
       ],
       "description": "Winding mountain pass seen in wide view: switchback road, a small coach bus, layered misty green-blue peaks, low clouds."
     },
     {
       "id": "ban-lang",
-      "label": "Bãi đất cạnh suối, bản Mường Lạn",
+      "label": "Bãi đất cạnh suối, bản Moorland",
       "keywords": [
         "muong lan",
         "ban lang",
         "canh suoi",
-        "nha san"
+        "nha san",
+        "moorland"
       ],
       "description": "Mountain village field beside a stream: bamboo goalposts, stilt houses with thatch roofs, terraced rice fields, festival flags on bamboo poles, afternoon sun."
     },
@@ -1054,7 +1106,7 @@
     },
     {
       "id": "bai-bien",
-      "label": "Bãi biển Hải Đông lúc bình minh",
+      "label": "Bãi biển Eastport lúc bình minh",
       "keywords": [
         "bai bien"
       ],
@@ -1062,24 +1114,27 @@
     },
     {
       "id": "san-hai-dong",
-      "label": "Sân Cảng Hải Đông",
+      "label": "Sân Eastport Dockers",
       "keywords": [
         "san cang hai dong",
-        "cang hai dong"
+        "cang hai dong",
+        "san eastport dockers",
+        "eastport dockers"
       ],
       "description": "Port town stadium on a windy day: low concrete stand, flags whipping sideways, harbour cranes and container stacks behind, grey-blue sea and sky."
     },
     {
       "id": "san-dong-son",
-      "label": "Sân Hoàng Gia Đông Sơn",
+      "label": "Sân Eastmont Royals",
       "keywords": [
-        "dong son"
+        "dong son",
+        "eastmont"
       ],
       "description": "Brand-new small stadium: freshly painted concrete stands with numbered plastic seats, an electronic scoreboard, modern floodlights, a real-estate billboard silhouette across the road."
     },
     {
       "id": "san-mua",
-      "label": "Sân Đá Bạc dưới mưa",
+      "label": "Sân Silver Rock dưới mưa",
       "keywords": [
         "mua nhu trut",
         "duoi mua",
@@ -1090,7 +1145,7 @@
     },
     {
       "id": "san-noi-bo",
-      "label": "Sân Đá Bạc, chiều trận nội bộ",
+      "label": "Sân Silver Rock, chiều trận nội bộ",
       "keywords": [
         "noi bo"
       ],
@@ -1098,7 +1153,7 @@
     },
     {
       "id": "san-dem",
-      "label": "Sân Đá Bạc ban đêm",
+      "label": "Sân Silver Rock ban đêm",
       "keywords": [
         "san+dem",
         "khan dai+dem"
@@ -1107,18 +1162,19 @@
     },
     {
       "id": "san-da-bac",
-      "label": "Sân vận động thị trấn Đá Bạc",
+      "label": "Sân vận động thị trấn Silver Rock",
       "keywords": [
         "san van dong",
         "san da bac",
         "san tap",
-        "san nha"
+        "san nha",
+        "san silver rock"
       ],
       "description": "Small town stadium by day: a wooden stand on one side, a grass field for cows on the other, a horn loudspeaker on an electric pole, rusty goalposts, patchy pitch, limestone karst hills behind."
     },
     {
       "id": "thi-tran",
-      "label": "Thị trấn Đá Bạc",
+      "label": "Thị trấn Silver Rock",
       "keywords": [
         "pho thi tran",
         "cho thi tran",

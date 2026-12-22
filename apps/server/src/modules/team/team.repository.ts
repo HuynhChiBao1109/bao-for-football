@@ -90,6 +90,7 @@ export class TeamRepository {
         | "passRatio"
         | "shotRatio"
         | "pressure"
+        | "playerInstructions"
         | keyof TeamTactics
       >
     >,
@@ -126,6 +127,26 @@ export class TeamRepository {
       );
       await manager.save(TeamFormationEntity, rows);
     });
+  }
+
+  /** logic.md 7.8 PI8: every player the user owns; instructions of anyone else are dropped on save. */
+  async getUserPlayerIds(userId: number): Promise<number[]> {
+    const players = await this.userPlayerRepository.find({
+      where: { userId },
+      select: { id: true },
+      order: { id: "ASC" },
+    });
+    return players.map((player) => Number(player.id));
+  }
+
+  /** logic.md 7.8 PI10: the players of the stored starting XI. */
+  async getLineupUserPlayerIds(teamId: number): Promise<number[]> {
+    const slots = await this.teamFormationRepository.find({
+      where: { teamId },
+      select: { id: true, userPlayerId: true },
+      order: { id: "ASC" },
+    });
+    return slots.map((slot) => Number(slot.userPlayerId));
   }
 
   /** logic.md 6.6 KT4: the checked kits of a team. */

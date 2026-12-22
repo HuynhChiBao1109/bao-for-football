@@ -1,7 +1,8 @@
 /**
  * logic.md 1.7: the friendly tour. Countries in order (T1), opponent strength
  * (T4) and rewards (T6). Names are invented combinations of common given and
- * family names; they are not meant to be any real player.
+ * family names; they are not meant to be any real player. Cities and names are
+ * written in international spelling without diacritics (logic.md 29 EN8).
  */
 
 export type TourCountryConfig = {
@@ -9,11 +10,13 @@ export type TourCountryConfig = {
   slug: string;
   /** Vietnamese label shown when the countries row has no translation. */
   label: string;
+  /** English country name, used in team names ("Vietnam All-Stars", logic.md 29 EN8). */
+  englishName: string;
   teamCount: number;
   cities: string[];
   givenNames: string[];
   familyNames: string[];
-  /** Vietnamese name order (family name first). */
+  /** East Asian name order (family name first). */
   familyFirst?: boolean;
 };
 
@@ -21,18 +24,20 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "vietnam",
     label: "Việt Nam",
+    englishName: "Vietnam",
     teamCount: 5,
-    cities: ["Hà Nội", "Hải Phòng", "Đà Nẵng", "Huế", "Nha Trang", "Cần Thơ", "Quy Nhơn", "Đà Lạt"],
+    cities: ["Hanoi", "Haiphong", "Da Nang", "Hue", "Nha Trang", "Can Tho", "Quy Nhon", "Da Lat"],
     givenNames: [
-      "Minh Khoa", "Gia Bảo", "Đức Thịnh", "Hải Đăng", "Bảo Long", "Nhật Minh", "Trung Kiên",
-      "Khánh Duy", "Phúc An", "Thiện Nhân", "Quốc Bảo", "Tuấn Kiệt", "Hoàng Phúc", "Anh Khôi",
+      "Minh Khoa", "Gia Bao", "Duc Thinh", "Hai Dang", "Bao Long", "Nhat Minh", "Trung Kien",
+      "Khanh Duy", "Phuc An", "Thien Nhan", "Quoc Bao", "Tuan Kiet", "Hoang Phuc", "Anh Khoi",
     ],
-    familyNames: ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Phan", "Vũ", "Đặng", "Bùi", "Đỗ", "Ngô"],
+    familyNames: ["Nguyen", "Tran", "Le", "Pham", "Hoang", "Phan", "Vu", "Dang", "Bui", "Do", "Ngo"],
     familyFirst: true,
   },
   {
     slug: "thailand",
     label: "Thái Lan",
+    englishName: "Thailand",
     teamCount: 6,
     cities: ["Bangkok", "Chiang Mai", "Phuket", "Khon Kaen", "Pattaya", "Udon Thani", "Hat Yai"],
     givenNames: [
@@ -44,6 +49,7 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "japan",
     label: "Nhật Bản",
+    englishName: "Japan",
     teamCount: 6,
     cities: ["Osaka", "Nagoya", "Sapporo", "Fukuoka", "Sendai", "Kobe", "Hiroshima", "Niigata"],
     givenNames: [
@@ -58,6 +64,7 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "south-korea",
     label: "Hàn Quốc",
+    englishName: "South Korea",
     teamCount: 7,
     cities: ["Busan", "Incheon", "Daegu", "Gwangju", "Daejeon", "Ulsan", "Suwon", "Jeonju"],
     givenNames: [
@@ -70,6 +77,7 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "netherlands",
     label: "Hà Lan",
+    englishName: "Netherlands",
     teamCount: 8,
     cities: ["Utrecht", "Groningen", "Breda", "Leiden", "Zwolle", "Arnhem", "Tilburg", "Haarlem"],
     givenNames: [
@@ -80,11 +88,12 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "portugal",
     label: "Bồ Đào Nha",
+    englishName: "Portugal",
     teamCount: 8,
-    cities: ["Braga", "Coimbra", "Faro", "Aveiro", "Leiria", "Évora", "Viseu", "Setúbal"],
+    cities: ["Braga", "Coimbra", "Faro", "Aveiro", "Leiria", "Evora", "Viseu", "Setubal"],
     givenNames: [
-      "Tiago", "Diogo", "Rodrigo", "Afonso", "Duarte", "Martim", "Gonçalo", "Rafael", "Tomás",
-      "Henrique", "Simão",
+      "Tiago", "Diogo", "Rodrigo", "Afonso", "Duarte", "Martim", "Goncalo", "Rafael", "Tomas",
+      "Henrique", "Simao",
     ],
     familyNames: [
       "Santos", "Ferreira", "Pereira", "Oliveira", "Costa", "Rodrigues", "Martins", "Sousa", "Gomes",
@@ -93,8 +102,9 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "germany",
     label: "Đức",
+    englishName: "Germany",
     teamCount: 9,
-    cities: ["Hamburg", "Köln", "Leipzig", "Bremen", "Hannover", "Nürnberg", "Freiburg", "Mainz", "Kiel"],
+    cities: ["Hamburg", "Cologne", "Leipzig", "Bremen", "Hanover", "Nuremberg", "Freiburg", "Mainz", "Kiel"],
     givenNames: [
       "Lukas", "Leon", "Jonas", "Elias", "Paul", "Felix", "Noah", "Moritz", "Jannik", "Tobias",
       "Florian",
@@ -106,13 +116,14 @@ export const TOUR_COUNTRIES: readonly TourCountryConfig[] = Object.freeze([
   {
     slug: "brazil",
     label: "Brazil",
+    englishName: "Brazil",
     teamCount: 10,
     cities: [
-      "Recife", "Fortaleza", "Curitiba", "Salvador", "Manaus", "Belém", "Goiânia", "Natal",
-      "Campinas", "Florianópolis",
+      "Recife", "Fortaleza", "Curitiba", "Salvador", "Manaus", "Belem", "Goiania", "Natal",
+      "Campinas", "Florianopolis",
     ],
     givenNames: [
-      "Gabriel", "Arthur", "Davi", "Matheus", "Pedro", "Lucas", "Rafael", "Vinícius", "Bruno",
+      "Gabriel", "Arthur", "Davi", "Matheus", "Pedro", "Lucas", "Rafael", "Vinicius", "Bruno",
       "Thiago", "Enzo", "Murilo",
     ],
     familyNames: [
@@ -126,9 +137,14 @@ export const TOUR_TEAM_SUFFIXES = Object.freeze([
   "Tigers", "Falcons", "Storm", "Rovers", "Comets", "Lions", "Wolves", "Titans", "Sparks", "Ravens",
 ]);
 
-/** Vietnamese team-name endings for the Vietnamese leg. */
+/**
+ * Team-name endings of the Vietnamese leg, in English since logic.md 29 EN8
+ * (same order as the old Vietnamese list: Sao Đỏ, Rồng Vàng, Hổ Biển, Đại Bàng,
+ * Sấm Sét, Chiến Mã, Thần Phong, Lửa Thiêng).
+ */
 export const TOUR_TEAM_SUFFIXES_VI = Object.freeze([
-  "Sao Đỏ", "Rồng Vàng", "Hổ Biển", "Đại Bàng", "Sấm Sét", "Chiến Mã", "Thần Phong", "Lửa Thiêng",
+  "Red Stars", "Golden Dragons", "Sea Tigers", "Eagles", "Thunder", "Stallions", "Whirlwinds",
+  "Sacred Flames",
 ]);
 
 export const TOUR_BALANCE = Object.freeze({
@@ -233,7 +249,7 @@ export function getTourTeamSpecs(slug: string): TourTeamSpec[] {
       countrySlug: slug,
       countryIndex,
       teamIndex,
-      name: isBoss ? `${country.label} All-Stars` : `${city} ${suffix}`,
+      name: isBoss ? `${country.englishName} All-Stars` : `${city} ${suffix}`,
       strength: getTourTeamStrength(countryIndex, teamIndex, country.teamCount),
       reward: getTourTeamReward(countryIndex, teamIndex, country.teamCount),
       isBoss,

@@ -886,6 +886,31 @@ test("MM2: after four orders with a target the next one gets nobody", () => {
   assert.deepEqual(pi.resolveMarkTargets([], AWAY), []);
 });
 
+test("MM1 / PI9: an in-match order keeps the team-mates' targets and counts them", () => {
+  const striker = { ...STRIKER, markTarget: byPosition("CB") };
+  const onStar = { ...HOLDER, markTarget: { by: "star" } };
+  const resolve = (marker, assigned) => pi.resolveMarkTargets([marker], AWAY, { assigned })[0].targetId;
+
+  // Nothing assigned, or an empty list: as at kick-off.
+  assert.equal(resolve(onStar), 210);
+  assert.equal(resolve(onStar, []), 210);
+  assert.equal(resolve(onStar, null), 210);
+  // One team-mate already marks the star: the pair is a double mark (MM12).
+  assert.equal(resolve(onStar, [210]), 210);
+  // Two already do: the third marker gets nobody.
+  assert.equal(resolve(onStar, [210, 210]), null);
+  assert.equal(resolve(striker, [210, 210]), 204, "another target is still free");
+  // Four team-mates hold a target: a fifth order gets nobody (PI10).
+  assert.equal(resolve(striker, [210, 211, 207, 208]), null);
+  assert.equal(resolve(striker, [210, 211, 207]), 204);
+  // An order without a target (null) and a target who left the pitch count for nothing.
+  assert.equal(resolve(striker, [210, 211, 207, null, undefined]), 204);
+  assert.equal(resolve(striker, [210, 211, 207, 999]), 204);
+  assert.equal(resolve(onStar, [210, 999, 999]), 210);
+  // The goalkeeper is nobody's target, so an id that points at him counts for nothing.
+  assert.equal(resolve(striker, [210, 211, 207, 201]), 204);
+});
+
 test("MM1: the anchors of both teams are read in one frame", () => {
   // The same XI given in its own formation-editor frame (not turned round) picks the other
   // striker: the caller must pass match-frame anchors.

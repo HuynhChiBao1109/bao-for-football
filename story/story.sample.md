@@ -8,7 +8,7 @@
   ## Màn M: Tên màn                    ← mỗi màn một dòng "##" (một trận)
   ```man                               ← khối thiết lập của màn, các dòng "khoá: giá trị"
   doi_thu: tu_sinh                     ← tu_sinh, hoặc "tour <quốc gia> <số đội>" (vd: tour vietnam 3)
-  ten_doi: Học viện Sao Đỏ             ← (tu_sinh) tên đội
+  ten_doi: Red Star Academy            ← (tu_sinh) tên đội
   quoc_gia: vietnam                    ← (tu_sinh) tên cầu thủ theo nước: vietnam, thailand, japan,
                                           south-korea, netherlands, portugal, germany, brazil
   suc_manh: 58                         ← (tu_sinh) 30–99, mức chỉ số trung bình
@@ -29,7 +29,7 @@
   ma: tran-mo-man                      ← (tuỳ chọn) mã cố định của màn, giữ tiến độ khi đổi thứ tự
   ```
   ```sao                               ← (tuỳ chọn, tối đa 2 khối mỗi màn) ngôi sao viết riêng cho truyện
-  ten: Lê Bá Kiệt                      ← bắt buộc
+  ten: Leo Baxter                      ← bắt buộc
   vi_tri: ST                           ← GK, CB, LB, RB, LWB, RWB, CDM, CM, CAM, LM, RM, LW, RW, ST
   suc_manh: 73                         ← 30–99; bỏ trống = sức mạnh đội + 8
   skill: kaiser-shot                   ← (tuỳ chọn) shoot-thunder, dribble-magic, tank-tackle,
@@ -48,9 +48,9 @@
   HỘI THOẠI: trong 3 phần trên, mỗi dòng không trống là một lần bấm.
   [Cảnh: Sân đất, chiều muộn]          ← thẻ cảnh (chiếm cả bề ngang); ảnh nền tự chọn theo từ khoá
                                           của bối cảnh trong story/art/manifest.json
-  **Ông Tư:** Hôm nay đá cho tử tế.    ← lời thoại: tên in đậm + dấu hai chấm (bắt buộc có dấu ":");
+  **Ông Ted:** Hôm nay đá cho tử tế.   ← lời thoại: tên in đậm + dấu hai chấm (bắt buộc có dấu ":");
                                           tên có trong story/art/manifest.json thì hiện chân dung
-  **Thu Hà (vui):** Thắng rồi!         ← cảm xúc trong ngoặc sau tên: bình thường, vui, cười, buồn,
+  **Hannah (vui):** Thắng rồi!         ← cảm xúc trong ngoặc sau tên: bình thường, vui, cười, buồn,
                                           giận, ngạc nhiên, lo lắng, suy tư, mệt (không ghi = bình thường)
   Gió thổi bụi đỏ qua sân.             ← dòng thường là lời kể (in nghiêng, không tên)
   {doi_nha}                            ← được thay bằng tên đội của người chơi
@@ -65,7 +65,7 @@
 
 ```man
 doi_thu: tu_sinh
-ten_doi: Đội Mẫu Sao Trắng
+ten_doi: Sample White Stars
 quoc_gia: vietnam
 suc_manh: 52
 ket_qua: thang
@@ -103,7 +103,7 @@ thuong: 1500000
 
 ```man
 doi_thu: tu_sinh
-ten_doi: Đội Mẫu Hổ Đen
+ten_doi: Sample Black Tigers
 quoc_gia: japan
 suc_manh: 60
 so_do: 4-3-3
@@ -118,7 +118,7 @@ ten: Sato Kenji
 vi_tri: ST
 suc_manh: 66
 skill: kaiser-shot
-gioi_thieu: (MẪU) Tiền đạo cắm của Hổ Đen. Chỉ cần một nhịp sơ hở là bóng nằm trong lưới.
+gioi_thieu: (MẪU) Tiền đạo cắm của Black Tigers. Chỉ cần một nhịp sơ hở là bóng nằm trong lưới.
 ```
 
 ### Mở đầu

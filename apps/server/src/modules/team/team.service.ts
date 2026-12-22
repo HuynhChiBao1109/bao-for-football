@@ -26,6 +26,12 @@ import {
 } from "./team-tactics";
 import { describeTeamKits, getDefaultTeamKits, validateTeamKits } from "./team-kit.util";
 import { buildMatchAppearance, type MatchAppearance } from "./match-appearance.util";
+import {
+  mergeTeamInstructions,
+  normalizeStoredTeamInstructions,
+  validateTeamInstructions,
+  type TeamPlayerInstructions,
+} from "./player-instructions";
 
 type TacticsLineupItem = {
   slotId: string;
@@ -44,6 +50,12 @@ export type SaveTacticsInput = TeamTacticsInput & {
   mode?: string;
   gameplay?: Record<string, unknown>;
   lineup?: TacticsLineupItem[];
+  /**
+   * logic.md 7.8 IA: `{ [userPlayerId]: PlayerInstructions | null }`. Not sent
+   * (or null): nothing changes. Each player in it gets his instructions
+   * replaced (null or {} removes them); the others keep theirs.
+   */
+  instructions?: unknown;
 };
 
 const FORMATION_BY_KEY: Record<string, ETeamFormation> = {
@@ -371,6 +383,18 @@ export class TeamService implements ITeamService {
       );
     }
 
+    // logic.md 7.8 IA / PI10: checked before anything is written; a client that
+    // does not send the field changes nothing.
+    const hasInstructionsUpdate = input.instructions !== undefined && input.instructions !== null;
+    const playerInstructions = hasInstructionsUpdate
+      ? await this.resolvePlayerInstructions(
+          team,
+          user,
+          input.instructions,
+          hasLineupUpdate ? uniqueUserPlayerIds : null,
+        )
+      : null;
+
     const tactics = normalizeTeamTactics(input, team);
     const legacyRatios = getLegacyTacticRatios(tactics);
 
@@ -391,6 +415,7 @@ export class TeamService implements ITeamService {
             ? legacyRatios.pressure
             : normalizePercent(input.pressure, Number(team.pressure ?? legacyRatios.pressure)),
         ...tactics,
+        ...(hasInstructionsUpdate ? { playerInstructions } : {}),
       },
       hasLineupUpdate ? lineup : undefined,
     );
@@ -400,6 +425,40 @@ export class TeamService implements ITeamService {
       throw new BadRequestException("Team not found after saving tactics");
     }
     return this.toTacticsResponse(updated, input);
+  }
+
+  /**
+   * logic.md 7.8 IA / PI8 / PI10: the instruction map to store after a save
+   * that sent `instructions`: the stored map with the sent players replaced,
+   * without the players the user does not own (any more). The team limits
+   * (4 man-marking orders, 2 markers per target) are checked on the starting
+   * XI: the lineup of this save, or the stored one when the save has none.
+   * A rule broken refuses the whole save with its reason. null: no player has
+   * instructions left (the column goes back to NULL).
+   */
+  private async resolvePlayerInstructions(
+    team: TeamEntity,
+    user: AuthUser,
+    patch: unknown,
+    savedLineupUserPlayerIds: number[] | null,
+  ): Promise<TeamPlayerInstructions | null> {
+    const merged = mergeTeamInstructions(
+      team.playerInstructions,
+      patch,
+      await this.repository.getUserPlayerIds(user.id),
+    );
+    // `=== false`, not `!merged.ok`: this project compiles without strictNullChecks.
+    if (merged.ok === false) {
+      throw new BadRequestException(merged.message);
+    }
+    const checked = validateTeamInstructions(merged.instructions, {
+      startingUserPlayerIds:
+        savedLineupUserPlayerIds ?? (await this.repository.getLineupUserPlayerIds(team.id)),
+    });
+    if (checked.ok === false) {
+      throw new BadRequestException(checked.message);
+    }
+    return Object.keys(merged.instructions).length ? merged.instructions : null;
   }
 
   private toTacticsResponse(team: TeamEntity, input?: Pick<SaveTacticsInput, "mode" | "gameplay">) {
@@ -424,6 +483,8 @@ export class TeamService implements ITeamService {
         x: Number.isFinite(Number(item.position?.x)) ? Number(item.position.x) : undefined,
         y: Number.isFinite(Number(item.position?.y)) ? Number(item.position.y) : undefined,
       })),
+      // logic.md 7.8 IA: per player, keyed by userPlayerId; {} when the team has none.
+      instructions: normalizeStoredTeamInstructions(team.playerInstructions),
     };
   }
 }

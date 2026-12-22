@@ -12,6 +12,10 @@ import {
 } from "src/modules/team/team-tactics";
 import { COACH_STYLE_TUNING } from "./match-play-style.util";
 import {
+  assignKickoffMarkTargets,
+  getLineupInstructionFields,
+} from "./match-player-instruction.util";
+import {
   applyPlayerStyleTendencies,
   getSecondStrikerAnchorShift,
   resolveActivePlayerStyle,
@@ -136,6 +140,9 @@ export function prepareMatchKickoffLineups(
 ): MatchKickoffLineups {
   const homeLineup = selectLineup(homeTeam, "home");
   const awayLineup = selectLineup(awayTeam, "away");
+  // logic.md 7.8 MM1: each man-marking order becomes one opponent, now that both XIs exist.
+  assignKickoffMarkTargets(homeLineup, awayLineup);
+  assignKickoffMarkTargets(awayLineup, homeLineup);
 
   applyKickoffShape(homeLineup, awayLineup);
   applyHomeKickoffPair(homeLineup);
@@ -459,8 +466,15 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
           stats: picked.stats,
         })
       : null;
-    const aiProfile = applyPlayerStyleTendencies(picked.aiProfile, activeStyle);
-    const raw = activeStyle ? { ...picked, aiProfile } : picked;
+    const styledProfile = applyPlayerStyleTendencies(picked.aiProfile, activeStyle);
+    // logic.md 7.8 PI8 / PI7 / PI5: the coach's instructions for him that work at
+    // this slot go on top of the style. Without any he is built as before (PI1).
+    const storedInstructions = team.playerInstructions?.[String(picked.userPlayerId)];
+    const instructed = storedInstructions
+      ? getLineupInstructionFields(styledProfile, storedInstructions, savedRole || slot.role)
+      : null;
+    const aiProfile = instructed ? instructed.aiProfile : styledProfile;
+    const raw = activeStyle || instructed ? { ...picked, aiProfile } : picked;
     return {
       userPlayerId: picked.userPlayerId,
       playerId: picked.playerId,
@@ -476,6 +490,9 @@ function selectLineup(team: SimulationTeamInput, side: Side): InternalLineupPlay
       feet: picked.feet,
       ...(activeStyle
         ? { playStyle: activeStyle.style, playStyleStrength: activeStyle.strength }
+        : {}),
+      ...(instructed
+        ? { instructions: instructed.instructions, aiProfileBase: instructed.aiProfileBase }
         : {}),
       teamTactics: getSimulationTeamAttackingTactics(team),
       defensiveTactics: getSimulationTeamDefensiveTactics(team),
