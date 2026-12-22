@@ -6,9 +6,8 @@
  *
  * Only the focused screen counts: tabs stay mounted in the background.
  */
-import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
-import type { ComponentRef } from 'react';
 
 type ViewRef = ComponentRef<typeof View>;
 
