@@ -1,13 +1,16 @@
 import { memo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import { KitShirt } from '@/components/KitShirt';
 import { color, LEAN, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
-import type { MatchSnapshot } from '@/types';
+import type { KitDesign, MatchSnapshot } from '@/types';
 import { Slab, Txt } from '@/ui';
 import { formatStatus } from './matchEvents';
 import { EASE_IN_OUT, useLoop } from './motion';
 
 const FACE_HEIGHT = 56;
+/** The shirt each side wears on the pitch, next to its name. */
+const SHIRT_SIZE = 30;
 /** The white cut between the two sides, in points. */
 const CUT = 3;
 
@@ -17,11 +20,15 @@ const ScoreFace = memo(function ScoreFace({
   awayTeamName,
   homeScore,
   awayScore,
+  homeKit,
+  awayKit,
 }: {
   homeTeamName: string;
   awayTeamName: string;
   homeScore: number;
   awayScore: number;
+  homeKit?: KitDesign | null;
+  awayKit?: KitDesign | null;
 }) {
   return (
     <View
@@ -30,6 +37,7 @@ const ScoreFace = memo(function ScoreFace({
       style={styles.face}
     >
       <Slab shape="leanRight" fill={color.cyan} style={[styles.side, styles.home]}>
+        {homeKit ? <KitShirt kit={homeKit} size={SHIRT_SIZE} label={`Áo của ${homeTeamName}`} /> : null}
         <Txt
           variant="h3"
           tone="ink"
@@ -58,6 +66,9 @@ const ScoreFace = memo(function ScoreFace({
         >
           {awayTeamName}
         </Txt>
+        {awayKit ? (
+          <KitShirt kit={awayKit} size={SHIRT_SIZE} outline={color.white} label={`Áo của ${awayTeamName}`} />
+        ) : null}
       </Slab>
     </View>
   );
@@ -99,17 +110,25 @@ const Status = memo(function Status({ label, live }: { label: string; live: bool
  * The cyan plane of the match screen: the home side on cyan with ink figures,
  * the away side on ink with white figures, and the clock on the white strip under them.
  * Also used by the scripted opening, so it needs no live match.
+ *
+ * `homeKit` and `awayKit` (logic.md 6.6 KT8) are the shirts the two sides wear
+ * on the pitch: drawn next to the names, so the colours on the grass can be
+ * told apart. The planes themselves stay cyan and ink.
  */
 export function Scoreboard({
   snapshot,
   status,
   homeTeamName,
   awayTeamName,
+  homeKit,
+  awayKit,
 }: {
   snapshot: MatchSnapshot | null;
   status: string;
   homeTeamName: string;
   awayTeamName: string;
+  homeKit?: KitDesign | null;
+  awayKit?: KitDesign | null;
 }) {
   const statusLabel = formatStatus(status, snapshot);
 
@@ -120,6 +139,8 @@ export function Scoreboard({
         awayTeamName={awayTeamName}
         homeScore={snapshot?.homeScore ?? 0}
         awayScore={snapshot?.awayScore ?? 0}
+        homeKit={homeKit}
+        awayKit={awayKit}
       />
       <View style={styles.strip}>
         <Clock label={snapshot?.clockLabel ?? '00:00'} />

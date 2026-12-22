@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoryDialogue } from '@/components/StoryDialogue';
 import { TacticsControls } from '@/components/TacticsControls';
 import { useStory } from '@/hooks/useGameModes';
+import { useMatchAppearance } from '@/hooks/useKit';
 import { useResetMatch, useStartAutoMatchTick, useStopAutoMatchTick, useUpdateMatchTactics } from '@/hooks/useMatch';
 import { useMatchMotion } from '@/hooks/useMatchMotion';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
@@ -22,7 +23,7 @@ import { useTactics } from '@/hooks/useTactics';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { space } from '@/theme';
 import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
-import type { CampaignCompletion, MatchSnapshot } from '@/types';
+import type { CampaignCompletion, MatchAppearance, MatchSnapshot } from '@/types';
 import { Button, Confirm, EmptyState, Notice, Screen, Sheet, Txt } from '@/ui';
 import { MatchControls, type MatchControl } from './MatchControls';
 import { MATCH_EVENT } from './matchEvents';
@@ -43,6 +44,8 @@ type LiveStageProps = {
   status: string;
   homeTeamName: string;
   awayTeamName: string;
+  /** logic.md 6.6: the kits and shirt numbers of this match, asked once; null until they arrive. */
+  appearance: MatchAppearance | null;
   isLoading: boolean;
   failed: boolean;
   /** The frame has been played to its end: the next one may come. */
@@ -56,6 +59,7 @@ const LiveStage = memo(function LiveStage({
   status,
   homeTeamName,
   awayTeamName,
+  appearance,
   isLoading,
   failed,
   onTickComplete,
@@ -79,12 +83,19 @@ const LiveStage = memo(function LiveStage({
 
   return (
     <>
-      <Scoreboard snapshot={rendered} status={status} homeTeamName={homeTeamName} awayTeamName={awayTeamName} />
+      <Scoreboard
+        snapshot={rendered}
+        status={status}
+        homeTeamName={homeTeamName}
+        awayTeamName={awayTeamName}
+        homeKit={appearance?.kit.home.shirt}
+        awayKit={appearance?.kit.away.shirt}
+      />
       <View style={styles.stage} onLayout={handleLayout}>
         {rendered ? (
           pitchWidth > 0 ? (
             <View style={{ width: pitchWidth }}>
-              <MatchPitch snapshot={rendered} />
+              <MatchPitch snapshot={rendered} appearance={appearance} />
             </View>
           ) : null
         ) : (
@@ -130,6 +141,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     campaignCompletion,
     playerProgress,
   } = useMatchSocket(matchId);
+  // logic.md 6.6 KT8: kits and shirt numbers come once per match, never in the frames.
+  const { data: appearance } = useMatchAppearance(matchId);
   const { data: sessionData, isLoading: isSessionLoading } = useSession();
   const sessionTeamId = Number(sessionData?.team?.id ?? 0);
   const ownsMatchTeam =
@@ -380,6 +393,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           status={status}
           homeTeamName={homeTeamName}
           awayTeamName={awayTeamName}
+          appearance={appearance ?? null}
           isLoading={isLoading}
           failed={Boolean(error)}
           onTickComplete={ackActiveTick}

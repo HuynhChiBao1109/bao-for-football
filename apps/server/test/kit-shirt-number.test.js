@@ -857,3 +857,79 @@ test("SN4: a number that cannot be written never fails the join", async () => {
   await subscriber.afterInsert({ entity: undefined, manager });
   assert.deepEqual(updates, []);
 });
+
+// ─── The client copy ─────────────────────────────────────────────────────────
+
+/** The mobile package is an ES module: transpile its (import-free) copy to CommonJS here. */
+function loadMobileKit() {
+  const ts = require(path.join(root, "node_modules/typescript"));
+  const file = path.join(root, "../mobile/src/lib/kit.ts");
+  const output = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const mod = new (require("node:module"))(file);
+  mod._compile(output, file);
+  return mod.exports;
+}
+
+test("client copy (apps/mobile/src/lib/kit.ts) has the server's colours, rules and messages", () => {
+  const mobile = loadMobileKit();
+  const palette = mobile.KIT_PALETTE.map((item) => item.hex);
+  assert.deepEqual(palette, Object.values(C));
+  assert.ok(mobile.KIT_PALETTE.every((item) => item.name.length > 1));
+  assert.ok(unique(mobile.KIT_PALETTE.map((item) => item.name)));
+  assert.deepEqual(mobile.KIT_PATTERNS.map((item) => item.value), [...kit.KIT_PATTERNS]);
+  assert.deepEqual({ ...mobile.KIT_BALANCE }, { ...kit.KIT_BALANCE });
+  assert.deepEqual([...mobile.GOALKEEPER_COLOURS], [...kit.GOALKEEPER_COLOURS]);
+  assert.equal(mobile.KIT_CLASH_MESSAGE, kit.KIT_CLASH_MESSAGE);
+
+  for (const first of palette) {
+    assert.equal(mobile.pickNumberColour(first), kit.pickNumberColour(first), first);
+    for (const second of palette) {
+      assert.equal(mobile.colourDistance(first, second), kit.colourDistance(first, second));
+      assert.equal(mobile.colourContrast(first, second), kit.colourContrast(first, second));
+      assert.equal(
+        mobile.numberReadsOn(first, second),
+        kit.colourContrast(first, second) >= kit.KIT_BALANCE.numberContrast,
+      );
+    }
+  }
+
+  // Every shirt the editor can build, against a few opposite shirts: the same verdict and the same words.
+  const others = [solid(C.white), solid(C.ink), { pattern: "stripes", primary: C.red, secondary: C.white, number: C.ink }];
+  let refused = 0;
+  let accepted = 0;
+  for (const pattern of kit.KIT_PATTERNS) {
+    for (const primary of palette) {
+      for (const secondary of [C.white, C.ink, C.red, primary]) {
+        for (const number of [C.white, C.ink, C.gold]) {
+          const home = { pattern, primary, secondary, number };
+          for (const away of others) {
+            const server = kit.validateTeamKits({ home, away });
+            const client = mobile.checkTeamKits({ home, away });
+            assert.equal(client, server.ok ? null : server.message, JSON.stringify({ home, away }));
+            assert.equal(mobile.kitsClash(home, away), kit.kitsClash(home, away));
+            if (server.ok) accepted += 1;
+            else refused += 1;
+          }
+        }
+      }
+    }
+  }
+  assert.ok(accepted > 300 && refused > 300, `accepted ${accepted}, refused ${refused}`);
+
+  for (const crest of STARTER_CRESTS) {
+    const kits = kit.getDefaultTeamKits({ imgUrl: crestImageUrl(crest) });
+    assert.deepEqual(
+      mobile.getGoalkeeperKit([kits.home, kits.away]),
+      kit.getGoalkeeperKit([kits.home, kits.away]),
+      crest,
+    );
+    assert.equal(mobile.sameKit(kits.home, { ...kits.home }), true);
+    assert.equal(mobile.sameKit(kits.home, kits.away), false);
+  }
+  assert.equal(mobile.kitColourName("#d92d3a"), "Đỏ");
+  assert.equal(mobile.kitColourName("#123456"), "#123456");
+  assert.equal(mobile.kitPatternLabel("sash"), "Dải chéo");
+  assert.deepEqual([7, 0, 100, null, undefined].map(mobile.shirtNumberLabel), ["7", "–", "–", "–", "–"]);
+});

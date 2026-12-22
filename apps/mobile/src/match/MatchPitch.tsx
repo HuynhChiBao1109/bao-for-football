@@ -3,6 +3,7 @@ import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import type { RenderedMatchSnapshot } from '@/hooks/useMatchMotion';
 import { color, radius } from '@/theme';
 import { Tut } from '@/tutorial/targets';
+import type { MatchAppearance } from '@/types';
 import { Ball } from './Ball';
 import {
   MATCH_EVENT,
@@ -33,12 +34,22 @@ export const PITCH_ASPECT = 68 / 105;
  * own proportion, so the caller chooses the width (see PITCH_ASPECT). It knows
  * nothing about the live match or navigation: it draws the frame it is handed.
  * `children` are drawn over the pitch, in a layer that covers it exactly.
+ * `appearance` (logic.md 6.6) dresses the two sides in their kits and shirt
+ * numbers; without it they wear the plain home and away colours.
  *
  * This component renders on every animation frame. The grass is drawn once;
  * each player is a slot moved by a transform around a body that only renders
  * when his state changes; the announcements take plain values and are memoised.
  */
-export function MatchPitch({ snapshot, children }: { snapshot: RenderedMatchSnapshot; children?: ReactNode }) {
+export function MatchPitch({
+  snapshot,
+  appearance,
+  children,
+}: {
+  snapshot: RenderedMatchSnapshot;
+  appearance?: MatchAppearance | null;
+  children?: ReactNode;
+}) {
   const [box, setBox] = useState({ width: 0, height: 0 });
 
   function handleLayout(event: LayoutChangeEvent) {
@@ -94,6 +105,8 @@ export function MatchPitch({ snapshot, children }: { snapshot: RenderedMatchSnap
               slideTackleActorId={slideTackleActorId}
               castingPlayerId={castingPlayerId}
               castTone={castTone}
+              kit={appearance?.kit.home}
+              numbers={appearance?.shirtNumbers.home}
             />
             <PlayerTokens
               players={snapshot.awayPlayers}
@@ -107,6 +120,8 @@ export function MatchPitch({ snapshot, children }: { snapshot: RenderedMatchSnap
               slideTackleActorId={slideTackleActorId}
               castingPlayerId={castingPlayerId}
               castTone={castTone}
+              kit={appearance?.kit.away}
+              numbers={appearance?.shirtNumbers.away}
             />
             <SkillCastLayer
               cast={skillCast}

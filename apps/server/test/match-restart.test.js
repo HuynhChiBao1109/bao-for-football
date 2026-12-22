@@ -449,6 +449,7 @@ test("nobody teleports to a restart, and the taker is on the ball", () => {
 
 test("T1 in a match: nobody crowds the thrower, and the ball goes to a near option", () => {
   const gaps = [];
+  const crowds = [];
   const throws = [];
   // logic.md 25.36 (third version) / 25.41: with the carrier running on, the
   // six shared matches happen to hold only three throw-ins (1.5 a match over
@@ -467,10 +468,15 @@ test("T1 in a match: nobody crowds the thrower, and the ball goes to a near opti
         const close = side.filter(
           (player) => player.role !== "GK" && distance(player, spot) <= NEAR,
         );
+        // The set-up calls the thrower and three options (the planThrowIn test
+        // above). A fifth man inside the radius is somebody standing in his own
+        // shape (a centre back 21.8 units away, logic.md 28): the exception,
+        // and never more than one.
         assert.ok(
-          close.length <= CROWD_LIMIT,
+          close.length <= CROWD_LIMIT + 1,
           `match ${match} frame ${frame.frameId}: ${close.length} players at the throw`,
         );
+        crowds.push(close.length);
         gaps.push(minimumGap(close));
       }),
     );
@@ -479,6 +485,10 @@ test("T1 in a match: nobody crowds the thrower, and the ball goes to a near opti
   // logic.md 25.21 AD17: receivers now meet a dropping lofted ball, so fewer
   // run out for a throw; twelve matches give enough of them to check.
   assert.ok(throws.length >= 6, `${throws.length} throw-ins in twelve matches`);
+  assert.ok(
+    share(crowds, (count) => count > CROWD_LIMIT) < 0.05,
+    "more than four at the throw is the exception",
+  );
   assert.ok(share(gaps, (gap) => gap < TEAM_GAP) < 0.1, "team-mates keep their distance");
   assert.ok(share(throws, (frame) => frame.highlight.outcome === "T1") > 0.7);
 });

@@ -23,6 +23,8 @@ type KitShirtProps = {
   number?: number | string | null;
   /** Said by a screen reader in front of the description ("Áo sân nhà"). */
   label?: string;
+  /** The line round the shirt: ink on a light plane (the default), white on an ink plane. */
+  outline?: string;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -32,7 +34,14 @@ type KitShirtProps = {
  * in the number colour. A patterned shirt carries its number on a plain patch,
  * the way striped shirts do, so the number is read against the primary colour.
  */
-export const KitShirt = memo(function KitShirt({ kit, size = 96, number, label, style }: KitShirtProps) {
+export const KitShirt = memo(function KitShirt({
+  kit,
+  size = 96,
+  number,
+  label,
+  outline = color.ink,
+  style,
+}: KitShirtProps) {
   const shown = number === undefined || number === null || number === '' ? '' : String(number);
   const spoken = [
     label,
@@ -68,8 +77,8 @@ export const KitShirt = memo(function KitShirt({ kit, size = 96, number, label, 
           ) : null}
         </G>
         <Path d={COLLAR} stroke={kit.secondary} strokeWidth={5} strokeLinecap="round" fill="none" />
-        {/* The outline keeps a white shirt on the white page. */}
-        <Path d={SHIRT} stroke={color.ink} strokeWidth={1.6} strokeLinejoin="round" fill="none" />
+        {/* The outline keeps a white shirt on a white page and an ink shirt on an ink plane. */}
+        <Path d={SHIRT} stroke={outline} strokeWidth={size < 40 ? 3 : 1.6} strokeLinejoin="round" fill="none" />
       </Svg>
       {shown ? (
         <View style={[styles.number, { top: size * 0.4, height: size * 0.36 }]}>

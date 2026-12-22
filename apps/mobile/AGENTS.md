@@ -69,6 +69,7 @@ next to a web app that is no longer in this repository; the types, hooks and API
 | `/login`, `/team-setup`, `/admin` | outside the game |
 | `/home`, `/squad`, `/players`, `/market` | the four dock tabs (`market?tab=gacha` or `shop`) |
 | `/story`, `/tour`, `/pvp` | game modes, pushed over the tabs |
+| `/kit` | the club's home and away shirts (logic.md 6.6), opened from the hub |
 | `/pre-match?campaignMatchId=` | review the saved lineup, then start the match |
 | `/match/[id]` | the live match |
 | `/player/[id]` | one player card (`id` = `userPlayerId`) |
@@ -112,6 +113,10 @@ target; two is the limit.
 - Left aligned. Lists are rows divided by a hairline (`color.line`), not a grid of rounded cards.
   Corner radius is `radius.sm` or `radius.md`; nothing is a pill.
 - Home side is cyan with ink figures, away side is ink with white figures.
+- The one exception to both rules above is a shirt: on the pitch and wherever a kit is shown
+  (`<KitShirt>`, the kit editor, the scoreboard's two small shirts) a team wears its own kit
+  colours (logic.md 6.6). Kit colours are team data, like a crest: they come from the server or
+  from the palette in `@/lib/kit`, and they never colour anything but a shirt.
 - Buttons: `primary` (cyan) is the one main action; `dark` (ink) is the main action when it sits
   on a cyan plane, or a second strong action on white; `light` (white) only on a cyan or ink plane;
   `quiet` (grey) is everything else.
