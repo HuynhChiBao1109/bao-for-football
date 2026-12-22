@@ -1012,6 +1012,606 @@ BUILD['san-dem'] = (s) => {
   s.add(calmBottom(s, 0.35), vignette(s, 0.6));
 };
 
+// ================================================================ rooms and cities
+
+/**
+ * One-point room. Frame space: fx 0..1600, fy 0..900 is the cross-section at
+ * the picture plane (q = 1); deeper sections shrink toward the vanishing point.
+ */
+class Room {
+  constructor(vp, qb) {
+    this.vx = vp[0];
+    this.vy = vp[1];
+    this.qb = qb;
+  }
+  P(fx, fy, q) {
+    return [this.vx + (fx - this.vx) * q, this.vy + (fy - this.vy) * q];
+  }
+  /** Rect parallel to the picture plane at depth q: [x, y, w, h]. */
+  face(fx0, fy0, fx1, fy1, q) {
+    const a = this.P(fx0, fy0, q);
+    const b = this.P(fx1, fy1, q);
+    return [a[0], a[1], b[0] - a[0], b[1] - a[1]];
+  }
+  /** Horizontal quad (floor, desk top) at height fy between depths qa (near) and qf (far). */
+  flat(fx0, fx1, fy, qa, qf) {
+    return [this.P(fx0, fy, qa), this.P(fx1, fy, qa), this.P(fx1, fy, qf), this.P(fx0, fy, qf)];
+  }
+  /** Quad on the wall plane fx between heights fy0..fy1 and depths qa..qf. */
+  side(fx, fy0, fy1, qa, qf) {
+    return [this.P(fx, fy0, qa), this.P(fx, fy0, qf), this.P(fx, fy1, qf), this.P(fx, fy1, qa)];
+  }
+  /** Depth that is `dz` further than q (depth steps are even in 1/q). */
+  deeper(q, dz) {
+    return 1 / (1 / q + dz);
+  }
+}
+const rectOf = (r, fill, a) => rect(r[0], r[1], r[2], r[3], fill, a);
+
+/** Ceiling, floor, side walls and back wall of a room. */
+function roomShell(s, rm, c, fxL = 0, fxR = W, fyT = 0, fyB = H) {
+  const q = rm.qb;
+  const back = rm.face(fxL, fyT, fxR, fyB, q);
+  s.add(
+    poly([rm.P(fxL, fyT, 1), rm.P(fxR, fyT, 1), rm.P(fxR, fyT, q), rm.P(fxL, fyT, q)], c.ceil),
+    poly([rm.P(fxL, fyB, 1), rm.P(fxR, fyB, 1), rm.P(fxR, fyB, q), rm.P(fxL, fyB, q)], c.floor),
+    poly(rm.side(fxL, fyT, fyB, 1, q), c.left),
+    poly(rm.side(fxR, fyT, fyB, 1, q), c.right),
+    rectOf(back, c.back),
+  );
+  return back;
+}
+
+/** Floor tile grid on the floor plane. */
+function floorTiles(rm, fx0, fx1, fy, qa, qf, step, dz, stroke, op) {
+  let dd = '';
+  for (let fx = fx0; fx <= fx1; fx += step) {
+    const a = rm.P(fx, fy, qa);
+    const b = rm.P(fx, fy, qf);
+    dd += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  for (let z = 1 / qa; z <= 1 / qf; z += dz) {
+    const a = rm.P(fx0, fy, 1 / z);
+    const b = rm.P(fx1, fy, 1 / z);
+    dd += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  return pth(dd, 'none', { stroke, strokeWidth: 1, opacity: op });
+}
+
+/** Row of buildings (one path) with optional lit windows. */
+function skyline(R, x0, x1, base, hMin, hMax, wMin, wMax, fill, win) {
+  let dd = '';
+  let lit = '';
+  let x = x0;
+  while (x < x1) {
+    const w = R.range(wMin, wMax);
+    const h = R.range(hMin, hMax) * (R.chance(0.18) ? 1.45 : 1);
+    dd += d`M${x} ${base}V${base - h}H${x + w}V${base}Z`;
+    if (R.chance(0.35)) {
+      const bw = w * R.range(0.15, 0.35);
+      dd += d`M${x + w * 0.2} ${base - h + 1}v${-R.range(4, 12)}h${bw}v${R.range(4, 12)}Z`;
+    }
+    if (R.chance(0.2)) dd += d`M${x + w * 0.7} ${base - h}v${-R.range(10, 26)}h1.5v${R.range(10, 26)}Z`;
+    if (win) {
+      const cols = Math.max(1, Math.floor((w - 6) / win.gx));
+      const rows = Math.floor((h - 10) / win.gy);
+      const ox = x + (w - cols * win.gx) / 2 + (win.gx - win.w) / 2;
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (R.chance(win.p)) lit += d`M${ox + c * win.gx} ${base - h + 8 + r * win.gy}h${win.w}v${win.h}h${-win.w}Z`;
+        }
+      }
+    }
+    x += w + R.range(-w * 0.15, w * 0.12);
+  }
+  return g([pth(dd, fill), lit ? pth(lit, win.color, { opacity: win.op ?? 1 }) : '']);
+}
+
+/** Iron window grille: vertical bars and one decorative band. */
+function grille(x, y, w, h, stroke, n = 7, sw = 2.5) {
+  let dd = '';
+  for (let i = 1; i < n; i++) dd += d`M${x + (w * i) / n} ${y}V${y + h}`;
+  const by = y + h * 0.3;
+  dd += d`M${x} ${by}H${x + w}M${x} ${by + 12}H${x + w}`;
+  for (let i = 0; i < n; i++) {
+    const cx = x + (w * (i + 0.5)) / n;
+    dd += d`M${cx - w / n / 2 + 2} ${by + 6}Q${cx} ${by - 4} ${cx + w / n / 2 - 2} ${by + 6}Q${cx} ${by + 16} ${cx - w / n / 2 + 2} ${by + 6}`;
+  }
+  return pth(dd, 'none', { stroke, strokeWidth: sw, strokeLinecap: 'round' });
+}
+
+/** Old pedestal fan, head centred at (x, y). */
+function standingFan(x, y, r, base, body, cage) {
+  let spokes = '';
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    spokes += d`M${x} ${y}L${x + Math.cos(a) * r} ${y + Math.sin(a) * r}`;
+  }
+  return g([
+    ell(x, base, r * 0.75, r * 0.16, body),
+    rect(x - 4, y + r * 0.5, 8, base - y - r * 0.5, body),
+    rect(x - 14, y + r * 0.7, 28, 18, darken(body, 0.2), { rx: 5 }),
+    pth(d`M${x - r * 0.75} ${y}A${r * 0.75} ${r * 0.75} 0 0 1 ${x + r * 0.75} ${y}Q${x + r * 0.5} ${y + r * 0.3} ${x} ${y + r * 0.1}Q${x - r * 0.5} ${y + r * 0.3} ${x - r * 0.75} ${y}Z`, body, { opacity: 0.55 }),
+    circ(x, y, r, 'none', { stroke: cage, strokeWidth: 2.2 }),
+    circ(x, y, r * 0.6, 'none', { stroke: cage, strokeWidth: 1, opacity: 0.6 }),
+    pth(spokes, 'none', { stroke: cage, strokeWidth: 0.8, opacity: 0.6 }),
+    circ(x, y, r * 0.16, cage),
+  ]);
+}
+
+/** Wall calendar: picture board on top, blank tear-off pad below. */
+function wallCalendar(x, y, w, h, board, pad, picture) {
+  const ph = h * 0.48;
+  return g([
+    line(x + w / 2, y - 10, x + w / 2, y + 2, '#2a2522', 1.2),
+    circ(x + w / 2, y - 11, 2.2, '#2a2522'),
+    rect(x, y, w, h, board),
+    rect(x + w * 0.08, y + h * 0.05, w * 0.84, ph, picture[0]),
+    pth(d`M${x + w * 0.08} ${y + h * 0.05 + ph}L${x + w * 0.3} ${y + h * 0.05 + ph * 0.45}L${x + w * 0.5} ${y + h * 0.05 + ph * 0.75}L${x + w * 0.7} ${y + h * 0.05 + ph * 0.35}L${x + w * 0.92} ${y + h * 0.05 + ph}Z`, picture[1]),
+    circ(x + w * 0.72, y + h * 0.05 + ph * 0.25, w * 0.07, picture[2]),
+    rect(x + w * 0.22, y + h * 0.6, w * 0.56, h * 0.34, pad),
+    rect(x + w * 0.22, y + h * 0.6, w * 0.56, h * 0.05, darken(pad, 0.12)),
+  ]);
+}
+
+/** Ceiling fan seen slightly from below. */
+function ceilingFan(cx, top, rodLen, span, ry, fill, rot = 0) {
+  const hub = top + rodLen;
+  const blades = [];
+  for (let i = 0; i < 3; i++) {
+    const a = rot + (i * Math.PI * 2) / 3;
+    const tx = cx + Math.cos(a) * span;
+    const ty = hub + Math.sin(a) * ry;
+    const nx = -Math.sin(a) * 18;
+    const ny = Math.cos(a) * ry * 0.18;
+    blades.push(
+      pth(
+        d`M${cx + nx * 0.4} ${hub + ny * 0.4}L${tx + nx} ${ty + ny}Q${tx + Math.cos(a) * 12} ${ty + Math.sin(a) * 3} ${tx - nx} ${ty - ny}L${cx - nx * 0.4} ${hub - ny * 0.4}Z`,
+        fill,
+      ),
+    );
+  }
+  return g([rect(cx - 2.5, top, 5, rodLen, darken(fill, 0.2)), ...blades, ell(cx, hub, 24, 11, darken(fill, 0.1)), ell(cx, hub - 4, 18, 7, lighten(fill, 0.1)), rect(cx - 9, top, 18, 6, darken(fill, 0.25))]);
+}
+
+/** Fluorescent tube: fixture plus glow. */
+function tubeLight(s, x, y, w, on, fixture = '#b9b8b0') {
+  return g([
+    on ? glow(s, x + w / 2, y + 4, w * 0.9, 70, '#e6f0f4', 0.35) : '',
+    rect(x - 6, y - 3, w + 12, 9, fixture, { rx: 2 }),
+    rect(x, y + 4, w, 5, on ? '#f6fbfc' : '#d9d8d0', { rx: 2.5 }),
+  ]);
+}
+
+// ---------------------------------------------------------------- van-phong
+
+BUILD['van-phong'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 340], 0.62);
+  // dusk through the glass wall
+  sky(s, [[0, '#1f2442'], [0.28, '#43385c'], [0.5, '#93587a'], [0.66, '#d47e70'], [0.78, '#eea068'], [0.9, '#f5bb7c']], 0, 700);
+  s.add(glow(s, 1190, 455, 640, 280, '#ffbe78', 0.55), glow(s, 1190, 470, 150, 90, '#ffe3b6', 0.85, 0.3));
+  s.add(cloud(R, 420, 225, 520, 26, '#b86d80', 0.4), cloud(R, 1010, 175, 420, 20, '#9b5f7c', 0.45), cloud(R, 1350, 290, 360, 18, '#e39a7c', 0.5));
+  // city: three layers, the farthest hazy pink
+  s.add(skyline(rng('vp-far'), -20, 1620, 470, 50, 140, 30, 80, '#b47a86', { gx: 9, gy: 10, w: 3, h: 4, p: 0.04, color: '#ffd9a0', op: 0.7 }));
+  s.add(mist(s, 340, 470, '#e7a27c', 0.55));
+  s.add(skyline(rng('vp-mid'), -20, 1620, 505, 70, 210, 50, 120, '#5a4566', { gx: 12, gy: 14, w: 5, h: 6, p: 0.1, color: '#ffcb85', op: 0.85 }));
+  s.add(mist(s, 400, 505, '#c87a78', 0.35));
+  s.add(skyline(rng('vp-near'), -20, 1620, 540, 60, 190, 90, 190, '#2d2840', { gx: 16, gy: 18, w: 7, h: 9, p: 0.12, color: '#ffc27a', op: 0.9 }));
+  // interior shell (room wider than the frame, so only ceiling, floor and glass)
+  const L = -800;
+  const Rr = 2400;
+  const q = rm.qb;
+  s.add(poly([rm.P(L, 0, 1), rm.P(Rr, 0, 1), rm.P(Rr, 0, q), rm.P(L, 0, q)], s.lin([[0, '#141a26'], [1, '#252c3c']], 0, 0, 0, 130, true)));
+  s.add(poly([rm.P(L, H, 1), rm.P(Rr, H, 1), rm.P(Rr, H, q), rm.P(L, H, q)], s.lin([[0, '#2c3344'], [1, '#161b26']], 0, 687, 0, 900, true)));
+  // warm dusk light lying on the carpet
+  const beams = [[-200, 140], [380, 230], [1180, 260], [1700, 180]];
+  s.add(g(beams.map(([fx, w]) => poly([rm.P(fx, H, q), rm.P(fx + w, H, q), rm.P(fx + w * 1.6, H, 0.98), rm.P(fx - w * 0.2, H, 0.98)], s.lin([[0, '#f0a26a', 0.22], [1, '#f0a26a', 0]])))));
+  // ceiling T-grid and light panels
+  let grid = '';
+  for (let fx = L; fx <= Rr; fx += 300) {
+    const a = rm.P(fx, 0, 1);
+    const b = rm.P(fx, 0, q);
+    grid += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  for (let z = 1; z <= 1 / q; z += 0.09) {
+    const a = rm.P(L, 0, 1 / z);
+    const b = rm.P(Rr, 0, 1 / z);
+    grid += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  s.add(pth(grid, 'none', { stroke: '#323a4c', strokeWidth: 1.2, opacity: 0.8 }));
+  const panels = [];
+  for (const z of [1.02, 1.2, 1.38, 1.53]) {
+    for (let fx = -650; fx < Rr; fx += 600) panels.push(poly(rm.flat(fx, fx + 300, 0, 1 / z, 1 / (z + 0.09)), '#dfe9f2'));
+  }
+  s.add(glow(s, 800, 60, 900, 120, '#cfe0f0', 0.18), g(panels, { opacity: 0.92 }));
+  // mullions and sill of the glass wall
+  let mull = '';
+  for (let fx = L; fx <= Rr; fx += 400) {
+    const a = rm.P(fx, 0, q);
+    mull += d`M${a[0] - 4} ${a[1]}h8V${rm.P(fx, H, q)[1]}h-8Z`;
+  }
+  const sill = rm.P(L, 640, q)[1];
+  s.add(pth(mull, '#121722'), rect(0, sill, W, rm.P(L, H, q)[1] - sill, s.lin([[0, '#2a3242'], [1, '#1a202c']])), rect(0, sill - 4, W, 5, '#4a5366'));
+  let units = '';
+  for (let fx = L + 120; fx < Rr; fx += 400) {
+    const a = rm.face(fx, 700, fx + 160, 800, q);
+    units += d`M${a[0]} ${a[1]}h${a[2]}v${a[3]}h${-a[2]}Z`;
+  }
+  s.add(pth(units, '#323a4b'));
+  // desks: back row, middle row, front row at the sides; aisle in the middle
+  const desk = (qq, fx0, fx1, screens) => {
+    const qBack = rm.deeper(qq, 0.1);
+    const out = [];
+    out.push(rectOf(rm.face(fx0, 470, fx1, 659, qBack), '#56637a'));
+    out.push(rectOf(rm.face(fx0, 470, fx1, 482, qBack), '#7d889b'));
+    const mon = rm.deeper(qq, 0.06);
+    for (let mx = fx0 + 140; mx < fx1 - 80; mx += 330) {
+      const m = rm.face(mx - 100, 455, mx + 100, 585, mon);
+      out.push(rectOf(rm.face(mx - 12, 585, mx + 12, 659, mon), '#1c212b'));
+      out.push(rectOf(m, '#1a1f29', { rx: 2 }));
+      if (screens) out.push(rect(m[0] + 3, m[1] + 3, m[2] - 6, m[3] - 6, s.lin([[0, '#a9c4dd'], [1, '#6f8fb0']]), { opacity: num(R.range(0.55, 0.9)) }));
+    }
+    out.push(poly(rm.flat(fx0, fx1, 659, qq, qBack), '#8a93a3'));
+    out.push(rectOf(rm.face(fx0, 659, fx1, 675, qq), '#3b4352'));
+    out.push(rectOf(rm.face(fx0 + 20, 675, fx1 - 20, 860, qq), '#252b37'));
+    return g(out);
+  };
+  const chairRow = (qq, xs) =>
+    g(
+      xs.map((fx) => {
+        const c = rm.deeper(qq, -0.07);
+        const b = rm.face(fx - 80, 540, fx + 80, 700, c);
+        return g([rectOf(rm.face(fx - 8, 700, fx + 8, 820, c), '#10141c'), rect(b[0], b[1], b[2], b[3], '#151a24', { rx: b[2] * 0.22 })]);
+      }),
+    );
+  s.add(desk(0.67, -800, 620, true), desk(0.67, 980, 2400, true));
+  s.add(desk(0.78, -800, 560, true), desk(0.78, 1040, 2400, true));
+  s.add(chairRow(0.78, [-300, 30, 360, 1500, 1830]));
+  // the cardboard box on the middle row, right block
+  const bq = rm.deeper(0.78, 0.03);
+  const bx0 = 1150;
+  const bx1 = 1400;
+  const bf = rm.face(bx0, 530, bx1, 659, bq);
+  const btop = rm.flat(bx0, bx1, 530, bq, rm.deeper(bq, 0.07));
+  s.add(
+    g([
+      poly(btop, '#4a3524'),
+      pth(d`M${btop[3][0] + 8} ${btop[3][1] + 2}l10 -26 14 3 -6 26Z`, '#3d4a3a'),
+      rect(btop[3][0] + 30, btop[3][1] - 18, 22, 18, '#c9c1ae'),
+      circ(btop[2][0] - 26, btop[2][1] - 14, 13, '#4f6a46'),
+      rect(btop[2][0] - 33, btop[2][1] - 8, 14, 12, '#7a5236'),
+      rectOf(bf, '#a57d55'),
+      rect(bf[0], bf[1] + bf[3] * 0.42, bf[2], 5, '#c9a77a', { opacity: 0.6 }),
+      poly([btop[0], btop[1], [btop[1][0] + 4, btop[1][1] - 26], [btop[0][0] - 4, btop[0][1] - 26]], '#b98f62'),
+      poly([btop[1], btop[2], [btop[2][0] + 14, btop[2][1] - 18], [btop[1][0] + 16, btop[1][1] - 14]], '#9a744e'),
+      poly([btop[0], btop[3], [btop[3][0] - 14, btop[3][1] - 18], [btop[0][0] - 16, btop[0][1] - 14]], '#8f6a46'),
+    ]),
+  );
+  // cool interior light, warm edge where the dusk comes in
+  s.add(rect(0, 0, W, H, s.lin([[0, '#5e86c4', 0.1], [0.5, '#5e86c4', 0.04], [1, '#0d1220', 0.35]])));
+  s.add(calmBottom(s, 0.35, 620), vignette(s, 0.55));
+};
+
+// ---------------------------------------------------------------- lop-hoc
+
+BUILD['lop-hoc'] = (s) => {
+  const R = s.R;
+  const rm = new Room([700, 380], 0.6);
+  const q = rm.qb;
+  // the view through the back window first (the wall is drawn over it)
+  const win = rm.face(1080, 200, 1500, 560, q);
+  s.add(rect(win[0], win[1], win[2], win[3], s.lin([[0, '#e3c79a'], [0.55, '#f1dcb4'], [1, '#f1dcb4']])));
+  s.add(pth(ridge('lh-trees', win[1] + win[3] * 0.48, 6, 4, win[1] + win[3] * 0.62, win[0], win[0] + win[2], 20), '#93a073'));
+  const ty = win[1] + win[3] * 0.6;
+  s.add(rect(win[0], ty, win[2], win[3] * 0.4, '#a8a77a'));
+  s.add(pth(d`M${win[0]} ${ty + 6}H${win[0] + win[2] * 0.72}A${win[2] * 0.3} ${win[3] * 0.17} 0 0 1 ${win[0] + win[2] * 0.72} ${ty + win[3] * 0.38}H${win[0]}Z`, '#b06e55'));
+  s.add(pth(d`M${win[0]} ${ty + 16}H${win[0] + win[2] * 0.66}A${win[2] * 0.22} ${win[3] * 0.1} 0 0 1 ${win[0] + win[2] * 0.66} ${ty + win[3] * 0.3}H${win[0]}Z`, '#7f9a5c'));
+  let lanes = '';
+  for (const k of [10, 13]) lanes += d`M${win[0]} ${ty + k}H${win[0] + win[2] * 0.7}`;
+  s.add(pth(lanes, 'none', { stroke: '#efe3d0', strokeWidth: 1, opacity: 0.8 }), rect(win[0] + win[2] * 0.25, ty + 26, 4, 22, '#efe3d0', { opacity: 0.7 }));
+  // shell
+  const back = rm.face(0, 0, W, H, q);
+  s.add(poly([rm.P(0, 0, 1), rm.P(W, 0, 1), rm.P(W, 0, q), rm.P(0, 0, q)], '#cbbf9f'));
+  s.add(poly([rm.P(0, H, 1), rm.P(W, H, 1), rm.P(W, H, q), rm.P(0, H, q)], s.lin([[0, '#b3a58a'], [1, '#8f8370']], 0, back[1] + back[3], 0, 900, true)));
+  s.add(poly(rm.side(0, 0, H, 1, q), s.lin([[0, '#b9ab8c'], [1, '#d3c6a6']], 0, 0, 280, 0, true)));
+  s.add(poly(rm.side(W, 0, H, 1, q), s.lin([[0, '#d9cba9'], [1, '#c7b998']], 1240, 0, 1600, 0, true)));
+  // back wall with a window hole: draw as four rects around it
+  const bw = [back[0], back[1], back[2], back[3]];
+  s.add(rect(bw[0], bw[1], win[0] - bw[0], bw[3], '#d6c9aa'), rect(win[0] + win[2], bw[1], bw[0] + bw[2] - win[0] - win[2], bw[3], '#d6c9aa'));
+  s.add(rect(win[0], bw[1], win[2], win[1] - bw[1], '#d6c9aa'), rect(win[0], win[1] + win[3], win[2], bw[1] + bw[3] - win[1] - win[3], '#d6c9aa'));
+  // green-grey dado on the walls
+  const dado = 640;
+  s.add(rectOf(rm.face(0, dado, W, H, q), '#859482'), poly(rm.side(0, dado, H, 1, q), '#748370'), poly(rm.side(W, dado, H, 1, q), '#8d9b88'));
+  s.add(rectOf(rm.face(0, dado - 8, W, dado, q), '#5f6e5d'));
+  s.add(floorTiles(rm, -400, 2000, H, 1, q, 200, 0.12, '#6f6556', 0.35));
+  // window frame and panes
+  s.add(rect(win[0] - 6, win[1] - 6, win[2] + 12, win[3] + 12, 'none', { stroke: '#6b5440', strokeWidth: 8 }));
+  s.add(pth(d`M${win[0] + win[2] / 3} ${win[1]}V${win[1] + win[3]}M${win[0] + (win[2] * 2) / 3} ${win[1]}V${win[1] + win[3]}M${win[0]} ${win[1] + win[3] * 0.45}H${win[0] + win[2]}`, 'none', { stroke: '#6b5440', strokeWidth: 5 }));
+  s.add(rect(win[0] - 10, win[1] + win[3] + 4, win[2] + 20, 7, '#8a7258'));
+  // whiteboard with a tactics sketch (shapes only)
+  const wb = rm.face(130, 170, 980, 500, q);
+  const [wx, wy, ww, wh] = wb;
+  s.add(rect(wx - 5, wy - 5, ww + 10, wh + 10, '#9aa0a2', { rx: 3 }), rect(wx, wy, ww, wh, '#efeeea'), rect(wx - 8, wy + wh + 3, ww + 16, 6, '#8b9194'));
+  s.add(pth(blob(R, wx + ww * 0.2, wy + wh * 0.3, 60, 22) + blob(R, wx + ww * 0.75, wy + wh * 0.72, 70, 18), '#c9c9c4', { opacity: 0.35 }));
+  const px = wx + 24;
+  const py = wy + 18;
+  const pw = ww - 48;
+  const ph = wh - 36;
+  s.add(g([rect(px, py, pw, ph, 'none'), line(px + pw / 2, py, px + pw / 2, py + ph, '#3d6fb0', 1.6), circ(px + pw / 2, py + ph / 2, ph * 0.18, 'none'), rect(px, py + ph * 0.28, pw * 0.13, ph * 0.44, 'none'), rect(px + pw * 0.87, py + ph * 0.28, pw * 0.13, ph * 0.44, 'none')], { stroke: '#3d6fb0', strokeWidth: 1.6, opacity: 0.75 }));
+  const home = [[0.12, 0.5], [0.26, 0.2], [0.26, 0.42], [0.26, 0.6], [0.26, 0.82], [0.42, 0.3], [0.42, 0.7], [0.5, 0.5], [0.62, 0.22], [0.64, 0.78], [0.7, 0.5]];
+  const away = [[0.8, 0.35], [0.8, 0.65], [0.72, 0.3], [0.58, 0.55], [0.86, 0.5]];
+  s.add(g(home.map(([u, v]) => circ(px + pw * u, py + ph * v, 8, 'none', { stroke: '#c0262f', strokeWidth: 2.4 }))));
+  s.add(g(away.map(([u, v]) => poly([[px + pw * u, py + ph * v - 8], [px + pw * u + 8, py + ph * v + 6], [px + pw * u - 8, py + ph * v + 6]], 'none', { stroke: '#1e2a3a', strokeWidth: 2.2 }))));
+  const arrow = (x1, y1, cx, cy, x2, y2, col, dash) => {
+    const a = Math.atan2(y2 - cy, x2 - cx);
+    const h1 = [x2 - Math.cos(a - 0.45) * 13, y2 - Math.sin(a - 0.45) * 13];
+    const h2 = [x2 - Math.cos(a + 0.45) * 13, y2 - Math.sin(a + 0.45) * 13];
+    return g([pth(d`M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`, 'none', { stroke: col, strokeWidth: 2.6, strokeDasharray: dash ? '7 6' : undefined, strokeLinecap: 'round' }), pth(d`M${h1[0]} ${h1[1]}L${x2} ${y2}L${h2[0]} ${h2[1]}`, 'none', { stroke: col, strokeWidth: 2.6, strokeLinecap: 'round', strokeLinejoin: 'round' })]);
+  };
+  const H2 = (u, v) => [px + pw * u, py + ph * v];
+  s.add(arrow(...H2(0.27, 0.2), ...H2(0.45, 0.05), ...H2(0.6, 0.18), '#c0262f'));
+  s.add(arrow(...H2(0.43, 0.7), ...H2(0.55, 0.95), ...H2(0.62, 0.78), '#c0262f'));
+  s.add(arrow(...H2(0.5, 0.5), ...H2(0.6, 0.4), ...H2(0.68, 0.5), '#1e2a3a', true));
+  s.add(arrow(...H2(0.64, 0.75), ...H2(0.78, 0.7), ...H2(0.83, 0.56), '#1e2a3a', true));
+  // notice board and a door on the left wall
+  s.add(poly(rm.side(0, 120, 860, 0.94, 0.8), '#6b5242'), poly(rm.side(0, 150, 860, 0.92, 0.82), '#5a4436'));
+  s.add(poly(rm.side(0, 260, 520, 0.76, 0.66), '#a27c58'));
+  const notes = [];
+  for (const [qa, qf, y0, y1, c] of [[0.75, 0.73, 290, 380, '#efe8d8'], [0.72, 0.7, 300, 360, '#e9d9b0'], [0.745, 0.725, 410, 490, '#dfe4e6'], [0.705, 0.685, 390, 480, '#efe8d8']]) notes.push(poly(rm.side(0, y0, y1, qa, qf), c));
+  s.add(g(notes));
+  // right wall windows letting in the sun
+  const rw1 = rm.side(W, 180, 600, 0.95, 0.8);
+  const rw2 = rm.side(W, 180, 600, 0.76, 0.66);
+  s.add(poly(rw1, '#fbe6bd'), poly(rw2, '#fbe6bd'));
+  s.add(pline([...rw1, rw1[0]], '#6b5440', 6), pline([...rw2, rw2[0]], '#6b5440', 5));
+  // ceiling tubes (off)
+  for (const [qa, qf] of [[0.85, 0.8], [0.7, 0.67]]) {
+    s.add(poly(rm.flat(500, 900, 0, qa, qf), '#e3ded2'), poly(rm.flat(500, 900, 0, qa, rm.deeper(qa, 0.02)), '#a7a294'));
+  }
+  // teacher's desk
+  const tq = 0.64;
+  s.add(poly(rm.flat(1120, 1500, 660, tq, rm.deeper(tq, 0.12)), '#9a7a58'), rectOf(rm.face(1120, 660, 1500, 900, tq), '#7a5d42'));
+  // chair rows (backs toward us)
+  const chair = (fx, qq) => {
+    const back = rm.face(fx - 80, 540, fx + 80, 690, qq);
+    const seat = rm.face(fx - 88, 700, fx + 88, 722, qq);
+    const foot = rm.P(0, H, qq)[1];
+    const lw = 5 * qq;
+    const slot = rm.face(fx - 40, 565, fx + 40, 585, qq);
+    return g([
+      rect(seat[0] + seat[2] * 0.08, seat[1], lw, foot - seat[1], '#2f343b'),
+      rect(seat[0] + seat[2] * 0.92 - lw, seat[1], lw, foot - seat[1], '#2f343b'),
+      rect(seat[0], seat[1], seat[2], seat[3], '#284f76', { rx: 3 }),
+      rect(back[0] + back[2] * 0.42, back[1] + back[3] - 4, back[2] * 0.16, seat[1] - back[1] - back[3] + 6, '#2b5279'),
+      rect(back[0], back[1], back[2], back[3], '#3a6a96', { rx: back[2] * 0.18 }),
+      rect(back[0], back[1], back[2], back[3] * 0.16, '#5683ad', { rx: back[2] * 0.1 }),
+      rect(slot[0], slot[1], slot[2], slot[3], '#284f76', { rx: slot[3] / 2 }),
+    ]);
+  };
+  const rows = [
+    [0.67, [200, 450, 700, 1000, 1250]],
+    [0.75, [150, 420, 700, 1020, 1300]],
+    [0.86, [90, 370, 1090, 1370]],
+  ];
+  for (const [qq, xs] of rows) s.add(g(xs.map((fx) => chair(fx, qq))));
+  // afternoon sun shafts from the right windows
+  const shaft = (fy0, fy1, qa, qf, dx) => poly([rm.P(W, fy0, qa), rm.P(W, fy0, qf), rm.P(W - dx, H, rm.deeper(qf, -0.05)), rm.P(W - dx, H, rm.deeper(qa, -0.15))], s.lin([[0, '#ffd590', 0.35], [1, '#ffd590', 0]], 1, 0, 0, 1));
+  s.add(shaft(180, 600, 0.95, 0.8, 900), shaft(180, 600, 0.76, 0.66, 800));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#ffb35a', 0.1], [1, '#5a3a20', 0.18]])));
+  s.add(calmBottom(s, 0.3, 620), vignette(s, 0.45));
+};
+
+// ---------------------------------------------------------------- nha-bo-me
+
+BUILD['nha-bo-me'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 400], 0.64);
+  const q = rm.qb;
+  // the street outside the window first
+  const win = rm.face(1000, 170, 1460, 470, q);
+  s.add(rect(win[0], win[1], win[2], win[3], s.lin([[0, '#34405f'], [0.55, '#8a6a78'], [1, '#d99a72']])));
+  s.add(skyline(rng('nbm-street'), win[0] - 10, win[0] + win[2] + 10, win[1] + win[3], 70, 150, 40, 70, '#3b3440', { gx: 14, gy: 18, w: 7, h: 9, p: 0.35, color: '#ffc982', op: 0.9 }));
+  s.add(pth(wire(win[0], win[1] + 40, win[0] + win[2], win[1] + 30, 10) + wire(win[0], win[1] + 52, win[0] + win[2], win[1] + 48, 8), 'none', { stroke: '#1d1a20', strokeWidth: 1.2 }));
+  s.add(glow(s, win[0] + win[2] * 0.7, win[1] + win[3] * 0.6, 90, 60, '#ffb66a', 0.6));
+  // shell
+  const back = rm.face(0, 0, W, H, q);
+  s.add(poly([rm.P(0, 0, 1), rm.P(W, 0, 1), rm.P(W, 0, q), rm.P(0, 0, q)], s.lin([[0, '#55524a'], [1, '#77735f']], 0, 0, 0, 144, true)));
+  s.add(poly([rm.P(0, H, 1), rm.P(W, H, 1), rm.P(W, H, q), rm.P(0, H, q)], s.lin([[0, '#bfb39a'], [1, '#8f8572']], 0, back[1] + back[3], 0, 900, true)));
+  s.add(floorTiles(rm, -1200, 2800, H, 1, q, 200, 0.1, '#7d7462', 0.5));
+  s.add(poly(rm.side(0, 0, H, 1, q), s.lin([[0, '#7f8270'], [1, '#a7a78d']], 0, 0, 290, 0, true)));
+  s.add(poly(rm.side(W, 0, H, 1, q), s.lin([[0, '#9a9c84'], [1, '#868a74']], 1310, 0, 1600, 0, true)));
+  const wallC = '#b4b496';
+  const [bx, by, bw, bh] = back;
+  s.add(rect(bx, by, win[0] - bx, bh, wallC), rect(win[0] + win[2], by, bx + bw - win[0] - win[2], bh, wallC));
+  s.add(rect(win[0], by, win[2], win[1] - by, wallC), rect(win[0], win[1] + win[3], win[2], by + bh - win[1] - win[3], wallC));
+  s.add(rect(bx, by, bw, bh, s.lin([[0, '#000000', 0.12], [0.5, '#000000', 0], [1, '#000000', 0.1]], 0, 0, 1, 0)));
+  // tiled skirting
+  s.add(rectOf(rm.face(0, 790, W, H, q), '#a8a28c'), rectOf(rm.face(0, 790, W, 796, q), '#8a846f'));
+  s.add(poly(rm.side(0, 790, H, 1, q), '#8e8a76'), poly(rm.side(W, 790, H, 1, q), '#97947f'));
+  // window: open shutters and an iron grille
+  s.add(rect(win[0] - 48, win[1] - 4, 44, win[3] + 8, '#5f7f7a'), rect(win[0] + win[2] + 4, win[1] - 4, 44, win[3] + 8, '#5f7f7a'));
+  s.add(pth(d`M${win[0] - 40} ${win[1] + 10}h28v${win[3] - 20}h-28ZM${win[0] + win[2] + 12} ${win[1] + 10}h28v${win[3] - 20}h-28Z`, 'none', { stroke: '#4c6763', strokeWidth: 2 }));
+  s.add(rect(win[0] - 4, win[1] - 4, win[2] + 8, win[3] + 8, 'none', { stroke: '#e7e2d0', strokeWidth: 6 }));
+  s.add(grille(win[0], win[1], win[2], win[3], '#2b2b2a', 8, 2.6));
+  // evening light falling in from the window
+  s.add(poly([[win[0], win[1] + win[3]], [win[0] + win[2], win[1] + win[3]], [win[0] + win[2] + 120, H], [win[0] - 260, H]], s.lin([[0, '#ffb070', 0.16], [1, '#ffb070', 0]])));
+  // ancestral shelf high on the wall
+  const sh = rm.face(130, 150, 430, 300, q);
+  const [sx, sy, sw, shh] = sh;
+  s.add(glow(s, sx + sw / 2, sy + shh * 0.6, 220, 130, '#ff4a3a', 0.22));
+  s.add(rect(sx + 4, sy, sw - 8, shh * 0.78, '#7e2620'), rect(sx + 12, sy + 6, sw - 24, shh * 0.68, '#93322a'));
+  s.add(pth(d`M${sx + 4} ${sy}Q${sx + sw / 2} ${sy - 26} ${sx + sw - 4} ${sy}Z`, '#a8402e'), pth(d`M${sx + 20} ${sy - 2}Q${sx + sw / 2} ${sy - 18} ${sx + sw - 20} ${sy - 2}`, 'none', { stroke: '#c9a056', strokeWidth: 2 }));
+  s.add(rect(sx - 10, sy + shh * 0.78, sw + 20, 10, '#5e1e18'), poly([[sx + 10, sy + shh * 0.78 + 10], [sx + 30, sy + shh * 0.78 + 10], [sx + 14, sy + shh + 16]], '#5e1e18'), poly([[sx + sw - 10, sy + shh * 0.78 + 10], [sx + sw - 30, sy + shh * 0.78 + 10], [sx + sw - 14, sy + shh + 16]], '#5e1e18'));
+  const shelfY = sy + shh * 0.78;
+  s.add(rect(sx + sw / 2 - 24, shelfY - 50, 48, 50, '#3a2a20'), rect(sx + sw / 2 - 18, shelfY - 44, 36, 38, '#8f877a'), rect(sx + sw / 2 - 10, shelfY - 36, 20, 24, '#6f675c'));
+  s.add(pth(d`M${sx + sw / 2 - 52} ${shelfY}h30l-4 -16h-22Z`, '#b08a48'));
+  let sticks = '';
+  for (const k of [-44, -38, -32]) sticks += d`M${sx + sw / 2 + k} ${shelfY - 16}l${(k + 38) * 0.15} -26`;
+  s.add(pth(sticks, 'none', { stroke: '#7a3a22', strokeWidth: 1.5 }));
+  for (const lx of [sx + 26, sx + sw - 26]) s.add(rect(lx - 4, shelfY - 22, 8, 22, '#d9b25a'), circ(lx, shelfY - 26, 6, '#ff5a3c'), glow(s, lx, shelfY - 26, 26, 26, '#ff6a3c', 0.8));
+  s.add(ell(sx + sw / 2 + 50, shelfY - 3, 22, 5, '#c9b9a0'), circ(sx + sw / 2 + 42, shelfY - 11, 8, '#e08a3a'), circ(sx + sw / 2 + 56, shelfY - 10, 7, '#d9a03a'), circ(sx + sw / 2 + 49, shelfY - 18, 7, '#e5953f'));
+  // wall calendar
+  const cal = rm.face(560, 190, 690, 450, q);
+  s.add(wallCalendar(cal[0], cal[1], cal[2], cal[3], '#b8302a', '#efe9dc', ['#9fb7c4', '#6a8a6a', '#f2d9a0']));
+  // fluorescent tube above the cabinet (on)
+  const tl = rm.P(330, 110, q);
+  s.add(tubeLight(s, tl[0], tl[1], 170, true));
+  // wooden TV cabinet
+  const cq = 0.66;
+  const top = rm.flat(150, 780, 600, cq, rm.deeper(cq, 0.04));
+  const cab = rm.face(150, 600, 780, 860, cq);
+  s.add(poly(top, '#6b4430'), rectOf(cab, '#5a3726'), rect(cab[0], cab[1], cab[2], 6, '#7a5038'));
+  const doors = [cab[0] + 12, cab[0] + cab[2] / 2 + 4];
+  for (const dx of doors) s.add(rect(dx, cab[1] + 16, cab[2] / 2 - 16, cab[3] * 0.48, '#3a2a24'), rect(dx + 4, cab[1] + 20, cab[2] / 2 - 24, cab[3] * 0.48 - 8, '#4f4844', { opacity: 0.8 }), line(dx + 10, cab[1] + 24, dx + 26, cab[1] + cab[3] * 0.4, '#9a948a', 2, { opacity: 0.35 }));
+  s.add(rect(cab[0] + 12, cab[1] + cab[3] * 0.62, cab[2] - 24, cab[3] * 0.3, '#4c2f21'), rect(cab[0] + cab[2] / 2 - 14, cab[1] + cab[3] * 0.74, 28, 5, '#c9a46a'));
+  s.add(rect(cab[0] + 4, cab[1] + cab[3], 10, 14, '#3a2418'), rect(cab[0] + cab[2] - 14, cab[1] + cab[3], 10, 14, '#3a2418'));
+  // old CRT TV with a lace doily
+  const tvq = rm.deeper(cq, 0.015);
+  const tv = rm.face(290, 330, 640, 600, tvq);
+  const [tx, ty, tw, th] = tv;
+  s.add(poly([[tx + 14, ty], [tx + tw - 14, ty], [tx + tw - 40, ty - 18], [tx + 40, ty - 18]], '#7d786d'));
+  s.add(rect(tx, ty, tw, th, '#8f8a7e', { rx: 12 }), rect(tx + 10, ty + 10, tw * 0.7, th - 20, '#2b3337', { rx: 22 }));
+  s.add(rect(tx + 16, ty + 16, tw * 0.7 - 12, th - 32, s.rad([[0, '#4b5a60'], [1, '#1f272b']], 0.35, 0.35, 0.7), { rx: 18 }));
+  s.add(pth(d`M${tx + 30} ${ty + 30}q30 -8 60 0`, 'none', { stroke: '#a9b6ba', strokeWidth: 3, opacity: 0.35, strokeLinecap: 'round' }));
+  s.add(circ(tx + tw * 0.86, ty + th * 0.25, 7, '#5a564e'), circ(tx + tw * 0.86, ty + th * 0.45, 7, '#5a564e'), rect(tx + tw * 0.8, ty + th * 0.62, tw * 0.12, th * 0.22, '#6d685e'));
+  let lace = d`M${tx + 50} ${ty - 16}H${tx + tw - 50}L${tx + tw - 30} ${ty + 2}`;
+  for (let x = tx + tw - 30; x > tx + 30; x -= 14) lace += d`Q${x - 7} ${ty + 12} ${x - 14} ${ty + 2}`;
+  s.add(pth(lace + 'Z', '#ece8de', { opacity: 0.92 }));
+  s.add(pth(d`M${tx + tw * 0.55} ${ty - 16}l-40 -70M${tx + tw * 0.58} ${ty - 16}l46 -64`, 'none', { stroke: '#4a4740', strokeWidth: 2 }), rect(tx + tw * 0.52, ty - 22, 30, 8, '#3a3833', { rx: 3 }));
+  // vase with plastic flowers on the cabinet
+  const vx = cab[0] + cab[2] - 50;
+  s.add(rect(vx - 10, cab[1] - 42, 20, 42, '#c9d2d4', { rx: 6 }));
+  for (const [fx, fy, c] of [[-12, -70, '#d06a6a'], [8, -76, '#e0c070'], [0, -60, '#e08a8a'], [16, -62, '#c06070']]) s.add(line(vx, cab[1] - 40, vx + fx, cab[1] + fy, '#5a7a4a', 1.5), circ(vx + fx, cab[1] + fy, 7, c));
+  // wooden sofa (salon go) under the window
+  const sq = 0.67;
+  const sb = rm.face(930, 520, 1520, 720, sq);
+  const seat = rm.flat(930, 1520, 720, rm.deeper(sq, -0.12), sq);
+  const sf = rm.face(930, 720, 1520, 780, rm.deeper(sq, -0.12));
+  s.add(rect(sb[0], sb[1] - 14, sb[2], sb[3] + 14, '#4e2a1c', { rx: 10 }));
+  for (let i = 0; i < 3; i++) s.add(rect(sb[0] + 20 + (i * (sb[2] - 40)) / 3, sb[1] + 6, (sb[2] - 40) / 3 - 14, sb[3] * 0.6, '#64382a', { rx: 6 }), pth(d`M${sb[0] + 40 + (i * (sb[2] - 40)) / 3} ${sb[1] + sb[3] * 0.32}q${(sb[2] - 40) / 6 - 26} -24 ${(sb[2] - 40) / 3 - 54} 0`, 'none', { stroke: '#8a5a3e', strokeWidth: 2.5 }));
+  s.add(poly(seat, '#7a4535'), rectOf(sf, '#4a2618'));
+  const legs = [rm.P(940, 780, rm.deeper(sq, -0.12)), rm.P(1510, 780, rm.deeper(sq, -0.12))];
+  for (const [lx, ly] of legs) s.add(rect(lx - 6, ly, 12, rm.P(0, H, rm.deeper(sq, -0.12))[1] - ly, '#3e2116'));
+  for (const fx of [930, 1520]) {
+    const a = rm.P(fx, 600, sq);
+    const b = rm.P(fx, 640, rm.deeper(sq, -0.12));
+    s.add(pth(d`M${a[0] - 8} ${a[1]}L${b[0] - 8} ${b[1]}L${b[0] + 8} ${b[1] + 12}L${b[0] + 8} ${rm.P(fx, 780, rm.deeper(sq, -0.12))[1]}L${b[0] - 8} ${rm.P(fx, 780, rm.deeper(sq, -0.12))[1]}L${a[0] - 8} ${a[1] + 120}Z`, '#5a2f1f'));
+  }
+  s.add(rect(sb[0] + 40, sb[1] + sb[3] * 0.72, 70, 44, '#9a5a4a', { rx: 10, transform: `rotate(-8 ${num(sb[0] + 75)} ${num(sb[1] + sb[3] * 0.8)})` }));
+  // ceiling fan
+  s.add(ceilingFan(800, 0, 70, 280, 34, '#3f3c36', 0.5));
+  // curtained doorway on the left wall
+  s.add(poly(rm.side(0, 140, H, 0.92, 0.76), '#3a3029'));
+  const cur = rm.side(0, 150, 880, 0.91, 0.77);
+  s.add(poly(cur, '#8f6e74'));
+  let folds = '';
+  for (let t = 0.15; t < 1; t += 0.17) {
+    const a = [lerp(cur[0][0], cur[1][0], t), lerp(cur[0][1], cur[1][1], t)];
+    const b = [lerp(cur[3][0], cur[2][0], t), lerp(cur[3][1], cur[2][1], t)];
+    folds += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  s.add(pth(folds, 'none', { stroke: '#6e525a', strokeWidth: 5, opacity: 0.6 }));
+  // warm evening tint
+  s.add(rect(0, 0, W, H, s.lin([[0, '#ffb77a', 0.08], [1, '#2a1a20', 0.28]])));
+  s.add(calmBottom(s, 0.3, 640), vignette(s, 0.5));
+};
+
+// ---------------------------------------------------------------- phong-dem
+
+BUILD['phong-dem'] = (s) => {
+  const R = s.R;
+  const rm = new Room([820, 330], 0.6);
+  const q = rm.qb;
+  // night outside: the other dormitory block and the streetlight
+  const win = rm.face(300, 220, 900, 600, q);
+  s.add(rect(win[0], win[1], win[2], win[3], s.lin([[0, '#0c1430'], [1, '#22304f']])));
+  s.add(stars(s, rng('pd-stars'), 18, win[0], win[1], win[0] + win[2], win[1] + win[3] * 0.3));
+  s.add(rect(win[0] - 5, win[1] + win[3] * 0.35, win[2] * 0.75, win[3] * 0.7, '#141a2a'));
+  s.add(windowGrid(rng('pd-block'), win[0] + 6, win[1] + win[3] * 0.4, 6, 4, 20, 16, 14, 18, '#ffc57a', '#1c2335', 0.28));
+  s.add(pth(wire(win[0], win[1] + 50, win[0] + win[2], win[1] + 70, 12) + wire(win[0], win[1] + 60, win[0] + win[2], win[1] + 82, 10), 'none', { stroke: '#05070c', strokeWidth: 1.4 }));
+  const lx = win[0] + win[2] * 0.82;
+  const ly = win[1] + win[3] * 0.3;
+  s.add(rect(lx + 10, ly, 6, win[3], '#0a0d14'), pth(d`M${lx + 13} ${ly}q-6 -10 -26 -6`, 'none', { stroke: '#0a0d14', strokeWidth: 4 }), rect(lx - 22, ly - 9, 18, 6, '#1a1a1a'));
+  s.add(glow(s, lx - 13, ly - 2, 210, 170, '#ff9c45', 0.55), glow(s, lx - 13, ly - 2, 40, 26, '#ffe2a8', 1, 0.3));
+  // shell
+  const back = rm.face(0, 0, W, H, q);
+  s.add(poly([rm.P(0, 0, 1), rm.P(W, 0, 1), rm.P(W, 0, q), rm.P(0, 0, q)], '#11151f'));
+  s.add(poly([rm.P(0, H, 1), rm.P(W, H, 1), rm.P(W, H, q), rm.P(0, H, q)], s.lin([[0, '#232838'], [1, '#12151e']], 0, back[1] + back[3], 0, 900, true)));
+  s.add(floorTiles(rm, -1200, 2800, H, 1, q, 220, 0.12, '#2e3446', 0.6));
+  s.add(poly(rm.side(0, 0, H, 1, q), s.lin([[0, '#151a27'], [1, '#1f2638']], 0, 0, 330, 0, true)));
+  s.add(poly(rm.side(W, 0, H, 1, q), s.lin([[0, '#1c2233'], [1, '#161b29']], 1290, 0, 1600, 0, true)));
+  const wallC = '#222a3d';
+  const [bx, by, bw, bh] = back;
+  s.add(rect(bx, by, win[0] - bx, bh, wallC), rect(win[0] + win[2], by, bx + bw - win[0] - win[2], bh, wallC));
+  s.add(rect(win[0], by, win[2], win[1] - by, wallC), rect(win[0], win[1] + win[3], win[2], by + bh - win[1] - win[3], wallC));
+  s.add(pth(blob(R, bx + 120, by + 60, 70, 40) + blob(R, bx + bw - 140, by + bh - 120, 90, 50), '#2a3348', { opacity: 0.6 }));
+  // window frame, grille and the warm light it throws
+  s.add(rect(win[0] - 6, win[1] - 6, win[2] + 12, win[3] + 12, 'none', { stroke: '#3a4152', strokeWidth: 9 }), line(win[0] + win[2] / 2, win[1], win[0] + win[2] / 2, win[1] + win[3], '#3a4152', 6));
+  s.add(grille(win[0], win[1], win[2], win[3], '#0b0e15', 9, 2.4));
+  const patch = [rm.P(60, 728, 0.7), rm.P(420, 728, 0.7), rm.P(560, 728, 0.9), rm.P(140, 728, 0.92)];
+  s.add(poly(patch, s.lin([[0, '#ff9c4a', 0.28], [1, '#ff9c4a', 0.06]])));
+  let bars = '';
+  for (let t = 0.1; t < 1; t += 0.11) bars += d`M${lerp(patch[0][0], patch[1][0], t)} ${lerp(patch[0][1], patch[1][1], t)}L${lerp(patch[3][0], patch[2][0], t)} ${lerp(patch[3][1], patch[2][1], t)}`;
+  s.add(pth(bars, 'none', { stroke: '#11141c', strokeWidth: 6, opacity: 0.35 }));
+  // calendar, curled
+  const cal = rm.face(1020, 200, 1190, 460, q);
+  s.add(wallCalendar(cal[0], cal[1], cal[2], cal[3], '#6a5a48', '#bdb3a0', ['#56677a', '#3f5246', '#a8977a']), poly([[cal[0] + cal[2] * 0.78, cal[1] + cal[3]], [cal[0] + cal[2] * 0.78, cal[1] + cal[3] * 0.9], [cal[0] + cal[2] * 0.66, cal[1] + cal[3]]], '#8a8172'));
+  // towel on a nail
+  const tw = rm.face(1280, 260, 1380, 520, q);
+  s.add(rect(tw[0], tw[1], tw[2], tw[3], '#3d4a5e', { rx: 4 }), rect(tw[0], tw[1] + tw[3] * 0.75, tw[2], 6, '#4e5d74'));
+  // the narrow iron bed along the left wall
+  const bq0 = 0.62;
+  const bq1 = 0.95;
+  const head = rm.face(20, 560, 520, 740, bq0);
+  let hb = '';
+  for (let i = 0; i <= 8; i++) hb += d`M${head[0] + (head[2] * i) / 8} ${head[1]}V${head[1] + head[3] + 30}`;
+  s.add(pth(hb + d`M${head[0]} ${head[1]}H${head[0] + head[2]}M${head[0]} ${head[1] + 26}H${head[0] + head[2]}`, 'none', { stroke: '#3b4253', strokeWidth: 3 }));
+  const mat = rm.flat(20, 520, 730, bq1, bq0);
+  s.add(poly(rm.side(520, 730, 790, bq1, bq0), '#2b3142'), poly(mat, '#4d5770'));
+  s.add(poly(rm.side(520, 790, 806, bq1, bq0), '#3b4253'));
+  const pil = rm.flat(80, 460, 712, 0.68, 0.635);
+  s.add(pth(smooth([pil[0], pil[1], pil[2], pil[3]].map(([x, y], i) => [x + (i % 3 ? 4 : -4), y]), true, 0.6), '#a3adc2'));
+  const fold = rm.flat(30, 510, 722, 0.94, 0.78);
+  s.add(poly(fold, '#3d5a7e'), poly(rm.flat(30, 510, 722, 0.94, 0.9), '#4c6a90'));
+  let stripes = '';
+  for (let fx = 80; fx < 510; fx += 90) {
+    const a = rm.P(fx, 722, 0.94);
+    const b = rm.P(fx, 722, 0.78);
+    stripes += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  s.add(pth(stripes, 'none', { stroke: '#6e88aa', strokeWidth: 3, opacity: 0.5 }));
+  // mosquito net tied up above the bed
+  const nt = rm.P(250, 0, 0.75);
+  s.add(pth(d`M${nt[0] - 10} ${nt[1]}C${nt[0] - 60} ${nt[1] + 80} ${nt[0] - 40} ${nt[1] + 160} ${nt[0] - 10} ${nt[1] + 210}C${nt[0] + 30} ${nt[1] + 170} ${nt[0] + 50} ${nt[1] + 80} ${nt[0] + 10} ${nt[1]}Z`, '#9aa6be', { opacity: 0.22 }), line(nt[0] - 30, nt[1] + 110, nt[0] + 26, nt[1] + 110, '#9aa6be', 2, { opacity: 0.4 }));
+  // desk with the glowing laptop
+  const dq = 0.67;
+  const deskTop = rm.flat(980, 1460, 650, dq, rm.deeper(dq, 0.1));
+  const deskF = rm.face(980, 650, 1460, 690, dq);
+  const sc = rm.face(1090, 470, 1300, 640, rm.deeper(dq, 0.05));
+  s.add(glow(s, sc[0] + sc[2] / 2, sc[1] + sc[3] / 2, 360, 260, '#8fb8f0', 0.28));
+  s.add(poly(deskTop, '#5d5040'), rectOf(deskF, '#3d3328'));
+  for (const fx of [995, 1445]) {
+    const a = rm.P(fx, 690, dq);
+    s.add(rect(a[0] - 5, a[1], 10, rm.P(fx, H, dq)[1] - a[1], '#2b241d'));
+  }
+  s.add(poly([rm.P(1080, 650, rm.deeper(dq, 0.02)), rm.P(1310, 650, rm.deeper(dq, 0.02)), rm.P(1300, 640, rm.deeper(dq, 0.05)), rm.P(1090, 640, rm.deeper(dq, 0.05))], '#3c4150'));
+  s.add(rectOf(sc, '#1a1d24', { rx: 3 }), rect(sc[0] + 4, sc[1] + 4, sc[2] - 8, sc[3] - 8, s.lin([[0, '#d9e8ff'], [1, '#93b6e6']])));
+  s.add(pth(d`M${sc[0] + sc[2] * 0.62} ${sc[1] + 4}l-10 22 8 10 -14 26`, 'none', { stroke: '#4a5a78', strokeWidth: 1.2, opacity: 0.8 }));
+  s.add(rect(deskTop[3][0] + 20, deskTop[3][1] - 8, 60, 10, '#cfc6b2'), rect(deskTop[3][0] + 24, deskTop[3][1] - 14, 52, 6, '#e3dccb'));
+  s.add(rect(deskTop[2][0] - 40, deskTop[2][1] - 24, 18, 22, '#8a3a34', { rx: 3 }));
+  // plastic stool at the desk
+  const st = rm.P(1200, H, 0.78);
+  s.add(stool(st[0], st[1], 120, '#6a2a32'));
+  // standing fan
+  const fq = 0.76;
+  const fh = rm.P(1520, 470, fq);
+  s.add(standingFan(fh[0], fh[1], 78, rm.P(1520, H, fq)[1], '#556479', '#8fa1b8'));
+  // cool screen light over the room, deep blue shadow
+  s.add(rect(0, 0, W, H, s.lin([[0, '#0a0f1e', 0.35], [0.5, '#0a0f1e', 0.05], [1, '#05070d', 0.4]])));
+  s.add(calmBottom(s, 0.3, 620), vignette(s, 0.6));
+};
+
 // ---------------------------------------------------------------- main
 
 function main() {

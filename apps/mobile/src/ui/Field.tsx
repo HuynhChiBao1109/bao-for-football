@@ -67,5 +67,7 @@ const styles = StyleSheet.create({
     color: color.chalk,
     fontFamily: font.bodyMedium,
     fontSize: 16,
+    // Web only: the browser's own focus ring. The red underline already shows focus.
+    outlineWidth: 0,
   },
 });

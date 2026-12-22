@@ -46,12 +46,29 @@ const r1 = (v) => {
 const P0 = (p) => `${r0(p[0])} ${r0(p[1])}`;
 const P1 = (p) => `${r1(p[0])} ${r1(p[1])}`;
 
-/** Catmull-Rom spline through points; a point with a truthy 3rd value is a sharp corner. */
-function spline(pts, closed = true, fmt = P0) {
+/** Numbers joined the short way: a minus sign doubles as the separator. */
+function nums(list) {
+  let s = '';
+  for (let i = 0; i < list.length; i++) {
+    const t = String(list[i]);
+    s += i === 0 || t[0] === '-' ? t : ' ' + t;
+  }
+  return s;
+}
+
+/**
+ * Catmull-Rom spline through points; a point with a truthy 3rd value is a
+ * sharp corner. Written as relative integer cubics to keep files small.
+ */
+function spline(pts, closed = true) {
   const n = pts.length;
   const at = (i) => (closed ? pts[((i % n) + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
-  let out = 'M' + fmt(pts[0]);
+  const R = (v) => Math.round(v) + 0;
+  let cx = R(pts[0][0]);
+  let cy = R(pts[0][1]);
+  let out = 'M' + nums([cx, cy]) + 'c';
   const segs = closed ? n : n - 1;
+  const all = [];
   for (let i = 0; i < segs; i++) {
     const p0 = at(i - 1);
     const p1 = at(i);
@@ -59,13 +76,17 @@ function spline(pts, closed = true, fmt = P0) {
     const p3 = at(i + 2);
     const k1 = p1[2] ? 0 : 1 / 6;
     const k2 = p2[2] ? 0 : 1 / 6;
-    const c1 = [p1[0] + (p2[0] - p0[0]) * k1, p1[1] + (p2[1] - p0[1]) * k1];
-    const c2 = [p2[0] - (p3[0] - p1[0]) * k2, p2[1] - (p3[1] - p1[1]) * k2];
-    out += 'C' + fmt(c1) + ' ' + fmt(c2) + ' ' + fmt(p2);
+    const c1 = [R(p1[0] + (p2[0] - p0[0]) * k1), R(p1[1] + (p2[1] - p0[1]) * k1)];
+    const c2 = [R(p2[0] - (p3[0] - p1[0]) * k2), R(p2[1] - (p3[1] - p1[1]) * k2)];
+    const e = [R(p2[0]), R(p2[1])];
+    all.push(c1[0] - cx, c1[1] - cy, c2[0] - cx, c2[1] - cy, e[0] - cx, e[1] - cy);
+    cx = e[0];
+    cy = e[1];
   }
-  return closed ? out + 'Z' : out;
+  out += nums(all.map((v) => v + 0));
+  return closed ? out + 'z' : out;
 }
-const open = (pts) => spline(pts, false, P1);
+const open = (pts) => spline(pts, false);
 const mx = (p) => [2 * CX - p[0], p[1], p[2]];
 /** `right` runs from the top centre down the right side to the bottom centre. */
 const symLoop = (right) => [...right, ...right.slice(1, -1).reverse().map(mx)];
@@ -140,14 +161,14 @@ function cel(ctx, d, fill, shadow, o = {}) {
 
 const EMO = {
   'binh-thuong': {},
-  vui: { brow: [-4, -3, 2, 0], eye: { open: 0.84, smile: 7 }, mouth: ['smile', 0.8], blush: 0.6, cheek: 1, pose: [-2, 0, -2] },
-  cuoi: { brow: [-10, -7, 4, 0], eye: { closed: 1 }, mouth: ['laugh', 1], blush: 1, cheek: 1, pose: [-3, 0, -6] },
-  buon: { brow: [-13, 5, -2, 0], eye: { open: 0.6, tin: -3, tout: 5, gy: 4 }, mouth: ['frown', 1], pose: [3, 0, 8] },
-  gian: { brow: [13, -6, -3, 5], eye: { open: 0.6, tin: 9, tout: -2 }, mouth: ['clench', 1], flush: 1, furrow: 1, pose: [0, 0, 4] },
-  'ngac-nhien': { brow: [-17, -14, 6, 0], eye: { open: 1.3, hb: 1.25, iris: 0.82, pupil: 0.45 }, mouth: ['o', 1], pose: [0, 0, -8] },
-  'lo-lang': { brow: [-11, 3, -1, 0], eye: { open: 0.95, tin: -2, gx: -7, gy: 1 }, mouth: ['wavy', 1], sweat: 1, pose: [-2, 0, 0] },
-  'suy-tu': { browL: [-13, -15, 4, 0], browR: [3, 1, 0, 0], eye: { open: 0.84, gx: 7, gy: -7 }, mouth: ['side', 1], pose: [4, 0, 0] },
-  met: { brow: [-3, 6, -1, 0], eye: { open: 0.4, tout: 2, gy: 3 }, mouth: ['openSmall', 1], bags: 1, pose: [3, 0, 10], bodyDy: 8 },
+  vui: { brow: [-5, -4, 3, 0], eye: { open: 0.8, smile: 9 }, mouth: ['smile', 1], blush: 0.65, cheek: 1, pose: [-2, 0, -2] },
+  cuoi: { brow: [-11, -8, 5, 0], eye: { closed: 1 }, mouth: ['laugh', 1], blush: 1, cheek: 1, pose: [-3, 0, -6] },
+  buon: { brow: [-16, 7, -3, 2], eye: { open: 0.56, tin: -3, tout: 6, gy: 5 }, mouth: ['frown', 1.15], pose: [3, 0, 10] },
+  gian: { brow: [14, -7, -4, 6], eye: { open: 0.58, tin: 10, tout: -2 }, mouth: ['clench', 1], flush: 1, furrow: 1, pose: [0, 0, 4] },
+  'ngac-nhien': { brow: [-18, -15, 7, 0], eye: { open: 1.3, hb: 1.25, iris: 0.8, pupil: 0.45 }, mouth: ['o', 1], pose: [0, 0, -8] },
+  'lo-lang': { brow: [-14, 4, -2, 2], eye: { open: 0.95, tin: -3, gx: -8, gy: 1 }, mouth: ['wavy', 1.2], sweat: 1, pose: [-2, 0, 0] },
+  'suy-tu': { browL: [-16, -19, 5, 0], browR: [4, 2, 0, 2], eye: { open: 0.8, gx: 8, gy: -8 }, mouth: ['side', 1.2], pose: [5, 0, 0] },
+  met: { brow: [-3, 7, -1, 0], eye: { open: 0.38, tout: 2, gy: 3 }, mouth: ['openSmall', 1], bags: 1, pose: [3, 0, 10], bodyDy: 8 },
 };
 const EYE0 = { open: 1, hb: 1, tin: 0, tout: 0, smile: 0, gx: 0, gy: 0, iris: 1, pupil: 1, closed: 0 };
 
@@ -585,11 +606,11 @@ function hairStyle(name, F, C) {
     case 'fade': {
       const sides = arc(F, 4, 168, 372, 15);
       const sidesIn = [[401, 304, 1], [400, 272], [394, 256], [214, 256], [204, 272], [199, 304, 1]];
-      const top = [[212, 262, 1], [206, 226], [214, 196], [236, 172], [266, 156], [300, 150], [334, 154], [364, 166], [388, 186], [402, 214], [400, 252, 1], [386, 242], [372, 250, 1], [360, 234], [342, 248, 1], [326, 232], [308, 246, 1], [292, 230], [274, 244, 1], [258, 230], [240, 242, 1], [226, 234]];
+      const top = [[212, 268, 1], [205, 236], [210, 204], [226, 182], [246, 168, 1], [262, 164], [280, 150, 1], [300, 152], [322, 144, 1], [342, 152], [364, 154, 1], [380, 168], [396, 186], [405, 214], [402, 264, 1], [388, 246], [376, 258, 1], [362, 238], [346, 254, 1], [330, 236], [312, 252, 1], [296, 236], [278, 250, 1], [262, 236], [246, 250, 1], [230, 240]];
       return {
         front: [
-          { d: cap(sides, sidesIn), fill: mix(C.hair, C.skin, 0.38) },
-          { d: spline(X(top)), inner: hiArc(0, 210, 262, 10, 0.55) + strands([[[260, 232], [272, 196], [296, 172]], [[308, 240], [320, 200], [338, 176]], [[352, 240], [362, 206], [376, 190]]]) },
+          { d: cap(sides, sidesIn), fill: mix(C.hair, C.skin, 0.26) },
+          { d: spline(X(top)), inner: hiArc(-2, 212, 262, 9, 0.5) + strands([[[262, 238], [270, 200], [286, 168]], [[296, 240], [306, 196], [320, 160]], [[330, 240], [340, 200], [350, 168]], [[362, 242], [372, 210], [384, 190]], [[232, 244], [234, 214], [248, 186]]]) },
         ],
       };
     }
@@ -602,11 +623,11 @@ function hairStyle(name, F, C) {
     case 'shortBand': {
       const outer = arc(F, 10, 166, 374, 15, (i) => (i > 3 && i < 11 ? 2 : 0));
       const inner = [[403, 318, 1], [402, 286], [394, 260], [378, 244], [356, 240], [340, 248, 1], [324, 238], [300, 242], [278, 238], [262, 248, 1], [246, 240], [222, 246], [208, 262], [200, 288], [198, 318, 1]];
-      const band = X([[192, 252, 1], [240, 232], [300, 222], [360, 232], [408, 252, 1], [407, 270, 1], [360, 250], [300, 240], [240, 250], [193, 270, 1]]);
+      const band = X([[192, 262, 1], [240, 242], [300, 234], [360, 242], [408, 262, 1], [407, 282, 1], [360, 262], [300, 254], [240, 262], [193, 282, 1]]);
       return {
         front: [
           { d: cap(outer, inner), inner: hiArc(4, 210, 250, 8, 0.45) },
-          { d: spline(band), fill: '#19191b', sh: '#0c0c0d', off: [0, -3], inner: line(open(X([[206, 254], [300, 230], [396, 254]])), '#5a5a60', 3, { opacity: 0.8 }) },
+          { d: spline(band), fill: '#232326', sh: '#0e0e10', off: [0, -4], inner: line(open(X([[200, 268], [300, 243], [400, 268]])), '#7a7a84', 3, { opacity: 0.9 }) },
         ],
       };
     }
@@ -640,12 +661,12 @@ function hairStyle(name, F, C) {
       return { front: [{ d: cap(outer, inner), inner: hiArc(3, 205, 262, 12, 0.6) + strands([[[280, 232], [284, 200], [296, 176]], [[314, 234], [322, 200], [336, 180]], [[346, 238], [358, 210], [372, 196]]]) }] };
     }
     case 'manBun': {
-      const bun = X([[286, 150], [292, 126], [316, 116], [340, 126], [346, 150], [330, 166], [300, 166]]);
+      const bun = X([[288, 176], [288, 146], [310, 124], [338, 128], [350, 152], [342, 178], [314, 188]]);
       const outer = arc(F, 8, 166, 374, 15);
       const inner = [[403, 314, 1], [401, 284], [392, 256], [374, 234], [348, 222], [320, 218], [300, 220], [280, 218], [252, 222], [226, 234], [208, 256], [199, 284], [197, 314, 1]];
       const lock = X([[386, 240, 1], [400, 270], [408, 312], [404, 350, 1], [398, 316], [392, 280]]);
       return {
-        back: [{ d: spline(bun), inner: strands([[[300, 140], [318, 128], [336, 140]]]) }],
+        back: [{ d: spline(bun), inner: strands([[[300, 150], [316, 134], [338, 144]], [[296, 168], [320, 160], [344, 168]]]) }],
         front: [
           { d: cap(outer, inner), inner: hiArc(3, 205, 262, 10, 0.55) + strands([[[252, 224], [262, 196], [292, 178]], [[300, 222], [306, 196], [318, 176]], [[348, 224], [344, 196], [334, 178]], [[226, 236], [232, 206], [258, 186]]]) },
           { d: spline(lock), inner: '' },
@@ -653,12 +674,13 @@ function hairStyle(name, F, C) {
       };
     }
     case 'lowBun': {
-      const bun = [[214, 440], [238, 418], [300, 412], [362, 418], [386, 440], [380, 470], [340, 486], [300, 488], [260, 486], [220, 470]];
+      const backH = [[300, 176], [380, 188], [414, 236], [420, 300], [414, 370], [398, 424], [360, 462], [300, 474], [240, 462], [202, 424], [186, 370], [180, 300], [186, 236], [220, 188]];
+      const bun = [[350, 446], [380, 432], [410, 444], [418, 470], [404, 494], [372, 498], [350, 480]];
       const outer = arc(F, 12, 160, 380, 17);
       const inner = [[414, 350, 1], [404, 318], [398, 286], [390, 258], [372, 234], [346, 220], [320, 214], [300, 218, 1], [280, 214], [254, 220], [228, 234], [210, 258], [202, 286], [196, 318], [186, 350, 1]];
       const grey = mix(C.hair, '#cfc9c2', 0.7);
       return {
-        back: [{ d: spline(X(bun)), inner: strands([[[240, 440], [300, 432], [360, 440]]]) }],
+        back: [{ d: spline(X(backH)) }, { d: spline(X(bun)), inner: strands([[[362, 452], [392, 448], [410, 466]], [[358, 474], [386, 478], [408, 486]]]) }],
         front: [{
           d: cap(outer, inner),
           inner: hiArc(5, 205, 255, 11, 0.5) +
@@ -677,8 +699,8 @@ function hairStyle(name, F, C) {
 function eyeSvg(ctx, o) {
   const { cx, cy, dir, w } = o;
   if (o.closed) {
-    let s = line(`M${P1([cx - w * 0.95, cy + 5])}Q${P1([cx, cy - 15])} ${P1([cx + w * 0.95, cy + 5])}`, INK, o.lidW);
-    if (o.lash) s += line(`M${P1([cx + dir * w * 0.92, cy + 3])}l${r1(dir * 7)} -2`, INK, 3.5);
+    let s = line(`M${P1([cx - w * 0.95, cy + 5])}Q${P1([cx, cy - 16])} ${P1([cx + w * 0.95, cy + 5])}`, INK, o.lidW + 3);
+    if (o.lash) s += line(`M${P1([cx + dir * w * 0.92, cy + 3])}l${r1(dir * 8)} -3`, INK, 3.5);
     return s;
   }
   const ht = o.ht * o.open;
@@ -709,10 +731,14 @@ function eyeSvg(ctx, o) {
   s += `<circle cx="${r1(icx + ir * 0.4)}" cy="${r1(icy + ir * 0.32)}" r="${r1(ir * 0.14)}" fill="#fff" opacity=".8"/>`;
   s += '</g>';
   s += line(lower, o.lowLid, 2.5, { opacity: 0.85 });
-  s += line(upper, INK, o.lidW);
-  if (o.lash) {
-    s += line(`M${P1([ox, oy])}l${r1(dir * 8)} -5M${P1([ox - dir * 4, oy - ht * 0.7])}l${r1(dir * 6)} -6`, INK, 3.5);
-  }
+  // upper lid: a tapered filled band, thickest toward the outer corner
+  const t = o.lidW;
+  const wing = o.lash ? [dir * 9, -6] : [dir * 2, -1];
+  const O2 = [ox + wing[0], oy - t * 0.7 + wing[1]];
+  const u2b = [u2[0], u2[1] - t * 1.1];
+  const u1b = [u1[0], u1[1] - t * 0.5];
+  s += path_(`${upper}L${P1(O2)}C${P1(u2b)} ${P1(u1b)} ${P1([ix, iy - 1.5])}Z`, { fill: INK, stroke: INK, 'stroke-width': 2.5 });
+  if (o.lash) s += line(`M${P1([ox - dir * 5, oy - ht * 0.75 - t * 0.6])}l${r1(dir * 7)} -6`, INK, 3);
   if (o.crease) {
     const cy2 = cy - ht * 1.05 - 8 + (o.tin + o.tout) * 0.4;
     s += line(`M${P1([ix + dir * w * 0.25, cy2 + 6 + o.tin * 0.4])}Q${P1([cx, cy2 - 4])} ${P1([ox - dir * 1, oy - 7])}`, o.crease, 2.2, { opacity: 0.8 });
@@ -750,9 +776,9 @@ function noseSvg(n, C, ny) {
 
 function mouthSvg(M, m, C, my) {
   const [type, s] = M;
-  const w = m.w;
+  const w = m.w + 2;
   const lip = C.lipLine;
-  const lw = m.thin ? 3.6 : 4.5;
+  const lw = m.thin ? 4.4 : 5.4;
   const lowerLip = (y, ww = w * 0.45) => line(`M${P1([CX - ww, y])}Q${CX} ${r1(y + 4)} ${P1([CX + ww, y])}`, C.skinSh, 3, { opacity: 0.85 });
   const lipsTint = (y) =>
     m.lips ? `<ellipse cx="${CX}" cy="${r1(y)}" rx="${r1(w * 0.62)}" ry="4.5" fill="${C.lip}" opacity=".75"/>` : '';
@@ -889,22 +915,24 @@ function ageSvg(A, F, C, ny, my, eyes) {
 /** Jaw region for stubble and beards; the mouth is cut out with evenodd. */
 function beardD(F, grow, my, mw) {
   const g2 = grow;
+  // mustache across the top, cheek line down to the mouth corners, then the jaw
   const right = [
-    [CX, 394],
-    [CX + 22, 397],
-    [CX + 36, 406],
-    [CX + 60, 396],
-    [CX + F.hwC - 16, 360],
-    [CX + F.hwC - 2, 342, 1],
-    [CX + F.hwC + g2 * 0.3, 380],
+    [CX, my - 16],
+    [CX + 20, my - 16],
+    [CX + 36, my - 10],
+    [CX + 48, my],
+    [CX + F.hwJ - 20, my - 12],
+    [CX + F.hwC - 12, 374],
+    [CX + F.hwC - 1, 338, 1],
+    [CX + F.hwC + g2 * 0.3, 382],
     [CX + F.hwJ + g2, F.jawY + g2 * 0.6],
     [CX + F.chinW + (F.hwJ - F.chinW) * 0.45 + g2 * 0.6, F.chinY - 15 + g2],
     [CX + F.chinW, F.chinY - 3 + g2 * 1.4],
     [CX, F.chinY + g2 * 1.5],
   ];
-  const loop = spline(symLoop(right).slice(0));
-  const rx = mw + 7;
-  const hole = `M${CX - rx} ${my + 3}A${rx} 10 0 1 0 ${CX + rx} ${my + 3}A${rx} 10 0 1 0 ${CX - rx} ${my + 3}Z`;
+  const loop = spline(symLoop(right));
+  const rx = mw + 4;
+  const hole = `M${CX - rx} ${r0(my + 2)}a${rx} 8 0 1 0 ${rx * 2} 0a${rx} 8 0 1 0 ${-rx * 2} 0z`;
   return loop + hole;
 }
 
@@ -1228,7 +1256,7 @@ function portrait(ch, emo, ci, ei) {
   const neckD = spline(neckPts);
   const neckSkin = extras.includes('tanNeck') ? mix(C.skin, '#6a3416', 0.18) : C.skin;
   const faceD = spline(faceLoop(F));
-  const chinShadow = g(path_(faceD, { fill: C.skinSh, transform: 'translate(3 16)' }), { transform: `translate(0 ${r1(-bodyDy)}) ${headT}` });
+  const chinShadow = g(`<ellipse cx="${CX + 6}" cy="${F.chinY - 4}" rx="${r0(F.hwJ * 0.86)}" ry="34" fill="${C.skinSh}"/>`, { transform: `translate(0 ${r1(-bodyDy)}) ${headT}` });
   let neckInner = chinShadow;
   if (cast.age && cast.age.neck) neckInner += line(`M${CX - 16} 480Q${CX - 22} 520 ${CX - 34} 556M${CX + 16} 480Q${CX + 22} 520 ${CX + 34} 556`, C.skinSh, 3.5);
   if (cast.age && cast.age.chin2) neckInner += line(`M${CX - 50} 478Q${CX} 506 ${CX + 50} 478`, C.skinSh, 6, { opacity: 0.9 });
@@ -1288,7 +1316,7 @@ function portrait(ch, emo, ci, ei) {
   if (front.length && !hair.noCast) faceIn += g(front.map((p) => path_(p.d)).join(''), { fill: C.skinSh, transform: 'translate(8 10)' });
   if (hair.noCast) faceIn += path_(`M180 230Q300 214 420 230L420 262Q300 244 180 262Z`, { fill: C.skinSh, opacity: 0.8 });
   if (hair.shine) faceIn += `<ellipse cx="262" cy="214" rx="36" ry="14" fill="${C.skinHi}" opacity=".75" transform="rotate(-24 262 214)"/>`;
-  faceIn += `<ellipse cx="${CX - 60}" cy="360" rx="24" ry="14" fill="${C.skinHi}" opacity=".35"/>`;
+  faceIn += `<ellipse cx="${CX - 60}" cy="362" rx="22" ry="12" fill="${C.skinHi}" opacity=".22"/>`;
   if (cast.eye.deep) {
     faceIn += `<ellipse cx="${CX - 45}" cy="${EYE_Y - 8}" rx="34" ry="18" fill="${C.skinSh}" opacity=".55"/><ellipse cx="${CX + 45}" cy="${EYE_Y - 8}" rx="34" ry="18" fill="${C.skinSh}" opacity=".7"/>`;
   }
@@ -1296,7 +1324,7 @@ function portrait(ch, emo, ci, ei) {
   const fh = cast.facial;
   if (fh === 'stubble' || fh === 'stubbleLight' || fh === 'stubbleWhite') {
     const col = fh === 'stubbleWhite' ? '#e8e4de' : C.hair;
-    const op = { stubble: 0.24, stubbleLight: 0.16, stubbleWhite: 0.4 }[fh];
+    const op = { stubble: 0.17, stubbleLight: 0.11, stubbleWhite: 0.3 }[fh];
     faceIn += path_(beardD(F, 0, my, cast.mouth.w), { fill: col, opacity: op, 'fill-rule': 'evenodd' });
   }
   if (extras.includes('sunburn')) faceIn += `<ellipse cx="${CX}" cy="372" rx="78" ry="13" fill="#e2563f" opacity=".22"/>`;
@@ -1317,10 +1345,10 @@ function portrait(ch, emo, ci, ei) {
   // eyes
   const eyeBase = cast.eye;
   const eyes = [-1, 1].map((dir) => ({
-    cx: CX + dir * (eyeBase.dx || 45),
+    cx: CX + dir * (eyeBase.dx || 46),
     cy: EYE_Y,
     dir,
-    w: eyeBase.w || 22,
+    w: (eyeBase.w || 22) + 2,
   }));
   const ageCfg = cast.age ? { ...cast.age, top: hair.forehead || 0 } : null;
   head += ageSvg(ageCfg, F, C, ny, my, eyes);
@@ -1329,8 +1357,8 @@ function portrait(ch, emo, ci, ei) {
     const ee = E.eye;
     head += eyeSvg(ctx, {
       ...e,
-      ht: eyeBase.ht || 15,
-      hb: 8.5,
+      ht: (eyeBase.ht || 15) * 1.1,
+      hb: 9,
       open: ee.open,
       hbK: ee.hb,
       tin: ee.tin,
@@ -1338,13 +1366,13 @@ function portrait(ch, emo, ci, ei) {
       smile: ee.smile,
       gx: ee.gx + (eyeBase.gx || 0),
       gy: ee.gy + (eyeBase.gy || 0),
-      irisR: 10.5 * ee.iris,
+      irisR: 11.5 * ee.iris,
       pupil: ee.pupil,
       iris: eyeBase.iris,
       irisHi: mix(eyeBase.iris, '#c89a70', 0.45),
       lidSh,
       lowLid: mix(C.skin, INK, 0.45),
-      lidW: eyeBase.lash ? 6.5 : 5.5,
+      lidW: eyeBase.lash ? 5 : 4,
       lash: eyeBase.lash,
       closed: ee.closed,
       crease: eyeBase.crease || eyeBase.lash || ageCfg ? mix(C.skin, '#2a0c0e', 0.45) : null,
@@ -1363,7 +1391,7 @@ function portrait(ch, emo, ci, ei) {
         cx: e.cx,
         dir: e.dir,
         by: browBy,
-        t: cast.brow.t,
+        t: cast.brow.t * 1.25,
         arch: cast.brow.arch,
         e: e.dir < 0 ? E.browL : E.browR,
         color: C.brow,
@@ -1384,7 +1412,7 @@ function portrait(ch, emo, ci, ei) {
   // facial hair below the mouth line
   let mustache = '';
   if (fh === 'beard') {
-    head += cel(ctx, beardD(F, 7, my, cast.mouth.w), C.hairBase, C.hairSh, {
+    head += cel(ctx, beardD(F, 6, my, cast.mouth.w + 2), C.hairBase, C.hairSh, {
       off: [-8, -6],
       sw: 3.5,
       rule: 'evenodd',
@@ -1396,8 +1424,6 @@ function portrait(ch, emo, ci, ei) {
     mustache = spline([[CX - 32, my - 2, 1], [CX - 24, my - 15], [CX, my - 18], [CX + 24, my - 15], [CX + 32, my - 2, 1], [CX + 14, my - 8], [CX, my - 9], [CX - 14, my - 8]]);
   } else if (fh === 'mustacheThick') {
     mustache = spline([[CX - 40, my + 2, 1], [CX - 30, my - 16], [CX, my - 21], [CX + 30, my - 16], [CX + 40, my + 2, 1], [CX + 20, my - 5], [CX, my - 7], [CX - 20, my - 5]]);
-  } else if (fh === 'beard') {
-    mustache = spline([[CX - 34, my + 2, 1], [CX - 24, my - 13], [CX, my - 16], [CX + 24, my - 13], [CX + 34, my + 2, 1], [CX + 16, my - 5], [CX, my - 6], [CX - 16, my - 5]]);
   }
   if (mustache) head += cel(ctx, mustache, C.hairBase, C.hairSh, { off: [-4, -4], sw: 3 });
 
@@ -1445,7 +1471,7 @@ function portrait(ch, emo, ci, ei) {
         const xo = CX + s * 75;
         const xa = Math.min(xi, xo);
         const lensD = `M${xa + 8} ${y0}h${Math.abs(xo - xi) - 16}q8 0 8 8v${y1 - y0 - 16}q0 8-8 8h-${Math.abs(xo - xi) - 16}q-8 0-8-8v-${y1 - y0 - 16}q0-8 8-8z`;
-        gl += path_(lensD, { fill: '#d8e8ff', 'fill-opacity': 0.1 });
+        gl += path_(lensD, { fill: '#d8e8ff', 'fill-opacity': 0.05 });
         gl += line(`M${xa + 12} ${y1 - 8}l16-30M${xa + 26} ${y1 - 6}l10-18`, '#ffffff', 3, { opacity: 0.35 });
         if (kind === 'thick') gl += line(lensD, INK, w + 3.5);
         gl += line(lensD, fr, w);

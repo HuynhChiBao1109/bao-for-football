@@ -301,6 +301,7 @@ function TutorialOverlay({
           <Shade style={{ top: hole.top, left: 0, width: hole.left, height: hole.bottom - hole.top }} />
           <Shade style={{ top: hole.top, left: hole.right, right: 0, height: hole.bottom - hole.top }} />
           <View
+            testID="tutorial-ring"
             style={[
               styles.ring,
               {
@@ -325,6 +326,7 @@ function TutorialOverlay({
       ) : null}
 
       <View
+        testID="tutorial-bubble"
         accessibilityRole="alert"
         accessibilityLabel={`${TUTORIAL_GUIDE.name}: hướng dẫn`}
         style={[styles.bubble, placeBubble(hole, width, height, insets.top, insets.bottom)]}

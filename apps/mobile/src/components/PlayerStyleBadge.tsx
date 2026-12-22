@@ -23,14 +23,14 @@ export function PlayerStyleBadge({
   position?: string | null;
   /** Vietnamese name only. */
   compact?: boolean;
-  /** Show "No style" instead of nothing. */
+  /** Show "Không có style" instead of nothing. */
   showEmpty?: boolean;
 }) {
   if (!isPlayerStyleKey(style)) {
     return showEmpty ? (
       <View style={styles.badge}>
         <Txt variant="small" tone="smoke" numberOfLines={1}>
-          No style
+          Không có style
         </Txt>
       </View>
     ) : null;
@@ -84,7 +84,7 @@ export function PlayerStyleDetail({
   if (!isPlayerStyleKey(style)) {
     return (
       <View accessibilityLabel="Style cầu thủ" style={styles.detail}>
-        <Txt variant="h3">No style</Txt>
+        <Txt variant="h3">Không có style</Txt>
         <Txt variant="small" tone="ash">
           Cầu thủ này không có style riêng: đá theo chiến thuật của đội.
         </Txt>

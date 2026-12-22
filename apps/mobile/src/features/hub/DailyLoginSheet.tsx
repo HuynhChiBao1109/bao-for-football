@@ -14,7 +14,9 @@ type DailyLoginSheetProps = {
 };
 
 function rewardMoney(amount: number) {
-  if (amount >= 1_000_000) return `${Number((amount / 1_000_000).toFixed(1))} triệu`;
+  if (amount >= 1_000_000) {
+    return `${(amount / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} triệu`;
+  }
   return amount.toLocaleString('vi-VN');
 }
 

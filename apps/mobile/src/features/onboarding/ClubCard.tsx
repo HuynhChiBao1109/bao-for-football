@@ -220,6 +220,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     color: color.chalk,
     fontFamily: font.displayBold,
+    // Web only: the browser's own focus ring would box the name being written.
+    outlineWidth: 0,
   },
   // The line that is not being written waits out of sight, still there to take the keyboard:
   // a field that is hidden outright loses its focus before the other one can ask for it.
