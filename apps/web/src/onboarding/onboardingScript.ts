@@ -114,6 +114,20 @@ export const ONBOARDING_MATCH = {
   },
 } as const;
 
+/** "Ngạc nhiên" → "ngac-nhien" (same as the server's story parser). */
+function emotionId(value: string): string | null {
+  const id = value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .trim()
+    .replace(/[\s_-]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '');
+  return id || null;
+}
+
 /** "[Cảnh: …]" is a scene, "**Tên:** …" a line, the rest narration (as the server's story parser). */
 export function parseScriptLine(line: string): StoryStep | null {
   const text = line.trim();
@@ -122,7 +136,12 @@ export function parseScriptLine(line: string): StoryStep | null {
   if (scene) return { kind: 'scene', text: scene[1] };
   const dialogue = /^\*\*\s*([^*]+?)\s*(?::\s*\*\*|\*\*\s*:)\s*(.*)$/u.exec(text);
   if (dialogue && dialogue[1].trim()) {
-    return { kind: 'line', speaker: dialogue[1].trim(), text: dialogue[2].trim() };
+    // logic.md 1.8 S14: "**Khánh (cười):** …" names an emotion; the speaker is "Khánh".
+    const named = /^(.*?)\s*\(\s*([^()]*?)\s*\)$/u.exec(dialogue[1].trim());
+    const speaker = named && named[1].trim() ? named[1].trim() : dialogue[1].trim();
+    const emotion = named && named[1].trim() ? emotionId(named[2]) : null;
+    const line = { kind: 'line' as const, speaker, text: dialogue[2].trim() };
+    return emotion ? { ...line, emotion } : line;
   }
   const wrapped = /^([*_])(?!\1)(.+)\1$/u.exec(text);
   return { kind: 'narration', text: wrapped ? wrapped[2].trim() : text };

@@ -15,6 +15,7 @@ import { TeamModule } from "./modules/team/team.module";
 import { TourmentModule } from "./modules/tourment/tourment.module";
 import { UserModule } from "./modules/user/user.module";
 import { CampainModule } from "./modules/campain/campain.module";
+import { findStoryArtDir, STORY_ART_ROUTE } from "./modules/campain/story.paths";
 import { ReferenceModule } from "./modules/reference/reference.module";
 import { SocketModule } from "./modules/socket/socket.module";
 import { RedisModule } from "./modules/redis/redis.module";
@@ -107,10 +108,18 @@ const dropTablesNotInEntities = async (dataSource: DataSource) => {
         resolve(process.cwd(), "../../.env"),
       ],
     }),
-    ServeStaticModule.forRoot({
-      rootPath: join(process.cwd(), "uploads", "image"),
-      serveRoot: "/uploads/image",
-    }),
+    ServeStaticModule.forRoot(
+      {
+        rootPath: join(process.cwd(), "uploads", "image"),
+        serveRoot: "/uploads/image",
+      },
+      // logic.md 1.8 S14: story portraits and backgrounds (story/art).
+      {
+        rootPath: findStoryArtDir(),
+        serveRoot: STORY_ART_ROUTE,
+        serveStaticOptions: { maxAge: "1h", fallthrough: false },
+      },
+    ),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => {

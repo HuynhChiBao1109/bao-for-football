@@ -1,0 +1,411 @@
+/**
+ * The lineup board: a portrait pitch, attacking upward, own goalkeeper at the
+ * bottom, with one token per slot. Read-only by default; with `onMove` a token
+ * can be held and dragged to move its slot.
+ *
+ * Coordinates are the web's: x 0-100 across, y 0-100 goal to goal.
+ */
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
+import { color, font } from '@/theme';
+import { Tut } from '@/tutorial/targets';
+import { hapticImpact, hapticTap, Txt } from '@/ui';
+
+export type PitchToken = {
+  slotId: string;
+  /** The role written on the disc. */
+  label: string;
+  x: number;
+  y: number;
+  /** The player's name under the disc; null for an empty slot. */
+  name: string | null;
+  /** Guided-tour names of this token. */
+  tut?: string | string[];
+  accessibilityLabel?: string;
+};
+
+type LineupPitchProps = {
+  tokens: PitchToken[];
+  height: number;
+  selectedSlotId?: string | null;
+  /** The slot being dragged: drawn on top, with the zone map behind it. */
+  movingSlotId?: string | null;
+  onPressToken?: (slotId: string) => void;
+  /** Hold-and-drag. x and y are raw pitch coordinates: the caller clamps them. */
+  onMoveStart?: (slotId: string) => void;
+  onMove?: (slotId: string, x: number, y: number) => void;
+  onMoveEnd?: (slotId: string) => void;
+  /** Drawn over the grass, under the tokens (a status plate, for example). */
+  children?: ReactNode;
+};
+
+/** The marked field sits inside the grass so tokens on the touchline stay whole. */
+const INSET_X = 22;
+const INSET_Y = 14;
+const STRIPES = 10;
+
+const TOKEN_WIDTH = 68;
+const DISC = 34;
+const PLATE_HEIGHT = 15;
+const TOKEN_HEIGHT = DISC + 2 + PLATE_HEIGHT;
+
+const HOLD_MS = 190;
+const TAP_SLOP = 8;
+
+type Field = { left: number; top: number; width: number; height: number };
+
+function PitchMarkings({ width, height, field }: { width: number; height: number; field: Field }) {
+  const stripe = height / STRIPES;
+  const midX = field.left + field.width / 2;
+  const midY = field.top + field.height / 2;
+  const boxWidth = field.width * 0.593;
+  const boxDepth = field.height * 0.157;
+  const goalAreaWidth = field.width * 0.269;
+  const goalAreaDepth = field.height * 0.052;
+  const goalWidth = field.width * 0.108;
+  const spot = field.height * 0.105;
+  const line = { stroke: color.chalk, strokeOpacity: 0.3, strokeWidth: 1.5, fill: 'none' } as const;
+
+  return (
+    <Svg width={width} height={height} style={styles.markings}>
+      {Array.from({ length: STRIPES }, (_, index) => (
+        <Rect
+          key={index}
+          x={0}
+          y={index * stripe}
+          width={width}
+          height={stripe + 0.5}
+          fill={index % 2 === 0 ? color.grass : color.grassDark}
+        />
+      ))}
+      <Rect x={field.left} y={field.top} width={field.width} height={field.height} {...line} />
+      <Line x1={field.left} y1={midY} x2={field.left + field.width} y2={midY} {...line} />
+      <Circle cx={midX} cy={midY} r={field.width * 0.135} {...line} />
+      <Circle cx={midX} cy={midY} r={2} fill={color.chalk} fillOpacity={0.3} />
+      {/* The goal being attacked. */}
+      <Rect x={midX - boxWidth / 2} y={field.top} width={boxWidth} height={boxDepth} {...line} />
+      <Rect x={midX - goalAreaWidth / 2} y={field.top} width={goalAreaWidth} height={goalAreaDepth} {...line} />
+      <Rect x={midX - goalWidth / 2} y={field.top - 6} width={goalWidth} height={6} {...line} />
+      <Circle cx={midX} cy={field.top + spot} r={2} fill={color.chalk} fillOpacity={0.3} />
+      {/* The goal being defended. */}
+      <Rect
+        x={midX - boxWidth / 2}
+        y={field.top + field.height - boxDepth}
+        width={boxWidth}
+        height={boxDepth}
+        {...line}
+      />
+      <Rect
+        x={midX - goalAreaWidth / 2}
+        y={field.top + field.height - goalAreaDepth}
+        width={goalAreaWidth}
+        height={goalAreaDepth}
+        {...line}
+      />
+      <Rect x={midX - goalWidth / 2} y={field.top + field.height} width={goalWidth} height={6} {...line} />
+      <Circle cx={midX} cy={field.top + field.height - spot} r={2} fill={color.chalk} fillOpacity={0.3} />
+    </Svg>
+  );
+}
+
+/** Where each role lives, shown while a slot is being dragged. */
+function ZoneMap({ width, height, field }: { width: number; height: number; field: Field }) {
+  const px = (x: number) => field.left + (x / 100) * field.width;
+  const py = (y: number) => field.top + (y / 100) * field.height;
+  return (
+    <View style={styles.zoneMap}>
+      <Svg width={width} height={height}>
+        {LINEUP_ZONE_LINES.map((zone, index) => (
+          <Line
+            key={index}
+            x1={px(zone.x1)}
+            y1={py(zone.y1)}
+            x2={px(zone.x2)}
+            y2={py(zone.y2)}
+            stroke={color.chalk}
+            strokeOpacity={0.55}
+            strokeWidth={1}
+            strokeDasharray="5 5"
+          />
+        ))}
+      </Svg>
+      {LINEUP_ZONE_LABELS.map((zone) => (
+        <Txt
+          key={zone.label}
+          variant="micro"
+          center
+          numberOfLines={1}
+          style={[styles.zoneLabel, { left: px(zone.x) - 55, top: py(zone.y) - 7 }]}
+        >
+          {zone.label}
+        </Txt>
+      ))}
+    </View>
+  );
+}
+
+type TokenProps = {
+  token: PitchToken;
+  field: Field;
+  selected: boolean;
+  moving: boolean;
+  onPress?: (slotId: string) => void;
+  onMoveStart?: (slotId: string) => void;
+  onMove?: (slotId: string, x: number, y: number) => void;
+  onMoveEnd?: (slotId: string) => void;
+};
+
+const Token = memo(function Token(props: TokenProps) {
+  const { token, field, selected, moving } = props;
+  const latest = useRef(props);
+  latest.current = props;
+
+  const gesture = useRef({
+    timer: null as ReturnType<typeof setTimeout> | null,
+    dragging: false,
+    cancelled: false,
+    dx: 0,
+    dy: 0,
+    baseDx: 0,
+    baseDy: 0,
+    originX: 0,
+    originY: 0,
+  }).current;
+
+  const responder = useMemo(() => {
+    function clearTimer() {
+      if (gesture.timer) clearTimeout(gesture.timer);
+      gesture.timer = null;
+    }
+
+    function startDrag() {
+      gesture.timer = null;
+      if (gesture.cancelled) return;
+      const now = latest.current;
+      gesture.dragging = true;
+      gesture.baseDx = gesture.dx;
+      gesture.baseDy = gesture.dy;
+      gesture.originX = now.token.x;
+      gesture.originY = now.token.y;
+      hapticImpact();
+      now.onMoveStart?.(now.token.slotId);
+    }
+
+    function endDrag() {
+      if (!gesture.dragging) return;
+      gesture.dragging = false;
+      latest.current.onMoveEnd?.(latest.current.token.slotId);
+    }
+
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => Boolean(latest.current.onPress || latest.current.onMove),
+      // Before the hold completes the page may still scroll under the finger.
+      onShouldBlockNativeResponder: () => false,
+      onPanResponderTerminationRequest: () => !gesture.dragging,
+      onPanResponderGrant: () => {
+        clearTimer();
+        gesture.dragging = false;
+        gesture.cancelled = false;
+        gesture.dx = 0;
+        gesture.dy = 0;
+        if (latest.current.onMove) gesture.timer = setTimeout(startDrag, HOLD_MS);
+      },
+      onPanResponderMove: (_event, state) => {
+        gesture.dx = state.dx;
+        gesture.dy = state.dy;
+        if (gesture.dragging) {
+          const now = latest.current;
+          if (now.field.width <= 0 || now.field.height <= 0) return;
+          now.onMove?.(
+            now.token.slotId,
+            gesture.originX + ((state.dx - gesture.baseDx) / now.field.width) * 100,
+            gesture.originY + ((state.dy - gesture.baseDy) / now.field.height) * 100,
+          );
+          return;
+        }
+        if (!gesture.cancelled && (Math.abs(state.dx) > TAP_SLOP || Math.abs(state.dy) > TAP_SLOP)) {
+          gesture.cancelled = true;
+          clearTimer();
+        }
+      },
+      onPanResponderRelease: () => {
+        clearTimer();
+        if (gesture.dragging) {
+          endDrag();
+          return;
+        }
+        if (gesture.cancelled) return;
+        const now = latest.current;
+        if (now.onPress) {
+          hapticTap();
+          now.onPress(now.token.slotId);
+        }
+      },
+      onPanResponderTerminate: () => {
+        clearTimer();
+        gesture.cancelled = true;
+        endDrag();
+      },
+    });
+  }, [gesture]);
+
+  useEffect(
+    () => () => {
+      if (gesture.timer) clearTimeout(gesture.timer);
+    },
+    [gesture],
+  );
+
+  const empty = token.name === null;
+  const interactive = Boolean(props.onPress || props.onMove);
+  const centerX = field.left + (token.x / 100) * field.width;
+  const centerY = field.top + (token.y / 100) * field.height;
+
+  return (
+    <Tut
+      id={token.tut}
+      style={[
+        styles.token,
+        { left: centerX - TOKEN_WIDTH / 2, top: centerY - TOKEN_HEIGHT / 2, zIndex: moving ? 30 : selected ? 20 : 1 },
+      ]}
+    >
+      <View
+        {...(interactive ? responder.panHandlers : null)}
+        accessible
+        accessibilityRole={interactive ? 'button' : 'text'}
+        accessibilityLabel={token.accessibilityLabel ?? `${token.label}: ${token.name ?? 'trống'}`}
+        accessibilityState={{ selected }}
+        accessibilityActions={props.onPress ? [{ name: 'activate' }] : undefined}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === 'activate') props.onPress?.(token.slotId);
+        }}
+        style={[styles.tokenBody, moving ? styles.tokenMoving : null]}
+      >
+        <View style={styles.discWrap}>
+          {selected ? <View style={styles.ring} /> : null}
+          <View style={[styles.disc, empty ? styles.discEmpty : styles.discFilled]}>
+            <Txt tone={empty ? 'chalk' : 'black'} numberOfLines={1} style={styles.discLabel}>
+              {token.label}
+            </Txt>
+          </View>
+        </View>
+        <View style={[styles.plate, selected ? styles.plateSelected : null]}>
+          <Txt
+            variant="micro"
+            tone={selected ? 'black' : empty ? 'ash' : 'chalk'}
+            numberOfLines={1}
+            style={styles.plateText}
+          >
+            {token.name ?? 'Trống'}
+          </Txt>
+        </View>
+      </View>
+    </Tut>
+  );
+});
+
+export function LineupPitch({
+  tokens,
+  height,
+  selectedSlotId,
+  movingSlotId,
+  onPressToken,
+  onMoveStart,
+  onMove,
+  onMoveEnd,
+  children,
+}: LineupPitchProps) {
+  const [width, setWidth] = useState(0);
+
+  function handleLayout(event: LayoutChangeEvent) {
+    const next = event.nativeEvent.layout.width;
+    if (Math.abs(next - width) > 0.5) setWidth(next);
+  }
+
+  const field = useMemo<Field>(
+    () => ({
+      left: INSET_X,
+      top: INSET_Y,
+      width: Math.max(0, width - INSET_X * 2),
+      height: Math.max(0, height - INSET_Y * 2),
+    }),
+    [height, width],
+  );
+
+  // Tokens nearer the own goal are drawn later, so they sit over the name plates behind them.
+  const ordered = useMemo(() => [...tokens].sort((a, b) => a.y - b.y), [tokens]);
+  const showZones = Boolean(movingSlotId) && movingSlotId !== 'gk';
+
+  return (
+    <View onLayout={handleLayout} style={[styles.pitch, { height }]}>
+      {width > 0 ? (
+        <>
+          <PitchMarkings width={width} height={height} field={field} />
+          {showZones ? <ZoneMap width={width} height={height} field={field} /> : null}
+          {children}
+          {ordered.map((token) => (
+            <Token
+              key={token.slotId}
+              token={token}
+              field={field}
+              selected={token.slotId === selectedSlotId}
+              moving={token.slotId === movingSlotId}
+              onPress={onPressToken}
+              onMoveStart={onMoveStart}
+              onMove={onMove}
+              onMoveEnd={onMoveEnd}
+            />
+          ))}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  pitch: { alignSelf: 'stretch', backgroundColor: color.grassDark },
+  markings: { position: 'absolute', left: 0, top: 0 },
+  zoneMap: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, pointerEvents: 'none' },
+  zoneLabel: { position: 'absolute', width: 110, opacity: 0.75 },
+  token: { position: 'absolute', width: TOKEN_WIDTH, height: TOKEN_HEIGHT },
+  tokenBody: { flex: 1, alignItems: 'center' },
+  tokenMoving: { transform: [{ scale: 1.18 }] },
+  discWrap: { width: DISC, height: DISC },
+  ring: {
+    position: 'absolute',
+    left: -5,
+    top: -5,
+    right: -5,
+    bottom: -5,
+    borderRadius: (DISC + 10) / 2,
+    borderWidth: 3,
+    borderColor: color.chalk,
+  },
+  disc: {
+    width: DISC,
+    height: DISC,
+    borderRadius: DISC / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discFilled: { backgroundColor: color.red },
+  discEmpty: {
+    backgroundColor: color.scrim,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: color.chalk,
+  },
+  discLabel: { fontFamily: font.figure, fontSize: 14, lineHeight: 17 },
+  plate: {
+    marginTop: 2,
+    height: PLATE_HEIGHT,
+    maxWidth: TOKEN_WIDTH,
+    paddingHorizontal: 4,
+    justifyContent: 'center',
+    backgroundColor: color.scrim,
+  },
+  plateSelected: { backgroundColor: color.chalk },
+  plateText: { lineHeight: PLATE_HEIGHT },
+});

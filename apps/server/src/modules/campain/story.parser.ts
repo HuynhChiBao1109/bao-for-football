@@ -45,10 +45,14 @@ import type { StoryCustomStar } from "./entities/generated-team.entity";
 import { isFormationLabel } from "./generated-team.util";
 import { TOUR_COUNTRIES, getTourTeamSpecs } from "./tour.config";
 
-/** logic.md 1.8 S11: one click of the story dialogue. */
+/**
+ * logic.md 1.8 S11: one click of the story dialogue. S14: a line may name an
+ * emotion ("**Thu Hà (vui):** …"); story.art.ts adds the portrait of the
+ * speaker and the background of the scene card when story/art has them.
+ */
 export type StoryStep =
-  | { kind: "scene"; text: string }
-  | { kind: "line"; speaker: string; text: string }
+  | { kind: "scene"; text: string; background?: string | null }
+  | { kind: "line"; speaker: string; text: string; emotion?: string | null; portrait?: string | null }
   | { kind: "narration"; text: string };
 
 export type StoryObjective = {
@@ -154,6 +158,18 @@ export function resolveSkillSlug(value: string): EPlayerSkill | null {
   return skills.find((skill) => getPlayerSkillSlug(skill) === text) ?? null;
 }
 
+/**
+ * S14: "Thu Hà (vui)" → speaker "Thu Hà", emotion "vui"; "Ông Đạt (ngạc nhiên)"
+ * → "ngac-nhien" (no diacritics, words joined by "-"). No brackets: no emotion.
+ */
+export function splitSpeakerEmotion(raw: string): { speaker: string; emotion: string | null } {
+  const text = raw.trim();
+  const match = /^(.*?)\s*\(\s*([^()]*?)\s*\)$/.exec(text);
+  if (!match || !match[1].trim()) return { speaker: text, emotion: null };
+  const emotion = normalizeToken(match[2]).replace(/_/g, "-").replace(/[^a-z0-9-]/g, "");
+  return { speaker: match[1].trim(), emotion: emotion || null };
+}
+
 /** S11: "[Cảnh: …]" is a scene, "**Tên:** …" a dialogue line, the rest narration. */
 export function parseStoryStep(line: string): StoryStep | null {
   const text = line.trim();
@@ -163,7 +179,9 @@ export function parseStoryStep(line: string): StoryStep | null {
   // "**Tên:** lời" or "**Tên**: lời" (the colon is required, so "**Rầm!** …" stays narration).
   const dialogue = /^\*\*\s*([^*]+?)\s*(?::\s*\*\*|\*\*\s*:)\s*(.*)$/.exec(text);
   if (dialogue && dialogue[1].trim()) {
-    return { kind: "line", speaker: dialogue[1].trim(), text: dialogue[2].trim() };
+    const { speaker, emotion } = splitSpeakerEmotion(dialogue[1]);
+    const line = { kind: "line" as const, speaker, text: dialogue[2].trim() };
+    return emotion ? { ...line, emotion } : line;
   }
   // A whole line wrapped in *…* or _…_ is still narration, without the marks.
   const wrapped = /^([*_])(?!\1)(.+)\1$/.exec(text);

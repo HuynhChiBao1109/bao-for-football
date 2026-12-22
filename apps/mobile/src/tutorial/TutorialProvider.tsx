@@ -98,6 +98,14 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   );
 
   const { data: sessionData } = useSession();
+  const hasTeam = Boolean(sessionData?.team);
+  // The web reloads the page after team set-up; here the provider is already
+  // mounted when the new team's progress is written, so read it again then.
+  useEffect(() => {
+    if (!hasTeam || isAdmin || progress !== null) return;
+    const stored = loadTutorialProgress(userId);
+    if (stored) setProgressState(stored);
+  }, [hasTeam, isAdmin, progress, userId]);
   const teamName = sessionData?.team?.teamName ?? null;
   const managerName = sessionData?.team?.managerName ?? null;
   const daily = useDailyLoginStatus(running && Boolean(sessionData?.team));

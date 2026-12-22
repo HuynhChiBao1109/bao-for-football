@@ -1,0 +1,279 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  BackHandler,
+  Easing,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage } from '@/lib/referenceImage';
+import { color, radius, space } from '@/theme';
+import type { GachaResult } from '@/types';
+import { Button, GameImage, hapticImpact, hapticSuccess, Notice, Portal, Txt } from '@/ui';
+import { GachaResultFacts } from './GachaResultFacts';
+
+const CARD_WIDTH = 176;
+const CARD_HEIGHT = 244;
+const NATIVE = Platform.OS !== 'web';
+
+/** The back of the card is the club mark: a red card with a keyhole. */
+function CardBack() {
+  return (
+    <View style={[styles.card, { backgroundColor: color.red }]}>
+      <Svg width={CARD_WIDTH} height={CARD_HEIGHT} viewBox="14.5 9.5 31 43">
+        <Circle cx={30} cy={27.5} r={4.6} fill={color.black} />
+        <Path d="M27.7 30.2 26.4 40h7.2l-1.3-9.8z" fill={color.black} />
+      </Svg>
+    </View>
+  );
+}
+
+function CardFront({ result }: { result: GachaResult }) {
+  return (
+    <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.red }]}>
+      <GameImage
+        source={resolvePlayerImage(result.playerImageUrl)}
+        fallback={DEFAULT_PLAYER_SOURCE}
+        size={CARD_WIDTH - 24}
+        label={`Ảnh ${result.playerName}`}
+        style={styles.portrait}
+      />
+      <View style={styles.cardFoot}>
+        <Txt variant="h1" tone="black" numberOfLines={1}>
+          {result.rarity}
+        </Txt>
+        {result.isSpecial ? (
+          <Txt variant="smallStrong" tone="black">
+            Đặc biệt
+          </Txt>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+type RevealProps = {
+  result: GachaResult;
+  /** A failed "Quay tiếp" is explained here, where the button is. */
+  error: string;
+  rolling: boolean;
+  onRollAgain: () => void;
+  onClose: () => void;
+};
+
+/**
+ * The one staged moment of the market: the red card comes up face down,
+ * turns over, and the player it holds is named.
+ */
+function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealProps) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const [faceUp, setFaceUp] = useState(false);
+  const rise = useRef(new Animated.Value(0)).current;
+  const fold = useRef(new Animated.Value(1)).current;
+  const tilt = useRef(new Animated.Value(0)).current;
+  const details = useRef(new Animated.Value(0)).current;
+  const special = result.isSpecial;
+
+  useEffect(() => {
+    let cancelled = false;
+    let running: Animated.CompositeAnimation | null = null;
+    let afterglow: ReturnType<typeof setTimeout> | null = null;
+
+    function turnOver() {
+      if (cancelled) return;
+      setFaceUp(true);
+      hapticImpact();
+      if (special) afterglow = setTimeout(hapticSuccess, 240);
+      running = Animated.parallel([
+        Animated.timing(fold, {
+          toValue: 1,
+          duration: 240,
+          easing: Easing.out(Easing.back(1.6)),
+          useNativeDriver: NATIVE,
+        }),
+        Animated.timing(tilt, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }),
+        Animated.sequence([
+          Animated.delay(160),
+          Animated.timing(details, {
+            toValue: 1,
+            duration: 260,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: NATIVE,
+          }),
+        ]),
+      ]);
+      running.start();
+    }
+
+    AccessibilityInfo.isReduceMotionEnabled()
+      .catch(() => false)
+      .then((reduceMotion) => {
+        if (cancelled) return;
+        if (reduceMotion) {
+          rise.setValue(1);
+          tilt.setValue(1);
+          details.setValue(1);
+          setFaceUp(true);
+          hapticImpact();
+          return;
+        }
+        running = Animated.sequence([
+          Animated.timing(rise, {
+            toValue: 1,
+            duration: 460,
+            easing: Easing.out(Easing.back(1.3)),
+            useNativeDriver: NATIVE,
+          }),
+          Animated.delay(280),
+          Animated.timing(fold, { toValue: 0, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
+        ]);
+        running.start(({ finished }) => {
+          if (finished) turnOver();
+        });
+      });
+
+    return () => {
+      cancelled = true;
+      running?.stop();
+      if (afterglow) clearTimeout(afterglow);
+    };
+  }, [details, fold, rise, special, tilt]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (faceUp && !rolling) onClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [faceUp, onClose, rolling]);
+
+  return (
+    <ScrollView
+      contentContainerStyle={[
+        styles.content,
+        { paddingTop: insets.top + space.xl, paddingBottom: insets.bottom + space.xl },
+      ]}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={styles.column}>
+        <View style={styles.stage}>
+          <Animated.View
+            style={{
+              transform: [
+                { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [height * 0.6, 0] }) },
+                { rotate: tilt.interpolate({ inputRange: [0, 1], outputRange: ['-9deg', '0deg'] }) },
+                { scaleX: fold },
+              ],
+            }}
+          >
+            {faceUp ? <CardFront result={result} /> : <CardBack />}
+          </Animated.View>
+        </View>
+
+        <Animated.View
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.details,
+            { pointerEvents: faceUp ? 'auto' : 'none' },
+            {
+              opacity: details,
+              transform: [{ translateY: details.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
+            },
+          ]}
+        >
+          <View style={styles.name}>
+            <Txt variant="h1" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
+              {result.playerName}
+            </Txt>
+            <Txt variant="small" tone={special ? 'gold' : 'ash'}>
+              {special ? 'Cầu thủ đặc biệt đã vào đội của bạn.' : 'Cầu thủ mới đã vào đội của bạn.'}
+            </Txt>
+            <PlayerStyleBadge style={result.playStyle} />
+          </View>
+
+          <GachaResultFacts result={result} />
+
+          {error ? <Notice tone="error">{error}</Notice> : null}
+
+          <View style={styles.actions}>
+            <Button label="Xong" variant="quiet" size="lg" disabled={rolling} onPress={onClose} />
+            <Button
+              label="Quay tiếp"
+              variant="light"
+              size="lg"
+              loading={rolling}
+              onPress={onRollAgain}
+              style={styles.grow}
+            />
+          </View>
+        </Animated.View>
+      </View>
+    </ScrollView>
+  );
+}
+
+/** The dark stage stays up between rolls; only the card and its facts start over. */
+function RevealShell({ result, ...rest }: RevealProps) {
+  const backdrop = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const fade = Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: NATIVE });
+    fade.start();
+    return () => fade.stop();
+  }, [backdrop]);
+
+  return (
+    <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]} />
+      <RevealStage key={`${result.bannerCode}:${result.totalRolls}`} result={result} {...rest} />
+    </View>
+  );
+}
+
+/** Drawn through the portal, so it covers the dock but stays under the guided tour. */
+export function GachaReveal({
+  result,
+  visible,
+  ...rest
+}: Omit<RevealProps, 'result'> & { result: GachaResult | null; visible: boolean }) {
+  if (!visible || !result) return null;
+  return (
+    <Portal>
+      <RevealShell result={result} {...rest} />
+    </Portal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { backgroundColor: color.black },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
+  column: { width: '100%', maxWidth: 420, gap: space.lg },
+  stage: { height: CARD_HEIGHT + space.xl, alignItems: 'center', justifyContent: 'center' },
+  card: {
+    width: CARD_WIDTH,
+    height: CARD_HEIGHT,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
+  portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.black },
+  cardFoot: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  details: { gap: space.lg },
+  name: { gap: space.xs },
+  actions: { flexDirection: 'row', gap: space.md },
+  grow: { flex: 1 },
+});

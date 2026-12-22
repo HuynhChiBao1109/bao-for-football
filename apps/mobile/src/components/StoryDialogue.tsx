@@ -1,0 +1,549 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AccessibilityInfo,
+  Animated,
+  BackHandler,
+  Easing,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Emblem } from '@/components/Emblem';
+import { useSession } from '@/hooks/useSession';
+import { resolveMedia, type ImageSource } from '@/lib/referenceImage';
+import { fillStorySteps, speakerInitials, speakerTone } from '@/lib/story';
+import { color, MAX_WIDTH, radius, space, type ColorName } from '@/theme';
+import { useTutMark } from '@/tutorial/targets';
+import type { StoryStep } from '@/types';
+import { Button, hapticTap, IconButton, Portal, Slab, Txt } from '@/ui';
+
+/** Typewriter speed: 2 characters every 40 ms (~50 characters a second). */
+const CHARS_PER_TICK = 2;
+const TICK_MS = 40;
+
+/** Scene cards longer than this drop one size so they stay a card, not a page. */
+const LONG_SCENE = 48;
+
+type StoryDialogueProps = {
+  steps: StoryStep[];
+  title?: string | null;
+  teamName?: string | null;
+  /** logic.md 1.9 OB7: {hlv}; missing = the session's manager name ("Huy" when unset). */
+  managerName?: string | null;
+  /** Label of the last tap, e.g. "Vào trận". */
+  finalLabel?: string;
+  /** After the last step, or "Bỏ qua" when onSkip is missing. */
+  onDone: () => void;
+  /** "Bỏ qua", when skipping should do more than finishing (the opening skips the whole flow). */
+  onSkip?: () => void;
+  /** Closes without finishing (the close button, the Android back button). Missing: back = skip. */
+  onClose?: () => void;
+};
+
+/**
+ * One stable look per speaker (lib/story.ts speakerTone), made from the kit
+ * colours only: the badge reads like a shirt, not like a coloured avatar.
+ */
+const BADGE_TONES: { fill: string; edge: string; ink: ColorName }[] = [
+  { fill: color.red, edge: color.red, ink: 'black' },
+  { fill: color.chalk, edge: color.chalk, ink: 'black' },
+  { fill: color.redDeep, edge: color.redInk, ink: 'redInk' },
+  { fill: color.slate, edge: color.smoke, ink: 'chalk' },
+  { fill: color.black, edge: color.chalk, ink: 'chalk' },
+  { fill: color.ash, edge: color.ash, ink: 'black' },
+];
+
+function SpeakerBadge({
+  name,
+  size,
+  lean,
+  style,
+}: {
+  name: string;
+  size: number;
+  /** The large badge of the dialogue leans like the club mark. */
+  lean?: boolean;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const tone = BADGE_TONES[speakerTone(name) % BADGE_TONES.length];
+  const initials = speakerInitials(name);
+
+  if (lean) {
+    return (
+      <Slab shape="skew" fill={tone.fill} stroke={tone.edge} style={[styles.badge, { width: size, height: size }, style]}>
+        <Txt variant="h2" tone={tone.ink}>
+          {initials}
+        </Txt>
+      </Slab>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.badge,
+        styles.badgeFlat,
+        { width: size, height: size, backgroundColor: tone.fill, borderColor: tone.edge },
+        style,
+      ]}
+    >
+      <Txt variant="micro" tone={tone.ink}>
+        {initials}
+      </Txt>
+    </View>
+  );
+}
+
+/**
+ * logic.md 1.8 S14: the speaker's face in the badge: the portrait (600 × 800,
+ * eyes at y ≈ 330) zoomed on the head and clipped to the badge.
+ */
+function FaceBadge({ name, source, size }: { name: string; source: ImageSource; size: number }) {
+  const tone = BADGE_TONES[speakerTone(name) % BADGE_TONES.length];
+  const width = size * 2.3;
+  const height = (width * 4) / 3;
+  return (
+    <View
+      style={[styles.badge, styles.badgeFlat, styles.faceBadge, { width: size, height: size, borderColor: tone.edge }]}
+    >
+      <Image
+        source={source}
+        contentFit="contain"
+        style={{ position: 'absolute', width, height, left: (size - width) / 2, top: (size - height) * 0.37 }}
+      />
+    </View>
+  );
+}
+
+/** null until the system has answered: nothing types before we know. */
+function useReducedMotion() {
+  const [reduced, setReduced] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (alive) setReduced(Boolean(value));
+      })
+      .catch(() => {
+        if (alive) setReduced(false);
+      });
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (value) => setReduced(Boolean(value)));
+    return () => {
+      alive = false;
+      subscription.remove();
+    };
+  }, []);
+
+  return reduced;
+}
+
+function useStoryNames(teamName?: string | null, managerName?: string | null) {
+  const { data: session } = useSession();
+  return {
+    team: teamName ?? session?.team?.teamName ?? null,
+    manager: managerName ?? session?.team?.managerName ?? null,
+  };
+}
+
+function DialogueLayer({
+  steps,
+  title,
+  teamName,
+  managerName,
+  finalLabel = 'Tiếp tục',
+  onDone,
+  onSkip,
+  onClose,
+}: StoryDialogueProps) {
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
+  const { team, manager } = useStoryNames(teamName, managerName);
+  // The guided tour steps aside while a dialogue plays (web: data-tutorial-blocker).
+  useTutMark('tutorial-blocker');
+
+  const items = useMemo(
+    () => fillStorySteps(steps, team, manager).filter((step) => step.text.trim() || step.kind === 'line'),
+    [steps, team, manager],
+  );
+  const [index, setIndex] = useState(0);
+  const [count, setCount] = useState(0);
+  const fade = useRef(new Animated.Value(0)).current;
+
+  const step = items[Math.min(index, items.length - 1)] ?? null;
+  const chars = useMemo(() => Array.from((step?.text ?? '').normalize('NFC')), [step]);
+  const instant = reducedMotion === true || step?.kind === 'scene';
+  const shown = instant ? chars.length : Math.min(count, chars.length);
+  const complete = shown >= chars.length;
+  const isLast = index >= items.length - 1;
+  const scene = useMemo(() => {
+    for (let at = Math.min(index, items.length - 1); at >= 0; at -= 1) {
+      const item = items[at];
+      if (item.kind === 'scene') return { text: item.text, background: resolveMedia(item.background) };
+    }
+    return null;
+  }, [index, items]);
+  // S14: the scene's background behind everything, the speaker's portrait above the panel.
+  const background = scene?.background ?? null;
+  const portrait = step?.kind === 'line' ? resolveMedia(step.portrait) : null;
+
+  // S14: load every picture up front, so a tap never waits for one.
+  useEffect(() => {
+    const urls = new Set<string>();
+    for (const item of items) {
+      const source = resolveMedia(item.kind === 'line' ? item.portrait : item.kind === 'scene' ? item.background : null);
+      if (source && typeof source === 'object') urls.add(source.uri);
+    }
+    if (urls.size) Image.prefetch([...urls]).catch(() => undefined);
+  }, [items]);
+
+  useEffect(() => {
+    Animated.timing(fade, {
+      toValue: 1,
+      duration: 180,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [fade]);
+
+  useEffect(() => {
+    if (complete || reducedMotion !== false) return undefined;
+    const timer = setTimeout(() => setCount((value) => value + CHARS_PER_TICK), TICK_MS);
+    return () => clearTimeout(timer);
+  }, [complete, count, reducedMotion]);
+
+  // The Android back button does what Escape does on the web.
+  const leave = useRef(onClose ?? onSkip ?? onDone);
+  useEffect(() => {
+    leave.current = onClose ?? onSkip ?? onDone;
+  }, [onClose, onSkip, onDone]);
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      leave.current();
+      return true;
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const announce = !step
+    ? ''
+    : step.kind === 'line'
+      ? `${step.speaker}: ${step.text}`
+      : step.kind === 'scene'
+        ? `Cảnh: ${step.text}`
+        : step.text;
+
+  useEffect(() => {
+    if (announce) AccessibilityInfo.announceForAccessibility(announce);
+  }, [announce]);
+
+  // Nothing to read (every step was empty): carry on instead of leaving a blank layer.
+  const finish = useRef(onDone);
+  useEffect(() => {
+    finish.current = onDone;
+  }, [onDone]);
+  const empty = items.length === 0;
+  const finished = useRef(false);
+  useEffect(() => {
+    if (!empty || finished.current) return;
+    finished.current = true;
+    finish.current();
+  }, [empty]);
+
+  if (!step) return null;
+
+  // About six lines on a tall phone, five on a short one.
+  const speechHeight = Math.round(Math.min(176, Math.max(128, height * 0.24)));
+
+  const advance = () => {
+    if (!complete) {
+      setCount(chars.length);
+      return;
+    }
+    hapticTap();
+    if (!isLast) {
+      setIndex((value) => value + 1);
+      setCount(0);
+      return;
+    }
+    onDone();
+  };
+
+  const nextLabel = !complete ? 'Hiện hết đoạn này' : isLast ? finalLabel : 'Tiếp tục';
+  const next = (
+    <View style={styles.next}>
+      {!complete ? null : isLast ? (
+        <Button label={finalLabel} onPress={onDone} style={styles.nextButton} />
+      ) : (
+        <Txt variant="smallStrong" tone="redInk">
+          Tiếp tục
+        </Txt>
+      )}
+    </View>
+  );
+
+  return (
+    <Animated.View accessibilityViewIsModal style={[StyleSheet.absoluteFill, styles.layer, { opacity: fade }]}>
+      {background ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.art}>
+          <Image source={background} contentFit="cover" transition={reducedMotion ? 0 : 400} style={StyleSheet.absoluteFill} />
+          <LinearGradient
+            colors={
+              step.kind === 'scene'
+                ? ['rgba(0,0,0,0.62)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.45)']
+                : ['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.95)']
+            }
+            locations={step.kind === 'scene' ? [0, 0.3, 1] : [0, 0.2, 0.55, 0.8]}
+            style={StyleSheet.absoluteFill}
+          />
+        </View>
+      ) : null}
+      <View style={[styles.column, { paddingTop: insets.top }]}>
+        {background ? null : (
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.watermark}>
+            <Emblem size={Math.min(340, height * 0.42)} card={color.coal} hole={color.black} />
+          </View>
+        )}
+
+        <View style={styles.top}>
+          <View style={styles.topTitle}>
+            {title ? (
+              <Txt variant="h3" numberOfLines={1} accessibilityRole="header">
+                {title}
+              </Txt>
+            ) : null}
+          </View>
+          <Txt variant="figureSm" tone="ash" accessibilityLabel={`Đoạn ${index + 1} trên ${items.length}`}>
+            {index + 1}/{items.length}
+          </Txt>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bỏ qua câu chuyện"
+            hitSlop={6}
+            onPress={() => {
+              hapticTap();
+              (onSkip ?? onDone)();
+            }}
+            style={({ pressed }) => [styles.skip, pressed ? styles.pressed : null]}
+          >
+            <Txt variant="smallStrong" tone="ash">
+              Bỏ qua
+            </Txt>
+          </Pressable>
+          {onClose ? <IconButton icon="close" size={22} tone="ash" label="Đóng câu chuyện" onPress={onClose} /> : null}
+        </View>
+
+        {/* Everything under the bar is one target: tap anywhere to go on. */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={announce}
+          accessibilityHint={nextLabel}
+          onPress={advance}
+          style={styles.stage}
+        >
+          {step.kind === 'scene' ? (
+            <View style={[styles.sceneStage, { paddingBottom: insets.bottom + space.lg }]}>
+              <Slab shape="drop" drop={SCENE_DROP} fill={color.red} style={styles.sceneCard}>
+                <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="black">
+                  {step.text}
+                </Txt>
+              </Slab>
+              <View style={styles.sceneNext}>{next}</View>
+            </View>
+          ) : (
+            <>
+              <View style={styles.backdrop}>
+                {portrait ? (
+                  <Image
+                    key={step.kind === 'line' ? step.speaker : undefined}
+                    source={portrait}
+                    contentFit="contain"
+                    contentPosition="bottom"
+                    transition={reducedMotion ? 0 : 160}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    style={styles.portraitArt}
+                  />
+                ) : null}
+                {scene ? (
+                  <>
+                    <Slab shape="skew" fill={color.red} style={styles.marker} />
+                    <Txt variant={portrait ? 'smallStrong' : 'h2'} tone="ash" numberOfLines={portrait ? 1 : 4}>
+                      {scene.text}
+                    </Txt>
+                  </>
+                ) : null}
+              </View>
+
+              <View
+                style={[
+                  styles.panel,
+                  step.kind === 'narration' ? styles.panelNarration : null,
+                  { paddingBottom: insets.bottom + space.sm },
+                ]}
+              >
+                {step.kind === 'line' ? (
+                  <>
+                    {portrait ? (
+                      <View style={styles.portrait}>
+                        <FaceBadge name={step.speaker} source={portrait} size={PORTRAIT} />
+                      </View>
+                    ) : (
+                      <SpeakerBadge name={step.speaker} size={PORTRAIT} lean style={styles.portrait} />
+                    )}
+                    <View style={styles.speaker}>
+                      <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
+                        {step.speaker}
+                      </Txt>
+                    </View>
+                  </>
+                ) : null}
+                {/* The box keeps one height for every step, so nothing jumps between taps;
+                    narration takes the room of the speaker's name. A longer text scrolls. */}
+                <ScrollView
+                  key={index}
+                  style={{ height: step.kind === 'line' ? speechHeight : speechHeight + SPEAKER_ROW }}
+                  contentContainerStyle={styles.speechBox}
+                >
+                  <Txt tone={step.kind === 'narration' ? 'ash' : 'chalk'} style={styles.speech}>
+                    {chars.slice(0, shown).join('')}
+                    {/* Not typed yet: holds the lines so words do not reflow while typing. */}
+                    <Txt style={[styles.speech, styles.ghost]}>{chars.slice(shown).join('')}</Txt>
+                  </Txt>
+                </ScrollView>
+                {next}
+              </View>
+            </>
+          )}
+        </Pressable>
+      </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * logic.md 1.8 S11: the visual-novel layer. One step per tap: the first tap
+ * finishes the typewriter, the next one moves on. It covers the whole screen
+ * through the portal, so it also works over a sheet or the live match.
+ */
+export function StoryDialogue(props: StoryDialogueProps) {
+  return (
+    <Portal>
+      <DialogueLayer {...props} />
+    </Portal>
+  );
+}
+
+/** The steps as a short read-only transcript (stage detail, match result). */
+export function StoryTranscript({
+  steps,
+  teamName,
+  managerName,
+  label,
+}: {
+  steps: StoryStep[];
+  teamName?: string | null;
+  managerName?: string | null;
+  label?: string;
+}) {
+  const { team, manager } = useStoryNames(teamName, managerName);
+  const items = useMemo(() => fillStorySteps(steps, team, manager), [steps, team, manager]);
+  if (!items.length) return null;
+
+  return (
+    <View accessibilityLabel={label} style={styles.transcript}>
+      {items.map((step, index) =>
+        step.kind === 'scene' ? (
+          <View key={index} style={styles.transcriptScene}>
+            <Txt variant="smallStrong">{step.text}</Txt>
+          </View>
+        ) : step.kind === 'line' ? (
+          <View key={index} style={styles.transcriptLine}>
+            {step.portrait && resolveMedia(step.portrait) ? (
+              <FaceBadge name={step.speaker} source={resolveMedia(step.portrait)!} size={26} />
+            ) : (
+              <SpeakerBadge name={step.speaker} size={26} />
+            )}
+            <Txt variant="small" style={styles.transcriptText}>
+              <Txt variant="smallStrong">{step.speaker}</Txt> {step.text}
+            </Txt>
+          </View>
+        ) : (
+          <Txt key={index} variant="small" tone="ash">
+            {step.text}
+          </Txt>
+        ),
+      )}
+    </View>
+  );
+}
+
+const PORTRAIT = 64;
+const SPEAKER_ROW = 40;
+const SCENE_DROP = 26;
+
+const styles = StyleSheet.create({
+  layer: { backgroundColor: color.black, alignItems: 'center' },
+  art: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none' },
+  column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
+  watermark: { position: 'absolute', right: -70, top: '16%', pointerEvents: 'none' },
+  top: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 52,
+    paddingLeft: space.xl,
+    paddingRight: space.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+  },
+  topTitle: { flex: 1 },
+  skip: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: 0.55 },
+  stage: { flex: 1 },
+  // A scene is the red card: where and when the next lines happen.
+  sceneStage: { flex: 1, justifyContent: 'center', gap: space.sm },
+  sceneCard: {
+    paddingHorizontal: space.xl,
+    paddingTop: space.xxl,
+    paddingBottom: space.xxl + SCENE_DROP,
+  },
+  sceneNext: { paddingHorizontal: space.xl },
+  // After its card, the scene stays as a quiet title above the lines.
+  backdrop: { flex: 1, paddingHorizontal: space.xl, paddingTop: space.xl, gap: space.sm },
+  marker: { width: 34, height: 5 },
+  // S14: stands on the panel; the panel covers the waist.
+  portraitArt: { position: 'absolute', left: 0, right: 0, bottom: -24, height: '96%' },
+  panel: {
+    backgroundColor: color.coal,
+    borderTopWidth: 3,
+    borderTopColor: color.red,
+    paddingHorizontal: space.xl,
+    paddingTop: space.md,
+  },
+  panelNarration: { borderTopColor: color.line },
+  portrait: { position: 'absolute', left: space.xl, top: -PORTRAIT / 2 },
+  speaker: { height: SPEAKER_ROW, paddingLeft: PORTRAIT + space.md, justifyContent: 'center' },
+  speechBox: { paddingTop: space.sm },
+  // The one reading size of the app: larger than body so a line reads at arm's length.
+  speech: { fontSize: 18, lineHeight: 28 },
+  ghost: { color: 'transparent' },
+  next: { height: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  nextButton: { alignSelf: 'flex-end' },
+  badge: { alignItems: 'center', justifyContent: 'center' },
+  badgeFlat: { borderWidth: 1, borderRadius: radius.sm },
+  faceBadge: { overflow: 'hidden', backgroundColor: color.coal },
+  transcript: { gap: space.sm },
+  transcriptScene: { borderLeftWidth: 3, borderLeftColor: color.red, paddingLeft: space.sm },
+  transcriptLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  transcriptText: { flex: 1, paddingTop: 3 },
+});

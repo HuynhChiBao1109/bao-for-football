@@ -1,0 +1,525 @@
+/**
+ * The live match: scoreboard, pitch, the latest event, and the controls.
+ * Same data, rules and wording as the web client's MatchView.
+ *
+ * The frame of the match changes on every animation frame. Only <LiveStage>
+ * (scoreboard and pitch) follows it; the rest of the screen renders when the
+ * match itself changes: a new engine frame, a control pressed, a sheet opened.
+ */
+import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StoryDialogue } from '@/components/StoryDialogue';
+import { TacticsControls } from '@/components/TacticsControls';
+import { useStory } from '@/hooks/useGameModes';
+import { useResetMatch, useStartAutoMatchTick, useStopAutoMatchTick, useUpdateMatchTactics } from '@/hooks/useMatch';
+import { useMatchMotion } from '@/hooks/useMatchMotion';
+import { useMatchSocket } from '@/hooks/useMatchSocket';
+import { useSession } from '@/hooks/useSession';
+import { useTactics } from '@/hooks/useTactics';
+import { DEFAULT_TACTICS } from '@/lib/tactics';
+import { space } from '@/theme';
+import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
+import type { CampaignCompletion, MatchSnapshot } from '@/types';
+import { Button, Confirm, EmptyState, Notice, Screen, Sheet, Txt } from '@/ui';
+import { MatchControls, type MatchControl } from './MatchControls';
+import { MATCH_EVENT } from './matchEvents';
+import { EventTicker, InsightsSheet } from './MatchInsights';
+import { MatchPitch, PITCH_ASPECT } from './MatchPitch';
+import { MatchResultOverlay } from './MatchResult';
+import { Scoreboard } from './Scoreboard';
+import { StarIntro } from './StarIntro';
+import { useKickoffWhistle, useRefereeWhistles, useWhistlePlayer } from './whistles';
+
+const AUTO_START_ATTEMPTS = 3;
+const AUTO_START_RETRY_MS = 650;
+/** How long a failed control keeps its message on screen. */
+const CONTROL_ERROR_MS = 8000;
+
+type LiveStageProps = {
+  snapshot: MatchSnapshot | null;
+  status: string;
+  homeTeamName: string;
+  awayTeamName: string;
+  isLoading: boolean;
+  failed: boolean;
+  /** The frame has been played to its end: the next one may come. */
+  onTickComplete: (completedSnapshot: MatchSnapshot) => void;
+  onClose: () => void;
+};
+
+/** Scoreboard and pitch: the only part of the screen that follows the animation. */
+const LiveStage = memo(function LiveStage({
+  snapshot,
+  status,
+  homeTeamName,
+  awayTeamName,
+  isLoading,
+  failed,
+  onTickComplete,
+  onClose,
+}: LiveStageProps) {
+  const rendered = useMatchMotion(snapshot, { onTickComplete, skillCharge: true });
+  const [stage, setStage] = useState({ width: 0, height: 0 });
+
+  function handleLayout(event: LayoutChangeEvent) {
+    const { width, height } = event.nativeEvent.layout;
+    if (Math.abs(width - stage.width) > 0.5 || Math.abs(height - stage.height) > 0.5) {
+      setStage({ width, height });
+    }
+  }
+
+  // As large as the room between the scoreboard and the controls allows, in the pitch's own proportion.
+  const pitchWidth = Math.max(
+    0,
+    Math.floor(Math.min(stage.width - space.sm * 2, (stage.height - space.md * 2) * PITCH_ASPECT)),
+  );
+
+  return (
+    <>
+      <Scoreboard snapshot={rendered} status={status} homeTeamName={homeTeamName} awayTeamName={awayTeamName} />
+      <View style={styles.stage} onLayout={handleLayout}>
+        {rendered ? (
+          pitchWidth > 0 ? (
+            <View style={{ width: pitchWidth }}>
+              <MatchPitch snapshot={rendered} />
+            </View>
+          ) : null
+        ) : (
+          <View style={styles.empty}>
+            <EmptyState
+              title={isLoading ? 'Đang tải trận đấu…' : 'Chưa có dữ liệu trực tiếp'}
+              hint={failed ? 'Không tải được trận đấu. Kiểm tra kết nối rồi mở lại trận.' : 'Đang chờ giao bóng…'}
+              actionLabel={failed ? 'Đóng trận đấu' : undefined}
+              onAction={failed ? onClose : undefined}
+            />
+          </View>
+        )}
+      </View>
+    </>
+  );
+});
+
+export function MatchScreen({ matchId }: { matchId: string | undefined }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const queryClient = useQueryClient();
+  const [isAutoTicking, setIsAutoTicking] = useState(false);
+  // The user stopped the match, or it could not be started: the stop control offers to resume.
+  const [isPaused, setIsPaused] = useState(false);
+  const [isTacticsOpen, setIsTacticsOpen] = useState(false);
+  const [isInsightsOpen, setIsInsightsOpen] = useState(false);
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [liveTactics, setLiveTactics] = useState(DEFAULT_TACTICS);
+  const [tacticsMessage, setTacticsMessage] = useState('');
+  const [autoStartCycle, setAutoStartCycle] = useState(0);
+  const handledMatchEndRef = useRef(false);
+  const autoStartedMatchRef = useRef<string | null>(null);
+  const autoStartRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const {
+    match,
+    snapshot,
+    events,
+    status,
+    isLoading,
+    error,
+    ackActiveTick,
+    resetLiveState,
+    campaignCompletion,
+    playerProgress,
+  } = useMatchSocket(matchId);
+  const { data: sessionData, isLoading: isSessionLoading } = useSession();
+  const sessionTeamId = Number(sessionData?.team?.id ?? 0);
+  const ownsMatchTeam =
+    sessionTeamId > 0 &&
+    [match?.homeTeamId, match?.awayTeamId].some((teamId) => Number(teamId ?? 0) === sessionTeamId);
+  const tacticsTeamId = ownsMatchTeam ? `team-${sessionTeamId}` : undefined;
+  const { data: savedTactics, isLoading: isTacticsLoading } = useTactics(tacticsTeamId);
+  const updateMatchTactics = useUpdateMatchTactics(matchId);
+  const playWhistle = useWhistlePlayer();
+  useKickoffWhistle(snapshot, playWhistle);
+  useRefereeWhistles(snapshot, playWhistle);
+  const {
+    mutate: startAutoTick,
+    isPending: isStartingAutoTick,
+    error: startAutoTickError,
+  } = useStartAutoMatchTick(matchId);
+  const stopAutoTick = useStopAutoMatchTick(matchId);
+  const resetMatch = useResetMatch(matchId);
+  // The frame on screen carries the event of the engine frame it plays, so the
+  // engine frame tells as well as the rendered one that the final whistle has gone.
+  const isMatchEnded = snapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
+  const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
+  const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
+  const homeTeamName = match?.homeTeam?.teamName?.trim() || 'Đội nhà';
+  const awayTeamName = match?.awayTeam?.teamName?.trim() || 'Đội khách';
+
+  // logic.md 1.8 S11 / S12: a story match shows its stars before kickoff and
+  // plays the "Thắng" / "Thua" dialogue after the final whistle.
+  const isStoryMatch = matchMode === 'story';
+  const story = useStory(isStoryMatch ? sessionTeamId : 0);
+  const storyStageKey = match?.campainMatch?.stageKey ?? null;
+  const storyStage =
+    isStoryMatch && storyStageKey
+      ? (story.data?.chapters
+          .flatMap((chapter) => chapter.stages)
+          .find((stage) => `story:${stage.stageKey}` === storyStageKey) ?? null)
+      : null;
+  const storyTeamName = sessionData?.team?.teamName ?? null;
+  const starCards = storyStage?.opponent.starCards ?? [];
+  const isFreshMatch =
+    Boolean(match) &&
+    !isMatchEnded &&
+    match?.status !== 'finished' &&
+    Number(match?.currentMinute ?? 0) === 0 &&
+    Number(match?.clockSeconds ?? 0) === 0;
+  const [starIntroDoneFor, setStarIntroDoneFor] = useState<string | null>(null);
+  const awaitingStarIntro = isStoryMatch && isFreshMatch && starIntroDoneFor !== matchId;
+  const showStarIntro = awaitingStarIntro && starCards.length > 0;
+  // logic.md 1.9 TU2: the guided tour explains this screen before the kickoff.
+  const tutorialHold = useTutorialHoldKickoff();
+  // Hold the kickoff while the stars are on screen or still loading.
+  const holdKickoff =
+    tutorialHold || showStarIntro || (awaitingStarIntro && (isSessionLoading || story.isLoading));
+  const [storyResultSeen, setStoryResultSeen] = useState<CampaignCompletion | null>(null);
+  const [isStoryReplayOpen, setIsStoryReplayOpen] = useState(false);
+  const storyResultSteps = isMatchEnded ? (campaignCompletion?.storySteps ?? []) : [];
+  const showStoryResult =
+    storyResultSteps.length > 0 && (isStoryReplayOpen || storyResultSeen !== campaignCompletion);
+
+  const clearAutoStartRetry = () => {
+    if (autoStartRetryTimerRef.current !== null) {
+      clearTimeout(autoStartRetryTimerRef.current);
+      autoStartRetryTimerRef.current = null;
+    }
+  };
+
+  /** Back to where the match was started from: the story, the tour, or the club. */
+  const returnToCampaign = () => {
+    void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
+    void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
+    void queryClient.invalidateQueries({ queryKey: ['session'] });
+    router.dismissTo(matchMode === 'story' ? '/story' : matchMode === 'tour' ? '/tour' : '/home');
+  };
+
+  const closeMatch = () => {
+    if (isMatchEnded) {
+      returnToCampaign();
+      return;
+    }
+    void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
+    void queryClient.invalidateQueries({ queryKey: ['session'] });
+    router.dismissTo('/home');
+  };
+
+  // The stage and the back button keep one handler for the life of the screen.
+  const closeMatchRef = useRef(closeMatch);
+  closeMatchRef.current = closeMatch;
+  const handleClose = useCallback(() => closeMatchRef.current(), []);
+
+  // Android back is the close button. A sheet opened later is asked first.
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        closeMatchRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, []),
+  );
+
+  const resetCurrentMatch = () => {
+    resetMatch.mutate(undefined, {
+      onSuccess: (resetMatchState) => {
+        clearAutoStartRetry();
+        autoStartedMatchRef.current = null;
+        setIsAutoTicking(false);
+        setIsPaused(false);
+        handledMatchEndRef.current = false;
+        resetLiveState(resetMatchState);
+        setAutoStartCycle((cycle) => cycle + 1);
+        void queryClient.invalidateQueries({ queryKey: ['match'] });
+      },
+    });
+  };
+
+  const stopMatch = () => {
+    clearAutoStartRetry();
+    autoStartedMatchRef.current = matchId ?? null;
+    stopAutoTick.mutate(undefined, {
+      onSuccess: () => {
+        setIsAutoTicking(false);
+        setIsPaused(true);
+      },
+    });
+  };
+
+  const resumeMatch = () => {
+    startAutoTick(undefined, {
+      onSuccess: () => {
+        setIsAutoTicking(true);
+        setIsPaused(false);
+      },
+    });
+  };
+
+  const openTactics = () => {
+    setTacticsMessage('');
+    updateMatchTactics.reset();
+    setLiveTactics(savedTactics ?? DEFAULT_TACTICS);
+    setIsTacticsOpen(true);
+  };
+
+  useEffect(() => {
+    if (!matchId || isLoading || isMatchEnded || holdKickoff || autoStartedMatchRef.current === matchId) {
+      return undefined;
+    }
+
+    autoStartedMatchRef.current = matchId;
+    let cancelled = false;
+    let succeeded = false;
+
+    const attemptAutoStart = (attempt: number) => {
+      startAutoTick(undefined, {
+        onSuccess: () => {
+          succeeded = true;
+          setIsAutoTicking(true);
+          setIsPaused(false);
+          autoStartRetryTimerRef.current = null;
+        },
+        onError: () => {
+          if (cancelled || attempt >= AUTO_START_ATTEMPTS) {
+            setIsAutoTicking(false);
+            // Out of tries: the stop control now offers to start the match by hand.
+            if (!cancelled) setIsPaused(true);
+            return;
+          }
+          autoStartRetryTimerRef.current = setTimeout(
+            () => attemptAutoStart(attempt + 1),
+            attempt * AUTO_START_RETRY_MS,
+          );
+        },
+      });
+    };
+
+    attemptAutoStart(1);
+
+    return () => {
+      cancelled = true;
+      if (autoStartRetryTimerRef.current !== null) {
+        clearTimeout(autoStartRetryTimerRef.current);
+        autoStartRetryTimerRef.current = null;
+      }
+      if (!succeeded && autoStartedMatchRef.current === matchId) {
+        autoStartedMatchRef.current = null;
+      }
+    };
+  }, [autoStartCycle, holdKickoff, isLoading, isMatchEnded, matchId, startAutoTick]);
+
+  useEffect(() => {
+    if (!isMatchEnded || handledMatchEndRef.current) {
+      return;
+    }
+
+    handledMatchEndRef.current = true;
+    setIsAutoTicking(false);
+    setIsPaused(false);
+    void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
+    void queryClient.invalidateQueries({ queryKey: ['session'] });
+  }, [isMatchEnded, queryClient]);
+
+  const openInsights = useCallback(() => setIsInsightsOpen(true), []);
+
+  const controlsBusy = stopAutoTick.isPending || resetMatch.isPending;
+  const tacticsControl: MatchControl = {
+    icon: 'clipboard-text-outline',
+    label: 'Chiến thuật',
+    disabled: !tacticsTeamId || isTacticsLoading || isMatchEnded,
+    onPress: openTactics,
+  };
+  const flowControl: MatchControl =
+    isPaused && !isAutoTicking && !isMatchEnded
+      ? {
+          icon: 'play',
+          label: isStartingAutoTick ? 'Đang tiếp tục…' : 'Tiếp tục',
+          disabled: !matchId || isStartingAutoTick || controlsBusy || holdKickoff,
+          onPress: resumeMatch,
+        }
+      : {
+          icon: 'stop',
+          label: stopAutoTick.isPending ? 'Đang dừng…' : 'Dừng trận',
+          disabled: !matchId || !isAutoTicking || controlsBusy || isMatchEnded,
+          onPress: stopMatch,
+        };
+  const resetControl: MatchControl = {
+    icon: 'restart',
+    label: resetMatch.isPending ? 'Đang đặt lại…' : 'Đặt lại trận',
+    disabled: !matchId || isStartingAutoTick || controlsBusy,
+    onPress: () => setIsResetConfirmOpen(true),
+  };
+  // A control that failed says so above the bar for a few seconds; the result panel shows its own retry error.
+  const controlFailure = isMatchEnded
+    ? null
+    : (resetMatch.error ?? stopAutoTick.error ?? (isPaused ? startAutoTickError : null) ?? null);
+  const [readFailure, setReadFailure] = useState<Error | null>(null);
+  const controlError = controlFailure && controlFailure !== readFailure ? controlFailure.message : null;
+
+  useEffect(() => {
+    if (!controlFailure) return undefined;
+    const timer = setTimeout(() => setReadFailure(controlFailure), CONTROL_ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [controlFailure]);
+
+  return (
+    <View style={styles.root}>
+      <Screen scroll={false} bleed contentStyle={styles.content}>
+        <LiveStage
+          snapshot={snapshot}
+          status={status}
+          homeTeamName={homeTeamName}
+          awayTeamName={awayTeamName}
+          isLoading={isLoading}
+          failed={Boolean(error)}
+          onTickComplete={ackActiveTick}
+          onClose={handleClose}
+        />
+        {controlError ? (
+          <View style={styles.notice}>
+            <Notice tone="error">{controlError}</Notice>
+          </View>
+        ) : null}
+        <EventTicker events={events} onOpen={openInsights} />
+        <MatchControls
+          tactics={tacticsControl}
+          flow={flowControl}
+          reset={resetControl}
+          onClose={closeMatch}
+          bottomInset={Math.max(insets.bottom, space.xs)}
+        />
+      </Screen>
+
+      <InsightsSheet
+        visible={isInsightsOpen}
+        onClose={() => setIsInsightsOpen(false)}
+        snapshot={snapshot}
+        events={events}
+        homeTeamName={homeTeamName}
+        awayTeamName={awayTeamName}
+      />
+
+      <Sheet
+        visible={isTacticsOpen}
+        onClose={() => setIsTacticsOpen(false)}
+        title="Chiến thuật trong trận"
+        hint="Thay đổi áp dụng từ nhịp mô phỏng kế tiếp."
+        tall
+        footer={
+          <View style={styles.sheetFooter}>
+            {tacticsMessage ? <Notice tone="ok">{tacticsMessage}</Notice> : null}
+            {updateMatchTactics.error ? <Notice tone="error">{updateMatchTactics.error.message}</Notice> : null}
+            <View style={styles.sheetActions}>
+              <Button
+                label="Huỷ"
+                variant="quiet"
+                full
+                style={styles.sheetAction}
+                onPress={() => setIsTacticsOpen(false)}
+              />
+              <Button
+                label={updateMatchTactics.isPending ? 'Đang áp dụng…' : 'Áp dụng ngay'}
+                full
+                style={styles.sheetAction}
+                disabled={updateMatchTactics.isPending || isMatchEnded || isTacticsLoading}
+                onPress={() => {
+                  updateMatchTactics.mutate(liveTactics, {
+                    onSuccess: (updated) => {
+                      setLiveTactics(updated);
+                      setTacticsMessage('Đã áp dụng từ nhịp mô phỏng kế tiếp.');
+                    },
+                  });
+                }}
+              />
+            </View>
+          </View>
+        }
+      >
+        {isTacticsLoading ? (
+          <Txt tone="ash">Đang tải chiến thuật…</Txt>
+        ) : (
+          <TacticsControls
+            value={liveTactics}
+            onChange={(value) => {
+              setLiveTactics(value);
+              setTacticsMessage('');
+            }}
+            disabled={updateMatchTactics.isPending}
+            compact
+          />
+        )}
+      </Sheet>
+
+      <Confirm
+        visible={isResetConfirmOpen}
+        title="Đặt lại trận?"
+        message="Trận đấu sẽ đá lại từ đầu, tỉ số về 0-0."
+        confirmLabel="Đặt lại trận"
+        onConfirm={() => {
+          setIsResetConfirmOpen(false);
+          resetCurrentMatch();
+        }}
+        onCancel={() => setIsResetConfirmOpen(false)}
+      />
+
+      {isMatchEnded && snapshot ? (
+        <MatchResultOverlay
+          snapshot={snapshot}
+          reward={matchReward}
+          isRetrying={resetMatch.isPending}
+          retryError={resetMatch.error?.message}
+          onRetry={resetCurrentMatch}
+          onContinue={returnToCampaign}
+          campaignCompletion={campaignCompletion}
+          playerProgress={playerProgress}
+          mode={matchMode}
+          storyTeamName={storyTeamName}
+          onReplayStory={() => setIsStoryReplayOpen(true)}
+          homeTeamName={homeTeamName}
+          awayTeamName={awayTeamName}
+        />
+      ) : null}
+      {showStarIntro ? (
+        <StarIntro
+          stars={starCards}
+          opponentName={storyStage?.opponent.name ?? awayTeamName}
+          onDone={() => setStarIntroDoneFor(matchId ?? null)}
+        />
+      ) : null}
+      {showStoryResult ? (
+        <StoryDialogue
+          steps={storyResultSteps}
+          title={campaignCompletion?.stageTitle ?? storyStage?.title}
+          teamName={storyTeamName}
+          finalLabel="Xem kết quả"
+          onDone={() => {
+            setStoryResultSeen(campaignCompletion ?? null);
+            setIsStoryReplayOpen(false);
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  // The control bar keeps the bottom inset itself.
+  content: { paddingBottom: 0 },
+  stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  empty: { alignSelf: 'stretch', paddingHorizontal: space.xl },
+  notice: { paddingHorizontal: space.md, paddingBottom: space.sm },
+  sheetFooter: { gap: space.sm },
+  sheetActions: { flexDirection: 'row', gap: space.sm },
+  sheetAction: { flex: 1 },
+});

@@ -56,12 +56,12 @@ export const font = {
   bodyBold: 'BeVietnamPro_700Bold',
 } as const;
 
-/** Vietnamese stacks diacritics, so display line heights stay generous. */
+/** Vietnamese stacks marks above and below a letter (ợ, ễ), so display lines get about 1.25 of height. */
 export const type = {
-  hero: { fontFamily: font.display, fontSize: 56, lineHeight: 58 },
-  h1: { fontFamily: font.display, fontSize: 40, lineHeight: 44 },
-  h2: { fontFamily: font.display, fontSize: 30, lineHeight: 34 },
-  h3: { fontFamily: font.displayBold, fontSize: 22, lineHeight: 26 },
+  hero: { fontFamily: font.display, fontSize: 56, lineHeight: 66 },
+  h1: { fontFamily: font.display, fontSize: 40, lineHeight: 50 },
+  h2: { fontFamily: font.display, fontSize: 30, lineHeight: 38 },
+  h3: { fontFamily: font.displayBold, fontSize: 22, lineHeight: 28 },
   figure: { fontFamily: font.figure, fontSize: 20, lineHeight: 24 },
   figureSm: { fontFamily: font.figure, fontSize: 15, lineHeight: 18 },
   title: { fontFamily: font.bodySemi, fontSize: 16, lineHeight: 22 },

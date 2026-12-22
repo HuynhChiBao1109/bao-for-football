@@ -1,11 +1,13 @@
 /**
- * logic.md 1.8 S2: loads story.md (STORY_FILE overrides the path) and reloads
- * it when the file changes. While story.md has no valid chapter yet, the
- * sample chapter in story.sample.md is served, flagged as a sample.
+ * logic.md 1.8 S2: loads story/story.md (STORY_FILE overrides the path) and
+ * reloads it when the file changes. While story.md has no valid chapter yet,
+ * the sample chapter in story/story.sample.md is served, flagged as a sample.
+ * S14: every step gets its portrait / background from story/art (story.art.ts).
  */
 import { existsSync, readFileSync, statSync } from "fs";
-import { dirname, join, resolve } from "path";
+import { decorateStory, loadStoryArt } from "./story.art";
 import { parseStory, type StoryChapter, type StoryIssue, type StoryStage } from "./story.parser";
+import { findSampleFile, findStoryArtDir, findStoryFile } from "./story.paths";
 
 export type StoryCatalogue = {
   chapters: StoryChapter[];
@@ -18,17 +20,6 @@ export type StoryCatalogue = {
 
 let cache: { key: string; catalogue: StoryCatalogue } | null = null;
 
-function findStoryFile(): string | null {
-  const candidates = [
-    process.env.STORY_FILE,
-    join(process.cwd(), "story.md"),
-    resolve(process.cwd(), "../../story.md"),
-    resolve(__dirname, "../../../../../story.md"),
-    resolve(__dirname, "../../../../../../story.md"),
-  ].filter((item): item is string => Boolean(item));
-  return candidates.find((path) => existsSync(path)) ?? null;
-}
-
 function stamp(path: string | null) {
   if (!path || !existsSync(path)) return "-";
   const stat = statSync(path);
@@ -37,10 +28,9 @@ function stamp(path: string | null) {
 
 export function loadStoryCatalogue(): StoryCatalogue {
   const storyFile = findStoryFile();
-  const sampleFile = storyFile
-    ? join(dirname(storyFile), "story.sample.md")
-    : resolve(process.cwd(), "../../story.sample.md");
-  const key = `${stamp(storyFile)}|${stamp(sampleFile)}`;
+  const sampleFile = findSampleFile(storyFile);
+  const art = loadStoryArt(findStoryArtDir());
+  const key = `${stamp(storyFile)}|${stamp(sampleFile)}|${art.key}`;
   if (cache?.key === key) return cache.catalogue;
 
   const own = storyFile ? parseStory(readFileSync(storyFile, "utf8")) : { chapters: [], issues: [] };
@@ -57,6 +47,12 @@ export function loadStoryCatalogue(): StoryCatalogue {
       source: sampleFile,
     };
   }
+  const decorated = decorateStory(catalogue.chapters, art.art);
+  catalogue = {
+    ...catalogue,
+    chapters: decorated.chapters,
+    issues: [...catalogue.issues, ...art.issues, ...decorated.issues],
+  };
   cache = { key, catalogue };
   return catalogue;
 }

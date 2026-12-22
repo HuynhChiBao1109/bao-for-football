@@ -354,7 +354,7 @@ test("S2: story.md without chapters falls back to story.sample.md, which parses 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "story-"));
   const own = path.join(dir, "story.md");
   fs.writeFileSync(own, "<!-- chưa viết gì -->\n");
-  fs.copyFileSync(path.join(root, "../../story.sample.md"), path.join(dir, "story.sample.md"));
+  fs.copyFileSync(path.join(root, "../../story/story.sample.md"), path.join(dir, "story.sample.md"));
   const previous = process.env.STORY_FILE;
   process.env.STORY_FILE = own;
   try {
@@ -977,12 +977,68 @@ test("S12: a template star (ngoi_sao) card shows his position, rating and skill"
   });
 });
 
-test("S11: the real story.md (or the sample) parses without errors", () => {
-  const repoRoot = path.resolve(root, "../..");
+test("S11: the real story/story.md and story/story.sample.md parse without errors", () => {
+  const storyDir = path.resolve(root, "../../story");
   for (const file of ["story.md", "story.sample.md"]) {
-    const full = path.join(repoRoot, file);
-    if (!fs.existsSync(full)) continue;
+    const full = path.join(storyDir, file);
+    assert.ok(fs.existsSync(full), `story/${file} is missing`);
     const { issues } = parseStory(fs.readFileSync(full, "utf8"));
     assert.deepEqual(issues.filter((issue) => issue.level === "error"), [], file);
   }
+});
+
+// logic.md 1.8 S14: emotions on dialogue lines, portraits and backgrounds from story/art.
+const { splitSpeakerEmotion } = src("modules/campain/story.parser.ts");
+const { buildStoryArt, decorateStory, portraitPath, backgroundPath, resolveScene } = src("modules/campain/story.art.ts");
+const ART_MANIFEST = JSON.parse(fs.readFileSync(path.resolve(root, "../../story/art/manifest.json"), "utf8"));
+
+test("S14: a line may name an emotion in brackets after the speaker", () => {
+  assert.deepEqual(splitSpeakerEmotion("Thu Hà (vui)"), { speaker: "Thu Hà", emotion: "vui" });
+  assert.deepEqual(splitSpeakerEmotion("Ông Đạt (ngạc nhiên)"), { speaker: "Ông Đạt", emotion: "ngac-nhien" });
+  assert.deepEqual(splitSpeakerEmotion("{hlv}"), { speaker: "{hlv}", emotion: null });
+  assert.deepEqual(parseStoryStep("**{hlv} (lo lắng):** Em chắc rồi."), {
+    kind: "line",
+    speaker: "{hlv}",
+    text: "Em chắc rồi.",
+    emotion: "lo-lang",
+  });
+  // No emotion: the step keeps its old shape.
+  assert.deepEqual(parseStoryStep("**Lực:** Ừ."), { kind: "line", speaker: "Lực", text: "Ừ." });
+});
+
+test("S14: scene cards find their background by whole-word keywords, first match wins", () => {
+  const art = buildStoryArt(ART_MANIFEST, []);
+  assert.equal(resolveScene(art, "Sân vận động thị trấn Đá Bạc – 8 giờ sáng Chủ nhật"), "san-da-bac");
+  assert.equal(resolveScene(art, "Sân Đá Bạc – mưa như trút"), "san-mua");
+  assert.equal(resolveScene(art, "Nhà sàn của chú Pản – đêm"), "ban-lang");
+  assert.equal(resolveScene(art, "Bãi biển Hải Đông – 5 giờ sáng"), "bai-bien");
+  assert.equal(resolveScene(art, "Xe khách đêm đi Hải Đông – 2 giờ sáng"), "xe-dem");
+  assert.equal(resolveScene(art, "Nhà nghỉ cạnh trung tâm – đêm trước trận"), "phong-dem");
+  assert.equal(resolveScene(art, "Một nơi không ai vẽ"), null);
+});
+
+test("S14: portraits follow the speaker's names and emotion, with fallbacks", () => {
+  const files = [
+    "characters/thu-ha/binh-thuong.svg",
+    "characters/thu-ha/vui.svg",
+    "characters/hlv/binh-thuong.svg",
+    "characters/hlv/binh-thuong.png",
+    "scenes/san-da-bac.svg",
+  ];
+  const art = buildStoryArt(ART_MANIFEST, files);
+  assert.equal(portraitPath(art, "Thu Hà", "vui"), "/story-art/characters/thu-ha/vui.svg");
+  assert.equal(portraitPath(art, "Trợ lý Thu Hà", null), "/story-art/characters/thu-ha/binh-thuong.svg");
+  // An emotion without a file falls back to the default one.
+  assert.equal(portraitPath(art, "Thu Hà", "gian"), "/story-art/characters/thu-ha/binh-thuong.svg");
+  // Hand-made art (.png / .webp) wins over the generated .svg.
+  assert.equal(portraitPath(art, "{hlv}", null), "/story-art/characters/hlv/binh-thuong.png");
+  assert.equal(portraitPath(art, "Người qua đường", null), null);
+  assert.equal(backgroundPath(art, "Sân vận động Đá Bạc – vòng 1"), "/story-art/scenes/san-da-bac.svg");
+  assert.equal(backgroundPath(art, "Văn phòng công ty vận tải"), null);
+});
+
+test("S14: the real story.md only uses emotions the manifest knows", () => {
+  const { chapters } = parseStory(fs.readFileSync(path.resolve(root, "../../story/story.md"), "utf8"));
+  const { issues } = decorateStory(chapters, buildStoryArt(ART_MANIFEST, []));
+  assert.deepEqual(issues, []);
 });

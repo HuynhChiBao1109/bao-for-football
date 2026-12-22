@@ -944,9 +944,14 @@ export type StoryIssue = {
 };
 
 /** logic.md 1.8 S11: one click of the story dialogue. */
+/**
+ * logic.md 1.8 S11 / S14: one click of the story dialogue. The server adds the
+ * portrait of the speaker (in the emotion of the line) and the background of the
+ * scene card when story/art has them: paths such as "/story-art/scenes/san-da-bac.svg".
+ */
 export type StoryStep =
-  | { kind: 'scene'; text: string }
-  | { kind: 'line'; speaker: string; text: string }
+  | { kind: 'scene'; text: string; background?: string | null }
+  | { kind: 'line'; speaker: string; text: string; emotion?: string | null; portrait?: string | null }
   | { kind: 'narration'; text: string };
 
 /** logic.md 1.8 S12: an opponent star shown at kickoff. */

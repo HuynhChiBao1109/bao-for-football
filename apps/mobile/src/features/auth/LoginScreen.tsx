@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Emblem } from '@/components/Emblem';
 import { useAuth } from '@/hooks/useAuth';
@@ -94,7 +94,7 @@ export function LoginScreen() {
   }
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.page}>
+    <KeyboardAvoidingView behavior="padding" style={styles.page}>
       <ScrollView
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + space.xl }]}
         keyboardShouldPersistTaps="handled"
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 1, alignItems: 'center' },
   column: { width: '100%', maxWidth: MAX_WIDTH },
   hero: { paddingHorizontal: space.xl, paddingBottom: 76, overflow: 'hidden' },
-  emblem: { position: 'absolute', right: -26, bottom: 18, opacity: 0.9 },
+  emblem: { position: 'absolute', right: -26, bottom: 18 },
   pitch: { maxWidth: 250, marginTop: space.xs },
   form: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
   server: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },

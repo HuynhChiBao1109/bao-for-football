@@ -1,0 +1,96 @@
+import { Pressable, StyleSheet, View } from 'react-native';
+import { identityOf } from '@/lib/squadIdentity';
+import type { LineupSlot } from '@/lib/formations';
+import { lineupPositionScore } from '@/lib/lineupRating';
+import { color, radius, space } from '@/theme';
+import { Tut } from '@/tutorial/targets';
+import type { UserPlayerCard } from '@/types';
+import { Button, hapticTap, Icon, Txt } from '@/ui';
+import { positionFit } from './lineupRules';
+
+/**
+ * The selected slot, right under the pitch: its role (tap to adjust the
+ * slot), who plays there and how well, and the way to his player sheet.
+ */
+export function SlotBar({
+  slot,
+  card,
+  onOpenOptions,
+  onOpenDetail,
+}: {
+  slot: LineupSlot;
+  card: UserPlayerCard | null;
+  onOpenOptions: () => void;
+  onOpenDetail: (userPlayerId: number) => void;
+}) {
+  const score = card ? Math.round(lineupPositionScore(card, slot.role)) : 0;
+  const fit = card ? Math.round(positionFit(card, slot.role) * 100) : 0;
+  const isLoki = card ? identityOf(card) === 'loki' : false;
+
+  return (
+    <View style={styles.bar}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Vị trí ${slot.label}. Tuỳ chỉnh vai trò và chỗ đứng`}
+        onPress={() => {
+          hapticTap();
+          onOpenOptions();
+        }}
+        style={({ pressed }) => [styles.role, pressed ? styles.rolePressed : null]}
+      >
+        <Txt variant="figure" numberOfLines={1}>
+          {slot.label}
+        </Txt>
+        <Icon name="tune-variant" size={16} tone="ash" />
+      </Pressable>
+
+      <View style={styles.who}>
+        <Txt variant="title" tone={card ? 'chalk' : 'ash'} numberOfLines={1}>
+          {card?.name ?? 'Chưa có cầu thủ'}
+        </Txt>
+        <Txt variant="small" tone="ash" numberOfLines={1}>
+          {card ? `${score} điểm, hợp ${fit}%` : 'Chọn một cầu thủ bên dưới'}
+        </Txt>
+      </View>
+
+      {card ? (
+        // logic.md 1.9 TU2: the tour sends the manager to Loki's player sheet from here.
+        <Tut id={isLoki ? 'lineup-loki-detail' : undefined}>
+          <Button
+            label="Chi tiết"
+            variant="quiet"
+            accessibilityLabel={`Chi tiết ${card.name}`}
+            onPress={() => onOpenDetail(card.userPlayerId)}
+          />
+        </Tut>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  bar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: 64,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.sm,
+    backgroundColor: color.coal,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+  },
+  role: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.xs,
+    minWidth: 68,
+    height: 44,
+    paddingHorizontal: space.sm,
+    backgroundColor: color.slate,
+    borderRadius: radius.sm,
+  },
+  rolePressed: { backgroundColor: color.line },
+  who: { flex: 1, gap: 1 },
+});

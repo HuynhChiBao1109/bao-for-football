@@ -1,0 +1,585 @@
+import { memo, useEffect, useMemo, useRef } from 'react';
+import { Animated, Easing, StyleSheet, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
+import { EPlayerSkill, skillName } from '@/enums/skill';
+import { color } from '@/theme';
+import type { MatchPitchPlayer } from '@/types';
+import { Txt } from '@/ui';
+import { clampPercent, getPlayerDisplayName, getPlayerInitials } from './matchEvents';
+import { NATIVE, turn, useLoop, useOnce } from './motion';
+import { skillCode, type SkillTone } from './skills';
+
+/*
+ * One player on the pitch. Two parts, so that a frame costs almost nothing:
+ * the slot (a bare view that only moves) is drawn on every animation frame,
+ * the body inside it (shirt, bars, name, rings) only when the player's state
+ * changes: he gets the ball, tires, charges a skill, is booked.
+ */
+
+type KeeperAction = 'dive' | 'catch' | 'hold';
+type DiveDirection = 'left' | 'right' | 'center';
+type Pose = 'none' | 'celebrate' | 'slide' | 'dive-left' | 'dive-right' | 'dive-center';
+
+/** Skills whose user wears a ring while it lasts: chalk for finesse, red for power. */
+const RING_TONE: Partial<Record<number, SkillTone>> = {
+  [EPlayerSkill.DRIBBLE_MAGIC]: 'chalk',
+  [EPlayerSkill.LIGHTNING_DRIBBLE]: 'chalk',
+  [EPlayerSkill.EAGLE_EYE]: 'chalk',
+  [EPlayerSkill.TANK_TACKLE]: 'red',
+  [EPlayerSkill.KAISER_SHOT]: 'red',
+};
+
+/** A full rage bar wraps the player in the skill's colour: chalk for finesse, red for the rest. */
+const READY_CHALK: ReadonlySet<number> = new Set([
+  EPlayerSkill.DRIBBLE_MAGIC,
+  EPlayerSkill.LIGHTNING_DRIBBLE,
+  EPlayerSkill.EAGLE_EYE,
+]);
+
+const DIVE_EASE = Easing.bezier(0.18, 0.78, 0.2, 1);
+const SLIDE_EASE = Easing.bezier(0.2, 0.72, 0.24, 1);
+const CELEBRATE_EASE = Easing.inOut(Easing.quad);
+
+/** The turning ring round a player whose skill is ready. */
+const ReadyAura = memo(function ReadyAura({ size, tone }: { size: number; tone: SkillTone }) {
+  const spin = useLoop(true, 1400);
+  const box = size * 1.68;
+  const radius = box / 2 - 2;
+  const around = 2 * Math.PI * radius;
+  const ink = tone === 'chalk' ? color.chalk : color.red;
+
+  return (
+    <View style={[styles.centered, { width: box, height: box, left: (size - box) / 2, top: (size - box) / 2 }]}>
+      <View style={[styles.auraGlow, { borderRadius: box / 2, backgroundColor: ink }]} />
+      <Animated.View style={{ transform: [{ rotate: turn(spin) }] }}>
+        <Svg width={box} height={box}>
+          <Circle
+            cx={box / 2}
+            cy={box / 2}
+            r={radius}
+            fill="none"
+            stroke={ink}
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeDasharray={[around * 0.28, around * 0.22]}
+          />
+        </Svg>
+      </Animated.View>
+    </View>
+  );
+});
+
+/** Grass thrown up by a slide tackle: a skid under the player and a ring round him, once. */
+const SlideDust = memo(function SlideDust({ size }: { size: number }) {
+  const run = useOnce(500);
+  const skidWidth = size * 1.9;
+  const skidHeight = size * 0.34;
+
+  return (
+    <>
+      <Animated.View
+        style={[
+          styles.dust,
+          {
+            width: skidWidth,
+            height: skidHeight,
+            left: (size - skidWidth) / 2,
+            top: size * 0.66 - skidHeight / 2,
+            borderRadius: skidHeight / 2,
+            opacity: run.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0.5, 0] }),
+            transform: [{ scaleX: run.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1.15] }) }],
+          },
+        ]}
+      />
+      <Animated.View
+        style={[
+          styles.ring,
+          {
+            left: -5,
+            top: -5,
+            width: size + 10,
+            height: size + 10,
+            borderRadius: size / 2 + 5,
+            borderWidth: 1,
+            borderColor: color.chalk,
+            opacity: run.interpolate({ inputRange: [0, 0.42, 1], outputRange: [0, 0.9, 0] }),
+            transform: [{ scale: run.interpolate({ inputRange: [0, 1], outputRange: [0.78, 1.45] }) }],
+          },
+        ]}
+      />
+    </>
+  );
+});
+
+/** The keeper has it: one ring closes round him. */
+const CatchPulse = memo(function CatchPulse({ size }: { size: number }) {
+  const run = useOnce(1050);
+
+  return (
+    <Animated.View
+      style={[
+        styles.ring,
+        {
+          left: -6,
+          top: -6,
+          width: size + 12,
+          height: size + 12,
+          borderRadius: size / 2 + 6,
+          borderWidth: 2,
+          borderColor: color.chalk,
+          opacity: run.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 1, 0.28] }),
+          transform: [{ scale: run.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0.75, 1.08, 1.18] }) }],
+        },
+      ]}
+    />
+  );
+});
+
+type TokenBodyProps = {
+  size: number;
+  side: 'home' | 'away';
+  keeper: boolean;
+  /** Shirt number, or initials when there is none. */
+  label: string;
+  fullName: string;
+  position: string;
+  hasBall: boolean;
+  highlight: boolean;
+  celebrating: boolean;
+  slide: boolean;
+  /** Charging a skill: lit above the frozen pitch. */
+  casting: boolean;
+  castTone: SkillTone;
+  /** 0 when no skill is ready. */
+  readySkill: number;
+  /** 0 when no skill is in use. */
+  activeSkill: number;
+  card: 'yellow' | 'red' | null;
+  /** 0..100 in steps, -1 when the engine sent none. */
+  stamina: number;
+  /** "skill:charge,skill:charge" in steps, '' for a player without skills. */
+  charges: string;
+  keeperAction: KeeperAction | null;
+  dive: DiveDirection;
+  diveDelayMs: number;
+};
+
+const TokenBody = memo(function TokenBody({
+  size,
+  side,
+  keeper,
+  label,
+  fullName,
+  position,
+  hasBall,
+  highlight,
+  celebrating,
+  slide,
+  casting,
+  castTone,
+  readySkill,
+  activeSkill,
+  card,
+  stamina,
+  charges,
+  keeperAction,
+  dive,
+  diveDelayMs,
+}: TokenBodyProps) {
+  const away = side === 'away';
+  const team = away ? color.chalk : color.red;
+  const bars = useMemo(
+    () =>
+      charges
+        ? charges.split(',').map((item) => {
+            const [skill, charge] = item.split(':').map(Number);
+            return { skill, charge };
+          })
+        : [],
+    [charges],
+  );
+
+  // One pose at a time moves the shirt: a goal dance, a slide, a keeper's dive.
+  const pose: Pose = celebrating
+    ? 'celebrate'
+    : slide
+      ? 'slide'
+      : keeperAction === 'dive' || keeperAction === 'catch'
+        ? `dive-${dive}`
+        : 'none';
+  const drive = useRef(new Animated.Value(0)).current;
+  const diveDelayRef = useRef(diveDelayMs);
+  diveDelayRef.current = diveDelayMs;
+
+  useEffect(() => {
+    drive.setValue(0);
+    if (pose === 'none') return undefined;
+    const motion =
+      pose === 'celebrate'
+        ? Animated.loop(
+            Animated.sequence([
+              Animated.timing(drive, { toValue: 1, duration: 680, easing: CELEBRATE_EASE, useNativeDriver: NATIVE }),
+              Animated.timing(drive, { toValue: 0, duration: 680, easing: CELEBRATE_EASE, useNativeDriver: NATIVE }),
+            ]),
+          )
+        : pose === 'slide'
+          ? Animated.timing(drive, { toValue: 1, duration: 500, easing: SLIDE_EASE, useNativeDriver: NATIVE })
+          : // logic.md 25.37 LB6: the save dive is timed to the ball's arrival.
+            Animated.timing(drive, {
+              toValue: 1,
+              duration: 580,
+              delay: Math.max(0, diveDelayRef.current),
+              easing: DIVE_EASE,
+              useNativeDriver: NATIVE,
+            });
+    motion.start();
+    return () => motion.stop();
+  }, [drive, pose]);
+
+  const poseTransform = useMemo(() => {
+    const reach = size / 24;
+    const steps = [0, 0.58, 1];
+    switch (pose) {
+      case 'celebrate':
+        return [
+          { translateY: drive.interpolate({ inputRange: [0, 1], outputRange: [0, -7 * reach] }) },
+          { scale: drive.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] }) },
+        ];
+      case 'slide':
+        return [
+          { translateY: drive.interpolate({ inputRange: [0, 0.48, 1], outputRange: [0, 3 * reach, 0] }) },
+          { scale: drive.interpolate({ inputRange: [0, 0.48, 1], outputRange: [1, 0.9, 1] }) },
+        ];
+      case 'dive-left':
+      case 'dive-right': {
+        const way = pose === 'dive-left' ? -1 : 1;
+        return [
+          { translateX: drive.interpolate({ inputRange: steps, outputRange: [0, way * 10 * reach, way * 7 * reach] }) },
+          { translateY: drive.interpolate({ inputRange: steps, outputRange: [0, -2 * reach, 0] }) },
+          { rotate: drive.interpolate({ inputRange: steps, outputRange: ['0deg', `${way * 22}deg`, `${way * 14}deg`] }) },
+          { scale: drive.interpolate({ inputRange: steps, outputRange: [1, 1.08, 1.02] }) },
+        ];
+      }
+      case 'dive-center':
+        return [
+          { translateY: drive.interpolate({ inputRange: steps, outputRange: [0, -6 * reach, -2 * reach] }) },
+          { scale: drive.interpolate({ inputRange: steps, outputRange: [1, 1.12, 1.04] }) },
+        ];
+      default:
+        return casting ? [{ scale: 1.12 }] : undefined;
+    }
+  }, [casting, drive, pose, size]);
+
+  const hasStamina = stamina >= 0;
+  const barHeight = Math.max(2.5, size * 0.11);
+  const barCount = (hasStamina ? 1 : 0) + bars.length;
+  const barsHeight = barCount > 0 ? barCount * (barHeight + 1) + 1 : 0;
+  const barsWidth = size * 1.18;
+  const barsLift = Math.max(2, size * 0.12);
+  const ringTone = RING_TONE[activeSkill];
+  const holding = keeperAction === 'catch' || keeperAction === 'hold';
+  const named = hasBall || highlight || casting;
+
+  const spokenStatus = [
+    hasStamina ? `thể lực ${Math.round(stamina)}%` : '',
+    ...bars.map((item) => `nộ ${skillName(item.skill) ?? 'kỹ năng'} ${Math.round(item.charge)}%`),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const spoken = `${fullName}, số ${label}, ${position}, ${away ? 'đội khách' : 'đội nhà'}${hasBall ? ', đang giữ bóng' : ''}${spokenStatus ? `, ${spokenStatus}` : ''}${readySkill ? `, sẵn sàng ${skillName(readySkill) ?? 'kỹ năng'}` : ''}`;
+
+  return (
+    <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={{ width: size, height: size }}>
+      {readySkill ? <ReadyAura size={size} tone={READY_CHALK.has(readySkill) ? 'chalk' : 'red'} /> : null}
+      {slide ? <SlideDust size={size} /> : null}
+
+      {hasBall ? (
+        <View
+          style={[
+            styles.ring,
+            {
+              left: -5,
+              top: -5,
+              width: size + 10,
+              height: size + 10,
+              borderRadius: size / 2 + 5,
+              borderWidth: 1.5,
+              borderColor: color.chalk,
+            },
+          ]}
+        />
+      ) : highlight || holding ? (
+        <View
+          style={[
+            styles.ring,
+            styles.ringQuiet,
+            {
+              left: -4,
+              top: -4,
+              width: size + 8,
+              height: size + 8,
+              borderRadius: size / 2 + 4,
+              borderWidth: holding ? 2 : 1,
+              borderColor: color.chalk,
+            },
+          ]}
+        />
+      ) : null}
+      {keeperAction === 'catch' ? <CatchPulse size={size} /> : null}
+
+      <Animated.View
+        style={[
+          styles.shirt,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: keeper ? color.black : team,
+            borderWidth: casting || ringTone ? 2 : keeper ? 2 : 1,
+            borderColor: casting
+              ? color[castTone === 'chalk' ? 'chalk' : 'red']
+              : ringTone
+                ? color[ringTone === 'chalk' ? 'chalk' : 'redInk']
+                : keeper
+                  ? team
+                  : color.black,
+          },
+          poseTransform ? { transform: poseTransform } : null,
+        ]}
+      >
+        <Txt
+          variant="figureSm"
+          tone={keeper ? (away ? 'chalk' : 'redInk') : 'black'}
+          numberOfLines={1}
+          style={{ fontSize: size * 0.56, lineHeight: size * 0.68 }}
+        >
+          {label}
+        </Txt>
+      </Animated.View>
+
+      {activeSkill ? (
+        <View
+          accessibilityLabel={skillName(activeSkill) ?? 'Kỹ năng'}
+          style={[styles.skillBadge, { right: -size * 0.3, top: -size * 0.24, minWidth: size * 0.66, height: size * 0.5 }]}
+        >
+          <Txt variant="micro" tone="black" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
+            {skillCode(activeSkill)}
+          </Txt>
+        </View>
+      ) : null}
+      {card ? (
+        <View
+          accessibilityLabel={card === 'red' ? 'Thẻ đỏ' : 'Thẻ vàng'}
+          style={[
+            styles.card,
+            {
+              left: -size * 0.18,
+              top: -size * 0.16,
+              width: size * 0.3,
+              height: size * 0.44,
+              backgroundColor: card === 'red' ? color.red : color.gold,
+            },
+          ]}
+        />
+      ) : null}
+
+      {barsHeight > 0 ? (
+        <View style={[styles.bars, { left: (size - barsWidth) / 2, bottom: size + barsLift, width: barsWidth }]}>
+          {hasStamina ? (
+            <View style={[styles.barTrack, { height: barHeight }]}>
+              <View
+                style={{
+                  width: `${stamina}%`,
+                  height: barHeight,
+                  // Fresh, tiring, spent: the colour drains with the legs.
+                  backgroundColor: stamina < 40 ? color.ash : stamina < 60 ? color.chalk : color.ok,
+                }}
+              />
+            </View>
+          ) : null}
+          {bars.map((item) => (
+            <View key={item.skill} style={[styles.barTrack, { height: barHeight }]}>
+              <View
+                style={{
+                  width: `${item.charge}%`,
+                  height: barHeight,
+                  backgroundColor: item.charge >= 100 ? color.redInk : color.red,
+                }}
+              />
+            </View>
+          ))}
+        </View>
+      ) : null}
+
+      {hasBall || highlight ? (
+        <View
+          style={[
+            styles.caret,
+            {
+              left: size / 2 - 4,
+              bottom: size + barsLift + barsHeight + 2,
+              borderTopColor: hasBall ? color.chalk : color.ash,
+            },
+          ]}
+        />
+      ) : null}
+
+      {named ? (
+        <View style={[styles.nameRow, { top: size + 3, left: size / 2 - NAME_WIDTH / 2 }]}>
+          <View style={[styles.nameTag, hasBall ? styles.nameTagBall : null]}>
+            <Txt variant="micro" tone={hasBall ? 'black' : 'chalk'} numberOfLines={1}>
+              {getPlayerDisplayName(fullName)}
+            </Txt>
+          </View>
+        </View>
+      ) : null}
+    </View>
+  );
+});
+
+type PlayerTokensProps = {
+  players: MatchPitchPlayer[];
+  /** The team these players belong to. */
+  side: 'home' | 'away';
+  /** Size of the pitch box, in points. */
+  width: number;
+  height: number;
+  /** Diameter of a shirt. */
+  size: number;
+  mirrorY: boolean;
+  highlightedPlayerId?: string | null;
+  celebratingSide?: 'home' | 'away' | null;
+  slideTackleActorId?: string | null;
+  castingPlayerId?: string | null;
+  castTone: SkillTone;
+};
+
+function quantise(value: number, step: number) {
+  return Math.round(clampPercent(value) / step) * step;
+}
+
+/**
+ * One team as direct children of the pitch box (a fragment, no wrapper), so
+ * the players' stacking order works against the other pitch layers.
+ */
+export function PlayerTokens({
+  players,
+  side,
+  width,
+  height,
+  size,
+  mirrorY,
+  highlightedPlayerId,
+  celebratingSide,
+  slideTackleActorId,
+  castingPlayerId,
+  castTone,
+}: PlayerTokensProps) {
+  const half = size / 2;
+
+  return (
+    <>
+      {players.map((player) => {
+        const id = String(player.id);
+        const casting = Boolean(castingPlayerId && id === castingPlayerId);
+        const slide = Boolean(slideTackleActorId && id === String(slideTackleActorId));
+        const skillCharges = player.skillCharges ?? [];
+        // A full bar wraps the player in the skill's colour until he uses it.
+        const readySkill = player.activeSkill ? 0 : (skillCharges.find((item) => item.charge >= 100)?.skill ?? 0);
+        const stamina = player.stamina === null || player.stamina === undefined ? -1 : quantise(Number(player.stamina), 2);
+        const charges = skillCharges.length
+          ? skillCharges.map((item) => `${item.skill}:${item.charge >= 100 ? 100 : Math.min(96, quantise(item.charge, 4))}`).join(',')
+          : '';
+        const keeperAction: KeeperAction | null =
+          player.aiState === 'KEEPER_DIVE'
+            ? 'dive'
+            : player.aiState === 'KEEPER_CATCH'
+              ? 'catch'
+              : player.aiState === 'KEEPER_HOLD'
+                ? 'hold'
+                : null;
+        const lean = Number(player.move?.directionX ?? player.vx ?? 0);
+        const number = player.jerseyNumber;
+
+        return (
+          <View
+            key={`${side}-${id}`}
+            style={[
+              styles.slot,
+              {
+                width: size,
+                height: size,
+                zIndex: casting ? 11 : player.hasBall ? 9 : slide ? 7 : 4,
+                transform: [
+                  { translateX: (clampPercent(player.x) / 100) * width - half },
+                  { translateY: (clampPercent(mirrorY ? 100 - player.y : player.y) / 100) * height - half },
+                ],
+              },
+            ]}
+          >
+            <TokenBody
+              size={size}
+              side={side}
+              keeper={player.position === 'GK'}
+              label={number === undefined || number === null || number === '' ? getPlayerInitials(player.name) : String(number)}
+              fullName={player.name}
+              position={player.position}
+              hasBall={player.hasBall}
+              highlight={Boolean(highlightedPlayerId && id === String(highlightedPlayerId))}
+              celebrating={Boolean(celebratingSide && side === celebratingSide)}
+              slide={slide}
+              casting={casting}
+              castTone={castTone}
+              readySkill={readySkill}
+              activeSkill={Number(player.activeSkill ?? 0) || 0}
+              card={player.card ?? null}
+              stamina={stamina}
+              charges={charges}
+              keeperAction={keeperAction}
+              dive={lean < -0.08 ? 'left' : lean > 0.08 ? 'right' : 'center'}
+              diveDelayMs={Math.round(player.diveDelayMs ?? 0)}
+            />
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
+const NAME_WIDTH = 132;
+
+const styles = StyleSheet.create({
+  slot: { position: 'absolute', left: 0, top: 0 },
+  centered: { position: 'absolute', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
+  auraGlow: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0.22 },
+  ring: { position: 'absolute', pointerEvents: 'none' },
+  ringQuiet: { opacity: 0.7 },
+  dust: { position: 'absolute', backgroundColor: color.chalk, pointerEvents: 'none' },
+  shirt: { alignItems: 'center', justifyContent: 'center' },
+  skillBadge: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+    borderRadius: 2,
+    backgroundColor: color.red,
+    borderWidth: 1,
+    borderColor: color.black,
+  },
+  card: { position: 'absolute', borderRadius: 1, borderWidth: 1, borderColor: color.black },
+  bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.black },
+  barTrack: { backgroundColor: color.line, overflow: 'hidden' },
+  caret: {
+    position: 'absolute',
+    width: 0,
+    height: 0,
+    borderLeftWidth: 4,
+    borderRightWidth: 4,
+    borderTopWidth: 5,
+    borderLeftColor: 'transparent',
+    borderRightColor: 'transparent',
+  },
+  nameRow: { position: 'absolute', width: NAME_WIDTH, alignItems: 'center', pointerEvents: 'none' },
+  nameTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 2, backgroundColor: color.black },
+  nameTagBall: { backgroundColor: color.chalk },
+});

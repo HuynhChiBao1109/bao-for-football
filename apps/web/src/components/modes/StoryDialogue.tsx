@@ -2,9 +2,32 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom';
 import { ChevronRightIcon, CloseIcon } from '../icons';
 import { useSession } from '../../hooks/useSession';
-import { fillStorySteps, speakerInitials, speakerTone } from '../../lib/story';
+import { fillStorySteps, speakerInitials, speakerTone, storyArtUrl, storyArtUrls } from '../../lib/story';
 import type { StoryStep } from '../../types';
 import './modes.css';
+
+/**
+ * logic.md 1.8 S14: the speaker's face in the round badge (the portrait,
+ * zoomed on the head), or the initials when there is no portrait.
+ */
+function SpeakerBadge({ speaker, portrait }: { speaker: string; portrait?: string | null }) {
+  const url = storyArtUrl(portrait);
+  if (url) {
+    return (
+      <span
+        className="story-vn__badge story-vn__badge--face"
+        data-tone={speakerTone(speaker)}
+        style={{ backgroundImage: `url("${url}")` }}
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <span className="story-vn__badge" data-tone={speakerTone(speaker)} aria-hidden="true">
+      {speakerInitials(speaker)}
+    </span>
+  );
+}
 
 /** Typewriter speed: 2 characters every 40 ms (~50 characters a second). */
 const CHARS_PER_TICK = 2;
@@ -67,14 +90,26 @@ export function StoryDialogue({
   const isLast = index >= items.length - 1;
   const scene = useMemo(() => {
     for (let at = Math.min(index, items.length - 1); at >= 0; at -= 1) {
-      if (items[at].kind === 'scene') return items[at].text;
+      const item = items[at];
+      if (item.kind === 'scene') return { text: item.text, background: storyArtUrl(item.background) };
     }
     return null;
   }, [index, items]);
+  const background = scene?.background ?? null;
+  const portrait = step?.kind === 'line' ? storyArtUrl(step.portrait) : null;
 
   useEffect(() => {
     stageRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // S14: load every portrait and background up front, so a click never waits for one.
+  useEffect(() => {
+    for (const url of storyArtUrls(items)) {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+    }
+  }, [items]);
 
   useEffect(() => {
     if (complete) return undefined;
@@ -112,11 +147,18 @@ export function StoryDialogue({
     <div
       className="story-vn"
       data-tutorial-blocker="story-dialogue"
+      data-art={background ? 'on' : 'off'}
+      data-step={step.kind}
       role="dialog"
       aria-modal="true"
       aria-label={title ?? 'Câu chuyện'}
       onKeyDown={onKeyDown}
     >
+      {background ? (
+        <span className="story-vn__backdrop" aria-hidden="true">
+          <img key={background} className="story-vn__backdrop-image" src={background} alt="" decoding="async" />
+        </span>
+      ) : null}
       <div className="story-vn__top">
         {title ? <strong className="story-vn__title">{title}</strong> : <span />}
         <span className="story-vn__progress" aria-label={`Đoạn ${index + 1} trên ${items.length}`}>
@@ -147,17 +189,26 @@ export function StoryDialogue({
           </span>
         ) : (
           <>
+            {portrait ? (
+              <span className="story-vn__cast" aria-hidden="true">
+                <img
+                  key={step.kind === 'line' ? step.speaker : portrait}
+                  className="story-vn__portrait"
+                  src={portrait}
+                  alt=""
+                  decoding="async"
+                />
+              </span>
+            ) : null}
             {scene ? (
               <span className="story-vn__place" aria-hidden="true">
-                {scene}
+                {scene.text}
               </span>
             ) : null}
             <span className="story-vn__box" data-kind={step.kind} key={index} aria-hidden="true">
               {step.kind === 'line' ? (
                 <span className="story-vn__speaker">
-                  <span className="story-vn__badge" data-tone={speakerTone(step.speaker)}>
-                    {speakerInitials(step.speaker)}
-                  </span>
+                  <SpeakerBadge speaker={step.speaker} portrait={step.portrait} />
                   <span className="story-vn__name">{step.speaker}</span>
                 </span>
               ) : null}
@@ -209,9 +260,7 @@ export function StoryTranscript({
           </li>
         ) : step.kind === 'line' ? (
           <li key={index} className="story-transcript__line">
-            <span className="story-vn__badge" data-tone={speakerTone(step.speaker)} aria-hidden="true">
-              {speakerInitials(step.speaker)}
-            </span>
+            <SpeakerBadge speaker={step.speaker} portrait={step.portrait} />
             <span>
               <strong>{step.speaker}</strong> {step.text}
             </span>

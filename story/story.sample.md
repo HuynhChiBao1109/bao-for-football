@@ -46,8 +46,12 @@
   ### Thua                             ← hội thoại khi chưa đạt
 
   HỘI THOẠI: trong 3 phần trên, mỗi dòng không trống là một lần bấm.
-  [Cảnh: Sân đất, chiều muộn]          ← thẻ cảnh (chiếm cả bề ngang)
-  **Ông Tư:** Hôm nay đá cho tử tế.    ← lời thoại: tên in đậm + dấu hai chấm (bắt buộc có dấu ":")
+  [Cảnh: Sân đất, chiều muộn]          ← thẻ cảnh (chiếm cả bề ngang); ảnh nền tự chọn theo từ khoá
+                                          của bối cảnh trong story/art/manifest.json
+  **Ông Tư:** Hôm nay đá cho tử tế.    ← lời thoại: tên in đậm + dấu hai chấm (bắt buộc có dấu ":");
+                                          tên có trong story/art/manifest.json thì hiện chân dung
+  **Thu Hà (vui):** Thắng rồi!         ← cảm xúc trong ngoặc sau tên: bình thường, vui, cười, buồn,
+                                          giận, ngạc nhiên, lo lắng, suy tư, mệt (không ghi = bình thường)
   Gió thổi bụi đỏ qua sân.             ← dòng thường là lời kể (in nghiêng, không tên)
   {doi_nha}                            ← được thay bằng tên đội của người chơi
   Văn bản viết kiểu cũ (đoạn văn thường) vẫn chạy: mỗi dòng là một đoạn lời kể.

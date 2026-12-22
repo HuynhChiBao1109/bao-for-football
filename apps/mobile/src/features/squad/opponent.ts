@@ -1,0 +1,65 @@
+/**
+ * Who a campaign match is against. The pre-match screen only receives the
+ * match id, so the opponent is read from what the Story and Tour screens
+ * already loaded (no extra request).
+ */
+import type { QueryClient } from '@tanstack/react-query';
+import type { CampaignMatch, StoryView, TourCountryView } from '@/types';
+
+export type PreMatchOpponent = {
+  name: string;
+  /** Team strength, when the mode gives one. */
+  strength: number | null;
+  isBoss: boolean;
+  /** Where the match belongs, e.g. "Story chương 1, màn 3". */
+  context: string;
+};
+
+export function findOpponent(queryClient: QueryClient, campaignMatchId: string): PreMatchOpponent | null {
+  const id = String(campaignMatchId);
+  if (!id) return null;
+
+  for (const [, story] of queryClient.getQueriesData<StoryView>({ queryKey: ['gameModes', 'story'] })) {
+    for (const chapter of story?.chapters ?? []) {
+      for (const stage of chapter.stages ?? []) {
+        if (stage.campaignMatchId == null || String(stage.campaignMatchId) !== id) continue;
+        return {
+          name: stage.opponent.name,
+          strength: stage.opponent.strength > 0 ? stage.opponent.strength : null,
+          isBoss: false,
+          context: `Story chương ${chapter.index + 1}, màn ${stage.index + 1}`,
+        };
+      }
+    }
+  }
+
+  for (const [, tour] of queryClient.getQueriesData<{ countries: TourCountryView[] }>({
+    queryKey: ['gameModes', 'tour'],
+  })) {
+    for (const country of tour?.countries ?? []) {
+      for (const team of country.teams ?? []) {
+        if (team.campaignMatchId == null || String(team.campaignMatchId) !== id) continue;
+        return {
+          name: team.name,
+          strength: team.strength > 0 ? team.strength : null,
+          isBoss: team.isBoss,
+          context: `Du đấu ${country.name}, đội ${team.index + 1}/${country.teamCount}`,
+        };
+      }
+    }
+  }
+
+  for (const [, matches] of queryClient.getQueriesData<CampaignMatch[]>({ queryKey: ['campainMatches'] })) {
+    const match = (matches ?? []).find((item) => String(item.id) === id);
+    if (match) {
+      return {
+        name: match.competitor?.name || `BOT #${String(match.competitorId ?? '-')}`,
+        strength: null,
+        isBoss: false,
+        context: `Chiến dịch, trận ${Number(match.level ?? 0)}`,
+      };
+    }
+  }
+
+  return null;
+}

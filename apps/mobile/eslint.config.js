@@ -8,12 +8,13 @@ module.exports = defineConfig([
     ignores: ['dist/*', 'src/lib/assetRegistry.ts'],
   },
   {
-    // The React Compiler is off in this app (app.json). These two rules only
+    // The React Compiler is off in this app (app.json). These rules only
     // serve it, and they reject React Native's Animated values kept in refs
     // and the socket code shared with the web app.
     rules: {
       'react-hooks/refs': 'off',
       'react-hooks/set-state-in-effect': 'off',
+      'react-hooks/preserve-manual-memoization': 'off',
     },
   },
   {

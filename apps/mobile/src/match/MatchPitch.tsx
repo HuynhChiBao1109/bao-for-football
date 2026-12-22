@@ -1,0 +1,177 @@
+import { useState, type ReactNode } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import type { RenderedMatchSnapshot } from '@/hooks/useMatchMotion';
+import { color, radius } from '@/theme';
+import { Tut } from '@/tutorial/targets';
+import { Ball } from './Ball';
+import {
+  MATCH_EVENT,
+  activeSkillOf,
+  ballSkillOf,
+  cleanEventLabel,
+  getStoppageInfo,
+  hasBallReachedGoal,
+  isGoalCelebration,
+  isPassEvent,
+  isShotEvent,
+  isTackleEvent,
+  isTunnelEvent,
+} from './matchEvents';
+import { GoalOverlay, KickoffWhistleOverlay, SkillOverlay, StoppageOverlay } from './PitchOverlays';
+import { PitchSurface, Tunnel } from './PitchSurface';
+import { PlayerTokens } from './PlayerToken';
+import { SkillCastLayer } from './SkillCast';
+import { skillCastTone } from './skills';
+
+/** Width over height of the pitch: 68 m across, 105 m goal to goal. */
+export const PITCH_ASPECT = 68 / 105;
+
+/**
+ * The pitch from above, goal to goal, with everything that happens on it.
+ *
+ * It fills the width its parent gives it and takes its height from the pitch's
+ * own proportion, so the caller chooses the width (see PITCH_ASPECT). It knows
+ * nothing about the live match or navigation: it draws the frame it is handed.
+ * `children` are drawn over the pitch, in a layer that covers it exactly.
+ *
+ * This component renders on every animation frame. The grass is drawn once;
+ * each player is a slot moved by a transform around a body that only renders
+ * when his state changes; the announcements take plain values and are memoised.
+ */
+export function MatchPitch({ snapshot, children }: { snapshot: RenderedMatchSnapshot; children?: ReactNode }) {
+  const [box, setBox] = useState({ width: 0, height: 0 });
+
+  function handleLayout(event: LayoutChangeEvent) {
+    const { width, height } = event.nativeEvent.layout;
+    if (Math.abs(width - box.width) > 0.5 || Math.abs(height - box.height) > 0.5) {
+      setBox({ width, height });
+    }
+  }
+
+  const { width, height } = box;
+  const measured = width > 0 && height > 0;
+  const tokenSize = Math.max(18, Math.min(30, Math.round(width * 0.062)));
+  const ballSize = Math.max(9, Math.round(tokenSize * 0.46));
+
+  const highlight = snapshot.highlight;
+  const actorId = highlight?.actorPlayerId;
+  const highlightedPlayerId = actorId === undefined || actorId === null ? null : String(actorId);
+  // Teams change ends at half-time; the engine keeps its own coordinates.
+  const mirrorY = snapshot.phase === 'second_half';
+  const frameKey = snapshot.frameId ?? snapshot.tick ?? 0;
+  const activeSkill = activeSkillOf(snapshot);
+  const goalCelebration = isGoalCelebration(snapshot);
+  const celebratingSide = goalCelebration ? (highlight?.teamSide ?? null) : null;
+  const slideTackleActorId = highlight?.event === MATCH_EVENT.SLIDE_TACKLE ? highlightedPlayerId : null;
+
+  const skillCast = snapshot.skillCast ?? null;
+  const charging = skillCast?.phase === 'charge';
+  const castingPlayerId = charging ? (skillCast?.actorId ?? null) : null;
+  const castTone = skillCastTone(skillCast?.skill ?? activeSkill);
+  const castingActor = skillCast?.actorId
+    ? (snapshot.homePlayers.find((player) => String(player.id) === skillCast.actorId) ??
+      snapshot.awayPlayers.find((player) => String(player.id) === skillCast.actorId) ??
+      null)
+    : null;
+  const stoppage = getStoppageInfo(snapshot);
+
+  return (
+    <Tut id="match-pitch" style={styles.shell}>
+      <View style={styles.pitch} onLayout={handleLayout} accessibilityLabel="Sân đấu nhìn từ trên xuống">
+        <View style={styles.surface}>{measured ? <PitchSurface width={width} height={height} /> : null}</View>
+        {measured ? (
+          <>
+            <Tunnel width={width} height={height} active={isTunnelEvent(snapshot)} />
+            <PlayerTokens
+              players={snapshot.homePlayers}
+              side="home"
+              width={width}
+              height={height}
+              size={tokenSize}
+              mirrorY={mirrorY}
+              highlightedPlayerId={highlightedPlayerId}
+              celebratingSide={celebratingSide}
+              slideTackleActorId={slideTackleActorId}
+              castingPlayerId={castingPlayerId}
+              castTone={castTone}
+            />
+            <PlayerTokens
+              players={snapshot.awayPlayers}
+              side="away"
+              width={width}
+              height={height}
+              size={tokenSize}
+              mirrorY={mirrorY}
+              highlightedPlayerId={highlightedPlayerId}
+              celebratingSide={celebratingSide}
+              slideTackleActorId={slideTackleActorId}
+              castingPlayerId={castingPlayerId}
+              castTone={castTone}
+            />
+            <SkillCastLayer
+              cast={skillCast}
+              trail={snapshot.ball.trail ?? null}
+              actor={castingActor}
+              width={width}
+              height={height}
+              tokenSize={tokenSize}
+              ballSize={ballSize}
+              mirrorY={mirrorY}
+            />
+            <Ball
+              x={snapshot.ball.x}
+              y={snapshot.ball.y}
+              lift={Number(snapshot.ball.height ?? 0)}
+              width={width}
+              height={height}
+              size={ballSize}
+              mirrorY={mirrorY}
+              skill={ballSkillOf(snapshot)}
+              shot={isShotEvent(snapshot)}
+              pass={isPassEvent(snapshot)}
+              tackle={isTackleEvent(snapshot)}
+              owned={Boolean(snapshot.ball.ownerPlayerId)}
+              charging={charging}
+              castTone={castTone}
+              frameKey={frameKey}
+            />
+            {activeSkill ? (
+              <SkillOverlay skill={activeSkill} released={skillCast?.phase === 'release'} width={width} height={height} />
+            ) : null}
+            <GoalOverlay
+              show={hasBallReachedGoal(snapshot)}
+              celebrating={goalCelebration}
+              label={cleanEventLabel(highlight?.label)}
+              frameKey={frameKey}
+              goalKey={`${snapshot.homeScore}-${snapshot.awayScore}`}
+              width={width}
+              height={height}
+            />
+            <KickoffWhistleOverlay show={Boolean(highlight?.kickoffWhistle)} width={width} height={height} />
+            {stoppage ? (
+              <StoppageOverlay key={frameKey} title={stoppage.title} detail={stoppage.detail} height={height} />
+            ) : null}
+          </>
+        ) : null}
+        {children ? <View style={styles.extras}>{children}</View> : null}
+      </View>
+    </Tut>
+  );
+}
+
+const styles = StyleSheet.create({
+  shell: { alignSelf: 'stretch', aspectRatio: PITCH_ASPECT },
+  pitch: { flex: 1 },
+  // Only the grass is clipped: a name under a player on the touchline may run past it.
+  surface: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    borderRadius: radius.sm,
+    backgroundColor: color.grass,
+  },
+  extras: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 20, pointerEvents: 'box-none' },
+});

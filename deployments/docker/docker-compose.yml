@@ -60,6 +60,8 @@ services:
       - "3001:3001"
     volumes:
       - backend_uploads:/app/uploads
+      # Story mode (logic.md 1.8): chapters and art are read from the repo, not baked into the image.
+      - ../../story:/app/story:ro
     depends_on:
       mysql:
         condition: service_healthy

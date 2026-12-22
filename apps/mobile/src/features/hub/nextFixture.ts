@@ -27,7 +27,7 @@ export function nextStoryFixture(story: StoryView | undefined): NextFixture {
   const chapters = [...story.chapters].sort((a, b) => a.index - b.index);
   const chapter = chapters.find((item) => item.unlocked && !item.finished);
   if (!chapter) return null;
-  const context = `Story, chương ${chapter.index}`;
+  const context = `Story, chương ${chapter.index + 1}`;
   const stage = [...chapter.stages]
     .sort((a, b) => a.index - b.index)
     .find((item) => item.status === 'open' || item.status === 'retry');
@@ -44,7 +44,7 @@ export function nextStoryFixture(story: StoryView | undefined): NextFixture {
   }
   return {
     mode: 'story',
-    context: `${context}, màn ${stage.index}`,
+    context: `${context}, màn ${stage.index + 1}`,
     title: stage.title,
     opponent: stage.opponent?.name ?? null,
     strength: stage.opponent?.strength ?? null,
@@ -89,7 +89,7 @@ export function storyProgressLabel(story: StoryView | undefined) {
   if (!current) return 'Chưa có chương nào';
   if (chapters.every((item) => item.finished)) return 'Đã qua hết các chương';
   const total = current.stages.length;
-  return total > 0 ? `Chương ${current.index}, ${current.clearedCount}/${total} màn` : `Chương ${current.index}`;
+  return total > 0 ? `Chương ${current.index + 1}, ${current.clearedCount}/${total} màn` : `Chương ${current.index + 1}`;
 }
 
 export function tourProgressLabel(countries: TourCountryView[] | undefined) {

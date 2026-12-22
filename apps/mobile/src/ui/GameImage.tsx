@@ -11,11 +11,13 @@ type GameImageProps = {
   /** Width, when the image is not square (flags). */
   width?: number;
   label?: string;
+  /** contain (default) keeps the whole image; cover fills the box. */
+  fit?: 'contain' | 'cover';
   style?: StyleProp<ImageStyle>;
 };
 
 /** Crests, flags, avatars and skill icons: bundled or from the game server. */
-export function GameImage({ source, fallback, size, width, label, style }: GameImageProps) {
+export function GameImage({ source, fallback, size, width, label, fit = 'contain', style }: GameImageProps) {
   const [failedFor, setFailedFor] = useState<ImageSource | null>(null);
   const shown = source && failedFor !== source ? source : fallback;
 
@@ -24,7 +26,7 @@ export function GameImage({ source, fallback, size, width, label, style }: GameI
       source={shown}
       accessibilityLabel={label}
       accessible={Boolean(label)}
-      contentFit="contain"
+      contentFit={fit}
       transition={120}
       onError={() => {
         if (source) setFailedFor(source);

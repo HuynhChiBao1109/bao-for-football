@@ -1,0 +1,157 @@
+import { memo } from 'react';
+import { Animated, StyleSheet, View } from 'react-native';
+import { color, LEAN, space } from '@/theme';
+import { Tut } from '@/tutorial/targets';
+import type { MatchSnapshot } from '@/types';
+import { Slab, Txt } from '@/ui';
+import { formatStatus } from './matchEvents';
+import { EASE_IN_OUT, useLoop } from './motion';
+
+const FACE_HEIGHT = 56;
+/** The black cut between the two sides, in points. */
+const CUT = 3;
+
+/** Names and score. It only draws again when a goal goes in. */
+const ScoreFace = memo(function ScoreFace({
+  homeTeamName,
+  awayTeamName,
+  homeScore,
+  awayScore,
+}: {
+  homeTeamName: string;
+  awayTeamName: string;
+  homeScore: number;
+  awayScore: number;
+}) {
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${homeTeamName} ${homeScore}, ${awayTeamName} ${awayScore}`}
+      style={styles.face}
+    >
+      <Slab shape="leanRight" fill={color.red} style={[styles.side, styles.home]}>
+        <Txt
+          variant="h3"
+          tone="black"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+          style={styles.name}
+        >
+          {homeTeamName}
+        </Txt>
+        <Txt variant="h1" tone="black" style={styles.score}>
+          {homeScore}
+        </Txt>
+      </Slab>
+      <Slab shape="leanLeft" fill={color.chalk} style={[styles.side, styles.away]}>
+        <Txt variant="h1" tone="black" style={styles.score}>
+          {awayScore}
+        </Txt>
+        <Txt
+          variant="h3"
+          tone="black"
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.72}
+          style={[styles.name, styles.awayName]}
+        >
+          {awayTeamName}
+        </Txt>
+      </Slab>
+    </View>
+  );
+});
+
+/** The clock runs fast (a match minute is a few seconds), so it draws on its own. */
+const Clock = memo(function Clock({ label }: { label: string }) {
+  return (
+    <Txt variant="figure" accessibilityLabel={`Thời gian ${label}`} style={styles.clock}>
+      {label}
+    </Txt>
+  );
+});
+
+const Status = memo(function Status({ label, live }: { label: string; live: boolean }) {
+  const pulse = useLoop(live, 800, { yoyo: true, easing: EASE_IN_OUT });
+
+  return (
+    <View style={styles.status}>
+      <Animated.View
+        style={[
+          styles.dot,
+          live
+            ? {
+                backgroundColor: color.redInk,
+                opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.35] }),
+              }
+            : { backgroundColor: color.smoke },
+        ]}
+      />
+      <Txt variant="smallStrong" tone="ash" numberOfLines={1}>
+        {label}
+      </Txt>
+    </View>
+  );
+});
+
+/**
+ * The red plane of the match screen: the home side on red, the away side on
+ * chalk, both with black figures, and the clock on the black strip under them.
+ * Also used by the scripted opening, so it needs no live match.
+ */
+export function Scoreboard({
+  snapshot,
+  status,
+  homeTeamName,
+  awayTeamName,
+}: {
+  snapshot: MatchSnapshot | null;
+  status: string;
+  homeTeamName: string;
+  awayTeamName: string;
+}) {
+  const statusLabel = formatStatus(status, snapshot);
+
+  return (
+    <Tut id="match-scoreboard">
+      <ScoreFace
+        homeTeamName={homeTeamName}
+        awayTeamName={awayTeamName}
+        homeScore={snapshot?.homeScore ?? 0}
+        awayScore={snapshot?.awayScore ?? 0}
+      />
+      <View style={styles.strip}>
+        <Clock label={snapshot?.clockLabel ?? '00:00'} />
+        <Status label={statusLabel} live={statusLabel !== 'Hết trận'} />
+      </View>
+    </Tut>
+  );
+}
+
+const styles = StyleSheet.create({
+  face: { flexDirection: 'row', height: FACE_HEIGHT },
+  side: { flex: 1, height: FACE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  home: { paddingLeft: space.lg, paddingRight: space.lg + FACE_HEIGHT * LEAN },
+  // The away side slides under the lean of the home side, leaving a thin black cut.
+  away: {
+    marginLeft: CUT - FACE_HEIGHT * LEAN,
+    paddingLeft: space.lg + FACE_HEIGHT * LEAN,
+    paddingRight: space.lg,
+  },
+  name: { flex: 1 },
+  awayName: { textAlign: 'right' },
+  score: { minWidth: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  strip: {
+    height: 30,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: space.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+  },
+  clock: { minWidth: 56, fontVariant: ['tabular-nums'] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+});

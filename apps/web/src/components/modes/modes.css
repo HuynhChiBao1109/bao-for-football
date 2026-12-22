@@ -766,6 +766,66 @@
   animation: rlFadeIn var(--dur-base) var(--ease-out) backwards;
 }
 
+/*
+ * S14: the scene's background fills the screen behind everything. Dark at the
+ * top (the bar) and at the bottom (the dialogue box) so text stays readable;
+ * a scene card shows the place more clearly, like an establishing shot.
+ */
+.story-vn[data-art='on'] {
+  background: var(--rl-black);
+}
+
+.story-vn__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.story-vn__backdrop::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 72%) 0,
+    rgb(0 0 0 / 18%) 16%,
+    rgb(0 0 0 / 12%) 42%,
+    rgb(0 0 0 / 78%) 74%,
+    rgb(0 0 0 / 94%) 100%
+  );
+  content: '';
+  transition: background var(--dur-slow) var(--ease-out);
+}
+
+.story-vn[data-step='scene'] .story-vn__backdrop::after {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 62%) 0, rgb(0 0 0 / 14%) 24%, rgb(0 0 0 / 40%) 100%);
+}
+
+.story-vn__backdrop-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: storyBackdropIn 700ms var(--ease-out) backwards;
+}
+
+@keyframes storyBackdropIn {
+  from {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+.story-vn__top {
+  position: relative;
+  z-index: 1;
+}
+
+.story-vn[data-art='on'] .story-vn__top {
+  border-bottom-color: transparent;
+}
+
 .story-vn__top {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto auto;
@@ -835,8 +895,64 @@
   cursor: pointer;
 }
 
+.story-vn__stage {
+  z-index: 1;
+}
+
 .story-vn__stage:focus-visible {
   outline: none;
+}
+
+/*
+ * S14: the speaker's portrait stands on the left of the text column, behind
+ * the dialogue box (the box covers the waist). A new speaker slides in; the
+ * same speaker changing emotion just swaps the picture.
+ */
+.story-vn__cast {
+  position: absolute;
+  inset: 0 0 96px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-start;
+  padding: 0 max(16px, calc((100vw - 760px) / 2));
+  pointer-events: none;
+}
+
+.story-vn__portrait {
+  display: block;
+  width: auto;
+  height: min(64vh, 620px);
+  max-width: 100%;
+  margin-left: -24px;
+  object-fit: contain;
+  object-position: bottom;
+  filter: drop-shadow(0 18px 32px rgb(0 0 0 / 65%));
+  animation: storyPortraitIn var(--dur-slow) var(--ease-out) backwards;
+}
+
+@keyframes storyPortraitIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+
+.story-vn__stage > .story-vn__place,
+.story-vn__stage > .story-vn__box,
+.story-vn__stage > .story-vn__next,
+.story-vn__stage > .story-vn__scene {
+  position: relative;
+  z-index: 1;
+}
+
+.story-vn[data-art='on'] .story-vn__scene {
+  border-radius: var(--r-panel);
+  background: rgb(0 0 0 / 58%);
+  backdrop-filter: blur(3px);
+}
+
+.story-vn[data-art='on'] .story-vn__place {
+  background: rgb(0 0 0 / 55%);
 }
 
 .story-vn__stage:focus-visible .story-vn__box,
@@ -959,6 +1075,13 @@
 
 .story-vn__badge[data-tone='5'] {
   --tone: var(--rl-chalk);
+}
+
+/* S14: the portrait zoomed on the head (portraits are 600 × 800, eyes at y ≈ 330). */
+.story-vn__badge--face {
+  background-position: 50% 37%;
+  background-repeat: no-repeat;
+  background-size: 230%;
 }
 
 .story-vn__text {
@@ -1243,6 +1366,18 @@
   .story-vn__box {
     min-height: 150px;
     padding: 14px;
+  }
+
+  /* Narrow screens: the portrait stands in the middle, a little smaller. */
+  .story-vn__cast {
+    justify-content: center;
+    padding: 0;
+    bottom: 120px;
+  }
+
+  .story-vn__portrait {
+    height: min(52vh, 460px);
+    margin-left: 0;
   }
 }
 

@@ -1,4 +1,24 @@
+import { API_BASE_URL } from './apiClient';
 import type { StoryStep } from '../types';
+
+/** logic.md 1.8 S14: "/story-art/…" (served by the API) → a full URL; anything else as is. */
+export function storyArtUrl(path?: string | null): string | null {
+  const value = String(path ?? '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+  return `${API_BASE_URL}${value.startsWith('/') ? '' : '/'}${value}`;
+}
+
+/** Every portrait and background of the steps, to load them before they are needed. */
+export function storyArtUrls(steps: StoryStep[]): string[] {
+  const urls = new Set<string>();
+  for (const step of steps) {
+    const path = step.kind === 'line' ? step.portrait : step.kind === 'scene' ? step.background : null;
+    const url = storyArtUrl(path);
+    if (url) urls.add(url);
+  }
+  return [...urls];
+}
 
 /**
  * logic.md 1.8 S11: helpers of the story dialogue (fill the user's team name,
