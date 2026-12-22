@@ -2,8 +2,9 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { EPlayerSkill, skillName } from '@/enums/skill';
+import { pickNumberColour } from '@/lib/kit';
 import { color } from '@/theme';
-import type { MatchPitchPlayer } from '@/types';
+import type { KitDesign, KitPattern, MatchPitchPlayer, MatchSideKit } from '@/types';
 import { Txt } from '@/ui';
 import { clampPercent, getPlayerDisplayName, getPlayerInitials } from './matchEvents';
 import { NATIVE, turn, useLoop, useOnce } from './motion';
@@ -135,7 +136,118 @@ const CatchPulse = memo(function CatchPulse({ size }: { size: number }) {
   );
 });
 
-type TokenBodyProps = {
+/** What a shirt on the pitch is drawn with: plain values, so the body is only drawn again when one changes. */
+type TokenShirt = {
+  pattern: KitPattern;
+  /** The shirt's colour. */
+  fill: string;
+  /** The colour of the pattern. */
+  trim: string;
+  /** The colour of the number. */
+  figure: string;
+  /** The line round the shirt. */
+  outline: string;
+};
+
+/**
+ * Without kits (the scripted opening, or a match whose kits have not arrived):
+ * the home side is cyan with ink figures, the away side ink with white figures,
+ * and a keeper wears white ringed in his team's colour.
+ */
+function plainShirt(away: boolean, keeper: boolean): TokenShirt {
+  const team = away ? color.ink : color.cyan;
+  if (keeper) {
+    return { pattern: 'solid', fill: color.white, trim: team, figure: away ? color.ink : color.cyanInk, outline: team };
+  }
+  // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the colour of its figures.
+  const figure = away ? color.white : color.ink;
+  return { pattern: 'solid', fill: team, trim: figure, figure, outline: figure };
+}
+
+/**
+ * logic.md 6.6 KT8: the shirt of a kit. The outline is white or ink, whichever
+ * stands out from the shirt, so a green shirt does not sink into the grass. A
+ * keeper wears his own shirt, ringed in the colour of his team's shirt.
+ */
+function kitShirt(kit: MatchSideKit, keeper: boolean): TokenShirt {
+  const worn: KitDesign = keeper ? kit.goalkeeper : kit.shirt;
+  return {
+    pattern: worn.pattern,
+    fill: worn.primary,
+    trim: worn.secondary,
+    figure: worn.number,
+    outline: keeper ? kit.shirt.primary : pickNumberColour(worn.primary),
+  };
+}
+
+/**
+ * The pattern of a shirt inside its disc: two bars, a half or a sash in the
+ * pattern colour, then a plain patch in the middle so the number is read
+ * against the shirt's own colour.
+ */
+const ShirtPattern = memo(function ShirtPattern({
+  pattern,
+  fill,
+  trim,
+  box,
+}: {
+  pattern: KitPattern;
+  fill: string;
+  trim: string;
+  /** Inner width of the disc. */
+  box: number;
+}) {
+  if (pattern === 'solid') return null;
+  const bar = box * 0.2;
+  const patch = box * 0.7;
+
+  return (
+    <>
+      {pattern === 'stripes' ? (
+        <>
+          <View style={[styles.patternPart, { left: bar, top: 0, width: bar, height: box, backgroundColor: trim }]} />
+          <View style={[styles.patternPart, { left: bar * 3, top: 0, width: bar, height: box, backgroundColor: trim }]} />
+        </>
+      ) : pattern === 'hoops' ? (
+        <>
+          <View style={[styles.patternPart, { left: 0, top: bar, width: box, height: bar, backgroundColor: trim }]} />
+          <View style={[styles.patternPart, { left: 0, top: bar * 3, width: box, height: bar, backgroundColor: trim }]} />
+        </>
+      ) : pattern === 'halves' ? (
+        <View style={[styles.patternPart, { left: box / 2, top: 0, width: box / 2, height: box, backgroundColor: trim }]} />
+      ) : (
+        <View
+          style={[
+            styles.patternPart,
+            {
+              left: -box * 0.25,
+              top: box * 0.35,
+              width: box * 1.5,
+              height: box * 0.3,
+              backgroundColor: trim,
+              transform: [{ rotate: '45deg' }],
+            },
+          ]}
+        />
+      )}
+      <View
+        style={[
+          styles.patternPart,
+          {
+            left: (box - patch) / 2,
+            top: (box - patch) / 2,
+            width: patch,
+            height: patch,
+            borderRadius: patch / 2,
+            backgroundColor: fill,
+          },
+        ]}
+      />
+    </>
+  );
+});
+
+type TokenBodyProps = TokenShirt & {
   size: number;
   side: 'home' | 'away';
   keeper: boolean;
@@ -169,6 +281,11 @@ const TokenBody = memo(function TokenBody({
   side,
   keeper,
   label,
+  pattern,
+  fill,
+  trim,
+  figure,
+  outline,
   fullName,
   position,
   hasBall,
@@ -187,7 +304,6 @@ const TokenBody = memo(function TokenBody({
   diveDelayMs,
 }: TokenBodyProps) {
   const away = side === 'away';
-  const team = away ? color.ink : color.cyan;
   const bars = useMemo(
     () =>
       charges
@@ -279,6 +395,8 @@ const TokenBody = memo(function TokenBody({
   const ringTone = RING_TONE[activeSkill];
   const holding = keeperAction === 'catch' || keeperAction === 'hold';
   const named = hasBall || highlight || casting;
+  // A keeper's ring, a skill's ring and a charge are two points wide; a shirt's own outline is one.
+  const shirtBorder = casting || ringTone || keeper ? 2 : 1;
 
   const spokenStatus = [
     hasStamina ? `thể lực ${Math.round(stamina)}%` : '',
@@ -334,28 +452,18 @@ const TokenBody = memo(function TokenBody({
             width: size,
             height: size,
             borderRadius: size / 2,
-            // The keeper wears the other kit: a white shirt ringed in his team's colour.
-            backgroundColor: keeper ? color.white : team,
-            borderWidth: casting || ringTone ? 2 : keeper ? 2 : 1,
-            // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the colour of its figures.
-            borderColor: casting
-              ? color[castTone]
-              : ringTone
-                ? color[ringTone]
-                : keeper
-                  ? team
-                  : away
-                    ? color.white
-                    : color.ink,
+            backgroundColor: fill,
+            borderWidth: shirtBorder,
+            borderColor: casting ? color[castTone] : ringTone ? color[ringTone] : outline,
           },
           poseTransform ? { transform: poseTransform } : null,
         ]}
       >
+        <ShirtPattern pattern={pattern} fill={fill} trim={trim} box={size - shirtBorder * 2} />
         <Txt
           variant="figureSm"
-          tone={keeper ? (away ? 'ink' : 'cyanInk') : away ? 'white' : 'ink'}
           numberOfLines={1}
-          style={{ fontSize: size * 0.56, lineHeight: size * 0.68 }}
+          style={{ color: figure, fontSize: size * 0.56, lineHeight: size * 0.68 }}
         >
           {label}
         </Txt>
@@ -458,6 +566,10 @@ type PlayerTokensProps = {
   slideTackleActorId?: string | null;
   castingPlayerId?: string | null;
   castTone: SkillTone;
+  /** logic.md 6.6 KT8: what this side wears in this match; without it the plain side colours are used. */
+  kit?: MatchSideKit | null;
+  /** logic.md 6.6 SN7: shirt number by player id. */
+  numbers?: Record<string, number> | null;
 };
 
 function quantise(value: number, step: number) {
@@ -480,8 +592,13 @@ export function PlayerTokens({
   slideTackleActorId,
   castingPlayerId,
   castTone,
+  kit,
+  numbers,
 }: PlayerTokensProps) {
   const half = size / 2;
+  const away = side === 'away';
+  const outfieldShirt = useMemo(() => (kit ? kitShirt(kit, false) : plainShirt(away, false)), [away, kit]);
+  const keeperShirt = useMemo(() => (kit ? kitShirt(kit, true) : plainShirt(away, true)), [away, kit]);
 
   return (
     <>
@@ -505,7 +622,10 @@ export function PlayerTokens({
                 ? 'hold'
                 : null;
         const lean = Number(player.move?.directionX ?? player.vx ?? 0);
-        const number = player.jerseyNumber;
+        // The number of his shirt (asked once per match); the engine's own number until it arrives.
+        const number = numbers?.[id] ?? player.jerseyNumber;
+        const keeper = player.position === 'GK';
+        const shirt = keeper ? keeperShirt : outfieldShirt;
 
         return (
           <View
@@ -526,8 +646,13 @@ export function PlayerTokens({
             <TokenBody
               size={size}
               side={side}
-              keeper={player.position === 'GK'}
+              keeper={keeper}
               label={number === undefined || number === null || number === '' ? getPlayerInitials(player.name) : String(number)}
+              pattern={shirt.pattern}
+              fill={shirt.fill}
+              trim={shirt.trim}
+              figure={shirt.figure}
+              outline={shirt.outline}
               fullName={player.name}
               position={player.position}
               hasBall={player.hasBall}
@@ -561,7 +686,9 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', pointerEvents: 'none' },
   ringQuiet: { opacity: 0.7 },
   dust: { position: 'absolute', backgroundColor: color.white, pointerEvents: 'none' },
-  shirt: { alignItems: 'center', justifyContent: 'center' },
+  // The pattern is cut by the round shirt.
+  shirt: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  patternPart: { position: 'absolute' },
   skillBadge: {
     position: 'absolute',
     alignItems: 'center',

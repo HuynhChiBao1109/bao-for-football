@@ -19,6 +19,7 @@ import {
   FORMATION_SLOTS,
   normalizeFieldCoordinate,
 } from '@/lib/formations';
+import { shirtNumberLabel } from '@/lib/kit';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { UserPlayerCard } from '@/types';
@@ -232,11 +233,13 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
             <Txt variant="h3" accessibilityRole="header" style={styles.sheetTitle}>
               Đội hình xuất phát
             </Txt>
-            {lineup.map((slot, index) => (
+            {lineup.map((slot) => (
               <Pressable
                 key={slot.slotId}
                 accessibilityRole="button"
-                accessibilityLabel={`${slot.label}: ${slot.card?.name ?? 'chưa xếp'}`}
+                accessibilityLabel={`${slot.label}: ${slot.card?.name ?? 'chưa xếp'}${
+                  slot.card?.shirtNumber ? `, số áo ${slot.card.shirtNumber}` : ''
+                }`}
                 accessibilityHint={slot.card ? 'Mở hồ sơ cầu thủ' : undefined}
                 disabled={!slot.card}
                 onPress={() => {
@@ -246,8 +249,9 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
                 }}
                 style={({ pressed }) => [styles.row, pressed ? styles.rowPressed : null]}
               >
-                <Txt variant="figureSm" tone="smoke" style={styles.rowIndex}>
-                  {String(index + 1).padStart(2, '0')}
+                {/* logic.md 6.6 UI4: the team sheet is read by shirt number. */}
+                <Txt variant="figure" tone="ash" numberOfLines={1} style={styles.rowIndex}>
+                  {shirtNumberLabel(slot.card?.shirtNumber)}
                 </Txt>
                 <Txt variant="h3" numberOfLines={1} style={styles.rowPosition}>
                   {slot.label}
@@ -308,7 +312,7 @@ const styles = StyleSheet.create({
     borderBottomColor: color.line,
   },
   rowPressed: { backgroundColor: color.mist },
-  rowIndex: { width: 22 },
+  rowIndex: { width: 22, textAlign: 'right' },
   rowPosition: { width: 50 },
   rowWho: { flex: 1, gap: 2 },
 });

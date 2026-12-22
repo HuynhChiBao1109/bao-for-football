@@ -42,6 +42,7 @@ function normalizePlayerCard(input: unknown): UserPlayerCard {
     bonusStats,
     growthStats: normalizeStats(card.growthStats),
     totalStats,
+    shirtNumber: toNumber(card.shirtNumber) || null,
     positions: Array.isArray(card.positions)
       ? card.positions.map((item) => ({
           position: String((item as Record<string, unknown>)?.position ?? ''),

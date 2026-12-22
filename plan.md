@@ -1154,6 +1154,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 > Yêu cầu: (1) "sau khi cầu thủ chạm banh mới thổi việt vị → rồi mới đá phạt"; (2) "thấy thủ môn đổ người đúng hướng trái banh nhưng trái banh vẫn phụt qua và vào". Đặc tả: logic.md 25.39 (OF1–OF6), 25.40 (GK1–GK6).
 
 - Phần engine làm **sau khi Phase 4.2 xong** (4.2 đang tách `match-simulation.util.ts`, cổng kiểm tra của nó là hash trận không đổi; mọi đổi luật ở engine trong lúc đó sẽ làm hỏng cổng ấy).
+- **2026-12-22, người dùng: "làm luôn phase 36".** Phase 4.2 đã xong. `apps/web` đã xoá, nên mọi chỗ ghi "Web" ở dưới nay là `apps/mobile`: phần hẹn giờ bay người (GK3) và việc đọc `highlight.shotHeight` đã có trong `apps/mobile/src/hooks/useMatchMotion.ts`; phần engine chưa có gì. Thứ tự làm: (A) engine OF1–OF6, GK2, GK4, GK5 viết và test trên một bản sao riêng, vì Phase 38 đang đo engine trong repo; (B) nhập vào repo ngay khi Phase 38 ghi baseline, chạy toàn bộ test, batch 200 trận, ghi baseline mới; (C) mobile: OF3, GK6.
 - ✅ Web, không phụ thuộc engine: GK3 hẹn giờ bay người ở mọi khung sút (`useMatchMotion`: `getUntouchedDiveTiming`, đồng hồ bóng `BallClock` tính cả gồng skill, chạy đà, thời gian bay; `KEEPER_DIVE_LEAD_MS` 250 → 336 cho đúng keyframe 58 % của hoạt ảnh 0,58 s). Đo 12 trận, chạy mã web thật trên khung engine, "lúc duỗi hết người − lúc bóng tới", trung vị trước → sau:
 
   | Loại | Trước | Sau |
@@ -1189,7 +1190,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 > Yêu cầu: "thêm phễu tịnh tiến bóng tuyến giữa cho đa dạng và vai trò quan trọng phân phối bóng của CM". Đặc tả: logic.md 28 (MF1–MF17). Mỗi bước đo riêng: probe 30 trận trước / sau và batch 200 trận.
 
 - ✅ Bước 0: đo baseline (logic.md 28.1). Dẫn bóng + chọc khe chiếm 72 % số lần vào 1/3 cuối, 46 % không qua tiền vệ nào; hậu vệ có bóng chỉ 28–35 % số khung có phương án ngắn cho tiền vệ; CM 8,1 đường chuyền / người, DM 8,4.
-- ⬜ Bước 1: `match-midfield-routes.util.ts` (phân loại tuyến T1–T8, đếm đối thủ bị vượt qua, tuyến tiền vệ đối phương) + `test/match-midfield-funnel.test.js`; batch phải giữ nguyên hash.
+- ✅ Bước 1: `match-midfield-routes.util.ts` (`classifyMidfieldRoute` T1–T8, `countBypassedOpponents`, `getOpponentMidfieldLineY`, `crossesMidfieldLine`) + `test/match-midfield-funnel.test.js`; chưa nơi nào gọi nên batch 200 trận giữ nguyên 200 / 200 hash; `tsc` sạch, 459 test engine qua.
 - ⬜ Bước 2a: MF6 (tìm tiền vệ rảnh trước, cả CAM giữa hai tuyến).
 - ⬜ Bước 2b: MF7 (xuyên tuyến thật, nới cổng chuyền thẳng cho đường chuyền sệt vào chân).
 - ⬜ Bước 2c: MF8 + MF9 (đổi cánh khi cánh bóng đông, phối hợp biên).
@@ -1221,7 +1222,7 @@ Nguyên tắc làm: không chỉ đạo thì hash trận không đổi (PI1); m�
 | 40.8 | Đo tổng: batch 200 trận không chỉ đạo (hash), batch có rải chỉ đạo (bàn thắng 2,2–3,2), bảng IM3; ghi kết quả vào logic.md 7.8 | logic.md | ⬜ |
 | 40.9 | Giai đoạn 2 (sau đợt này): `keeper`, `duties`, chỉ đạo của đối thủ sinh tự động, chỉ đạo với cầu thủ đối phương cho cả đội, `roam` | – | ⬜ |
 
-Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 nối tiếp (cùng đụng engine, mỗi lúc chỉ một tiến trình đo). 40.7 làm song song từ khi 40.2 chốt hợp đồng API. Phần engine bắt đầu sau khi Phase 38 (phễu tuyến giữa) ghi baseline mới, để hai thay đổi không đo lẫn vào nhau.
+Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 nối tiếp (cùng đụng engine, mỗi lúc chỉ một tiến trình đo). 40.7 làm song song từ khi 40.2 chốt hợp đồng API. Phần engine bắt đầu sau khi Phase 38 (phễu tuyến giữa) ghi baseline mới và Phase 36 (người dùng yêu cầu làm trước) đã vào repo, để các thay đổi không đo lẫn vào nhau.
 
 ## 8. Lộ trình đề xuất
 

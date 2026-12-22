@@ -2435,4 +2435,7 @@ function playerCard(svg) {
     .replace('</defs>', '</defs>' + ground);
 }
 
-main();
+if (require.main === module) main();
+
+// prompts.js reads the same choices, so the image prompts match the generated art
+module.exports = { CAST, PLAYER_CAST, playerCast, DEFAULT_GESTURE, BUILDS };

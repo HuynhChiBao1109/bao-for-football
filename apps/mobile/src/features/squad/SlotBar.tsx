@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet, View } from 'react-native';
+import { NumberedName } from '@/components/ShirtNumber';
 import { identityOf } from '@/lib/squadIdentity';
 import type { LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
@@ -45,9 +46,7 @@ export function SlotBar({
       </Pressable>
 
       <View style={styles.who}>
-        <Txt variant="title" tone={card ? 'ink' : 'ash'} numberOfLines={1}>
-          {card?.name ?? 'Chưa có cầu thủ'}
-        </Txt>
+        <NumberedName number={card?.shirtNumber} name={card?.name ?? 'Chưa có cầu thủ'} tone={card ? 'ink' : 'ash'} />
         <Txt variant="small" tone="ash" numberOfLines={1}>
           {card ? `${score} điểm, hợp ${fit}%` : 'Chọn một cầu thủ bên dưới'}
         </Txt>

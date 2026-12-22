@@ -212,6 +212,8 @@ export function HubScreen() {
           tut="hub-card-campaign"
         />
         <ModeRow name="PvP" status="Sắp ra mắt" statusTone="smoke" onPress={() => router.push('/pvp')} tut="hub-card-pvp" />
+        {/* logic.md 6.6 UI1: the club's home and away shirts. */}
+        <ModeRow name="Áo đấu" status="Sân nhà và sân khách" onPress={() => router.push('/kit')} tut="hub-card-kit" />
       </View>
 
       <DailyLoginSheet

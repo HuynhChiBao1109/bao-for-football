@@ -112,6 +112,8 @@ export type UserPlayerCard = {
    */
   playStyle?: string | null;
   playStyleName?: string | null;
+  /** logic.md 6.6 SN1: shirt number 1–99, unique in the squad. */
+  shirtNumber?: number | null;
   level: number;
   /** logic.md 5.8: 30. */
   maxLevel?: number;
@@ -1130,4 +1132,53 @@ export type ItemUseResult = {
   currentExp: number;
   expToNextLevel: number;
   repeated: boolean;
+};
+
+// ─── Kits and shirt numbers (logic.md 6.6) ───────────────────────────────────
+
+export type KitPattern = 'solid' | 'stripes' | 'hoops' | 'halves' | 'sash';
+
+/** One shirt. Colours are "#RRGGBB"; `secondary` is the colour of the pattern. */
+export type KitDesign = {
+  pattern: KitPattern;
+  primary: string;
+  secondary: string;
+  number: string;
+};
+
+export type TeamKits = { home: KitDesign; away: KitDesign };
+
+/** GET / PUT /teams/:teamId/kit. */
+export type TeamKitResponse = {
+  teamId: number;
+  kits: TeamKits;
+  /** The goalkeeper shirt that goes with these kits; worked out, never saved. */
+  goalkeeper: KitDesign;
+  /** What "back to the default kit" gives. */
+  defaults: TeamKits;
+  isDefault: boolean;
+};
+
+/** What one side wears in one match: `third` when both its kits clash with the hosts. */
+export type MatchSideKit = {
+  variant: 'home' | 'away' | 'third';
+  shirt: KitDesign;
+  goalkeeper: KitDesign;
+};
+
+export type MatchKits = { home: MatchSideKit; away: MatchSideKit };
+
+/** GET /teams/matches/:matchId/appearance: asked once per match, mapped by player id. */
+export type MatchAppearance = {
+  matchId: number;
+  kit: MatchKits;
+  shirtNumbers: { home: Record<string, number>; away: Record<string, number> };
+};
+
+/** PATCH /players/:userPlayerId/shirt-number. */
+export type ShirtNumberChange = {
+  userPlayerId: number;
+  shirtNumber: number | null;
+  /** The player who held the number and got the other one; null when the number was free. */
+  swappedWith: { userPlayerId: number; name: string; shirtNumber: number | null } | null;
 };

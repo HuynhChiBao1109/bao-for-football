@@ -50,6 +50,7 @@ import {
   storedPosition,
 } from './playerDisplay';
 import { PlayerRadar } from './PlayerRadar';
+import { ShirtNumberSheet } from './ShirtNumberSheet';
 
 /** Tells the guided tour that a player profile is the screen being looked at. */
 function DetailMark() {
@@ -106,11 +107,14 @@ function ActionRow({
   detail,
   status,
   onPress,
+  below,
 }: {
   title: string;
   detail: string;
   status: string;
   onPress: () => void;
+  /** Sits under another row: the hairline between them is drawn once. */
+  below?: boolean;
 }) {
   return (
     <Pressable
@@ -120,7 +124,7 @@ function ActionRow({
         hapticTap();
         onPress();
       }}
-      style={({ pressed }) => [styles.action, pressed ? styles.pressed : null]}
+      style={({ pressed }) => [styles.action, below ? styles.actionBelow : null, pressed ? styles.pressed : null]}
     >
       <View style={styles.actionText}>
         <Txt variant="title" numberOfLines={1}>
@@ -279,8 +283,10 @@ function Facts({ card }: { card: UserPlayerCard }) {
   );
 }
 
-function Profile({ card }: { card: UserPlayerCard }) {
+function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[] }) {
   const { data: shop } = useShop();
+  const [numberOpen, setNumberOpen] = useState(false);
+  const [numberMessage, setNumberMessage] = useState('');
   const [trainingOpen, setTrainingOpen] = useState(false);
   const [allocateOpen, setAllocateOpen] = useState(false);
   const [allocateRound, setAllocateRound] = useState(0);
@@ -311,6 +317,22 @@ function Profile({ card }: { card: UserPlayerCard }) {
           status={trainingStatus}
           onPress={() => setTrainingOpen(true)}
         />
+        {/* logic.md 6.6 UI3: the number on his shirt. */}
+        <ActionRow
+          below
+          title="Số áo"
+          detail="Chọn số từ 1 đến 99 cho cầu thủ này"
+          status={card.shirtNumber ? `Số ${card.shirtNumber}` : 'Chưa có số'}
+          onPress={() => {
+            setNumberMessage('');
+            setNumberOpen(true);
+          }}
+        />
+        {numberMessage ? (
+          <View style={styles.actionNote}>
+            <Notice tone="ok">{numberMessage}</Notice>
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.section}>
@@ -356,6 +378,14 @@ function Profile({ card }: { card: UserPlayerCard }) {
         <TrainingCardPanel card={card} onOpenShop={() => setTrainingOpen(false)} />
       </Sheet>
 
+      <ShirtNumberSheet
+        card={card}
+        cards={cards}
+        visible={numberOpen}
+        onClose={() => setNumberOpen(false)}
+        onChanged={setNumberMessage}
+      />
+
       <AllocateSheet
         key={allocateRound}
         card={card}
@@ -383,7 +413,7 @@ export function PlayerDetailScreen({ userPlayerId }: { userPlayerId: string }) {
     >
       <DetailMark />
       {card ? (
-        <Profile card={card} />
+        <Profile card={card} cards={cards} />
       ) : (
         <View style={styles.state}>
           {isLoading ? (
@@ -433,6 +463,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: color.line,
   },
+  actionBelow: { borderTopWidth: 0 },
+  actionNote: { paddingTop: space.md },
   actionText: { flex: 1, gap: 1 },
   pressed: { backgroundColor: color.mist },
   section: { paddingHorizontal: space.xl, paddingTop: space.xxl, gap: space.md },

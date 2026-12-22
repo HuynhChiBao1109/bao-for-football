@@ -6,6 +6,7 @@
  *   node scripts/generate-story-art.js            portraits + backgrounds
  *   node scripts/generate-story-art.js portraits  only story/art/characters
  *   node scripts/generate-story-art.js scenes     only story/art/scenes
+ *   node scripts/generate-story-art.js prompts    only story/art/prompts (image-generator prompts)
  *
  * Hand-made art is never overwritten: put it next to the generated file with
  * the same name as .webp or .png, and the server uses it first.
@@ -16,6 +17,7 @@ const path = require("node:path");
 const parts = {
   portraits: path.join(__dirname, "story-art", "portraits.js"),
   scenes: path.join(__dirname, "story-art", "scenes.js"),
+  prompts: path.join(__dirname, "story-art", "prompts.js"),
 };
 
 const wanted = process.argv.slice(2);

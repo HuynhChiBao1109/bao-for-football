@@ -4689,7 +4689,7 @@ Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
 | Bước | Việc | Trạng thái |
 |---|---|---|
 | 0 | Đo baseline bằng probe | ✅ 28.1 |
-| 1 | File thuần `match-midfield-routes.util.ts` (phân loại tuyến, đếm người bị vượt, tuyến tiền vệ đối phương) + test; hash batch giữ nguyên | |
+| 1 | File thuần `match-midfield-routes.util.ts` (phân loại tuyến, đếm người bị vượt, tuyến tiền vệ đối phương) + test; hash batch giữ nguyên | ✅ batch 200 trận: 200 / 200 hash giống baseline |
 | 2a | MF6 | |
 | 2b | MF7 | |
 | 2c | MF8 + MF9 | |

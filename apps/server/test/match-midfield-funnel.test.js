@@ -11,8 +11,10 @@ const {
   classifyMidfieldRoute,
   countBypassedOpponents,
   crossesMidfieldLine,
+  evaluateMidfieldFeed,
   funnelQuality,
   funnelRoll,
+  getOpenBodyValue,
   getOpponentMidfieldLineY,
 } = require("../src/modules/match/match-midfield-routes.util.ts");
 
@@ -112,4 +114,56 @@ test("28.3: Q(stat) and the funnel's own deterministic draw", () => {
   assert.ok(draws.every((value) => value > 0 && value < 1));
   const mean = draws.reduce((sum, value) => sum + value, 0) / draws.length;
   assert.ok(mean > 0.47 && mean < 0.53, `mean ${mean}`);
+});
+
+test("MF3 / MF6: a ball received off the line of attack opens the body", () => {
+  const from = { x: 50, y: 70 };
+  // Straight ahead of the passer: back to goal.
+  assert.equal(getOpenBodyValue(from, { x: 51, y: 58 }, HOME), 0.3);
+  // 20 to 70 degrees off the line of attack: half-turned.
+  assert.equal(getOpenBodyValue(from, { x: 62, y: 60 }, HOME), 1);
+  // Square, or behind the ball: side-on.
+  assert.equal(getOpenBodyValue(from, { x: 75, y: 68 }, HOME), 0.6);
+  assert.equal(getOpenBodyValue(from, { x: 56, y: 78 }, HOME), 0.6);
+  // Away attacks the other way.
+  assert.equal(getOpenBodyValue({ x: 50, y: 30 }, { x: 38, y: 40 }, 1), 1);
+});
+
+test("MF6: the free midfielder is looked for first, a little more with vision", () => {
+  const feed = (overrides = {}) =>
+    evaluateMidfieldFeed({
+      zone: "progress",
+      carrierRole: "CM",
+      receiverRole: "AM",
+      receiverDuty: "advanced",
+      isLofted: false,
+      forwardMeters: 14,
+      completion: 0.8,
+      receiverGap: 9,
+      receiverBetweenLines: true,
+      openBody: 0.3,
+      passerVision: 95,
+      ...overrides,
+    });
+  // (a) the man between the lines.
+  assert.deepEqual(feed(), { adjustment: 7, codes: ["MF6"] });
+  assert.ok(Math.abs(feed({ passerVision: 55 }).adjustment - 4.2) < 1e-9, "everybody sees him");
+  assert.ok(feed({ passerVision: 75 }).adjustment > feed({ passerVision: 55 }).adjustment);
+  assert.ok(feed({ receiverGap: 6 }).adjustment < feed().adjustment, "less free, fewer points");
+  assert.equal(feed({ receiverBetweenLines: false }).adjustment, 0);
+  assert.equal(feed({ completion: 0.6 }).adjustment, 0);
+  // Not marked men, high balls, passes back, or the final third (logic.md 28.6).
+  assert.equal(feed({ receiverGap: 3 }).adjustment, 0);
+  assert.equal(feed({ isLofted: true }).adjustment, 0);
+  assert.equal(feed({ forwardMeters: -6 }).adjustment, 0);
+  assert.equal(feed({ zone: "finish" }).adjustment, 0);
+  // (b) a midfielder receiving half-turned.
+  assert.equal(feed({ openBody: 1 }).adjustment, 11);
+  assert.equal(feed({ openBody: 1, receiverBetweenLines: false }).adjustment, 4);
+  // (c) from a defender: the free DM / CM before the flank.
+  const fromBack = { carrierRole: "CB", receiverRole: "CM", receiverDuty: "connector", receiverBetweenLines: false };
+  assert.equal(feed(fromBack).adjustment, 3);
+  assert.equal(feed({ ...fromBack, carrierRole: "FB", openBody: 1 }).adjustment, 7);
+  assert.equal(feed({ ...fromBack, completion: 0.7 }).adjustment, 0);
+  assert.equal(feed({ ...fromBack, receiverRole: "W", receiverDuty: null }).adjustment, 0);
 });

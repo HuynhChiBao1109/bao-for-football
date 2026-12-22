@@ -1,4 +1,5 @@
-import { toMatchRole } from "./match-roles.util";
+import type { MidfieldDuty, PossessionZone } from "./match-midfield.util";
+import { toMatchRole, type MatchRole } from "./match-roles.util";
 
 /**
  * Midfield progression funnel (logic.md 28): the routes the ball takes out of
@@ -62,6 +63,27 @@ export const MIDFIELD_FUNNEL_BALANCE = Object.freeze({
   packingDepthMarginUnits: 1,
   /** A pass crosses the opponents' midfield line when it ends this far (units) behind it. */
   lineCrossMarginUnits: 1,
+  /**
+   * MF6: feed the free midfielder first. (a) the man between the lines, free by
+   * this many units, with a ground pass at least this likely to arrive...
+   */
+  freeAdvancedBonus: 7,
+  freeAdvancedGap: 5,
+  freeAdvancedCompletion: 0.68,
+  /** ...(b) a midfielder who receives half-turned... */
+  openBodyBonus: 4,
+  /** ...(c) from a defender, the free DM / CM rather than the flank. */
+  midfielderFirstBonus: 3,
+  midfielderFirstCompletion: 0.72,
+  /** Everybody sees the free midfielder (this share); vision adds the rest. */
+  feedVisionFloor: 0.6,
+  feedMinForwardMeters: 2,
+  /** MF3 / MF6: a ball received this far (degrees) off the line of attack opens the body. */
+  openBodyMinDegrees: 20,
+  openBodyMaxDegrees: 70,
+  /** Straight in front of the passer he receives with his back to goal; square or behind, side-on. */
+  openBodyStraightValue: 0.3,
+  openBodySideValue: 0.6,
 });
 
 export type MidfieldRouteInput = {
@@ -186,6 +208,84 @@ export function crossesMidfieldLine(input: {
   const fromAhead = (input.from.y - input.lineY) * input.direction;
   const toAhead = (input.to.y - input.lineY) * input.direction;
   return fromAhead < 0 && toAhead > MIDFIELD_FUNNEL_BALANCE.lineCrossMarginUnits;
+}
+
+/**
+ * MF3 / MF6: how open the receiver's body is to the pitch ahead when the ball
+ * comes from `from` to `to` (1 = half-turned, he can play forward at once).
+ */
+export function getOpenBodyValue(
+  from: MidfieldRoutePoint,
+  to: MidfieldRoutePoint,
+  direction: -1 | 1,
+): number {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const forward = (to.y - from.y) * direction * METERS_PER_UNIT_Y;
+  if (forward <= 0) return balance.openBodySideValue;
+  const lateral = Math.abs(to.x - from.x) * METERS_PER_UNIT_X;
+  const degrees = (Math.atan2(lateral, forward) * 180) / Math.PI;
+  if (degrees < balance.openBodyMinDegrees) return balance.openBodyStraightValue;
+  return degrees <= balance.openBodyMaxDegrees ? 1 : balance.openBodySideValue;
+}
+
+export type MidfieldFeedInput = {
+  zone: PossessionZone;
+  carrierRole: MatchRole;
+  receiverRole: MatchRole;
+  receiverDuty: MidfieldDuty | null;
+  isLofted: boolean;
+  /** Metres toward the opponents' goal. */
+  forwardMeters: number;
+  /** Real chance that the pass arrives. */
+  completion: number;
+  /** Units between the target and the nearest opponent. */
+  receiverGap: number;
+  /** The target lies behind the opponents' midfield line. */
+  receiverBetweenLines: boolean;
+  /** getOpenBodyValue of the pass. */
+  openBody: number;
+  passerVision: number;
+};
+
+/**
+ * MF6 (logic.md 28.3): points for a ground pass forward to a free midfielder.
+ * Easy to see for everybody; a passer with vision values it a little more.
+ */
+export function evaluateMidfieldFeed(input: MidfieldFeedInput): {
+  adjustment: number;
+  codes: string[];
+} {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const none = { adjustment: 0, codes: [] as string[] };
+  if (
+    input.zone === "finish" ||
+    input.isLofted ||
+    input.forwardMeters <= balance.feedMinForwardMeters ||
+    input.receiverGap < balance.freeAdvancedGap
+  )
+    return none;
+  const isMidfielder = input.receiverDuty != null || ["DM", "CM", "AM"].includes(input.receiverRole);
+  if (!isMidfielder) return none;
+  const fromBehind = ["GK", "CB", "FB", "DM", "CM"].includes(input.carrierRole);
+  let points = 0;
+  if (
+    fromBehind &&
+    input.receiverBetweenLines &&
+    (input.receiverDuty === "advanced" || input.receiverRole === "AM") &&
+    input.completion >= balance.freeAdvancedCompletion
+  )
+    points += balance.freeAdvancedBonus * clamp(input.receiverGap / 9, 0.5, 1);
+  if (input.openBody >= 1 && input.completion >= balance.freeAdvancedCompletion)
+    points += balance.openBodyBonus;
+  if (
+    (input.carrierRole === "CB" || input.carrierRole === "FB") &&
+    (input.receiverRole === "DM" || input.receiverRole === "CM") &&
+    input.completion >= balance.midfielderFirstCompletion
+  )
+    points += balance.midfielderFirstBonus;
+  if (points <= 0) return none;
+  const seen = balance.feedVisionFloor + (1 - balance.feedVisionFloor) * funnelQuality(input.passerVision);
+  return { adjustment: points * seen, codes: ["MF6"] };
 }
 
 /** Q(stat) of logic.md 7.7: 55 and below = 0, 95 and above = 1. */

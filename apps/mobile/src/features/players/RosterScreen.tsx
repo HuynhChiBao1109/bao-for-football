@@ -4,6 +4,7 @@ import { memo, useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { NumberedName } from '@/components/ShirtNumber';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { DEFAULT_PLAYER_SOURCE } from '@/lib/referenceImage';
 import { color, DOCK_HEIGHT, radius, space } from '@/theme';
@@ -38,7 +39,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${card.name}, ${position}, tổng chỉ số ${total}, cấp ${card.level}${
+      accessibilityLabel={`${card.name}, ${card.shirtNumber ? `số áo ${card.shirtNumber}, ` : ''}${position}, tổng chỉ số ${total}, cấp ${card.level}${
         points > 0 ? `, ${points} điểm chưa dùng` : ''
       }`}
       accessibilityHint="Mở hồ sơ cầu thủ"
@@ -58,9 +59,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
       </View>
       <GameImage source={playerImage(card)} fallback={DEFAULT_PLAYER_SOURCE} size={44} style={styles.avatar} />
       <View style={styles.who}>
-        <Txt variant="title" numberOfLines={2}>
-          {card.name}
-        </Txt>
+        <NumberedName number={card.shirtNumber} name={card.name} lines={2} />
         <View style={styles.meta}>
           <PlayerStyleBadge style={card.playStyle} position={storedPosition(card)} compact showEmpty />
           {points > 0 ? (

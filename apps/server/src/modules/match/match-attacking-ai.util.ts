@@ -33,6 +33,12 @@ import {
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
 import {
+  evaluateMidfieldFeed,
+  getOpenBodyValue,
+  getOpponentMidfieldLineY,
+  MIDFIELD_FUNNEL_BALANCE,
+} from "./match-midfield-routes.util";
+import {
   createPassAndMoveRandom,
   findPassAndMoveSpot,
   getStillOnPassLineShare,
@@ -1055,8 +1061,11 @@ export function scoreAttackingOptions(
   options: AttackingOption[],
 ): AttackingOption[] {
   const outlets = collectShortOutlets(situation, options);
+  // logic.md 28 MF6: where the opponents' midfield line stands (null in the final third).
+  const midfieldLineY =
+    situation.possessionZone === "finish" ? null : getOpponentMidfieldLineY(situation.opponents);
   const scored = options.map((option) => {
-    const buildUpRules = scoreTeamRules(situation, option, outlets);
+    const buildUpRules = scoreTeamRules(situation, option, outlets, midfieldLineY);
     // logic.md 7.7 PS7: the coach's style adds its points on top (none without a style).
     const styleRules = scorePlayStyleRules(situation, option);
     const teamRules = styleRules.codes.length
@@ -1193,6 +1202,7 @@ function scoreTeamRules(
   situation: AttackingSituation,
   option: AttackingOption,
   outlets: ShortOutlet[],
+  midfieldLineY: number | null,
 ): { adjustment: number; codes: string[] } {
   const none = { adjustment: 0, codes: [] as string[] };
   const carrier = situation.carrier;
@@ -1241,6 +1251,24 @@ function scoreTeamRules(
   const styleDirectPass = getStyleDirectPassTuning(situation);
   const passMeters = metersBetween(carrier.position, option.target);
   const completion = pass.deliveryChance ?? pass.completionProbability;
+  const forwardMeters = (option.target.y - carrier.position.y) * situation.direction * 1.05;
+  // logic.md 28 MF6: the free midfielder is looked for first.
+  const feed = evaluateMidfieldFeed({
+    zone: situation.possessionZone,
+    carrierRole,
+    receiverRole: toMatchRole(receiver.role),
+    receiverDuty: pass.receiverDuty ?? null,
+    isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
+    forwardMeters,
+    completion,
+    receiverGap: pass.receiverGap ?? 99,
+    receiverBetweenLines:
+      midfieldLineY !== null &&
+      (option.target.y - midfieldLineY) * situation.direction >
+        MIDFIELD_FUNNEL_BALANCE.lineCrossMarginUnits,
+    openBody: getOpenBodyValue(carrier.position, option.target, situation.direction),
+    passerVision: carrier.stats.vision,
+  });
   const verdict = evaluateBuildUpPass({
     zone: situation.possessionZone,
     carrierRole,
@@ -1249,7 +1277,7 @@ function scoreTeamRules(
     isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
     isSwitch: option.passStyle === "switch",
     passMeters,
-    forwardMeters: (option.target.y - carrier.position.y) * situation.direction * 1.05,
+    forwardMeters,
     completion,
     receiverGap: pass.receiverGap ?? 99,
     targetOwnDepth: 92 - Math.abs(option.target.y - situation.goal.y),
@@ -1286,11 +1314,12 @@ function scoreTeamRules(
       ? BUILD_UP_BALANCE.deliveryBonus + Math.min(2, boxMates - 2) * 3
       : 0;
   return {
-    adjustment: verdict.adjustment + recycle + delivery,
+    adjustment: verdict.adjustment + recycle + delivery + feed.adjustment,
     codes: [
       ...verdict.codes,
       ...(recycle > 0 ? ["K1"] : []),
       ...(delivery > 0 ? ["K3"] : []),
+      ...feed.codes,
     ],
   };
 }

@@ -6,6 +6,7 @@
 import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { NumberedName } from '@/components/ShirtNumber';
 import { identityOf, type WaitingPlayer } from '@/lib/squadIdentity';
 import { color, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
@@ -52,7 +53,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ disabled: Boolean(disabled), selected: row.current }}
-        accessibilityLabel={`${card.name}, ${primaryPosition(card)}, tổng ${overall}. Ở vị trí ${role}: ${score} điểm, hợp ${fit}%.${
+        accessibilityLabel={`${card.name}, ${card.shirtNumber ? `số áo ${card.shirtNumber}, ` : ''}${primaryPosition(card)}, tổng ${overall}. Ở vị trí ${role}: ${score} điểm, hợp ${fit}%.${
           note ? ` ${note}.` : ''
         }`}
         accessibilityHint={row.current ? undefined : `Đưa vào vị trí ${role}`}
@@ -64,9 +65,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
           {primaryPosition(card)}
         </Txt>
         <View style={[styles.who, dimmed ? styles.dimmed : null]}>
-          <Txt variant="title" numberOfLines={1}>
-            {card.name}
-          </Txt>
+          <NumberedName number={card.shirtNumber} name={card.name} />
           <View style={styles.meta}>
             <Txt
               variant="small"

@@ -66,4 +66,6 @@ Các special player (`players` trong manifest) mặc áo đấu đặc biệt c�
 
 ## Thay bằng ảnh vẽ tay
 
+`prompts/` có sẵn prompt cho công cụ vẽ ảnh, theo phong cách anime 2D: mỗi nhân vật một file gồm khối mô tả cố định, prompt bảng nhân vật (trước, nghiêng, sau) và 9 prompt chân dung theo cảm xúc (xem `prompts/README.md`). Sinh lại bằng `node scripts/generate-story-art.js prompts` sau khi sửa manifest.
+
 Đặt file cùng tên với đuôi `.webp` hoặc `.png` cạnh file `.svg` (ví dụ `characters/thu-ha/vui.webp`). Server dùng `.webp`, rồi `.png`, rồi mới tới `.svg`. Script sinh ảnh không bao giờ ghi đè hai loại này. Giữ đúng khung ở bảng trên.
