@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { useLanguage } from '../i18n';
 import { getSocketBaseUrl, SOCKET_PATH } from '../lib/config';
 import { SOCKET_WIRE_OPTIONS } from '../lib/socketWire';
 import { useAuth } from './useAuth';
@@ -13,6 +14,7 @@ const SocketSessionContext = createContext<SocketSessionContextValue | null>(nul
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const { token } = useAuth();
+  const language = useLanguage();
   const socketRef = useRef<Socket | null>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -29,7 +31,8 @@ export function SocketProvider({ children }: { children: ReactNode }) {
     const socketSession = io(getSocketBaseUrl(), {
       path: SOCKET_PATH,
       transports: ['websocket'],
-      auth: { token },
+      // logic.md 29.2 LG4: the language travels with the token; a change of language reconnects.
+      auth: { token, language },
       ...SOCKET_WIRE_OPTIONS,
     });
 
@@ -55,7 +58,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
         setIsConnected(false);
       }
     };
-  }, [token]);
+  }, [language, token]);
 
   const value = useMemo(() => ({ socket, isConnected }), [isConnected, socket]);
 

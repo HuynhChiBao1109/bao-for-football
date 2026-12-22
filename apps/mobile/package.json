@@ -53,7 +53,8 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
-    "sync-assets": "node ./scripts/sync-assets.mjs"
+    "sync-assets": "node ./scripts/sync-assets.mjs",
+    "check-i18n": "node ./scripts/check-i18n.js"
   },
   "private": true
 }

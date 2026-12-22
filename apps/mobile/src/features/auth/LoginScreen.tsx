@@ -1,21 +1,18 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
+import { LanguageToggle } from '@/features/settings/LanguageToggle';
 import { useAuth } from '@/hooks/useAuth';
 import { useLoginMutation, useRegisterMutation } from '@/hooks/useAuthMutations';
+import { useLanguage, useT } from '@/i18n';
 import { BRAND_FULL_NAME } from '@/lib/brand';
 import { DEFAULT_API_BASE_URL, getApiBaseUrl, getServerOverride, setServerOverride } from '@/lib/config';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Button, Field, hapticSuccess, Notice, Segmented, Sheet, Slab, Txt } from '@/ui';
 
 type Mode = 'login' | 'register';
-
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'login', label: 'Đăng nhập' },
-  { value: 'register', label: 'Tạo tài khoản' },
-];
 
 function hostOf(url: string) {
   return url.replace(/^https?:\/\//i, '');
@@ -24,6 +21,8 @@ function hostOf(url: string) {
 export function LoginScreen() {
   const { token, setSession } = useAuth();
   const router = useRouter();
+  const t = useT();
+  const language = useLanguage();
   const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<Mode>('login');
   const [username, setUsername] = useState('');
@@ -39,6 +38,19 @@ export function LoginScreen() {
   const login = useLoginMutation();
   const register = useRegisterMutation();
   const busy = login.isPending || register.isPending;
+  const modes = useMemo<{ value: Mode; label: string }[]>(
+    () => [
+      { value: 'login', label: t('auth.signIn') },
+      { value: 'register', label: t('auth.createAccount') },
+    ],
+    [t],
+  );
+
+  // A notice is written in the language of its moment: after a switch it would be the wrong one.
+  useEffect(() => {
+    setMessage('');
+    setError('');
+  }, [language]);
 
   if (token) return <Redirect href="/" />;
 
@@ -52,7 +64,7 @@ export function LoginScreen() {
     setError('');
     setMessage('');
     if (!username.trim() || !password) {
-      setError('Nhập tên đăng nhập và mật khẩu.');
+      setError(t('auth.errorMissing'));
       return;
     }
     try {
@@ -69,11 +81,11 @@ export function LoginScreen() {
     setError('');
     setMessage('');
     if (!username.trim() || !password) {
-      setError('Nhập tên đăng nhập và mật khẩu.');
+      setError(t('auth.errorMissing'));
       return;
     }
     if (password !== confirm) {
-      setError('Mật khẩu nhập lại không khớp.');
+      setError(t('auth.errorPasswordMismatch'));
       return;
     }
     try {
@@ -81,7 +93,7 @@ export function LoginScreen() {
       setMode('login');
       setPassword('');
       setConfirm('');
-      setMessage('Đã tạo tài khoản. Nhập mật khẩu để đăng nhập.');
+      setMessage(t('auth.accountCreated'));
     } catch (err) {
       setError((err as Error).message);
     }
@@ -108,15 +120,17 @@ export function LoginScreen() {
               {BRAND_FULL_NAME}
             </Txt>
             <Txt variant="bodyStrong" style={styles.pitch}>
-              Một đội bóng, một chiếc ghế huấn luyện viên. Đội hình, chiến thuật và từng trận đấu là của bạn.
+              {t('auth.pitch')}
             </Txt>
+            {/* Last, so it lies above the wordmark's line box and takes the touch. */}
+            <LanguageToggle style={[styles.language, { top: insets.top }]} />
           </Slab>
 
           <View style={styles.form}>
-            <Segmented options={MODES} value={mode} onChange={switchMode} />
+            <Segmented options={modes} value={mode} onChange={switchMode} />
 
             <Field
-              label="Tên đăng nhập"
+              label={t('auth.username')}
               value={username}
               onChangeText={setUsername}
               autoComplete="username"
@@ -127,7 +141,7 @@ export function LoginScreen() {
             />
             <Field
               ref={passwordRef}
-              label="Mật khẩu"
+              label={t('auth.password')}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
@@ -140,7 +154,7 @@ export function LoginScreen() {
             {mode === 'register' ? (
               <Field
                 ref={confirmRef}
-                label="Nhập lại mật khẩu"
+                label={t('auth.passwordAgain')}
                 value={confirm}
                 onChangeText={setConfirm}
                 secureTextEntry
@@ -156,7 +170,7 @@ export function LoginScreen() {
             {error ? <Notice tone="error">{error}</Notice> : null}
 
             <Button
-              label={mode === 'login' ? 'Đăng nhập' : 'Tạo tài khoản'}
+              label={mode === 'login' ? t('auth.signIn') : t('auth.createAccount')}
               size="lg"
               full
               loading={busy}
@@ -166,10 +180,10 @@ export function LoginScreen() {
             {__DEV__ ? (
               <Pressable accessibilityRole="button" onPress={() => setServerOpen(true)} style={styles.server}>
                 <Txt variant="small" tone="smoke">
-                  Máy chủ: {hostOf(server)}
+                  {t('auth.serverLine', { host: hostOf(server) })}
                 </Txt>
                 <Txt variant="smallStrong" tone="ash">
-                  Đổi
+                  {t('auth.serverChange')}
                 </Txt>
               </Pressable>
             ) : null}
@@ -180,22 +194,22 @@ export function LoginScreen() {
       <Sheet
         visible={serverOpen}
         onClose={() => setServerOpen(false)}
-        title="Máy chủ trò chơi"
-        hint="Chỉ có ở bản phát triển. Để trống để dùng địa chỉ mặc định."
+        title={t('auth.serverTitle')}
+        hint={t('auth.serverHint')}
         footer={
           <View style={styles.sheetActions}>
-            <Button label="Dùng mặc định" variant="quiet" onPress={() => saveServer('')} />
-            <Button label="Lưu địa chỉ" onPress={() => saveServer(serverDraft)} />
+            <Button label={t('auth.serverUseDefault')} variant="quiet" onPress={() => saveServer('')} />
+            <Button label={t('auth.serverSave')} onPress={() => saveServer(serverDraft)} />
           </View>
         }
       >
         <Field
-          label="Địa chỉ API"
+          label={t('auth.serverAddress')}
           value={serverDraft}
           onChangeText={setServerDraft}
           placeholder={DEFAULT_API_BASE_URL}
           keyboardType="url"
-          hint="Ví dụ http://192.168.1.10:3002 khi chạy máy chủ trên máy tính cùng mạng Wi-Fi."
+          hint={t('auth.serverAddressHint')}
         />
       </Sheet>
     </KeyboardAvoidingView>
@@ -208,6 +222,7 @@ const styles = StyleSheet.create({
   column: { width: '100%', maxWidth: MAX_WIDTH },
   hero: { paddingHorizontal: space.xl, paddingBottom: 76, overflow: 'hidden' },
   pitch: { maxWidth: 300, marginTop: space.sm },
+  language: { position: 'absolute', right: space.md },
   form: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
   server: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 44 },
   sheetActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: space.md },

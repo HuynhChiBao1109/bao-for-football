@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useT } from '@/i18n';
 import { color, MAX_WIDTH, radius, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { Button, IconButton } from './Button';
@@ -51,6 +52,7 @@ function SheetBody({
   onClosed,
 }: Omit<SheetProps, 'visible'> & { closing: boolean; onClosed: () => void }) {
   const insets = useSafeAreaInsets();
+  const t = useT();
   const { height } = useWindowDimensions();
   const progress = useRef(new Animated.Value(0)).current;
   useTutMark(tutMarks, !closing);
@@ -80,7 +82,7 @@ function SheetBody({
     <View style={StyleSheet.absoluteFill}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.scrim, { opacity: progress }]}>
         <Pressable
-          accessibilityLabel="Đóng"
+          accessibilityLabel={t('common.close')}
           style={StyleSheet.absoluteFill}
           onPress={dismissable ? onClose : undefined}
         />
@@ -116,7 +118,7 @@ function SheetBody({
               ) : null}
             </View>
             <Tut id={tutClose}>
-              <IconButton icon="close" label="Đóng" onPress={onClose} />
+              <IconButton icon="close" label={t('common.close')} onPress={onClose} />
             </Tut>
           </View>
           <ScrollView
@@ -169,17 +171,19 @@ export function Confirm({
   title,
   message,
   confirmLabel,
-  cancelLabel = 'Huỷ',
+  cancelLabel,
   onConfirm,
   onCancel,
   busy,
   children,
 }: ConfirmProps) {
+  const t = useT();
   if (!visible) return null;
+  const cancel = cancelLabel ?? t('common.cancel');
   return (
     <Portal>
       <View style={[StyleSheet.absoluteFill, styles.center]}>
-        <Pressable accessibilityLabel={cancelLabel} style={[StyleSheet.absoluteFill, styles.scrim]} onPress={onCancel} />
+        <Pressable accessibilityLabel={cancel} style={[StyleSheet.absoluteFill, styles.scrim]} onPress={onCancel} />
         <View accessibilityViewIsModal style={styles.dialog}>
           <Txt variant="h3">{title}</Txt>
           {message ? (
@@ -189,7 +193,7 @@ export function Confirm({
           ) : null}
           {children}
           <View style={styles.dialogActions}>
-            <Button label={cancelLabel} variant="quiet" onPress={onCancel} disabled={busy} />
+            <Button label={cancel} variant="quiet" onPress={onCancel} disabled={busy} />
             <Button label={confirmLabel} onPress={onConfirm} loading={busy} />
           </View>
         </View>

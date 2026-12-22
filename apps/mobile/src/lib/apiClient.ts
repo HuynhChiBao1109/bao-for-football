@@ -1,3 +1,4 @@
+import { getLanguage, t } from '../i18n';
 import { getApiBaseUrl } from './config';
 
 export type ApiError = Error & { status?: number; payload?: unknown };
@@ -26,7 +27,7 @@ export async function apiClient(path: string, options: ApiRequestOptions = {}) {
 
   if (requiresAuth && !token) {
     redirectToLogin();
-    const error = new Error('Phiên đăng nhập đã hết. Đăng nhập lại để tiếp tục.') as ApiError;
+    const error = new Error(t('common.errorSessionExpired')) as ApiError;
     error.status = 401;
     throw error;
   }
@@ -37,6 +38,8 @@ export async function apiClient(path: string, options: ApiRequestOptions = {}) {
       ...rest,
       headers: {
         Accept: 'application/json',
+        // logic.md 29.2 LG4: the server answers in the player's language.
+        'Accept-Language': getLanguage(),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...headers,
@@ -44,7 +47,7 @@ export async function apiClient(path: string, options: ApiRequestOptions = {}) {
       body: body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    const error = new Error('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.') as ApiError;
+    const error = new Error(t('common.errorNetwork')) as ApiError;
     error.status = 0;
     throw error;
   }
@@ -59,7 +62,7 @@ export async function apiClient(path: string, options: ApiRequestOptions = {}) {
 
     const message = payload?.error || payload?.message;
     const error = new Error(
-      Array.isArray(message) ? message.join('\n') : message || 'Yêu cầu không thành công. Thử lại sau.',
+      Array.isArray(message) ? message.join('\n') : message || t('common.errorRequest'),
     ) as ApiError;
     error.status = response.status;
     error.payload = payload;

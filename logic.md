@@ -975,6 +975,90 @@ Batch thường 200 trận (sức mạnh lệch nhau, nửa số trận chiến 
 
 **Mục tiêu:** không trận nào có hai phiên bản của một cầu thủ trên sân; lưu đội hình trùng luôn bị từ chối với thông báo rõ.
 
+### 6.6 Áo đấu và số áo cầu thủ (2026-12-22)
+
+> Yêu cầu: "thêm chức năng áo đấu và số áo cầu thủ". Mỗi đội có áo sân nhà và áo sân khách do HLV tự chỉnh; mỗi cầu thủ trong đội có một số áo 1–99 không trùng. Trận đấu vẽ cầu thủ bằng màu áo và số áo đó. **Chỉ là hiển thị:** engine không đọc áo hay số áo, snapshot từng khung không mang hai thông tin này, hash trận và baseline không đổi. Bản này đã cập nhật theo code thực tế (bản nháp đầu viết trước khi code).
+
+**Áo đấu (`teams.kits`)**
+
+Một bộ áo gồm 4 trường: `pattern`, `primary` (màu chính), `secondary` (màu phụ), `number` (màu số). Màu viết dạng `#RRGGBB`.
+
+| `pattern` | Nhãn UI | Vẽ thế nào | Màu "chính" khi so trùng màu (KT5) |
+|---|---|---|---|
+| `solid` | Trơn | Cả áo màu chính, cổ và viền tay màu phụ | màu chính |
+| `stripes` | Sọc dọc | Sọc dọc màu phụ trên nền màu chính | màu chính và màu phụ |
+| `hoops` | Sọc ngang | Sọc ngang màu phụ trên nền màu chính | màu chính và màu phụ |
+| `halves` | Hai nửa | Nửa trái màu chính, nửa phải màu phụ | màu chính và màu phụ |
+| `sash` | Dải chéo | Một dải chéo màu phụ trên nền màu chính | màu chính |
+
+| Mã | Luật |
+|---|---|
+| KT1 | **Mỗi đội có 2 bộ áo:** `home` (sân nhà) và `away` (sân khách). Áo thủ môn không lưu, luôn tự suy ra (KT7). Bảng màu gợi ý gồm 16 màu (`KIT_COLOURS`); server nhận mọi màu `#RRGGBB` hợp lệ, màn chỉnh áo chỉ đưa ra 16 màu này |
+| KT2 | **Lưu:** cột `teams.kits` (JSON, NULL được, migration `1788441600000-AddTeamKitsAndShirtNumbers`). **NULL hoặc dữ liệu hỏng = chưa lưu: server trả áo mặc định KT3** (`resolveTeamKits`), nên đội tạo bằng seed hay bằng đường nào khác vẫn luôn có áo. Migration ghi áo mặc định cho mọi đội đang có |
+| KT3 | **Áo mặc định, tất định theo đội** (`getDefaultTeamKits`): (1) lấy tên file logo (`/crests/black-bull.svg` → `black-bull`); logo thuộc bảng 12 logo khởi đầu và 6 CLB seed thì dùng bộ màu của logo đó, không phụ thuộc tên đội; (2) logo khác (cờ quốc gia của đối thủ du đấu / story, logo lạ, không có logo): băm tên đội (FNV-1a trên tên đã bỏ dấu, chữ thường, chỉ giữ chữ cái và chữ số) rồi chọn 1 trong **24 bộ áo mẫu**, nên hai đội trùng tên có cùng áo và mọi người chơi gặp cùng một đối thủ với cùng màu áo; (3) áo sân khách: bộ trơn đầu tiên trong danh sách ứng viên (trắng, mực, vàng, đỏ, xanh dương; viền bằng màu chính của áo sân nhà) **không trùng màu** với áo sân nhà (KT5); (4) màu số: trắng hoặc mực, màu nào tương phản với màu chính hơn |
+| KT4 | **HLV sửa áo đội mình** (`PUT /api/v1/teams/:teamId/kit`, chỉ chủ đội). Server kiểm tra, sai thì từ chối (400) kèm lý do bằng tiếng Việt, không tự sửa âm thầm: `pattern` thuộc 5 kiểu; màu đúng dạng `#RRGGBB`; **màu số tương phản với màu chính ≥ 3,0** (tỉ lệ tương phản WCAG) để số luôn đọc được; với kiểu có hoa văn, **màu phụ cách màu chính ≥ 15** (ΔE) để hoa văn nhìn thấy; **áo sân khách không trùng màu áo sân nhà** (KT5), vì áo sân khách sinh ra để đổi khi trùng màu |
+| KT5 | **Trùng màu:** khoảng cách hai màu = ΔE CIE76 trong không gian Lab. Khoảng cách hai bộ áo = khoảng cách **nhỏ nhất** giữa các màu "chính" của chúng (bảng trên). Hai bộ áo **trùng màu khi khoảng cách < 40** (`KIT_BALANCE.clashDistance`). Ví dụ: đỏ–cam 37 (trùng), trắng–xanh da trời 39 (trùng), xanh dương–xanh than 42 (không), đỏ–hồng 43 (không) |
+| KT6 | **Áo mặc trong một trận** (`resolveMatchKits`): đội nhà luôn mặc áo sân nhà. Đội khách mặc áo sân nhà của mình; nếu trùng màu với áo đội nhà thì đổi sang **áo sân khách**; nếu áo sân khách cũng trùng thì mặc **áo thứ ba** tự sinh: kiểu trơn, màu đầu tiên trong (trắng, mực, vàng, đỏ, xanh dương) không trùng với áo đội nhà, viền bằng màu chính của đội khách. Kết quả ghi `variant` = `home` / `away` / `third` |
+| KT7 | **Áo thủ môn tự động:** kiểu trơn, màu đầu tiên trong danh sách (vàng chanh, cam, xanh chanh, hồng, xám, đen, tím) cách mọi màu "chính" của các áo cần tránh ≥ 40; không màu nào đạt thì lấy màu xa nhất. Ở màn chỉnh áo, áo cần tránh là 2 bộ áo của chính đội đó. Trong trận, áo cần tránh là 2 bộ áo hai đội đang mặc, và thủ môn đội khách còn phải khác màu thủ môn đội nhà |
+| KT8 | **Đưa xuống client một lần mỗi trận:** `GET /api/v1/teams/matches/:matchId/appearance` trả `kit` (áo hai đội và hai thủ môn theo KT6, KT7) và `shirtNumbers` (SN7). Client hỏi một lần khi mở trận (`useMatchAppearance`, giữ suốt trận) rồi ghép theo id cầu thủ; `GET /api/v1/matches/:id` và các khung snapshot qua socket **không đổi**. Endpoint nằm ở module team và chỉ đọc 4 cột của dòng trận (`home_team_id`, `away_team_id`, `home_lineup`, `away_lineup`), không đụng engine. Chưa có dữ liệu (đang tải, lỗi mạng, phần mở đầu dựng sẵn) thì client vẽ như cũ: đội nhà cyan số mực, đội khách mực số trắng |
+| KT9 | **Đội mới** (`POST /api/v1/teams`, `POST /api/v1/teams/club/:clubId`, đối thủ sinh tự động của du đấu / story) được ghi áo mặc định KT3 ngay lúc tạo. Đổi spec của đối thủ sinh tự động không ghi đè áo đã có |
+
+**Số áo (`user_players.shirt_number`)**
+
+| Mã | Luật |
+|---|---|
+| SN1 | **Mỗi cầu thủ một số 1–99, không trùng trong đội.** Cột `user_players.shirt_number` (TINYINT UNSIGNED, NULL được) và chỉ mục duy nhất `UQ_user_players_shirt_number (shirt_number, user_id)` (để `shirt_number` đứng trước nên MySQL giữ nguyên chỉ mục khoá ngoại của `user_id`). Cầu thủ thuộc về người chơi và mỗi người chơi có một đội, nên "trong đội" = trong các cầu thủ của cùng `user_id`. NULL = chưa có số (chỉ còn khi đội có hơn 99 cầu thủ) |
+| SN2 | **Số ưa thích theo vị trí** (mã cũ quy về mã mới: AM → CAM, DM → CDM, CF → ST, FB / WB → hậu vệ biên chưa rõ cánh, LCM / RCM → CM…): bảng SN2 |
+| SN3 | **Số trống kế tiếp** khi các số ưa thích đã có chủ (hoặc vị trí không có số ưa thích: SS, LM, RM…). **Cầu thủ đá chính** (đang ở đội hình đã lưu / đang ra sân) lấy số trống nhỏ nhất **từ 1**, nên 11 người ra sân mặc 1–11. **Cầu thủ khác** lấy số trống nhỏ nhất **từ 12 đến 99**; hết thì mới lấy số trống từ 1 đến 11; hết cả 99 số thì để NULL |
+| SN4 | **Tự gán khi cầu thủ gia nhập** (đội khởi đầu, gacha, điểm danh, thưởng story): `ShirtNumberSubscriber` (TypeORM `afterInsert` của `user_players`) gán số theo SN2–SN3 ngay trong transaction tạo cầu thủ, nên mọi đường tạo cầu thủ qua TypeORM đều có số mà không phải sửa từng nơi. Các lượt gia nhập của cùng một người chơi được xếp hàng lần lượt (quay 10 lần nhận 10 số khác nhau). Gán số **không bao giờ làm hỏng việc nhận cầu thủ**: trùng số do hai request cùng lúc thì thử số kế tiếp (tối đa 3 lần), lỗi khác thì cầu thủ tạm chưa có số và được gán ở lần đọc danh sách kế tiếp (SN5); riêng deadlock (MySQL đã huỷ cả transaction) thì báo lỗi lên như cũ. **Đội mới lập:** sau khi tạo xong đội hình khởi đầu, cả đội được đánh số lại một lần theo SN5 để 11 người đá chính mặc 1–11, dự bị từ 12 (số của cầu thủ đã có từ trước, nếu có, được giữ) |
+| SN5 | **Bù số cho cầu thủ chưa có số** (migration cho dữ liệu cũ; và mỗi lần `GET /api/v1/players` thấy còn cầu thủ thiếu số) theo `resolveShirtNumbers`: số đang có và hợp lệ thì giữ nguyên. Cầu thủ ở đội hình đã lưu xét trước, theo thứ tự ô: lượt 1 mỗi người lấy số ưa thích của **vị trí ô** (LB, RB, LW, RW rõ cánh hơn vị trí trên thẻ); lượt 2 những người còn thiếu lấy số trống nhỏ nhất từ 1 (ví dụ đội đá 3 CM: 8, 6, 10). Sau đó các cầu thủ còn lại theo id tăng dần, dùng vị trí chính của thẻ, hết số ưa thích thì từ 12. Ghi số thất bại không làm hỏng việc đọc danh sách: số vẫn hiện và được ghi ở lần đọc sau |
+| SN6 | **Đổi số** (`PATCH /api/v1/players/:userPlayerId/shirt-number`, body `{ number }`): chỉ cầu thủ của mình (cầu thủ của người khác: 404), `number` là số nguyên 1–99, sai thì 400 kèm lý do. Số còn trống: nhận luôn. **Số đã có chủ: hai cầu thủ đổi số cho nhau** (không báo lỗi, không lặng lẽ bỏ qua); nếu người xin đổi chưa có số thì người đang giữ số nhận số trống kế tiếp theo vị trí của anh ta. Chạy trong một transaction có khoá dòng (`pessimistic_write`), số của hai người được xoá trước rồi mới ghi số mới để không vướng chỉ mục duy nhất. Trả về số mới và `swappedWith` (ai vừa đổi số, số mới của người đó) để UI nói rõ |
+| SN7 | **Số áo trong trận** (`numberMatchLineup`): đội của người chơi dùng số đã lưu của **cả đội** (cả dự bị); ai chưa có số thì nhận số theo SN5 trong các số đội chưa dùng, không ghi xuống DB. **Đối thủ sinh tự động** không có dòng `user_players`: 11 người được đánh số theo vị trí ô như SN5 nên luôn mặc 1–11 (GK 1, RB 2, LB 3, CB 4 và 5, CDM 6, RW 7, CM 8, ST 9, CAM 10, LW 11; vị trí khác nhận số còn trống nhỏ nhất), cùng đội hình thì luôn cùng số |
+| SN8 | **Vị trí tiền vệ tấn công viết là CAM** ở mọi nơi; giá trị cũ `AM` được đọc như CAM |
+
+**SN2 – số ưa thích** (xét theo thứ tự, lấy số đầu tiên còn trống):
+
+| Vị trí | Số ưa thích |
+|---|---|
+| GK | 1 |
+| RB (và RWB) | 2, rồi 3 |
+| LB (và LWB) | 3, rồi 2 |
+| FB / WB (chưa rõ cánh) | 2, rồi 3 |
+| CB | 4, rồi 5 |
+| CDM | 6 |
+| RW | 7, rồi 11 |
+| LW | 11, rồi 7 |
+| CM | 8 |
+| ST (và CF) | 9 |
+| CAM | 10 |
+| SS, LM, RM và vị trí khác | không có: số trống kế tiếp (SN3) |
+
+Lý do cho "rồi 3", "rồi 11": dữ liệu thẻ ghi hậu vệ biên là `FB` và hầu hết cầu thủ chạy cánh là `RW` (LW là vị trí phụ), nên người thứ hai cùng vị trí nhận số của cánh còn lại thay vì nhảy lên 12.
+
+**API**
+
+| Endpoint | Việc |
+|---|---|
+| `GET /api/v1/teams/:teamId/kit` | Áo của đội mình: `{ teamId, kits: { home, away }, goalkeeper, defaults: { home, away }, isDefault }` |
+| `PUT /api/v1/teams/:teamId/kit` | Lưu `{ home, away }` (KT4), trả về như GET |
+| `GET /api/v1/teams/matches/:matchId/appearance` | Áo và số áo của một trận (KT8): `{ matchId, kit: { home, away }, shirtNumbers: { home: { [id]: số }, away: { [id]: số } } }`, mỗi bên của `kit` là `{ variant, shirt, goalkeeper }`. Trận không tồn tại: 404 |
+| `GET /api/v1/players` | Mỗi thẻ thêm `shirtNumber` (số hoặc null) |
+| `PATCH /api/v1/players/:userPlayerId/shirt-number` | Đổi số (SN6): `{ userPlayerId, shirtNumber, swappedWith: { userPlayerId, name, shirtNumber } \| null }` |
+
+**Giao diện (mobile)**
+
+| Mã | Màn | Hiển thị |
+|---|---|---|
+| UI1 | Sảnh | Dòng "Áo đấu" (dưới PvP) mở màn `/kit` |
+| UI2 | Áo đấu (`/kit`) | Chọn "Sân nhà" / "Sân khách"; áo vẽ lớn có số 10, đổi ngay theo từng lựa chọn (xem trước), kèm áo còn lại và áo thủ môn thu nhỏ; chọn kiểu áo (5 kiểu, mỗi kiểu vẽ bằng chính màu đang chọn), màu chính, màu phụ, màu số từ bảng 16 màu; màu số không đủ tương phản thì bị mờ và không chọn được; đổi màu chính làm màu số hết đọc được thì màu số đổi sang trắng hoặc mực **và màn hình nói rõ việc đó**; lỗi KT4 hiện ngay khi đang chỉnh và khoá nút lưu; nút "Lưu áo đấu" (báo "Đã lưu áo đấu.") và "Về áo mặc định" |
+| UI3 | Hồ sơ cầu thủ | Dòng "Số áo" mở bảng số 1–99: số của anh ta nền cyan, số cầu thủ khác đang mặc nền xám; chọn số còn trống thì nút ghi "Nhận số x"; chọn số có chủ thì bảng nói trước "Số x đang là của <B>. Hai cầu thủ sẽ đổi số cho nhau…", nút ghi "Đổi số với <B>" và sau khi lưu báo "Đã đổi số: <A> mặc số x, <B> mặc số y." |
+| UI4 | Danh sách cầu thủ, bảng xếp đội hình (ô đang chọn và danh sách bên dưới), màn trước trận | Số áo đứng trước tên; màn trước trận thay cột thứ tự 01–11 bằng số áo |
+| UI5 | Trận đấu | Cầu thủ là hình tròn màu áo; áo có hoa văn thì hoa văn nằm ở vành, giữa là miếng màu chính để số đọc được; số áo bằng màu số; viền hình tròn là trắng hoặc mực (màu nào nổi hơn trên áo) để áo xanh lá không chìm vào cỏ; thủ môn mặc áo thủ môn, viền màu áo đội mình. Bảng tỉ số giữ nền cyan / mực và thêm chiếc áo nhỏ của mỗi đội cạnh tên |
+
+**Mã nguồn:** server `modules/team/team-kit.util.ts` (kiểu, mặc định, kiểm tra, trùng màu, áo trong trận), `modules/team/match-appearance.util.ts` (KT8), `modules/player/shirt-number.util.ts` (số ưa thích, gán, bù, đổi, đánh số trong trận), `modules/player/shirt-number.subscriber.ts` (SN4), các hàm mới trong `team.service.ts` / `team.repository.ts` / `team.controller.ts` và `player.service.ts` / `player.repository.ts` / `player.controller.ts`. Mobile: `lib/kit.ts` (bản sao luật KT4, KT5, KT7 để báo lỗi ngay khi chỉnh; test server so khớp hai bản), `hooks/useKit.ts`, `components/KitShirt.tsx`, `components/ShirtNumber.tsx`, `features/club/KitScreen.tsx`, `features/players/ShirtNumberSheet.tsx`, `match/PlayerToken.tsx`, `match/Scoreboard.tsx`. Test: `apps/server/test/kit-shirt-number.test.js`.
+
+**Mục tiêu:** mọi đội luôn có áo; không trận nào hai đội mặc áo trùng màu; không đội nào có hai cầu thủ trùng số; thêm tính năng này không làm đổi kết quả mô phỏng.
+
 ---
 
 ## 7. Chiến thuật HLV & can thiệp trong trận
@@ -1231,7 +1315,7 @@ Trong batch thường Overload thấp nhất (0,425 điểm, 67 trận; ma trậ
 | PI7 | **Chỉ hoạt động đúng vị trí** (như ST3 của style): mỗi nhóm chỉ đạo chỉ có ở một số vị trí (bảng IG). Vị trí xét theo ô trong đội hình. Chỉ đạo của nhóm không có ở vị trí đang đá được giữ nguyên trong dữ liệu nhưng không có tác dụng; giao diện hiện mờ "Không áp dụng ở vị trí X" |
 | PI8 | **Lưu theo cầu thủ, không theo ô:** `teams.player_instructions` (JSON, NULL được, migration `1788528000000-AddTeamPlayerInstructions`), dạng `{ "<userPlayerId>": { ... } }`. Đổi sơ đồ, đổi ô, cho ra ghế dự bị rồi đưa vào lại: chỉ đạo vẫn còn. Chỉ cầu thủ đang ở đội hình xuất phát mới mang chỉ đạo vào trận. Khoá của cầu thủ không còn thuộc đội bị xoá khi lưu |
 | PI9 | **Đổi trong trận:** lệnh HLV mới `instructions` (7.4), áp từ nhịp mô phỏng kế tiếp, ghi vào replay log. Vị trí, thể lực, charge giữ nguyên |
-| PI10 | **Kiểm tra khi lưu, sai thì từ chối kèm lý do bằng tiếng Việt, không tự sửa âm thầm:** nhóm / lựa chọn lạ; `man` thiếu mục tiêu; mục tiêu là thủ môn; quá **4** lệnh kèm 1 đối 1 trong một đội (khối phòng ngự cần đủ người giữ hàng); quá **2** người kèm cùng một mục tiêu; cặp trái nhau: `forwardRuns: stay_back` cùng `boxRuns: into_box` |
+| PI10 | **Kiểm tra khi lưu, sai thì từ chối kèm lý do bằng tiếng Việt, không tự sửa âm thầm:** nhóm / lựa chọn lạ; `man` thiếu mục tiêu; mục tiêu là thủ môn; quá **4** lệnh kèm 1 đối 1 trong đội hình xuất phát (khối phòng ngự cần đủ người giữ hàng; cầu thủ dự bị không tính, vì chỉ đạo của họ chưa vào trận); quá **2** người kèm cùng một mục tiêu; cặp trái nhau: `forwardRuns: stay_back` cùng `boxRuns: into_box` |
 | PI11 | **Bóng chết không đổi:** phạt góc, đá phạt, ném biên, phát bóng vẫn xếp người theo mục 17. Chỉ đạo chỉ tác dụng trong bóng sống (riêng nhóm `duties` là chọn người đá, giai đoạn 2) |
 | PI12 | **Đối thủ sinh tự động** (du đấu, story, campaign) chưa có chỉ đạo ở giai đoạn 1. Engine không phân biệt hai đội, nên giai đoạn 2 chỉ cần sinh chỉ đạo theo seed cho đội trùm |
 
@@ -1265,20 +1349,20 @@ CB không có `forwardRuns` (trung vệ vốn ở lại, mục 10 M5); ST không
 | Lựa chọn | Cơ chế | Giá phải trả |
 |---|---|---|
 | `stay_forward` | DS1–DS5. `defensiveWorkRate` × 0,45, `stayForwardBias` + 0,6. Thể lực × 0,94 khi đội mất bóng | Khối phòng ngự thiếu một người: tuyến đầu không ai che đường chuyền vào tiền vệ trụ đối phương |
-| `come_back` | DS6–DS8. `defensiveWorkRate` × 1,35, `stayForwardBias` về 0. Thể lực × 1,08 khi đội mất bóng | Đoạt được bóng thì anh ta đang ở sâu: phản công thiếu điểm nhận phía trên; mau mệt |
+| `come_back` | DS6–DS8. `defensiveWorkRate` × 1,35 (phần di chuyển chỉ đọc tới 1,2), `stayForwardBias` về 0. Thể lực × 1,08 khi đội mất bóng | Đoạt được bóng thì anh ta đang ở sâu: phản công thiếu điểm nhận phía trên; mau mệt |
 | `tight` | Kèm theo khu vực như cũ nhưng sát hơn: mức bám (`tightness`) + 0,25 × f, khoảng cách kèm 2,6 → 2,6 − 0,8 × Qm đv, chi phí được chọn làm người kèm − 1,5. Thể lực × 1,03 | Dễ bị kéo khỏi vị trí; bị vượt qua thì hở sau lưng |
 | `man` | MM1–MM16. Thể lực × 1,08 khi đội mất bóng và lệnh đang hoạt động | Ô của anh ta trong hàng bị bỏ trống khi mục tiêu kéo anh ta đi; mau mệt |
-| `press_more` | Chi phí được chọn làm người áp sát − 2,4 đv × f (như Máy quét, 5.10 PB3); được làm người áp sát thứ hai trong 14 đv (thường 11); `defensiveWorkRate` × 1,15. Thể lực × 1,06 khi đội mất bóng | Rời vị trí nhiều hơn, khoảng trống sau lưng; mau mệt |
+| `press_more` | Chi phí được chọn làm người áp sát − 2,4 đv × f (như Máy quét, 5.10 PB3); tầm được chọn làm người áp sát thứ hai rộng thêm 3 đv × f so với mức engine đang dùng (15 đv; trung vệ vốn không làm người áp sát thứ hai); `defensiveWorkRate` × 1,15. Thể lực × 1,06 khi đội mất bóng | Rời vị trí nhiều hơn, khoảng trống sau lưng; mau mệt |
 | `hold_shape` | Chi phí làm người áp sát + 2,4 đv; không làm người áp sát thứ hai. Thể lực × 0,97 | Người cầm bóng ở khu vực anh ta có nhiều thời gian hơn |
 | `hard` | Độ liều khi tắc (`riskTaking` riêng cho pha tắc, 16.2 / 25.22) + 0,25; độ hăng (`aggression`) + 8 | Phạm lỗi và thẻ nhiều hơn; lao vào hụt thì bị qua người |
 | `careful` | Độ liều khi tắc − 0,25; độ hăng − 8 | Ít đoạt bóng hơn, đối thủ dẫn bóng lâu hơn |
 | `stay_back` | `offBallRunBias` × 0,6; `boxInfiltrationBias` về 0; đội hình: lùi 5 đv về phía khung thành nhà khi bóng đã qua 1/3 sân nhà; `defensiveWorkRate` × 1,1. Thể lực × 0,96 | Tấn công thiếu một người hỗ trợ / chồng biên |
 | `get_forward` | `offBallRunBias` × 1,35; `boxInfiltrationBias` + 0,2; đội hình: lên 4 đv khi bóng đã qua 1/3 sân nhà; `defensiveWorkRate` × 0,9. Thể lực × 1,05 | Mất bóng thì vị trí của anh ta trống; về chậm hơn |
-| `into_box` | `boxInfiltrationBias` + 0,5; trọng số được chọn vào vòng cấm khi tạt (7.6) × 1,6 | Ít người ở tuyến hai đón bóng bật ra; hở khi bị phản công |
+| `into_box` | `boxInfiltrationBias` + 0,5; trọng số được chọn vào vòng cấm khi tạt (7.6) × 1,6 và không thấp hơn trọng số gốc + 0,3 (FB và CDM có trọng số gốc gần 0, chỉ nhân thì không thấy gì) | Ít người ở tuyến hai đón bóng bật ra; hở khi bị phản công |
 | `edge` | `boxInfiltrationBias` về 0; trọng số vào vòng cấm × 0,4; nếu được chọn thì ưu tiên vị trí "rìa vòng cấm" | Trong vòng cấm ít người đón quả tạt |
 | `in_behind` | `offBallRunBias` × 1,35; `comboBias` × 0,9; đội hình: lên 3 đv (ngoài pha triển khai ở sân nhà) | Ít lùi về làm tường; dễ việt vị hơn nếu đọc tuyến kém (25.26 V2) |
 | `come_short` | `offBallRunBias` × 0,8; `comboBias` × 1,25; `passBias` × 1,1; đội hình: lùi 7 đv (ngoài pha triển khai ở sân nhà) | Ít người đe doạ sau lưng hàng thủ; ít cú sút hơn |
-| `stay_wide` | `cutInsideBias` × 0,5; `crossBias` × 1,2; đội hình: W đứng cách trục giữa ít nhất 42 đv, FB ra biên thêm 3 đv | Trung lộ thiếu người; ít cú sút của chính anh ta |
+| `stay_wide` | `cutInsideBias` × 0,6 (sàn của xu hướng này); `crossBias` × 1,2; đội hình: W đứng cách trục giữa ít nhất 42 đv, FB ra biên thêm 3 đv | Trung lộ thiếu người; ít cú sút của chính anh ta |
 | `cut_inside` | `cutInsideBias` × 1,4; `crossBias` × 0,8; `shootBias` × 1,08; đội hình: vào trong 6 đv, không vào quá 14 đv tính từ trục giữa | Biên thiếu chiều rộng, hậu vệ biên phải dâng thay |
 | `shooting: more` / `less` | `shootBias` × 1,25 / × 0,75 | Sút từ vị trí kém hơn / bỏ lỡ thời điểm sút |
 | `dribbling: more` / `less` | `dribbleBias` × 1,25 / × 0,75 | Mất bóng nhiều hơn / ít qua người |
@@ -1289,6 +1373,8 @@ CB không có `forwardRuns` (trung vệ vốn ở lại, mục 10 M5); ST không
 #### DS – Hỗ trợ phòng ngự: "tiền đạo không cần lùi về thủ"
 
 Hôm nay (11.1, 25.10 M14): khi đội mất bóng, tiền đạo đứng theo vị trí nhà cộng 14–24 % độ lệch dọc của bóng, có thể được chọn làm người áp sát, người cắt bóng; tiền đạo cánh phía bóng lùi về ngang hàng tiền vệ khi bóng vào sâu.
+
+**Lệnh quyết định trực tiếp, không qua xu hướng.** Engine có sẵn công tắc "tiền đạo lười" (`shouldStayHighOutOfPossession`: `stayForwardBias` ≥ 0,45 và `defensiveWorkRate` ≤ 0,55), nhưng nó tắt ngay sau khi mất bóng và khi bóng vào sâu sân nhà, không áp cho CAM. Vì vậy DS1–DS8 đọc thẳng chỉ đạo ở cả hai nhánh mất bóng (AI phòng ngự và AI di chuyển); các xu hướng ở bảng IT chỉ lo phần còn lại (tốc độ lùi, khả năng được chọn áp sát). Nhóm này đo một lần ở bước 40.4, không đo riêng phần xu hướng.
 
 | Mã | Tình huống | `stay_forward` |
 |---|---|---|
@@ -1316,7 +1402,7 @@ Hôm nay (11.1, 25.10 M14): khi đội mất bóng, tiền đạo đứng theo v
 
 | Mã | Luật |
 |---|---|
-| MM1 | **Đổi mục tiêu thành một cầu thủ cụ thể lúc giao bóng** (và lúc lệnh trong trận được áp), ghi `markTargetId` vào cầu thủ trong đội hình trận, nên trận tất định và replay đúng. Theo vị trí: cầu thủ đối phương đá đúng mã vị trí đó; không có thì cùng nhóm (ST ↔ SS ↔ CF; LW ↔ LM; RW ↔ RM; CAM; CM; CDM; LB ↔ LWB; RB ↔ RWB; CB); có nhiều người thì lấy người có vị trí nhà **gần ô của người kèm nhất**. Ngôi sao: thẻ special trước, rồi OVR cao nhất, hoà thì id nhỏ hơn; không tính thủ môn. Đích danh: đúng `playerId`; không có trong đội hình thì lùi về cách "theo vị trí" với `position` đã ghi. Không tìm được ai: lệnh **không hoạt động** trong trận đó, giao diện báo "Không có mục tiêu" |
+| MM1 | **Đổi mục tiêu thành một cầu thủ cụ thể lúc giao bóng** (và lúc lệnh trong trận được áp), ghi `markTargetId` vào cầu thủ trong đội hình trận, nên trận tất định và replay đúng. Theo vị trí: cầu thủ đối phương đá đúng mã vị trí đó; không có thì cùng nhóm (ST ↔ SS ↔ CF; LW ↔ LM; RW ↔ RM; CAM; CM; CDM; LB ↔ LWB; RB ↔ RWB; CB); có nhiều người thì lấy người có vị trí nhà **gần ô của người kèm nhất**. Ngôi sao: thẻ special trước, rồi OVR cao nhất, hoà thì id nhỏ hơn; không tính thủ môn. Đích danh: đúng `playerId`; không có trong đội hình thì lùi về cách "theo vị trí" với `position` đã ghi. Không tìm được ai: lệnh **không hoạt động** trong trận đó, giao diện báo "Không có mục tiêu". `markTargetId` là `userPlayerId` của đối thủ (id engine dùng); `playerId` trong mục tiêu đích danh là id thẻ (`players.id`), server nhận cả hai. Hai giới hạn của PI10 được xét lại ở bước này (đội hình có thể đổi sau khi lưu): lệnh thứ 5, và người kèm thứ 3 của một mục tiêu, không hoạt động |
 | MM2 | **Ai kèm được:** mọi cầu thủ không phải thủ môn, kể cả tiền đạo (ví dụ ST kèm tiền vệ trụ của họ). Không kèm thủ môn. Tối đa 2 người kèm một mục tiêu, tối đa 4 lệnh mỗi đội (PI10) |
 | MM3 | **Lệnh hoạt động khi:** đối thủ cầm bóng hoặc bóng lỏng, bóng sống, mục tiêu còn trên sân, và mục tiêu ở **trong tầm bám** của người kèm (MM7). Đội mình có bóng: người kèm đá vai trò tấn công bình thường. Vừa mất bóng: tìm lại mục tiêu ngay, không đợi hết cửa sổ phản pressing |
 | MM4 | **Đứng ở đâu:** phía khung thành nhà so với mục tiêu, cách `2,6 − 1,0 × Qm` đv (Qm = Q của chỉ số kèm người: tắc 0,42 + nhận thức phòng ngự 0,30 + thăng bằng 0,16 + chăm chỉ 0,12; người kèm giỏi đứng sát 1,6 đv, người kèm kém 2,6 đv). Mệt (PI6) thì nới thêm tới 1,5 đv |
@@ -1370,7 +1456,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | Mã | Màn | Hiển thị |
 |---|---|---|
 | IU1 | Đội hình (bảng xếp đội hình) | Chạm cầu thủ → bảng ô (`SlotSheet`) có dòng "Chỉ đạo cá nhân" kèm số chỉ đạo đang bật → mở bảng chỉ đạo: chỉ các nhóm của vị trí ô đó (IG), mỗi nhóm một thanh ba nấc (trái / Mặc định / phải), dưới thanh là một dòng tác dụng và một dòng giá phải trả (IT). Nhóm đã lưu nhưng không áp dụng ở vị trí: hiện mờ (PI7) |
-| IU2 | Chọn mục tiêu kèm | Chọn "Kèm 1 đối 1" → chọn mục tiêu: "Ngôi sao của họ", hoặc một vị trí của đối phương (ST, SS, CAM, LW, RW, LM, RM, CM, CDM, LB, RB, CB). Lỗi PI10 hiện ngay tại chỗ |
+| IU2 | Chọn mục tiêu kèm | Chọn "Kèm 1 đối 1" → chọn mục tiêu: "Ngôi sao của họ", hoặc một vị trí của đối phương (ST, SS, CAM, LW, RW, LM, RM, CM, CDM, LB, RB, CB). Đội khách giữ nguyên trục ngang của sơ đồ (6.1), nên LB của ta đứng đối diện **LW** của họ: danh sách đánh dấu vị trí "cùng cánh với anh ta" để HLV không cử người kèm sang cánh bên kia. Lỗi PI10 hiện ngay tại chỗ |
 | IU3 | Cầu thủ trên sân đội hình | Chấm nhỏ trên thẻ cầu thủ khi có chỉ đạo; biểu tượng riêng cho kèm 1 đối 1 và ở lại phía trên |
 | IU4 | Trước trận (đã biết đội hình đối thủ) | Danh sách các cặp kèm: "<người kèm> → <tên mục tiêu đã đổi theo MM1>", chạm để chọn đích danh một cầu thủ đối phương; lệnh không có mục tiêu ghi rõ |
 | IU5 | Trong trận (ngăn "Điều chỉnh trong trận") | Thẻ "Cá nhân": 11 cầu thủ của mình kèm các chỉ đạo đang bật; chạm → bảng chỉ đạo như IU1, mục tiêu kèm chọn từ 10 cầu thủ đối phương trên sân; "Áp dụng ngay" gửi lệnh (PI9), báo "Đã áp dụng từ nhịp mô phỏng kế tiếp" hoặc lý do bị từ chối |
@@ -4595,10 +4681,10 @@ Nguyên tắc cho mọi mã MF: **mọi lựa chọn là một xác suất**, kh
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| MF6 | **Tìm tiền vệ rảnh trước.** Mở rộng U2: (a) N10 / CAM đứng giữa hai tuyến, trống ≥ 5 m, chuyền sệt có xác suất hoàn thành ≥ 0,68: +7 × kẹp(khoảng trống / 9; 0,5; 1); (b) người nhận đang mở người: +4; (c) người chuyền là CB / FB và người nhận là DM / CM trống ≥ 5 m: +3 (phá thế hoà giữa tiền vệ và đường biên). Nhân (0,6 + 0,4 × Q(tầm nhìn người chuyền)) | chưa code |
-| MF7 | **Xuyên tuyến thật.** Đếm đối thủ (trừ thủ môn) có độ sâu nằm giữa người chuyền và người nhận, cách đường chuyền ≤ 14 đv ngang. Chuyền sệt ≤ 30 m có xác suất hoàn thành ≥ 0,60: giá trị xuyên tuyến = lớn hơn trong (hôm nay; số người bị vượt × 0,14 + 0,22 nếu vượt tuyến tiền vệ đối phương); thưởng +9 × giá trị ấy × (0,5 + 0,5 × Q(tầm nhìn)). Chuyền sệt ≤ 30 m vào chân người trống ≥ 6 m, hoàn thành ≥ 0,64: phạt "chuyền thẳng" × 0,35 và không bị loại (U7) | chưa code |
-| MF8 | **Đổi cánh khi cánh bóng đông** (N32 cho mọi đội). ≥ 5 đối thủ trong 22 đv ngang và 18 đv dọc quanh bóng, cánh xa có FB / W / CM trống ≥ 12 m: đổi cánh +8 × (0,5 + 0,5 × Q(chuyền bổng)), phạt U8 × 0,3. Không cộng nếu OV2 đã cộng | chưa code |
-| MF9 | **Phối hợp biên.** Người cầm bóng là DM / CM ở Z2, FB / W phía bóng trong 18 m đang chồng biên / luồn trong: chuyền vào hướng chạy +5 × (0,5 + 0,5 × Q(chuyền sệt)) | chưa code |
+| MF6 | **Tìm tiền vệ rảnh trước.** Mở rộng U2: (a) N10 / CAM đứng giữa hai tuyến, trống ≥ 5 m, chuyền sệt có xác suất hoàn thành ≥ 0,68: +7 × kẹp(khoảng trống / 9; 0,5; 1); (b) người nhận đang mở người: +4; (c) người chuyền là CB / FB và người nhận là DM / CM trống ≥ 5 m: +3 (phá thế hoà giữa tiền vệ và đường biên). Nhân (0,6 + 0,4 × Q(tầm nhìn người chuyền)) | ✅ `evaluateMidfieldFeed`, gọi từ `scoreTeamRules`; "giữa hai tuyến" = điểm nhận nằm sau tuyến tiền vệ đối phương (`getOpponentMidfieldLineY`), "mở người" = `getOpenBodyValue` (đường chuyền lệch 20°–70° so với trục tấn công); khoảng trống tính bằng đơn vị sân (≥ 5) như U2 |
+| MF7 | **Xuyên tuyến thật.** Đếm đối thủ (trừ thủ môn) có độ sâu nằm giữa người chuyền và người nhận, cách đường chuyền ≤ 14 đv ngang. Chuyền sệt ≤ 30 m có xác suất hoàn thành ≥ 0,60: giá trị xuyên tuyến = lớn hơn trong (hôm nay; số người bị vượt × 0,14 + 0,22 nếu vượt tuyến tiền vệ đối phương); thưởng +9 × giá trị ấy × (0,5 + 0,5 × Q(tầm nhìn)). Chuyền sệt ≤ 30 m vào chân người trống ≥ 6 m, hoàn thành ≥ 0,64: phạt "chuyền thẳng" × 0,35 và không bị loại (U7) | ✅ `countBypassedOpponents`, `crossesMidfieldLine`, `evaluateLinePass` (mã MF7 trong `scoreTeamRules`), `isFeetPassToFreeMan` (trong `createPassOption`). **Khác bản thiết kế:** `lineBreakValue` sẵn có **giữ nguyên** vì nó còn mở các ngoại lệ "đường chuyền nguy hiểm" (+10, miễn cổng chuyền); giá trị "số người bị vượt" chỉ dùng cho điểm thưởng MF7. Điều kiện thêm: tiến ≥ 6 m, người nhận trống ≥ 4 đv; không tính chọc khe (đã có giá trị riêng) |
+| MF8 | **Đổi cánh khi cánh bóng đông** (N32 cho mọi đội). ≥ 5 đối thủ trong 22 đv ngang và 18 đv dọc quanh bóng, cánh xa có FB / W / CM trống ≥ 12 m: đổi cánh +8 × (0,5 + 0,5 × Q(chuyền bổng)), phạt U8 × 0,3. Không cộng nếu OV2 đã cộng | ✅ `isBallSideCrowded`, `evaluateCrowdSwitch` (mã MF8), `isCrowdSwitch` trong `evaluateBuildUpPass`; người nhận FB / W / CM / CAM trống ≥ 10 đv, lệch ngang ≥ 30 đv, xác suất tới nơi ≥ 0,55; đội chơi Overload dùng OV2 của mình |
+| MF9 | **Phối hợp biên.** Người cầm bóng là DM / CM ở Z2, FB / W phía bóng trong 18 m đang chồng biên / luồn trong: chuyền vào hướng chạy +5 × (0,5 + 0,5 × Q(chuyền sệt)) | ✅ `evaluateWideRun` (mã MF9); "đang chồng biên / luồn trong" đọc từ trạng thái: FB / W ở ngoài hành lang giữa phía bóng, đang chạy lên ≥ 1,5 đv/s; người chuyền DM / CM / CAM, chuyền sệt lên ≤ 18 m, hoàn thành ≥ 0,68 |
 
 **Nhóm C – chọn tuyến**
 
@@ -4690,9 +4776,9 @@ Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
 |---|---|---|
 | 0 | Đo baseline bằng probe | ✅ 28.1 |
 | 1 | File thuần `match-midfield-routes.util.ts` (phân loại tuyến, đếm người bị vượt, tuyến tiền vệ đối phương) + test; hash batch giữ nguyên | ✅ batch 200 trận: 200 / 200 hash giống baseline |
-| 2a | MF6 | |
-| 2b | MF7 | |
-| 2c | MF8 + MF9 | |
+| 2a | MF6 | ✅ probe 30 trận: CM 8,1 → 8,9 đường chuyền / người (DM 8,4 → 8,2), CM chiếm 25,4 → 27,4 % đường chuyền lên, FB chuyền lên cho tiền vệ 36 → 40 %, tiền vệ đổi cánh 2,9 → 3,7 và xuyên tuyến 1,9 → 2,4 / trận. Batch 200 trận: bàn 2,60 → 2,60, sút 11,25 → 11,27, chuyền thành công 0,825 → 0,828, cắt bóng 23,1 → 23,2, việt vị 1,24 → 1,19, hoà 28,5 → 27 % |
+| 2b | MF7 | ✅ đo 10 trận: 34–66 % số quyết định ở Z1 / Z2 có một phương án MF7, được chọn ở 8–33 % (CB ở Z1 25 %, FB ở Z1 33 %, CM ở Z2 8 %); CB ở Z1 có đường chuyền vào chân được mở cổng ở 17 % số quyết định, chọn ở 2 %. Probe 30 trận: CB chuyền lên cho CAM 1,3 → 2,6 %, tiền vệ đổi cánh 3,7 → 4,1 / trận. Batch 200 trận (so với baseline): bàn 2,60 → 2,73, sút 11,25 → 11,20, chuyền thành công 0,825 → 0,834, cắt bóng 23,1 → 22,8, việt vị 1,24 → 1,24, hoà 28,5 → 23 % |
+| 2c | MF8 + MF9 | ✅ đo 10 trận: CM ở Z2 có phương án MF8 ở 21 % số quyết định (chọn 6 %), MF9 ở 17 % (chọn 5 %). Probe 30 trận: tiền vệ đổi cánh 2,9 → 4,3 / trận, xuyên tuyến vào chân 1,9 → 2,4 / trận, mất bóng ở Z2 11,0 → 9,9 / trận. Batch 200 trận (so với baseline): bàn 2,60 → 2,81, sút 11,25 → 11,48, chuyền thành công 0,825 → 0,833, cắt bóng 23,1 → 22,0, việt vị 1,24 → 1,17, hoà 28,5 → 26,5 % |
 | 3 | MF1–MF3 | |
 | 4 | MF10 + MF13 | |
 | 5 | MF11 + MF12 (MF5 tuỳ chọn) | |
@@ -4700,3 +4786,48 @@ Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
 | 7 | Baseline mới, điền bảng 28.7 | |
 
 Bước nào làm xấu một chỉ số bảo vệ thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây.
+
+---
+
+## 29. Tên tiếng Anh, màn Cài đặt và hai ngôn ngữ (2026-12-22)
+
+> Yêu cầu: "chuyển tất cả nhân vật, đội bóng thành tiếng anh. Trên UI thêm setting và ở setting có chỉnh mode tiếng việt, english (sau này sẽ có update thêm ở setting)". Người dùng chốt thêm (2026-12-22): nhân vật và đội nhận **tên tiếng Anh mới, dùng chung cho cả hai chế độ ngôn ngữ**; **dịch luôn cả truyện** sang tiếng Anh trong đợt này.
+>
+> Đặc tả viết trước khi code. Mã luật: EN (tên), LG (ngôn ngữ), SE (màn Cài đặt).
+
+### 29.1 Tên tiếng Anh
+
+| Mã | Luật |
+|---|---|
+| EN1 | **Mỗi nhân vật, đội bóng, cầu thủ có một tên tiếng Anh duy nhất**, hiện ở cả chế độ Tiếng Việt lẫn English. Tên riêng không đổi theo ngôn ngữ; chỉ câu chữ quanh nó đổi |
+| EN2 | **Bảng đối chiếu** `story/names.md`: tên cũ → tên mới, loại (nhân vật, đội, ngôi sao đối thủ, địa danh), ghi chú. Đây là nguồn duy nhất cho việc đổi tên; muốn sửa một tên thì sửa ở bảng rồi áp lại |
+| EN3 | **Nhân vật trong truyện** nhận tên Anh mới, cố giữ âm đầu hoặc nét nghĩa của tên cũ để dễ nhận ra (ví dụ Thu Hà → Hannah, Lực → Luke). Tên phải khác nhau rõ ràng, không trùng tên cầu thủ đặc biệt (Loki, Isagi Yoichi, Oren Kastell, Dario Brask, Tiago Marlen, Caio Venturim) |
+| EN4 | **Danh xưng theo ngôn ngữ của câu chữ, tên thì giữ:** bản tiếng Việt viết "thầy Silas", "ông Dalton", "chị Nora"; bản tiếng Anh viết "Coach Silas", "Mr. Dalton", "Nora". Người nói không có tên riêng (Mẹ, Bố, Phóng viên, Người lạ) là danh từ chung: bản Việt giữ, bản Anh dịch (Mom, Dad, Reporter, Stranger) |
+| EN5 | **Đội trong truyện** (50 đội): tên kiểu câu lạc bộ bằng tiếng Anh, dịch nghĩa hoặc tương đương (Xi Măng Núi Hồng → Red Hill Cement, Cảng Hải Đông → Eastport Dockers). Tuân luật tên đội có sẵn (`team-name.util.ts`, độ dài hiển thị) |
+| EN6 | **Địa danh hư cấu trong truyện** đổi cùng lúc cho khớp tên đội (Hải Đông → Eastport), ghi trong bảng EN2. Tên nước thật giữ nguyên |
+| EN7 | **Ngôi sao đối thủ viết trong truyện** (khối `sao`, khoảng 50 người) nhận tên Anh mới. Chỉ số của họ sinh theo seed của tên (1.8 S10) nên sẽ đổi nhẹ; sức mạnh (`suc_manh`) không đổi |
+| EN8 | **Du đấu:** 8 nước là nước thật, giữ nguyên. Tên thành phố viết theo tiếng Anh, không dấu (Hà Nội → Hanoi, Köln → Cologne, Nürnberg → Nuremberg, Évora → Evora). Tên cầu thủ sinh tự động viết kiểu quốc tế không dấu theo từng nước (Việt Nam: "Nguyen Quang Hai"), để đội tuyển nước nào vẫn ra tên nước đó |
+| EN9 | **Đã là tiếng Anh, không đổi:** các CLB và cầu thủ trong `league.json`, cầu thủ đặc biệt, bảng `countries`. Tên CLB và tên HLV do người chơi tự đặt không bị đụng tới |
+| EN10 | **Dữ liệu đang có không mất:** khoá chương / màn của truyện là `chuong-N` / khoá màn, không phụ thuộc tên, nên tiến độ Story giữ nguyên. Đội sinh tự động được cập nhật tên ở lần mở du đấu / story kế tiếp (spec đổi, 1.7 T8) |
+| EN11 | **Ảnh truyện:** id và thư mục nhân vật trong `story/art/manifest.json` giữ nguyên; danh sách `names` thêm tên mới, tên cũ giữ làm tên gọi khác để truyện cũ vẫn tìm ra chân dung |
+| EN12 | **Đội khởi đầu, phần mở đầu "Tiến đến đỉnh cao", nhãn huy hiệu:** tên riêng còn tiếng Việt thì đổi theo cùng luật |
+
+### 29.2 Hai ngôn ngữ
+
+| Mã | Luật |
+|---|---|
+| LG1 | **Hai ngôn ngữ:** `vi` (Tiếng Việt) và `en` (English). Chọn ở màn Cài đặt, lưu trên máy (`b4f.settings.language`). Lần mở đầu tiên: máy để tiếng Việt thì `vi`, còn lại `en`. Chưa lưu theo tài khoản |
+| LG2 | **Mọi chữ người chơi nhìn thấy trong app đi qua từ điển:** `t('khoá', tham số)`. Từ điển chia theo tính năng ở `apps/mobile/src/i18n/locales/`, mỗi tệp có đủ hai ngôn ngữ. Thiếu khoá tiếng Anh thì hiện tiếng Việt và cảnh báo khi dev. Test: hai ngôn ngữ có cùng bộ khoá; không còn chuỗi tiếng Việt viết thẳng trong mã màn hình (quét dấu tiếng Việt ngoài thư mục từ điển) |
+| LG3 | **Đổi là thấy ngay**, không cần mở lại app; dữ liệu có chữ từ server được tải lại theo ngôn ngữ mới |
+| LG4 | **Chữ do server trả về theo ngôn ngữ của người chơi:** app gửi `Accept-Language: vi` hoặc `en` ở mọi request và lúc mở socket. Thiếu header (client cũ) thì tiếng Việt. Gồm: lỗi hiện cho người chơi, nhãn mục tiêu và phần thưởng, tên và mô tả do server sinh, nhãn bình luận trận nếu server sinh. Server không dịch dữ liệu người chơi tự nhập |
+| LG5 | **Số và ngày theo ngôn ngữ:** `vi` viết 360.000.000, `en` viết 360,000,000 |
+| LG6 | **Truyện có hai bản:** `story/story.md` (Việt) và `story/story.en.md` (Anh). **Thiết lập trận chỉ đọc từ `story.md`** (khối `man`, khối `sao`: đối thủ, mục tiêu, thưởng), nên luật chơi không thể lệch giữa hai ngôn ngữ; bản Anh chỉ mang chữ: tên chương, tên màn, lời thoại, lời kể, thẻ cảnh, lời giới thiệu ngôi sao. Ghép theo số chương và khoá màn. Màn chưa có bản Anh thì hiện bản Việt. Bản Anh viết tiêu đề bằng tiếng Anh (`# Chapter N:`, `## Stage M:`, `### Intro`, `### Win`, `### Lose`, `[Scene: …]`, cảm xúc `(happy)`…); parser nhận cả hai kiểu. Từ khoá chọn ảnh nền (S14) có thêm từ tiếng Anh |
+| LG7 | **Bảng thuật ngữ** `apps/mobile/src/i18n/GLOSSARY.md` (Việt ↔ Anh cho thuật ngữ bóng đá và giao diện: áp sát = pressing, chọc khe = through ball, tiền vệ tấn công = CAM…) để mọi bản dịch dùng cùng một từ |
+
+### 29.3 Màn Cài đặt
+
+| Mã | Luật |
+|---|---|
+| SE1 | **Màn Cài đặt** (`/(game)/settings`), mở bằng biểu tượng bánh răng ở Sảnh. Màn đăng nhập có nút đổi ngôn ngữ nhỏ, vì người chơi mới chưa vào được Sảnh |
+| SE2 | **Dựng từ một danh sách mục** (mỗi mục: tiêu đề, loại điều khiển, giá trị, hàm lưu), để sau này thêm cài đặt chỉ là thêm một phần tử. Đợt này có: "Ngôn ngữ" (Tiếng Việt / English) và "Phiên bản" (chỉ đọc) |
+| SE3 | Chọn ngôn ngữ: áp ngay (LG3), lưu ngay (LG1), không cần nút "Lưu" |

@@ -98,6 +98,8 @@ export type BuildUpPassInput = {
    * style keeps (missing = 1, no style).
    */
   longBallPenaltyScale?: number;
+  /** logic.md 28 MF8: the ball side is crowded and this switch finds the free far side. */
+  isCrowdSwitch?: boolean;
   /** Best completion among the other short passes / short passes to a midfielder. */
   bestShortCompletion: number;
   bestMidfieldCompletion: number;
@@ -131,7 +133,10 @@ export function evaluateBuildUpPass(input: BuildUpPassInput): BuildUpVerdict {
     } else if (input.bestShortCompletion < balance.safeOutlet && input.closePressure >= 0.4) {
       add(-4, "L2");
     } else {
-      const isFreeSwitch = input.isSwitch && input.receiverGap >= 10 && input.forwardMeters < 16;
+      const isFreeSwitch =
+        input.isSwitch &&
+        input.receiverGap >= 10 &&
+        (input.forwardMeters < 16 || input.isCrowdSwitch === true);
       add(
         -(balance.longBallPenalty + balance.longBallOutletPenalty * outlet) *
           (1.15 - input.directness * 0.9) *

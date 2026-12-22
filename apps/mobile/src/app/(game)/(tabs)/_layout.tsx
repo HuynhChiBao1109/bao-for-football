@@ -3,6 +3,7 @@ import { TabList, Tabs, TabSlot, TabTrigger, type TabListProps, type TabTriggerS
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useT } from '@/i18n';
 import { color, DOCK_HEIGHT, font, MAX_WIDTH } from '@/theme';
 import { Tut, TutFocusContext } from '@/tutorial/targets';
 import { hapticTap, Icon, Slab, Txt, type IconName } from '@/ui';
@@ -52,22 +53,23 @@ function Dock({ children, style: _style, ...rest }: TabListProps) {
 }
 
 export default function TabsLayout() {
+  const t = useT();
   return (
     <Tabs>
       <TabSlot style={styles.slot} />
       <TabList asChild>
         <Dock>
           <TabTrigger name="home" href="/home" asChild>
-            <DockItem icon="stadium-variant" label="Sảnh" tut="dock-home" />
+            <DockItem icon="stadium-variant" label={t('common.tabHome')} tut="dock-home" />
           </TabTrigger>
           <TabTrigger name="squad" href="/squad" asChild>
-            <DockItem icon="strategy" label="Đội hình" tut="hub-card-lineup" />
+            <DockItem icon="strategy" label={t('common.tabLineup')} tut="hub-card-lineup" />
           </TabTrigger>
           <TabTrigger name="players" href="/players" asChild>
-            <DockItem icon="account-group" label="Cầu thủ" tut="hub-profile" />
+            <DockItem icon="account-group" label={t('common.tabPlayers')} tut="hub-profile" />
           </TabTrigger>
           <TabTrigger name="market" href="/market" asChild>
-            <DockItem icon="storefront-outline" label="Chợ" tut={['hub-card-gacha', 'hub-card-shop']} />
+            <DockItem icon="storefront-outline" label={t('common.tabMarket')} tut={['hub-card-gacha', 'hub-card-shop']} />
           </TabTrigger>
         </Dock>
       </TabList>

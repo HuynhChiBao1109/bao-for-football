@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { SocketProvider } from '@/hooks/useSocketSession';
+import { initLanguage } from '@/i18n';
 import { queryClient } from '@/lib/queryClient';
 import { hydrateStorage } from '@/lib/storage';
 import { color } from '@/theme';
@@ -67,7 +68,11 @@ export default function RootLayout() {
   const [storageReady, setStorageReady] = useState(false);
 
   useEffect(() => {
-    hydrateStorage().finally(() => setStorageReady(true));
+    hydrateStorage().finally(() => {
+      // The saved language is known before the first screen renders (logic.md 29.2 LG1).
+      initLanguage();
+      setStorageReady(true);
+    });
   }, []);
 
   const ready = (fontsLoaded || Boolean(fontError)) && storageReady;

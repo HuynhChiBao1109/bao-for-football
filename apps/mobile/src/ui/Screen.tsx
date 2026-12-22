@@ -2,6 +2,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useT } from '@/i18n';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, TutFocusContext, TutScrollContext } from '@/tutorial/targets';
 import { IconButton } from './Button';
@@ -73,6 +74,7 @@ type ScreenHeaderProps = {
 
 export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: ScreenHeaderProps) {
   const router = useRouter();
+  const t = useT();
 
   function goBack() {
     if (onBack) onBack();
@@ -84,7 +86,7 @@ export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: Scre
     <View style={[styles.header, root ? styles.headerRoot : null]}>
       {root ? null : (
         <Tut id={tutBack}>
-          <IconButton icon="chevron-left" size={32} label="Quay lại" onPress={goBack} />
+          <IconButton icon="chevron-left" size={32} label={t('common.back')} onPress={goBack} />
         </Tut>
       )}
       <View style={styles.headerText}>

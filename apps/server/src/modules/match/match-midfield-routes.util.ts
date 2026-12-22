@@ -78,6 +78,48 @@ export const MIDFIELD_FUNNEL_BALANCE = Object.freeze({
   /** Everybody sees the free midfielder (this share); vision adds the rest. */
   feedVisionFloor: 0.6,
   feedMinForwardMeters: 2,
+  /**
+   * MF7: a ground pass to feet is worth what it takes out of the game: this
+   * much per bypassed opponent, and for crossing their midfield line...
+   */
+  lineBreakPerOpponent: 0.14,
+  lineBreakLineBonus: 0.22,
+  linePassBonus: 9,
+  linePassMinCompletion: 0.6,
+  /** ...to a receiver with at least this much room (units). */
+  linePassReceiverGap: 4,
+  /** Half of it is there for everybody; vision adds the rest. */
+  linePassVisionFloor: 0.5,
+  /**
+   * MF7 (U7): from the back, a ground pass into the feet of a free man is not
+   * the "direct pass" that skips the midfield: it keeps this share of the penalty.
+   */
+  feetPassReceiverGap: 6,
+  feetPassCompletion: 0.64,
+  feetPassMaxOffsideRisk: 0.2,
+  feetPassPenaltyScale: 0.35,
+  /**
+   * MF8 (N32 for every team): the ball side is crowded when this many outfield
+   * opponents stand this close (units across / along) to the ball...
+   */
+  crowdLateralUnits: 22,
+  crowdDepthUnits: 18,
+  crowdOpponents: 5,
+  /** ...then the switch to a man this free (units) on the far side is worth more. */
+  weakSideGap: 10,
+  switchCrowdBonus: 8,
+  switchCrowdMinCompletion: 0.55,
+  /** Half of it for everybody; the lofted pass adds the rest. */
+  switchCrowdSkillFloor: 0.5,
+  /**
+   * MF9: a midfielder plays the full-back or winger on the ball side, this
+   * close (m) and running forward at this speed (units/s), into his run.
+   */
+  wideRunMeters: 18,
+  wideRunMinSpeed: 1.5,
+  wideRunBonus: 5,
+  wideRunMinCompletion: 0.68,
+  wideRunSkillFloor: 0.5,
   /** MF3 / MF6: a ball received this far (degrees) off the line of attack opens the body. */
   openBodyMinDegrees: 20,
   openBodyMaxDegrees: 70,
@@ -286,6 +328,151 @@ export function evaluateMidfieldFeed(input: MidfieldFeedInput): {
   if (points <= 0) return none;
   const seen = balance.feedVisionFloor + (1 - balance.feedVisionFloor) * funnelQuality(input.passerVision);
   return { adjustment: points * seen, codes: ["MF6"] };
+}
+
+/**
+ * MF7 (logic.md 28.3): points for a ground pass to feet that bypasses
+ * opponents or crosses their midfield line. Through balls have their own
+ * value (logic.md 25.30); this is the pass a man receives standing.
+ */
+export function evaluateLinePass(input: {
+  zone: PossessionZone;
+  passStyle: string;
+  isLofted: boolean;
+  passMeters: number;
+  forwardMeters: number;
+  completion: number;
+  receiverGap: number;
+  bypassedOpponents: number;
+  crossesMidfieldLine: boolean;
+  passerVision: number;
+}): { adjustment: number; codes: string[]; value: number } {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const none = { adjustment: 0, codes: [] as string[], value: 0 };
+  if (
+    input.zone === "finish" ||
+    input.isLofted ||
+    input.passStyle === "through" ||
+    input.passStyle === "cut_back" ||
+    input.passMeters > balance.linePassMaxMeters ||
+    input.forwardMeters < balance.linePassMinForwardMeters ||
+    input.completion < balance.linePassMinCompletion ||
+    input.receiverGap < balance.linePassReceiverGap
+  )
+    return none;
+  const value = clamp(
+    input.bypassedOpponents * balance.lineBreakPerOpponent +
+      (input.crossesMidfieldLine ? balance.lineBreakLineBonus : 0),
+    0,
+    1,
+  );
+  if (value <= 0) return none;
+  const seen =
+    balance.linePassVisionFloor +
+    (1 - balance.linePassVisionFloor) * funnelQuality(input.passerVision);
+  return { adjustment: balance.linePassBonus * value * seen, codes: ["MF7"], value };
+}
+
+/** MF7 (U7): a ground pass into the feet of a free man who is not running offside. */
+export function isFeetPassToFreeMan(input: {
+  passStyle: string;
+  isLofted: boolean;
+  passMeters: number;
+  receiverGap: number;
+  completion: number;
+  offsideRisk: number;
+}): boolean {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  return (
+    !input.isLofted &&
+    input.passStyle !== "through" &&
+    input.passMeters <= balance.linePassMaxMeters &&
+    input.receiverGap >= balance.feetPassReceiverGap &&
+    input.completion >= balance.feetPassCompletion &&
+    input.offsideRisk <= balance.feetPassMaxOffsideRisk
+  );
+}
+
+/** MF8: enough outfield opponents around the ball to call its side crowded. */
+export function isBallSideCrowded(ball: MidfieldRoutePoint, opponents: MidfieldRoutePoint[]): boolean {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  let close = 0;
+  for (const opponent of opponents) {
+    if (
+      Math.abs(opponent.x - ball.x) <= balance.crowdLateralUnits &&
+      Math.abs(opponent.y - ball.y) <= balance.crowdDepthUnits
+    )
+      close += 1;
+  }
+  return close >= balance.crowdOpponents;
+}
+
+/**
+ * MF8 (logic.md 28.3): with the ball side crowded, the switch to a free man on
+ * the far side. Anybody can see it; a good long passer plays it more often.
+ */
+export function evaluateCrowdSwitch(input: {
+  zone: PossessionZone;
+  isBallSideCrowded: boolean;
+  isSwitch: boolean;
+  lateralUnits: number;
+  receiverRole: MatchRole;
+  receiverGap: number;
+  completion: number;
+  passerLoftedPass: number;
+}): { adjustment: number; codes: string[] } {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (
+    input.zone === "finish" ||
+    !input.isBallSideCrowded ||
+    !input.isSwitch ||
+    input.lateralUnits < balance.switchLateralUnits ||
+    input.receiverGap < balance.weakSideGap ||
+    input.completion < balance.switchCrowdMinCompletion ||
+    !["FB", "W", "CM", "AM"].includes(input.receiverRole)
+  )
+    return { adjustment: 0, codes: [] };
+  const skill =
+    balance.switchCrowdSkillFloor +
+    (1 - balance.switchCrowdSkillFloor) * funnelQuality(input.passerLoftedPass);
+  return { adjustment: balance.switchCrowdBonus * skill, codes: ["MF8"] };
+}
+
+/**
+ * MF9 (logic.md 28.3): a midfielder in the middle third plays the full-back or
+ * winger on the ball side into the run he is making.
+ */
+export function evaluateWideRun(input: {
+  zone: PossessionZone;
+  carrierRole: MatchRole;
+  receiverRole: MatchRole;
+  isLofted: boolean;
+  passMeters: number;
+  forwardMeters: number;
+  /** The target lies outside the central lane, on the side of the ball. */
+  isBallSideFlank: boolean;
+  /** The receiver's speed toward the opponents' goal (units/s). */
+  receiverForwardSpeed: number;
+  completion: number;
+  passerLowPass: number;
+}): { adjustment: number; codes: string[] } {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (
+    input.zone !== "progress" ||
+    !["DM", "CM", "AM"].includes(input.carrierRole) ||
+    (input.receiverRole !== "FB" && input.receiverRole !== "W") ||
+    input.isLofted ||
+    !input.isBallSideFlank ||
+    input.passMeters > balance.wideRunMeters ||
+    input.forwardMeters <= balance.feedMinForwardMeters ||
+    input.receiverForwardSpeed < balance.wideRunMinSpeed ||
+    input.completion < balance.wideRunMinCompletion
+  )
+    return { adjustment: 0, codes: [] };
+  const skill =
+    balance.wideRunSkillFloor +
+    (1 - balance.wideRunSkillFloor) * funnelQuality(input.passerLowPass);
+  return { adjustment: balance.wideRunBonus * skill, codes: ["MF9"] };
 }
 
 /** Q(stat) of logic.md 7.7: 55 and below = 0, 95 and above = 1. */

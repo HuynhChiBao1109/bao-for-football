@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { useT } from '@/i18n';
 import { color, space, type ColorName } from '@/theme';
 import { Button } from './Button';
 import { Txt } from './Txt';
@@ -22,12 +23,13 @@ export function Notice({ tone = 'info', children }: { tone?: NoticeTone; childre
   );
 }
 
-export function Loading({ label = 'Đang tải…' }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
+  const t = useT();
   return (
     <View style={styles.center}>
       <ActivityIndicator color={color.cyanInk} size="large" />
       <Txt variant="small" tone="ash">
-        {label}
+        {label ?? t('common.loading')}
       </Txt>
     </View>
   );

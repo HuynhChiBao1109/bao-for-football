@@ -1,0 +1,634 @@
+/**
+ * logic.md 7.8: what an individual instruction ("chỉ đạo cá nhân") does in a match.
+ *
+ * `active` is always the result of getActiveInstructions
+ * (team/player-instructions): the groups that work at the player's lineup slot
+ * (PI7). A player without instructions is never touched (PI1): every helper
+ * returns its input (or the neutral number) and draws no random number, so
+ * matches without instructions stay identical. Every effect is a tendency, a
+ * weight or a cost on a mechanism that already exists (PI2): nothing is forced
+ * and nothing is forbidden. The extra work of the tiring instructions fades
+ * with stamina (PI6).
+ *
+ * Pure functions; the engine calls them (plan.md 40.3–40.5).
+ */
+import { DEFAULT_PLAYER_AI_PROFILE } from "../player/player-ai.types";
+import type { PlayerAiProfile, PlayerAiTendencies } from "../player/player-ai.types";
+import type { PlayerInstructionGroupKey, PlayerInstructions } from "../team/player-instructions";
+import { PITCH } from "./match-pitch.util";
+import { PLAYER_STYLE_BALANCE, playerStyleQuality } from "./match-player-style.util";
+import { toMatchRole } from "./match-roles.util";
+
+/** The instructions working at his slot, or nothing. */
+export type ActiveInstructions = PlayerInstructions | null | undefined;
+
+export type InstructionPoint = { x: number; y: number };
+
+type TendencyKey = keyof PlayerAiTendencies;
+type TendencyChange = {
+  /** Multipliers (1 = unchanged). */
+  mul?: Partial<Record<TendencyKey, number>>;
+  /** Additions. */
+  add?: Partial<Record<TendencyKey, number>>;
+  /** "về 0": set to 0 after every multiplier and addition, so it wins over them. */
+  zero?: readonly TendencyKey[];
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
+  }
+  return value;
+}
+
+/**
+ * logic.md 7.8 table IT, the tendencies of the AI profile (5.6). `hard` /
+ * `careful`, `tight` / `man` and `hold_shape` change no tendency: they work
+ * through the other hooks below.
+ */
+export const PLAYER_INSTRUCTION_TENDENCIES: Readonly<
+  Record<PlayerInstructionGroupKey, Readonly<Record<string, TendencyChange>>>
+> = deepFreeze({
+  defensiveSupport: {
+    stay_forward: { mul: { defensiveWorkRate: 0.45 }, add: { stayForwardBias: 0.6 } },
+    // The movement getter reads defensiveWorkRate up to 1.2 only; decisions read the full 1.35.
+    come_back: { mul: { defensiveWorkRate: 1.35 }, zero: ["stayForwardBias"] },
+  },
+  marking: { tight: {}, man: {} },
+  pressing: { press_more: { mul: { defensiveWorkRate: 1.15 } }, hold_shape: {} },
+  tackling: { hard: {}, careful: {} },
+  forwardRuns: {
+    stay_back: {
+      mul: { offBallRunBias: 0.6, defensiveWorkRate: 1.1 },
+      zero: ["boxInfiltrationBias"],
+    },
+    get_forward: {
+      mul: { offBallRunBias: 1.35, defensiveWorkRate: 0.9 },
+      add: { boxInfiltrationBias: 0.2 },
+    },
+  },
+  boxRuns: {
+    into_box: { add: { boxInfiltrationBias: 0.5 } },
+    edge: { zero: ["boxInfiltrationBias"] },
+  },
+  runType: {
+    in_behind: { mul: { offBallRunBias: 1.35, comboBias: 0.9 } },
+    come_short: { mul: { offBallRunBias: 0.8, comboBias: 1.25, passBias: 1.1 } },
+  },
+  width: {
+    // × 0.6 is the floor of this tendency: a neutral winger lands on it exactly.
+    stay_wide: { mul: { cutInsideBias: 0.6, crossBias: 1.2 } },
+    cut_inside: { mul: { cutInsideBias: 1.4, crossBias: 0.8, shootBias: 1.08 } },
+  },
+  shooting: { more: { mul: { shootBias: 1.25 } }, less: { mul: { shootBias: 0.75 } } },
+  dribbling: { more: { mul: { dribbleBias: 1.25 } }, less: { mul: { dribbleBias: 0.75 } } },
+  passing: {
+    safe: { mul: { passBias: 1.12 }, add: { riskTaking: -0.15 } },
+    risky: { mul: { assistBias: 1.15, passBias: 0.95 }, add: { riskTaking: 0.15 } },
+  },
+  crossing: { more: { mul: { crossBias: 1.4 } }, less: { mul: { crossBias: 0.6 } } },
+});
+
+/**
+ * PI5: the range each tendency is kept in after an instruction. It is the
+ * widest range any engine reader clamps that tendency to
+ * (getClampedPlayerAiTendency in match-decision / match-pass / match-shot-action,
+ * the getters of match-movement), so clamping here never changes what a reader
+ * gets; it only keeps the stored profile honest.
+ */
+export const PLAYER_INSTRUCTION_TENDENCY_RANGES: Readonly<
+  Partial<Record<TendencyKey, readonly [number, number]>>
+> = deepFreeze({
+  defensiveWorkRate: [0.05, 1.8],
+  stayForwardBias: [0, 1],
+  passBias: [0.45, 1.4],
+  shootBias: [0.65, 1.8],
+  dribbleBias: [0.65, 1.75],
+  riskTaking: [0, 1],
+  offBallRunBias: [0.6, 2],
+  boxInfiltrationBias: [0, 1],
+  comboBias: [0.6, 1.8],
+  assistBias: [0.4, 1.4],
+  cutInsideBias: [0.6, 2],
+  crossBias: [0.6, 2],
+});
+
+/** logic.md 7.8: every other number of tables IT, DS and MM (starting values, tuned when measured). */
+export const PLAYER_INSTRUCTION_BALANCE = deepFreeze({
+  // PI6: the extra work of a tiring instruction fades between these stamina values.
+  effortEmptyStamina: 25,
+  effortFullStamina: 45,
+
+  /** Stamina drain multipliers (18), only in the phase the instruction works in. */
+  staminaDrain: {
+    stay_forward: 0.94,
+    come_back: 1.08,
+    tight: 1.03,
+    man: 1.08,
+    press_more: 1.06,
+    hold_shape: 0.97,
+    stay_back: 0.96,
+    get_forward: 1.05,
+  },
+
+  // Pressing (11.1). The cost is in pitch units, like the Destroyer's (5.10 PB3).
+  pressUnits: 2.4,
+  /** `press_more`: second presser from this much further out than the engine's own radius (15). */
+  secondPressExtraReach: 3,
+
+  // Tackling (16.2 / 25.22): risk taken in the tackle only, and aggression.
+  tackleRisk: 0.25,
+  tackleAggression: 8,
+
+  // Shape shifts (units, attack phase, the players applyAttackingWidth moves).
+  stayBackDrop: 5,
+  getForwardPush: 4,
+  inBehindPush: 3,
+  comeShortDrop: 7,
+  /** `stay_wide`: a winger stands at least this far off the centre line. */
+  stayWideOffCentre: 42,
+  stayWideFullBack: 3,
+  cutInsideInward: 6,
+
+  // Runs into the box at a cross (7.6).
+  intoBoxWeight: 1.6,
+  /** `into_box` is never worth less than the base weight + this (a full back's base is near 0). */
+  intoBoxMinGain: 0.3,
+  edgeBoxWeight: 0.4,
+
+  // DS: `stay_forward` / `come_back`.
+  /** DS2 / DS3: with the ball this close he presses like anyone else. */
+  stayForwardNearBall: 9,
+  /** DS2: further away, his cost as presser / cover / interceptor. */
+  stayForwardFarCost: 8,
+  /** DS1: he leans this share of the way toward the ball's side of the pitch. */
+  stayForwardBallShift: 0.12,
+  /** DS1: never deeper than the halfway line (units from his own goal line). */
+  stayForwardMinDepth: 46,
+  /** DS6: a striker who comes back stands this far ahead of the midfield line. */
+  comeBackStrikerAhead: 6,
+
+  // MM: `man`.
+  /** MM4: goal side of the target at markDistance − markDistanceQuality × Qm. */
+  markDistance: 2.6,
+  markDistanceQuality: 1,
+  /** MM4: a tired marker (PI6) stands up to this much further off. */
+  markFatigueSlack: 1.5,
+  /** MM5: seconds read ahead = markReadAhead × (base + awareness share × awareness). */
+  markReadAhead: 0.55,
+  markReadAheadBase: 0.35,
+  markReadAheadAwareness: 0.65,
+  /** MM7: how deep (units from the marker's own goal line) each line follows its target. */
+  markLeashDepth: { defence: 58, midfield: 78, attack: 90 },
+  /** MM7: a target who left the leash is picked up again only this far inside it. */
+  markLeashHysteresis: 4,
+  /** MM8: chance per decision tick to read the offside line (as 25.27 DA3). */
+  markOffsideReadBase: 0.55,
+  markOffsideReadAwareness: 0.4,
+  /** MM6: the target has the ball: the marker's cost as primary presser drops by this. */
+  markCarrierPressUnits: 6,
+  /** MM9: leaving a target who is elsewhere to press the ball costs this. */
+  markLeaveTargetUnits: 2,
+  /** MM12: the second marker stands this far from the target, on the ball's side. */
+  doubleMarkBallSide: 2.2,
+
+  // `tight`: zonal marking as before, closer.
+  tightTightness: 0.25,
+  tightDistanceQuality: 0.8,
+  /** The cost of being picked as the marker drops by this. */
+  tightMarkerUnits: 1.5,
+});
+
+function neutralTendency(name: TendencyKey): number {
+  // The optional tendencies (combo, assist, cut inside, cross) are neutral at 1.
+  return Number(DEFAULT_PLAYER_AI_PROFILE.tendencies[name] ?? 1);
+}
+
+/**
+ * IT / PI5: the AI profile with the instructions' tendencies, on top of
+ * whatever the player style did (a new object; the input is untouched).
+ * Multipliers first, then additions, then "về 0", then the range of each
+ * changed tendency. Without instructions, or with only instructions that
+ * change no tendency, the same object comes back (PI1). `code` gets a suffix
+ * like the style's (nothing looks a profile up by its code).
+ */
+export function applyInstructionTendencies(
+  profile: PlayerAiProfile,
+  active: ActiveInstructions,
+): PlayerAiProfile {
+  if (!active) return profile;
+  const changes: TendencyChange[] = [];
+  for (const group of Object.keys(PLAYER_INSTRUCTION_TENDENCIES) as PlayerInstructionGroupKey[]) {
+    const option = active[group];
+    const options = PLAYER_INSTRUCTION_TENDENCIES[group];
+    if (typeof option !== "string" || !Object.prototype.hasOwnProperty.call(options, option)) {
+      continue;
+    }
+    const change = options[option];
+    if (change.mul || change.add || change.zero) changes.push(change);
+  }
+  if (!changes.length) return profile;
+
+  const tendencies: PlayerAiTendencies = { ...profile.tendencies };
+  const touched = new Set<TendencyKey>();
+  const read = (name: TendencyKey) => {
+    const value = Number(tendencies[name] ?? neutralTendency(name));
+    return Number.isFinite(value) ? value : neutralTendency(name);
+  };
+  const write = (name: TendencyKey, value: number) => {
+    tendencies[name] = value;
+    touched.add(name);
+  };
+  for (const change of changes) {
+    for (const [key, multiplier] of Object.entries(change.mul ?? {})) {
+      write(key as TendencyKey, read(key as TendencyKey) * Number(multiplier));
+    }
+  }
+  for (const change of changes) {
+    for (const [key, addition] of Object.entries(change.add ?? {})) {
+      write(key as TendencyKey, read(key as TendencyKey) + Number(addition));
+    }
+  }
+  for (const change of changes) {
+    for (const name of change.zero ?? []) write(name, 0);
+  }
+  for (const name of touched) {
+    const range = PLAYER_INSTRUCTION_TENDENCY_RANGES[name];
+    const value = range ? clamp(read(name), range[0], range[1]) : read(name);
+    tendencies[name] = Number(value.toFixed(4));
+  }
+  return {
+    ...profile,
+    code: `${profile.code}+instructions`,
+    tendencies,
+  };
+}
+
+/**
+ * PI6: how much of the extra work he still does, 0–1: stamina ≥ 45 all of it,
+ * ≤ 25 none. A missing stamina counts as fresh.
+ */
+export function getInstructionEffort(stamina: number | null | undefined): number {
+  if (stamina === null || stamina === undefined) return 1;
+  const value = Number(stamina);
+  if (!Number.isFinite(value)) return 1;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return clamp(
+    (value - balance.effortEmptyStamina) / (balance.effortFullStamina - balance.effortEmptyStamina),
+    0,
+    1,
+  );
+}
+
+export type InstructionStaminaContext = {
+  /** His team does not have the ball (the opponent has it, or it is loose). */
+  outOfPossession: boolean;
+  /** MM3: his man-marking order is working now (target on the pitch and inside the leash). */
+  manActive?: boolean;
+  /**
+   * PI6: his stamina. When given, the extra drain of a tiring instruction fades
+   * together with the extra work it pays for. Missing = the table's number.
+   */
+  stamina?: number | null;
+};
+
+/**
+ * IT "Thể lực ×": stamina drain multiplier (1 without instructions). Each
+ * instruction counts only in the phase it works in: `stay_forward`,
+ * `come_back`, `tight`, `man`, `press_more` and `hold_shape` while his team is
+ * out of possession, `stay_back` and `get_forward` while it has the ball.
+ * Several instructions multiply. While his man-marking order is working it
+ * replaces the defensive-support one (MM15), so only `man` is charged then.
+ * Live ball only: the caller does not ask during a dead ball (PI11).
+ */
+export function getInstructionStaminaScale(
+  active: ActiveInstructions,
+  context: InstructionStaminaContext,
+): number {
+  if (!active) return 1;
+  const drain = PLAYER_INSTRUCTION_BALANCE.staminaDrain;
+  const effort = getInstructionEffort(context.stamina);
+  const tiring = (multiplier: number) => 1 + (multiplier - 1) * effort;
+  let scale = 1;
+  if (context.outOfPossession) {
+    const marking = active.marking === "man" && Boolean(context.manActive);
+    if (marking) scale *= tiring(drain.man);
+    if (!marking && active.defensiveSupport === "stay_forward") scale *= drain.stay_forward;
+    if (!marking && active.defensiveSupport === "come_back") scale *= tiring(drain.come_back);
+    if (active.marking === "tight") scale *= tiring(drain.tight);
+    if (active.pressing === "press_more") scale *= tiring(drain.press_more);
+    if (active.pressing === "hold_shape") scale *= drain.hold_shape;
+  } else {
+    if (active.forwardRuns === "stay_back") scale *= drain.stay_back;
+    if (active.forwardRuns === "get_forward") scale *= tiring(drain.get_forward);
+  }
+  return scale;
+}
+
+// ─── Pressing (11.1) ─────────────────────────────────────────────────────────
+
+/**
+ * IT: change of his cost of being picked as the presser, in pitch units
+ * (negative = sent sooner). `press_more` −2.4 × effort (PI6), `hold_shape`
+ * +2.4, otherwise 0.
+ */
+export function getInstructionPressUnits(
+  active: ActiveInstructions,
+  stamina?: number | null,
+): number {
+  if (!active?.pressing) return 0;
+  const units = PLAYER_INSTRUCTION_BALANCE.pressUnits;
+  return active.pressing === "press_more" ? 0 - units * getInstructionEffort(stamina) : units;
+}
+
+/** IT: `hold_shape` is never the second presser. */
+export function canInstructionSecondPress(active: ActiveInstructions): boolean {
+  return active?.pressing !== "hold_shape";
+}
+
+/**
+ * IT: how far from the carrier he may be picked as the second presser.
+ * `reach` is the engine's own radius for him (15 units today; a centre back
+ * is never the second presser) and comes back unchanged without a pressing
+ * instruction. `press_more` adds 3 units × effort on top of it; `hold_shape`
+ * gives 0 (never picked).
+ */
+export function getInstructionSecondPressReach(
+  active: ActiveInstructions,
+  reach: number,
+  stamina?: number | null,
+): number {
+  if (!active?.pressing) return reach;
+  if (active.pressing === "hold_shape") return 0;
+  return reach + PLAYER_INSTRUCTION_BALANCE.secondPressExtraReach * getInstructionEffort(stamina);
+}
+
+// ─── Tackling (16.2 / 25.22) ─────────────────────────────────────────────────
+
+/** IT: added to his riskTaking for the tackle decision only (`hard` +0.25, `careful` −0.25). */
+export function getInstructionTackleRisk(active: ActiveInstructions): number {
+  if (!active?.tackling) return 0;
+  const risk = PLAYER_INSTRUCTION_BALANCE.tackleRisk;
+  return active.tackling === "hard" ? risk : 0 - risk;
+}
+
+/** IT: added to his aggression (`hard` +8, `careful` −8). */
+export function getInstructionAggression(active: ActiveInstructions): number {
+  if (!active?.tackling) return 0;
+  const aggression = PLAYER_INSTRUCTION_BALANCE.tackleAggression;
+  return active.tackling === "hard" ? aggression : 0 - aggression;
+}
+
+// ─── Shape while his team has the ball (7.6) ─────────────────────────────────
+
+/**
+ * IT "đội hình": where a player holding the shape stands while his team has
+ * the ball. Same gating as the attacking width and the player style (runs,
+ * receivers, box runners and set pieces are left alone) and the same notion
+ * of the build-up phase as applyPlayerStyleShape. `role` is the lineup role
+ * (any position code). Home attacks toward y = 0, away toward y = 100.
+ *
+ * - `stay_back` 5 units toward his own goal, `get_forward` 4 units up (× effort,
+ *   PI6): once the ball is past the build-up depth ("đã qua 1/3 sân nhà").
+ * - `in_behind` 3 units up, `come_short` 7 units back: outside the build-up.
+ * - `stay_wide`: a winger at least 42 units off the centre line, a full back
+ *   3 units wider. `cut_inside`: 6 units in, never inside the half space
+ *   (14 units off the centre line).
+ *
+ * The same `target` object comes back when nothing moves.
+ */
+export function applyInstructionShape(input: {
+  active: ActiveInstructions;
+  target: InstructionPoint;
+  role: string;
+  side: "home" | "away";
+  ball: InstructionPoint;
+  /** PI6; missing = fresh. */
+  stamina?: number | null;
+}): InstructionPoint {
+  const { active, target, ball } = input;
+  if (!active || (!active.forwardRuns && !active.runType && !active.width)) return target;
+  const role = toMatchRole(input.role);
+  if (role === "GK") return target;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  const forward = input.side === "home" ? -1 : 1;
+  const ballDepth = Math.abs(ball.y - PITCH.ownGoalLineY[input.side]);
+  const buildUp = ballDepth <= PLAYER_STYLE_BALANCE.buildUpDepth;
+
+  // Along the pitch: + = toward the opposing goal.
+  let push = 0;
+  if (!buildUp) {
+    if (active.forwardRuns === "stay_back") push -= balance.stayBackDrop;
+    if (active.forwardRuns === "get_forward") {
+      push += balance.getForwardPush * getInstructionEffort(input.stamina);
+    }
+    if (active.runType === "in_behind") push += balance.inBehindPush;
+    if (active.runType === "come_short") push -= balance.comeShortDrop;
+  }
+  const y = push ? clamp(target.y + forward * push, 3, 97) : target.y;
+
+  // Across the pitch.
+  let x = target.x;
+  if (active.width) {
+    const margin = PLAYER_STYLE_BALANCE.touchlineMargin;
+    const offCentre = target.x - 50;
+    const side = Math.sign(offCentre) || (input.side === "home" ? 1 : -1);
+    const distance = Math.abs(offCentre);
+    let wanted = distance;
+    if (active.width === "stay_wide") {
+      if (role === "W") wanted = Math.max(distance, balance.stayWideOffCentre);
+      else if (role === "FB") wanted = distance + balance.stayWideFullBack;
+    } else {
+      wanted = Math.max(
+        Math.min(distance, PLAYER_STYLE_BALANCE.halfSpaceOffCentre),
+        distance - balance.cutInsideInward,
+      );
+    }
+    if (wanted !== distance) x = clamp(50 + side * wanted, margin, 100 - margin);
+  }
+  return x === target.x && y === target.y ? target : { x, y };
+}
+
+// ─── Runs into the box at a cross (7.6) ──────────────────────────────────────
+
+/**
+ * IT: his weight of being one of the box runners at a cross, from the weight
+ * his role has today (`baseWeight`: ST 1, CAM 0.8, W 0.75, CM 0.35, CDM 0.12,
+ * a full back 0.08). `into_box`: × 1.6 and never less than the base + 0.3, so
+ * a full back or a holding midfielder becomes a real candidate; `edge`: × 0.4.
+ * Without a box-run instruction the same number comes back (PI1).
+ */
+export function getInstructionBoxWeight(active: ActiveInstructions, baseWeight: number): number {
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  if (active?.boxRuns === "into_box") {
+    return Math.max(baseWeight * balance.intoBoxWeight, baseWeight + balance.intoBoxMinGain);
+  }
+  if (active?.boxRuns === "edge") return baseWeight * balance.edgeBoxWeight;
+  return baseWeight;
+}
+
+/** IT: `edge`, when he is picked all the same, takes the edge-of-the-box spot first. */
+export function prefersBoxEdge(active: ActiveInstructions): boolean {
+  return active?.boxRuns === "edge";
+}
+
+// ─── DS: defensive support ───────────────────────────────────────────────────
+
+/**
+ * DS2 / DS3: `stay_forward` still presses a ball within 9 units like anyone
+ * else; further away his cost as presser, cover or interceptor rises by 8
+ * units, so it is nearly always someone else. Not while his man-marking order
+ * is working (MM15).
+ */
+export function getStayForwardPressUnits(
+  active: ActiveInstructions,
+  ballDistance: number,
+  manActive = false,
+): number {
+  if (active?.defensiveSupport !== "stay_forward" || manActive) return 0;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return ballDistance <= balance.stayForwardNearBall ? 0 : balance.stayForwardFarCost;
+}
+
+/**
+ * DS8: `come_back` when tired: the spot between his normal one and the
+ * dropped one, by effort (PI6). Fresh = the dropped spot, empty = the normal one.
+ */
+export function blendComeBackSpot(
+  normal: InstructionPoint,
+  dropped: InstructionPoint,
+  stamina: number | null | undefined,
+): InstructionPoint {
+  const effort = getInstructionEffort(stamina);
+  if (effort <= 0) return normal;
+  if (effort >= 1) return dropped;
+  return {
+    x: normal.x + (dropped.x - normal.x) * effort,
+    y: normal.y + (dropped.y - normal.y) * effort,
+  };
+}
+
+// ─── MM: man marking, and `tight` ────────────────────────────────────────────
+
+/**
+ * MM4: Qm, 0–1: Q of the marking stat the defensive AI already has
+ * (DefensiveAttributes.marking: tackle 0.42 + defence awareness 0.30 +
+ * balance 0.16 + work rate 0.12), on the scale of the styles (55 → 0, 95 → 1).
+ */
+export function getMarkingQuality(marking: number | null | undefined): number {
+  return playerStyleQuality(marking ?? undefined);
+}
+
+/**
+ * MM4: how far goal side of his target a man-marker stands (units):
+ * 2.6 − 1.0 × Qm, so 1.6 for the best and 2.6 for a poor one; a tired marker
+ * (PI6) stands up to 1.5 further off.
+ */
+export function getManMarkDistance(quality: number, stamina?: number | null): number {
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return (
+    balance.markDistance -
+    balance.markDistanceQuality * clamp(quality, 0, 1) +
+    balance.markFatigueSlack * (1 - getInstructionEffort(stamina))
+  );
+}
+
+/**
+ * `tight`: the zonal mark distance made closer by 0.8 × Qm × effort
+ * (`distance` is the engine's own: 2.6, or the counter-attack one).
+ */
+export function getTightMarkDistance(
+  distance: number,
+  quality: number,
+  stamina?: number | null,
+): number {
+  return (
+    distance -
+    PLAYER_INSTRUCTION_BALANCE.tightDistanceQuality *
+      clamp(quality, 0, 1) *
+      getInstructionEffort(stamina)
+  );
+}
+
+/** `tight`: the marking job's tightness (0–1) raised by 0.25 × effort. */
+export function getTightMarkTightness(tightness: number, stamina?: number | null): number {
+  const extra = PLAYER_INSTRUCTION_BALANCE.tightTightness * getInstructionEffort(stamina);
+  return extra ? Math.min(1, tightness + extra) : tightness;
+}
+
+/**
+ * MM5: how many seconds ahead the marker reads his target's run:
+ * 0.55 × (0.35 + 0.65 × awareness), awareness 0–1. A poor reader is always a
+ * beat late when the target turns.
+ */
+export function getMarkReadAheadSeconds(awareness: number): number {
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return (
+    balance.markReadAhead *
+    (balance.markReadAheadBase + balance.markReadAheadAwareness * clamp(awareness, 0, 1))
+  );
+}
+
+/** Depth of a point from the goal line `side` defends (units, 0–92). */
+export function getDepthFromOwnGoal(point: InstructionPoint, side: "home" | "away"): number {
+  return Math.abs(point.y - PITCH.ownGoalLineY[side]);
+}
+
+/**
+ * MM7: how deep the marker follows his target, measured from the marker's own
+ * goal line: CB / FB 58, CDM / CM / CAM 78, W / ST 90. A goalkeeper follows
+ * nobody (0).
+ */
+export function getMarkLeashDepth(role: string): number {
+  const leash = PLAYER_INSTRUCTION_BALANCE.markLeashDepth;
+  switch (toMatchRole(role)) {
+    case "GK":
+      return 0;
+    case "CB":
+    case "FB":
+      return leash.defence;
+    case "W":
+    case "ST":
+      return leash.attack;
+    default:
+      return leash.midfield;
+  }
+}
+
+/**
+ * MM7: whether the target is inside the marker's leash. A target followed
+ * last frame stays followed up to the leash depth; one who left it is picked
+ * up again only 4 units inside it, so the order does not flicker at the edge.
+ */
+export function isMarkTargetInLeash(input: {
+  /** getDepthFromOwnGoal(target, marker's side). */
+  targetDepth: number;
+  /** The marker's lineup role. */
+  role: string;
+  /** The order was working last frame. */
+  wasActive: boolean;
+}): boolean {
+  const leash = getMarkLeashDepth(input.role);
+  if (leash <= 0) return false;
+  const limit = input.wasActive ? leash : leash - PLAYER_INSTRUCTION_BALANCE.markLeashHysteresis;
+  return input.targetDepth <= limit;
+}
+
+/**
+ * MM8: chance per decision tick that the marker reads the offside line when
+ * his target stands beyond it: 0.55 + 0.40 × awareness (0–1). A wrong read
+ * follows the target and plays him onside.
+ */
+export function getMarkOffsideReadChance(awareness: number): number {
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return clamp(
+    balance.markOffsideReadBase + balance.markOffsideReadAwareness * clamp(awareness, 0, 1),
+    0,
+    1,
+  );
+}

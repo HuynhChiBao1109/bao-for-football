@@ -1191,9 +1191,9 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 
 - ✅ Bước 0: đo baseline (logic.md 28.1). Dẫn bóng + chọc khe chiếm 72 % số lần vào 1/3 cuối, 46 % không qua tiền vệ nào; hậu vệ có bóng chỉ 28–35 % số khung có phương án ngắn cho tiền vệ; CM 8,1 đường chuyền / người, DM 8,4.
 - ✅ Bước 1: `match-midfield-routes.util.ts` (`classifyMidfieldRoute` T1–T8, `countBypassedOpponents`, `getOpponentMidfieldLineY`, `crossesMidfieldLine`) + `test/match-midfield-funnel.test.js`; chưa nơi nào gọi nên batch 200 trận giữ nguyên 200 / 200 hash; `tsc` sạch, 459 test engine qua.
-- ⬜ Bước 2a: MF6 (tìm tiền vệ rảnh trước, cả CAM giữa hai tuyến).
-- ⬜ Bước 2b: MF7 (xuyên tuyến thật, nới cổng chuyền thẳng cho đường chuyền sệt vào chân).
-- ⬜ Bước 2c: MF8 + MF9 (đổi cánh khi cánh bóng đông, phối hợp biên).
+- ✅ Bước 2a: MF6 (tìm tiền vệ rảnh trước, cả CAM giữa hai tuyến): `evaluateMidfieldFeed`, `getOpenBodyValue` trong file mới, gọi từ `scoreTeamRules`. Probe 30 trận: CM 8,1 → 8,9 đường chuyền / người (vượt DM 8,2), CM chiếm 25,4 → 27,4 % đường chuyền lên, FB chuyền lên cho tiền vệ 36 → 40 %. Batch 200 trận: bàn 2,60 → 2,60, sút 11,25 → 11,27, chuyền thành công 0,825 → 0,828, cắt bóng 23,1 → 23,2. Test `match-restart` "T1 in a match": một trung vệ đứng đúng đội hình cách điểm ném 21,8 đv (bán kính đo 22) làm phép đếm "≤ 4 người" hỏng ở 1 / 21 quả ném; đổi thành "không quá 5, và quá 4 là ngoại lệ (< 5 % số khung)".
+- ✅ Bước 2b: MF7 (xuyên tuyến thật, nới cổng chuyền thẳng cho đường chuyền sệt vào chân): `evaluateLinePass` (điểm theo số đối thủ bị vượt và tuyến tiền vệ đối phương), `isFeetPassToFreeMan` trong `createPassOption` (phạt chuyền thẳng × 0,35, không loại). `lineBreakValue` cũ giữ nguyên (nó còn mở ngoại lệ "đường chuyền nguy hiểm"). Batch 200 trận so với baseline: bàn 2,60 → 2,73, sút 11,25 → 11,20, chuyền thành công 0,825 → 0,834, cắt bóng 23,1 → 22,8, hoà 28,5 → 23 %; 463 test engine qua.
+- ✅ Bước 2c: MF8 + MF9 (đổi cánh khi cánh bóng đông, phối hợp biên): `isBallSideCrowded`, `evaluateCrowdSwitch`, `evaluateWideRun`; `evaluateBuildUpPass` nhận `isCrowdSwitch` (U8 × 0,3). Probe 30 trận: tiền vệ đổi cánh 2,9 → 4,3 / trận. Batch 200 trận so với baseline: bàn 2,60 → 2,81, sút 11,25 → 11,48, chuyền thành công 0,825 → 0,833, cắt bóng 23,1 → 22,0, hoà 28,5 → 26,5 %.
 - ⬜ Bước 3: MF1–MF3 (xin bóng, so le theo tuyến đối phương, góc nhận).
 - ⬜ Bước 4: MF10 + MF13 (rút tuyến có trọng số, CM là trạm phân phối).
 - ⬜ Bước 5: MF11 + MF12 (người thứ ba, xoay bóng có mục đích); MF5 tuỳ chọn.
@@ -1202,6 +1202,42 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Test: `node --test test/match-midfield-funnel.test.js`.
 
 ---
+
+## Phase 39 – Áo đấu và số áo cầu thủ (2026-12-22)
+
+> Yêu cầu: "thêm chức năng áo đấu và số áo cầu thủ". Đặc tả: logic.md 6.6 (KT1–KT9, SN1–SN8, UI1–UI5). Không đụng thư mục `apps/server/src/modules/match` và không thêm gì vào khung mô phỏng: áo và số áo đi qua một lần gọi riêng mỗi trận, client ghép theo id cầu thủ.
+
+- ✅ Luật thuần, không phụ thuộc DB: `team/team-kit.util.ts` (5 kiểu áo, bảng 16 màu, 7 màu thủ môn, áo mặc định theo logo cho 12 logo khởi đầu và 6 CLB seed, 24 bộ dự phòng chọn theo hash tên đội, ΔE CIE76, độ tương phản WCAG, `validateTeamKits`, `resolveMatchKits`, `getGoalkeeperKit`); `player/shirt-number.util.ts` (số ưa thích theo vị trí, số trống kế tiếp, `resolveShirtNumbers`, `planShirtNumberChange`, `numberMatchLineup`); `team/match-appearance.util.ts` (`buildMatchAppearance`).
+- ✅ Dữ liệu: `teams.kits` (JSON, NULL được), `user_players.shirt_number` (TINYINT UNSIGNED, NULL được), chỉ mục duy nhất `UQ_user_players_shirt_number (shirt_number, user_id)`. Migration `1788441600000-AddTeamKitsAndShirtNumbers` chỉ thêm cột, thêm chỉ mục và điền giá trị cho cột mới; `down` gỡ đúng ba thứ đó. Entity và migration vào cùng một lần.
+- ✅ Đã chạy migration trên `fifam_dev` (sao lưu trước ở `db-backup-before-kits.json`, phép điền áo và số chạy thử trên bản sao lưu JSON, không chạm DB, trước khi chạy thật). Kết quả: `teams` 27 → 27, `user_players` 147 → 147, `team_formations` 44 → 44, `generated_teams` 16 → 16, `migrations` 14 → 15; đội chưa có áo 0 / 27; cầu thủ chưa có số 0 / 147 (số nằm trong 1–66); cặp (chủ, số) trùng 0; chỉ mục khoá ngoại trên `user_id` còn nguyên; không ô dữ liệu cũ nào đổi.
+- ✅ API áo đấu (`team` module): `GET /api/v1/teams/:teamId/kit`, `PUT /api/v1/teams/:teamId/kit` (chỉ chủ đội; sai thì 400 kèm lý do tiếng Việt), `GET /api/v1/teams/matches/:matchId/appearance` (áo hai đội, áo hai thủ môn, số áo hai đội; đọc dòng `matches` bằng SQL thuần nên không import gì từ thư mục match). Đội mới (`createStarterTeam`, `createByClub`, đối thủ sinh tự động trong `campain.respository.ts`) được ghi áo mặc định lúc tạo.
+- ✅ API số áo (`player` module): `GET /api/v1/players` trả thêm `shirtNumber` (thiếu số thì điền và lưu ngay trong lần gọi đó; lưu lỗi thì vẫn trả số tính trong bộ nhớ); `PATCH /api/v1/players/:userPlayerId/shirt-number` body `{ number }` trả `{ userPlayerId, shirtNumber, swappedWith }` (số đã có chủ thì hai người đổi số cho nhau trong một transaction có khoá dòng; 400 khi số sai, 404 khi không phải cầu thủ của mình).
+- ✅ Tự gán số khi cầu thủ gia nhập: `player/shirt-number.subscriber.ts` (`afterInsert` của `user_players`, xếp hàng theo chủ, thử lại tối đa 3 lần khi trùng chỉ mục, lỗi khác chỉ ghi log để việc nhận cầu thủ không bao giờ hỏng vì số áo). Đội khởi đầu được đánh số lại một lần sau khi tạo để 11 người đá chính mặc 1–11 (`numberStarterSquad`).
+- ✅ Mobile, áo đấu: `src/lib/kit.ts` (bản client của luật, chỉ để xem trước và báo lỗi sớm; server vẫn là nơi quyết định), `src/hooks/useKit.ts`, `src/components/KitShirt.tsx` (react-native-svg, không thêm thư viện), màn `/kit` (`src/features/club/KitScreen.tsx`, route `src/app/(game)/kit.tsx`), dòng "Áo đấu" ở Sảnh.
+- ✅ Mobile, số áo: `src/features/players/ShirtNumberSheet.tsx` (lưới 1–99, nút ghi "Nhận số x" hoặc "Đổi số với <tên>", sau khi lưu báo rõ ai mặc số nào), dòng "Số áo" trong hồ sơ cầu thủ, `src/components/ShirtNumber.tsx` (`NumberedName`) ở danh sách cầu thủ, bảng xếp đội hình và màn trước trận.
+- ✅ Mobile, trận đấu: `useMatchAppearance(matchId)` hỏi một lần mỗi trận; `PlayerToken` vẽ màu áo, hoa văn và số áo, thủ môn mặc áo thủ môn; `Scoreboard` thêm áo nhỏ cạnh tên hai đội; khi chưa có dữ liệu thì vẽ như cũ (cyan / ink, số từ khung trận).
+- ✅ `apps/mobile/AGENTS.md`: thêm route `/kit` và ngoại lệ về màu (màu áo là dữ liệu đội, chỉ tô lên hình áo).
+
+Test:
+
+- `node --test test/kit-shirt-number.test.js`: 32 / 32 đạt (KT1–KT9, SN1–SN7, `TeamService` và `PlayerService` với kho giả, subscriber với manager giả, bản client `apps/mobile/src/lib/kit.ts` khớp màu, ngưỡng và thông báo của server).
+- Bộ test cũ chạy lại: `team-name` 17 / 17, `player-style` 13 / 13, `match-squad-identity` 8 / 8, `game-modes` 31 / 31, `shop` 12 / 12, `special-only-skills` 4 / 4.
+- `npx tsc --noEmit -p tsconfig.json` ở `apps/server`: 0 lỗi. `npx tsc --noEmit` ở `apps/mobile`: 0 lỗi. `npx expo lint` ở `apps/mobile`: 0 lỗi, 0 cảnh báo.
+- Kiểm tra trên DB thật bằng script (phần ghi nằm trong một transaction luôn huỷ): 19 trận đã lưu, trận nào cũng đủ số cho mọi cầu thủ ra sân, số không trùng trong một đội, áo hai đội không trùng màu; đổi số, nhận số trống, 404 với cầu thủ của người khác, chỉ mục từ chối số trùng, điền số thiếu, subscriber khi lưu một và nhiều cầu thủ đều đúng; sau khi huỷ, `user_players` giống hệt trước đó.
+- Route đã đăng ký: gọi không kèm token tới `GET /teams/7/kit`, `GET /teams/matches/20/appearance`, `PATCH /players/1/shirt-number` đều trả 401 (trước khi có code là 404).
+
+Chưa kiểm tra:
+
+- Chưa chạy app trên máy thật / giả lập (không được bật Metro): hình áo, hoa văn trên cầu thủ trong trận, màn `/kit` và bảng chọn số mới chỉ qua tsc, lint và một bản dựng tĩnh bằng HTML.
+- Chưa gọi các API mới kèm token qua HTTP (backend cổng 3002 đã tắt lúc kiểm tra); luồng service đã chạy trên DB thật như trên.
+
+Còn để ngỏ:
+
+- Đưa `appearance` vào thẳng chi tiết trận (`GET /matches/:id`) để bớt một lần gọi: cần một dòng trong `match.controller.getById`, làm khi thư mục match rảnh.
+- Cầu thủ đá chính nhưng trái vị trí lấy số trống nhỏ nhất (ví dụ thẻ CAM đá ô CM có thể nhận số 7 thay vì 10); có thể thử số ưa thích của chính thẻ trước.
+- Huy hiệu số áo trên sơ đồ đội hình (`LineupPitch`) chưa thêm; số hiện ở danh sách bên dưới và thanh ô đang chọn.
+- Ngưỡng đang dùng: trùng màu ΔE < 40, hoa văn cần hai màu cách nhau ≥ 15, số áo cần tương phản ≥ 3. Server nhận mọi màu `#RRGGBB`, mobile chỉ đưa 16 màu.
+- Đội có hơn 99 cầu thủ: người thứ 100 trở đi không có số (hiện "–").
 
 ## Phase 40 – Chỉ đạo cá nhân: kèm 1 đối 1, tiền đạo ở lại phía trên và 10 nhóm khác (2026-12-22)
 
@@ -1212,7 +1248,7 @@ Nguyên tắc làm: không chỉ đạo thì hash trận không đổi (PI1); m�
 | Bước | Việc | Tệp chính | Trạng thái |
 |---|---|---|---|
 | 40.0 | Đặc tả: 12 nhóm chỉ đạo, bảng vị trí áp dụng, hiệu ứng và giá phải trả, các case của "ở lại phía trên" (DS1–DS8) và "kèm 1 đối 1" (MM1–MM16), API, giao diện, cách đo | logic.md 7.8 | ✅ |
-| 40.1 | Danh mục, chuẩn hoá, kiểm tra PI10, đổi mục tiêu kèm MM1 (hàm thuần + test) | `team/player-instructions.ts`, `test/player-instructions.test.js` | ⬜ |
+| 40.1 | Danh mục, chuẩn hoá, kiểm tra PI10, đổi mục tiêu kèm MM1, và các hàm thuần engine sẽ gọi (bảng IT, DS, MM). `node --test test/player-instructions.test.js`: 70 / 70; server `tsc`: 0 lỗi; chưa có gì nối vào engine | `team/player-instructions.ts`, `match/match-player-instruction.util.ts`, `test/player-instructions.test.js` | ✅ |
 | 40.2 | Lưu và API: cột `teams.player_instructions` (migration thêm cột, chạy sau khi sao lưu), `GET / POST /api/v1/tactics`, đưa chỉ đạo vào đội hình trận, `GET /api/v1/matches/:id` | `team.entity.ts`, `team.service.ts`, `team.repository.ts`, `match.service.ts`, `match-lineup.util.ts`, `match-types.ts` | ⬜ |
 | 40.3 | Engine lớp A – xu hướng: bảng IT vào hồ sơ AI (`aiProfileBase`), trọng số áp sát, độ liều khi tắc, hao thể lực, dời đội hình khi có bóng, trọng số vào vòng cấm. `sim:batch --instructions`. Đo IM1 + A/B từng lựa chọn | `match-player-instruction.util.ts` (mới), `match-projection.util.ts`, `match-decision.util.ts`, `match-duel.util.ts`, `match-tactics-shape.util.ts`, `simulation-lab/` | ⬜ |
 | 40.4 | Engine lớp B – hỗ trợ phòng ngự: `stay_forward` (DS1–DS5), `come_back` (DS6–DS8) trong AI phòng ngự. Đo A/B | `match-defensive-ai.util.ts` | ⬜ |
@@ -1223,6 +1259,43 @@ Nguyên tắc làm: không chỉ đạo thì hash trận không đổi (PI1); m�
 | 40.9 | Giai đoạn 2 (sau đợt này): `keeper`, `duties`, chỉ đạo của đối thủ sinh tự động, chỉ đạo với cầu thủ đối phương cho cả đội, `roam` | – | ⬜ |
 
 Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 nối tiếp (cùng đụng engine, mỗi lúc chỉ một tiến trình đo). 40.7 làm song song từ khi 40.2 chốt hợp đồng API. Phần engine bắt đầu sau khi Phase 38 (phễu tuyến giữa) ghi baseline mới và Phase 36 (người dùng yêu cầu làm trước) đã vào repo, để các thay đổi không đo lẫn vào nhau.
+
+## Phase 41 – Tên tiếng Anh cho mọi nhân vật và đội bóng (2026-12-22)
+
+> Yêu cầu: "chuyển tất cả nhân vật, đội bóng thành tiếng anh". Đặc tả: logic.md 29.1 (EN1–EN12).
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 41.1 | Bảng đối chiếu tên cũ → mới: nhân vật, 50 đội, ngôi sao đối thủ, địa danh hư cấu | `story/names.md` | ⬜ |
+| 41.2 | Áp vào truyện tiếng Việt, hồ sơ cốt truyện, chương mẫu, danh sách `names` của ảnh truyện | `story/story.md`, `story/bible.md`, `story/story.sample.md`, `story/art/manifest.json` | ⬜ |
+| 41.3 | Du đấu: tên thành phố và bộ sinh tên cầu thủ không dấu | `campain/tour.config.ts` | ⬜ |
+| 41.4 | Đội khởi đầu, phần mở đầu, nhãn huy hiệu còn tên tiếng Việt | `team/starter-squad.config.ts`, `apps/mobile/src/onboarding/` | ⬜ |
+| 41.5 | Test: truyện đọc không lỗi, luật tên đội, khoá chương / màn không đổi; không còn tên riêng có dấu tiếng Việt trong dữ liệu | `apps/server/test/` | ⬜ |
+
+## Phase 42 – Màn Cài đặt và hai ngôn ngữ trên app (2026-12-22)
+
+> Yêu cầu: "Trên UI thêm setting và ở setting có chỉnh mode tiếng việt, english (sau này sẽ có update thêm ở setting)". Đặc tả: logic.md 29.2 (LG1–LG3, LG5, LG7), 29.3 (SE1–SE3).
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 42.1 | Hạ tầng: từ điển theo tính năng, `t()`, lưu ngôn ngữ, ngôn ngữ mặc định theo máy, định dạng số, header `Accept-Language`, bảng thuật ngữ | `apps/mobile/src/i18n/`, `lib/apiClient.ts`, `app/_layout.tsx` | ⬜ |
+| 42.2 | Màn Cài đặt dựng từ danh sách mục; bánh răng ở Sảnh; nút đổi ngôn ngữ ở màn đăng nhập | `app/(game)/settings.tsx`, `features/settings/`, `features/hub/HubScreen.tsx`, `features/auth/LoginScreen.tsx` | ⬜ |
+| 42.3 | Chuyển mọi chuỗi của app vào từ điển, chia theo thư mục: `ui` + `components`, `features/hub` + `auth` + `onboarding`, `features/squad` + `players` + `club`, `features/market` + `modes`, `match` + `tutorial` + `onboarding` (kịch bản) | toàn bộ `apps/mobile/src` | ⬜ |
+| 42.4 | Test hai ngôn ngữ cùng bộ khoá; script quét chuỗi tiếng Việt còn viết thẳng; `npx expo lint`, `npx tsc --noEmit` | `apps/mobile` | ⬜ |
+
+Thứ tự: 42.1 và 42.2 chỉ thêm tệp mới và sửa nhỏ, làm ngay. 42.3 sửa gần như mọi màn hình nên chỉ bắt đầu khi phần mobile của Phase 39 (áo đấu, số áo) đã xong; giao diện của Phase 40 (chỉ đạo cá nhân) và Phase 36 (mobile) viết sau đó, dùng từ điển ngay từ đầu.
+
+## Phase 43 – Chữ từ server theo ngôn ngữ và truyện tiếng Anh (2026-12-22)
+
+> Đặc tả: logic.md 29.2 (LG4, LG6). Người dùng chốt: "Dịch luôn cả truyện".
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 43.1 | Server đọc ngôn ngữ từ `Accept-Language` (request và socket); kiểm kê mọi chữ server trả cho người chơi | `apps/server/src/common/`, các module | ⬜ |
+| 43.2 | Dịch các chữ đó: lỗi hiện cho người chơi, nhãn mục tiêu / phần thưởng, tên và mô tả do server sinh | `apps/server/src/modules/*` | ⬜ |
+| 43.3 | Truyện hai bản: parser nhận tiêu đề tiếng Anh, ghép bản Anh vào thiết lập trận của bản Việt, màn thiếu bản Anh thì dùng bản Việt; từ khoá ảnh nền tiếng Anh | `campain/story.parser.ts`, `story.catalogue.ts`, `story.paths.ts`, `story/art/manifest.json` | ⬜ |
+| 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | ⬜ |
+| 43.5 | Test: mọi màn của bản Việt có bản Anh; cùng số bước hội thoại hoặc lệch có chủ ý; API trả đúng bản theo header | `apps/server/test/` | ⬜ |
 
 ## 8. Lộ trình đề xuất
 

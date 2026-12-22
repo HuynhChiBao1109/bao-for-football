@@ -8,6 +8,7 @@ import { CampainEntity } from "src/modules/campain/entities/campain.entity";
 import { CampainMatchEntity } from "src/modules/campain/entities/campain-match.entity";
 import type { CoachPlayStyle, TeamMentality, TeamPlayStyle } from "../team-tactics";
 import type { TeamKits } from "../team-kit.util";
+import type { TeamPlayerInstructions } from "../player-instructions";
 
 @Entity("teams")
 export class TeamEntity extends AbstractEntity {
@@ -73,6 +74,13 @@ export class TeamEntity extends AbstractEntity {
   /** logic.md 6.6 KT2: home and away kit; NULL = never saved (default kits, KT3). Migration 1788441600000. */
   @Column({ name: "kits", type: "json", nullable: true })
   kits!: TeamKits | null;
+
+  /**
+   * logic.md 7.8 PI8: the coach's instructions per player, keyed by userPlayerId;
+   * NULL = none (everyone plays as before). Migration 1788528000000.
+   */
+  @Column({ name: "player_instructions", type: "json", nullable: true })
+  playerInstructions!: TeamPlayerInstructions | null;
 
   @Column({ name: "rank_point", type: "int", default: 0 })
   rankPoint: number;

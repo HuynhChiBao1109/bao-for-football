@@ -33,9 +33,16 @@ import {
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
 import {
+  countBypassedOpponents,
+  crossesMidfieldLine,
+  evaluateCrowdSwitch,
+  evaluateLinePass,
   evaluateMidfieldFeed,
+  evaluateWideRun,
   getOpenBodyValue,
   getOpponentMidfieldLineY,
+  isBallSideCrowded,
+  isFeetPassToFreeMan,
   MIDFIELD_FUNNEL_BALANCE,
 } from "./match-midfield-routes.util";
 import {
@@ -1061,11 +1068,11 @@ export function scoreAttackingOptions(
   options: AttackingOption[],
 ): AttackingOption[] {
   const outlets = collectShortOutlets(situation, options);
-  // logic.md 28 MF6: where the opponents' midfield line stands (null in the final third).
-  const midfieldLineY =
-    situation.possessionZone === "finish" ? null : getOpponentMidfieldLineY(situation.opponents);
+  // logic.md 28 MF6–MF8: the opponents' midfield line and their outfield
+  // players, read once for every option (nothing in the final third).
+  const funnel = createMidfieldFunnelView(situation);
   const scored = options.map((option) => {
-    const buildUpRules = scoreTeamRules(situation, option, outlets, midfieldLineY);
+    const buildUpRules = scoreTeamRules(situation, option, outlets, funnel);
     // logic.md 7.7 PS7: the coach's style adds its points on top (none without a style).
     const styleRules = scorePlayStyleRules(situation, option);
     const teamRules = styleRules.codes.length
@@ -1171,6 +1178,25 @@ export function scoreAttackingOptions(
 }
 
 type ShortOutlet = { receiverId: number; completion: number; isMidfielder: boolean };
+/** logic.md 28: what the funnel rules read of the opponents (empty in the final third). */
+type MidfieldFunnelView = {
+  midfieldLineY: number | null;
+  opponents: AttackingPoint[];
+  isBallSideCrowded: boolean;
+};
+
+function createMidfieldFunnelView(situation: AttackingSituation): MidfieldFunnelView {
+  if (situation.possessionZone === "finish")
+    return { midfieldLineY: null, opponents: [], isBallSideCrowded: false };
+  const opponents = situation.opponents
+    .filter((opponent) => toMatchRole(opponent.role) !== "GK")
+    .map((opponent) => opponent.position);
+  return {
+    midfieldLineY: getOpponentMidfieldLineY(situation.opponents),
+    opponents,
+    isBallSideCrowded: isBallSideCrowded(situation.ball, opponents),
+  };
+}
 
 /** Short passes that are on: what a long ball or a pass back is compared with. */
 function collectShortOutlets(
@@ -1202,7 +1228,7 @@ function scoreTeamRules(
   situation: AttackingSituation,
   option: AttackingOption,
   outlets: ShortOutlet[],
-  midfieldLineY: number | null,
+  funnel: MidfieldFunnelView,
 ): { adjustment: number; codes: string[] } {
   const none = { adjustment: 0, codes: [] as string[] };
   const carrier = situation.carrier;
@@ -1263,12 +1289,74 @@ function scoreTeamRules(
     completion,
     receiverGap: pass.receiverGap ?? 99,
     receiverBetweenLines:
-      midfieldLineY !== null &&
-      (option.target.y - midfieldLineY) * situation.direction >
+      funnel.midfieldLineY !== null &&
+      (option.target.y - funnel.midfieldLineY) * situation.direction >
         MIDFIELD_FUNNEL_BALANCE.lineCrossMarginUnits,
     openBody: getOpenBodyValue(carrier.position, option.target, situation.direction),
     passerVision: carrier.stats.vision,
   });
+  // logic.md 28 MF7: a ground pass to feet is worth the opponents it takes out.
+  const linePass =
+    situation.possessionZone === "finish" ||
+    forwardMeters < MIDFIELD_FUNNEL_BALANCE.linePassMinForwardMeters
+      ? null
+      : evaluateLinePass({
+          zone: situation.possessionZone,
+          passStyle: option.passStyle ?? "short",
+          isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
+          passMeters,
+          forwardMeters,
+          completion,
+          receiverGap: pass.receiverGap ?? 99,
+          bypassedOpponents: countBypassedOpponents({
+            from: carrier.position,
+            to: option.target,
+            direction: situation.direction,
+            opponents: funnel.opponents,
+          }),
+          crossesMidfieldLine: crossesMidfieldLine({
+            from: carrier.position,
+            to: option.target,
+            direction: situation.direction,
+            lineY: funnel.midfieldLineY,
+          }),
+          passerVision: carrier.stats.vision,
+        });
+  // logic.md 28 MF8: the ball side is crowded: the switch to the free far side.
+  // (The Overload style has its own switch rule, OV2.)
+  const crowdSwitch =
+    funnel.isBallSideCrowded &&
+    option.passStyle === "switch" &&
+    situation.tactics.playStyle !== "overload"
+      ? evaluateCrowdSwitch({
+          zone: situation.possessionZone,
+          isBallSideCrowded: true,
+          isSwitch: true,
+          lateralUnits: Math.abs(option.target.x - carrier.position.x),
+          receiverRole: toMatchRole(receiver.role),
+          receiverGap: pass.receiverGap ?? 99,
+          completion,
+          passerLoftedPass: carrier.stats.loftedPass,
+        })
+      : null;
+  // logic.md 28 MF9: a midfielder plays the wide man on the ball side into his run.
+  const wideRun =
+    situation.possessionZone === "progress" && passMeters <= MIDFIELD_FUNNEL_BALANCE.wideRunMeters
+      ? evaluateWideRun({
+          zone: situation.possessionZone,
+          carrierRole,
+          receiverRole: toMatchRole(receiver.role),
+          isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
+          passMeters,
+          forwardMeters,
+          isBallSideFlank:
+            Math.abs(option.target.x - 50) > MIDFIELD_FUNNEL_BALANCE.centralLaneHalfWidth &&
+            (option.target.x - 50) * (situation.ball.x - 50) >= 0,
+          receiverForwardSpeed: receiver.velocity.y * situation.direction,
+          completion,
+          passerLowPass: carrier.stats.lowPass,
+        })
+      : null;
   const verdict = evaluateBuildUpPass({
     zone: situation.possessionZone,
     carrierRole,
@@ -1276,6 +1364,7 @@ function scoreTeamRules(
     receiverDuty: pass.receiverDuty ?? null,
     isLofted: isLoftedPassStyle(option.passStyle ?? "short"),
     isSwitch: option.passStyle === "switch",
+    ...(crowdSwitch && crowdSwitch.adjustment > 0 ? { isCrowdSwitch: true } : {}),
     passMeters,
     forwardMeters,
     completion,
@@ -1314,12 +1403,22 @@ function scoreTeamRules(
       ? BUILD_UP_BALANCE.deliveryBonus + Math.min(2, boxMates - 2) * 3
       : 0;
   return {
-    adjustment: verdict.adjustment + recycle + delivery + feed.adjustment,
+    adjustment:
+      verdict.adjustment +
+      recycle +
+      delivery +
+      feed.adjustment +
+      (linePass?.adjustment ?? 0) +
+      (crowdSwitch?.adjustment ?? 0) +
+      (wideRun?.adjustment ?? 0),
     codes: [
       ...verdict.codes,
       ...(recycle > 0 ? ["K1"] : []),
       ...(delivery > 0 ? ["K3"] : []),
       ...feed.codes,
+      ...(linePass?.codes ?? []),
+      ...(crowdSwitch?.codes ?? []),
+      ...(wideRun?.codes ?? []),
     ],
   };
 }
@@ -2795,19 +2894,33 @@ function createPassOption(
   const dangerousTimedRun =
     runTiming?.state === "TriggerRun" &&
     (runTiming?.predictedOffsideRisk ?? 1) <= ATTACKING_RUN_BALANCE.throughBallOffsideThreshold;
-  const directPassAllowed =
-    !directPass ||
-    (receiverSpace >= 0.68 &&
-      completionProbability >= 0.64 &&
-      highOppositionLine &&
-      dangerousTimedRun &&
-      (!safeMidfieldOutlet || situation.tactics.directness >= 0.7));
+  const isTimedDirectPass =
+    receiverSpace >= 0.68 &&
+    completionProbability >= 0.64 &&
+    highOppositionLine &&
+    dangerousTimedRun &&
+    (!safeMidfieldOutlet || situation.tactics.directness >= 0.7);
+  // logic.md 28 MF7 (U7): into the feet of a free man the ball does not skip
+  // the midfield, it finds the man between the lines.
+  const isFeetPass =
+    directPass &&
+    !isTimedDirectPass &&
+    isFeetPassToFreeMan({
+      passStyle: style,
+      isLofted: isLoftedPassStyle(style),
+      passMeters: metersBetween(situation.carrier.position, target),
+      receiverGap: markerGap,
+      completion: completionProbability,
+      offsideRisk: runTiming?.predictedOffsideRisk ?? 0,
+    });
+  const directPassAllowed = !directPass || isTimedDirectPass || isFeetPass;
   const styleDirectPass = getStyleDirectPassTuning(situation);
-  const directPassPenalty = directPass && !directPassAllowed
+  const directPassPenalty = directPass && (!directPassAllowed || isFeetPass)
     ? ATTACKING_AI_BALANCE.directPassPenalty *
       (1.12 - situation.tactics.directness * 0.45 + (safeMidfieldOutlet ? 0.35 : 0)) *
       // logic.md 7.7 PS7: long-ball styles soften the gate (1 without a style).
-      (styleDirectPass ? styleDirectPass.penaltyScale : 1)
+      (styleDirectPass ? styleDirectPass.penaltyScale : 1) *
+      (isFeetPass ? MIDFIELD_FUNNEL_BALANCE.feetPassPenaltyScale : 1)
     : directPass
       ? 4 * (1 - situation.tactics.directness)
       : 0;

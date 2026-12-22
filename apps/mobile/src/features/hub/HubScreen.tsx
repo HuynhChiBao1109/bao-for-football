@@ -6,6 +6,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { formatMoney, useStory, useTour } from '@/hooks/useGameModes';
 import { useTeam } from '@/hooks/useTeam';
+import { useT } from '@/i18n';
 import { BRAND_NAME } from '@/lib/brand';
 import { DEFAULT_MANAGER_NAME } from '@/lib/story';
 import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
@@ -100,6 +101,7 @@ function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; load
 
 export function HubScreen() {
   const router = useRouter();
+  const t = useT();
   const queryClient = useQueryClient();
   const { setSession } = useAuth();
   const team = useTeam();
@@ -163,6 +165,8 @@ export function HubScreen() {
               HLV {team.managerName || DEFAULT_MANAGER_NAME}
             </Txt>
           </View>
+          {/* logic.md 29.3 SE1: the way into Settings. */}
+          <IconButton icon="cog-outline" label={t('hub.openSettings')} tone="ash" size={22} onPress={() => router.push('/settings')} />
           <IconButton icon="logout" label="Đăng xuất" tone="ash" size={22} onPress={() => setConfirmLogout(true)} />
         </View>
         <View style={styles.figures}>

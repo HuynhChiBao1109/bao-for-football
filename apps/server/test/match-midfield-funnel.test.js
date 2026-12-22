@@ -5,17 +5,23 @@ require("ts-node/register");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { evaluateBuildUpPass } = require("../src/modules/match/match-build-up.util.ts");
 const {
   MIDFIELD_ROUTES,
   MIDFIELD_ROUTE_CODES,
   classifyMidfieldRoute,
   countBypassedOpponents,
   crossesMidfieldLine,
+  evaluateCrowdSwitch,
+  evaluateLinePass,
   evaluateMidfieldFeed,
+  evaluateWideRun,
   funnelQuality,
   funnelRoll,
   getOpenBodyValue,
   getOpponentMidfieldLineY,
+  isBallSideCrowded,
+  isFeetPassToFreeMan,
 } = require("../src/modules/match/match-midfield-routes.util.ts");
 
 // Home attacks towards y = 4 (direction -1); its own goal is at y = 96.
@@ -166,4 +172,152 @@ test("MF6: the free midfielder is looked for first, a little more with vision", 
   assert.equal(feed({ ...fromBack, carrierRole: "FB", openBody: 1 }).adjustment, 7);
   assert.equal(feed({ ...fromBack, completion: 0.7 }).adjustment, 0);
   assert.equal(feed({ ...fromBack, receiverRole: "W", receiverDuty: null }).adjustment, 0);
+});
+
+test("MF7: a ground pass to feet is worth the opponents it takes out", () => {
+  const line = (overrides = {}) =>
+    evaluateLinePass({
+      zone: "progress",
+      passStyle: "short",
+      isLofted: false,
+      passMeters: 18,
+      forwardMeters: 16,
+      completion: 0.75,
+      receiverGap: 7,
+      bypassedOpponents: 2,
+      crossesMidfieldLine: true,
+      passerVision: 95,
+      ...overrides,
+    });
+  // Two opponents and their midfield line: 2 x 0.14 + 0.22 = 0.5 of the 9 points.
+  assert.ok(Math.abs(line().adjustment - 4.5) < 1e-9);
+  assert.deepEqual(line().codes, ["MF7"]);
+  assert.ok(line({ bypassedOpponents: 4 }).adjustment > line().adjustment, "more men out, more points");
+  assert.ok(line({ crossesMidfieldLine: false }).adjustment < line().adjustment);
+  // Everybody plays it; vision makes it happen more often.
+  assert.ok(Math.abs(line({ passerVision: 55 }).adjustment - 2.25) < 1e-9);
+  assert.ok(line({ passerVision: 75 }).adjustment > line({ passerVision: 55 }).adjustment);
+  // Nothing bypassed, nothing earned.
+  assert.equal(line({ bypassedOpponents: 0, crossesMidfieldLine: false }).adjustment, 0);
+  // Not a high ball, a through ball, a long pass, a risky one, a marked man or the final third.
+  assert.equal(line({ isLofted: true }).adjustment, 0);
+  assert.equal(line({ passStyle: "through" }).adjustment, 0);
+  assert.equal(line({ passMeters: 34 }).adjustment, 0);
+  assert.equal(line({ forwardMeters: 3 }).adjustment, 0);
+  assert.equal(line({ completion: 0.5 }).adjustment, 0);
+  assert.equal(line({ receiverGap: 2 }).adjustment, 0);
+  assert.equal(line({ zone: "finish" }).adjustment, 0);
+});
+
+test("MF7 (U7): into the feet of a free man is not a direct pass to refuse", () => {
+  const feet = (overrides = {}) =>
+    isFeetPassToFreeMan({
+      passStyle: "short",
+      isLofted: false,
+      passMeters: 24,
+      receiverGap: 8,
+      completion: 0.7,
+      offsideRisk: 0,
+      ...overrides,
+    });
+  assert.equal(feet(), true);
+  assert.equal(feet({ isLofted: true }), false);
+  assert.equal(feet({ passStyle: "through" }), false);
+  assert.equal(feet({ passMeters: 36 }), false);
+  assert.equal(feet({ receiverGap: 4 }), false);
+  assert.equal(feet({ completion: 0.55 }), false);
+  assert.equal(feet({ offsideRisk: 0.5 }), false);
+});
+
+test("MF8: with the ball side crowded, the switch to the free far side is worth more", () => {
+  const ball = { x: 24, y: 55 };
+  const crowd = [
+    { x: 20, y: 50 },
+    { x: 30, y: 58 },
+    { x: 36, y: 48 },
+    { x: 14, y: 62 },
+    { x: 40, y: 66 },
+  ];
+  assert.equal(isBallSideCrowded(ball, crowd), true);
+  // Four around the ball and one on the far side is an ordinary block.
+  assert.equal(isBallSideCrowded(ball, [...crowd.slice(0, 4), { x: 70, y: 55 }]), false);
+
+  const change = (overrides = {}) =>
+    evaluateCrowdSwitch({
+      zone: "progress",
+      isBallSideCrowded: true,
+      isSwitch: true,
+      lateralUnits: 48,
+      receiverRole: "W",
+      receiverGap: 14,
+      completion: 0.7,
+      passerLoftedPass: 95,
+      ...overrides,
+    });
+  assert.deepEqual(change(), { adjustment: 8, codes: ["MF8"] });
+  assert.equal(change({ passerLoftedPass: 55 }).adjustment, 4, "anybody sees it");
+  assert.ok(change({ passerLoftedPass: 75 }).adjustment > 4);
+  assert.equal(change({ isBallSideCrowded: false }).adjustment, 0);
+  assert.equal(change({ isSwitch: false }).adjustment, 0);
+  assert.equal(change({ receiverGap: 6 }).adjustment, 0, "the far man must be free");
+  assert.equal(change({ receiverRole: "ST" }).adjustment, 0);
+  assert.equal(change({ completion: 0.4 }).adjustment, 0);
+  assert.equal(change({ zone: "finish" }).adjustment, 0);
+
+  // U8 keeps only its "free switch" share for that pass, even when it gains ground.
+  const longSwitch = (isCrowdSwitch) =>
+    evaluateBuildUpPass({
+      zone: "progress",
+      carrierRole: "CM",
+      receiverRole: "W",
+      receiverDuty: null,
+      isLofted: true,
+      isSwitch: true,
+      passMeters: 40,
+      forwardMeters: 22,
+      completion: 0.7,
+      receiverGap: 14,
+      targetOwnDepth: 60,
+      targetOffCentre: 30,
+      closePressure: 0.1,
+      directness: 0.45,
+      prefersPossession: false,
+      hasTimedRun: false,
+      bestShortCompletion: 0.85,
+      bestMidfieldCompletion: 0.8,
+      ...(isCrowdSwitch ? { isCrowdSwitch: true } : {}),
+    }).adjustment;
+  assert.ok(longSwitch(false) < -15);
+  assert.ok(Math.abs(longSwitch(true) - longSwitch(false) * 0.3) < 1e-9);
+});
+
+test("MF9: a midfielder plays the wide man on the ball side into his run", () => {
+  const wide = (overrides = {}) =>
+    evaluateWideRun({
+      zone: "progress",
+      carrierRole: "CM",
+      receiverRole: "FB",
+      isLofted: false,
+      passMeters: 14,
+      forwardMeters: 9,
+      isBallSideFlank: true,
+      receiverForwardSpeed: 4,
+      completion: 0.8,
+      passerLowPass: 95,
+      ...overrides,
+    });
+  assert.deepEqual(wide(), { adjustment: 5, codes: ["MF9"] });
+  assert.equal(wide({ passerLowPass: 55 }).adjustment, 2.5, "an easy pass for everybody");
+  assert.equal(wide({ receiverRole: "W" }).adjustment, 5);
+  assert.equal(wide({ carrierRole: "DM" }).adjustment, 5);
+  // The wide man must be running forward, close, on the ball side; the passer a midfielder in Z2.
+  assert.equal(wide({ receiverForwardSpeed: 0 }).adjustment, 0);
+  assert.equal(wide({ passMeters: 25 }).adjustment, 0);
+  assert.equal(wide({ isBallSideFlank: false }).adjustment, 0);
+  assert.equal(wide({ forwardMeters: -4 }).adjustment, 0);
+  assert.equal(wide({ carrierRole: "CB" }).adjustment, 0);
+  assert.equal(wide({ receiverRole: "ST" }).adjustment, 0);
+  assert.equal(wide({ zone: "launch" }).adjustment, 0);
+  assert.equal(wide({ zone: "finish" }).adjustment, 0);
+  assert.equal(wide({ completion: 0.5 }).adjustment, 0);
 });
