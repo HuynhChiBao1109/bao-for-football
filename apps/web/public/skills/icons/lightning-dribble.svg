@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="Lightning Dribble">
-  <rect width="128" height="128" rx="18" fill="#120a0b"/>
-  <rect x="3" y="3" width="122" height="122" rx="15" fill="none" stroke="#e10a23" stroke-opacity=".55" stroke-width="2"/>
-  <path d="M20 96 46 66l14 16 22-36 12 12" fill="none" stroke="#e10a23" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M86 40h14v14" fill="none" stroke="#e10a23" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="98" cy="94" r="14" fill="#f4f4f2"/>
-  <path d="M98 86l-6 4 2 7h8l2-7z" fill="#000"/>
-</svg>

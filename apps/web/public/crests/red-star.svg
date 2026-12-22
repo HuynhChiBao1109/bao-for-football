@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Logo CLB">
-  <path d="M44 24h168v152l-84 62-84-62z" fill="#f4f4f2" stroke="#e10a23" stroke-width="8" stroke-linejoin="round"/>
-  <path d="M62 42h132v126l-66 48-66-48z" fill="none" stroke="#120a0b" stroke-opacity=".16" stroke-width="3"/>
-  <polygon points="128.0,70.0 140.9,106.2 179.4,107.3 148.9,130.8 159.7,167.7 128.0,146.0 96.3,167.7 107.1,130.8 76.6,107.3 115.1,106.2" fill="#e10a23" stroke-linejoin="round"/>
-  <path d="M90 200h76" stroke="#e10a23" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
-</svg>
