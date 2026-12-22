@@ -62,14 +62,14 @@ const BallSphere = memo(function BallSphere({ size, spinMs }: { size: number; sp
               <Circle cx={10} cy={10} r={9.6} />
             </ClipPath>
           </Defs>
-          <Circle cx={10} cy={10} r={9.6} fill={color.chalk} />
+          <Circle cx={10} cy={10} r={9.6} fill={color.white} />
           <G clipPath="url(#ball)">
             {SEAMS.map((seam, index) => (
               <Line key={index} {...seam} stroke={color.smoke} strokeWidth={0.55} />
             ))}
-            <Polygon points={CENTRE_PATCH} fill={color.black} />
+            <Polygon points={CENTRE_PATCH} fill={color.ink} />
             {EDGE_PATCHES.map((points, index) => (
-              <Polygon key={index} points={points} fill={color.black} />
+              <Polygon key={index} points={points} fill={color.ink} />
             ))}
           </G>
         </Svg>
@@ -87,12 +87,12 @@ const BallSphere = memo(function BallSphere({ size, spinMs }: { size: number; sp
             cy={7.2}
             r={13.2}
             fill="none"
-            stroke={color.black}
+            stroke={color.ink}
             strokeOpacity={0.26}
             strokeWidth={6}
             clipPath="url(#shade)"
           />
-          <Circle cx={10} cy={10} r={9.3} fill="none" stroke={color.black} strokeOpacity={0.5} strokeWidth={0.8} />
+          <Circle cx={10} cy={10} r={9.3} fill="none" stroke={color.ink} strokeOpacity={0.5} strokeWidth={0.8} />
         </Svg>
       </View>
     </View>
@@ -153,7 +153,7 @@ function Shockwave({ box }: { box: number }) {
         {
           borderRadius: box / 2,
           borderWidth: 2,
-          borderColor: color.redInk,
+          borderColor: color.cyan,
           opacity: wave.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
           transform: [{ scale: wave.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }) }],
         },
@@ -162,7 +162,7 @@ function Shockwave({ box }: { box: number }) {
   );
 }
 
-/** What a skill paints on the grass round the ball. Red and chalk only; shape and motion tell them apart. */
+/** What a skill paints on the grass round the ball. Cyan and white only; shape and motion tell them apart. */
 const SkillDecal = memo(function SkillDecal({ skill, size }: { skill: number; size: number }) {
   const box = size * 3;
   const offset = (size - box) / 2;
@@ -173,30 +173,30 @@ const SkillDecal = memo(function SkillDecal({ skill, size }: { skill: number; si
 
   let art = null;
   if (skill === EPlayerSkill.SHOOT_THUNDER) {
-    // A red scorch and a crackling ring.
+    // A cyan scorch and a crackling ring.
     art = (
       <>
-        {scorch(color.red, 0.34)}
-        <SpinRing box={box} radius={box * 0.34} stroke={color.chalk} weight={weight} dash={10 / 360} gap={24 / 360} ms={450} />
+        {scorch(color.cyan, 0.34)}
+        <SpinRing box={box} radius={box * 0.34} stroke={color.white} weight={weight} dash={10 / 360} gap={24 / 360} ms={450} />
       </>
     );
   } else if (skill === EPlayerSkill.DRIBBLE_MAGIC) {
     // Two arcs circling the ball.
     art = (
       <>
-        {scorch(color.chalk, 0.16)}
-        <SpinRing box={box} radius={box * 0.33} stroke={color.chalk} weight={weight} dash={70 / 360} gap={110 / 360} ms={700} />
+        {scorch(color.white, 0.16)}
+        <SpinRing box={box} radius={box * 0.33} stroke={color.white} weight={weight} dash={70 / 360} gap={110 / 360} ms={700} />
       </>
     );
   } else if (skill === EPlayerSkill.LIGHTNING_DRIBBLE) {
-    // A fast dashed ring, chalk and red.
+    // A fast dashed ring, white and cyan.
     art = (
       <>
-        <SpinRing box={box} radius={box * 0.35} stroke={color.chalk} weight={weight} dash={8 / 360} gap={37 / 360} ms={300} />
+        <SpinRing box={box} radius={box * 0.35} stroke={color.white} weight={weight} dash={8 / 360} gap={37 / 360} ms={300} />
         <SpinRing
           box={box}
           radius={box * 0.35}
-          stroke={color.redInk}
+          stroke={color.cyan}
           weight={weight}
           dash={8 / 360}
           gap={37 / 360}
@@ -206,22 +206,22 @@ const SkillDecal = memo(function SkillDecal({ skill, size }: { skill: number; si
       </>
     );
   } else if (skill === EPlayerSkill.TANK_TACKLE) {
-    // A red shockwave on the grass.
+    // A cyan shockwave on the grass.
     art = (
       <>
-        {scorch(color.red, 0.3)}
+        {scorch(color.cyan, 0.3)}
         <Shockwave box={box} />
       </>
     );
   } else if (skill === EPlayerSkill.KAISER_SHOT) {
-    // Red and chalk rings turning against each other.
+    // Cyan and white rings turning against each other.
     art = (
       <>
-        <SpinRing box={box} radius={box * 0.38} stroke={color.redInk} weight={weight} dash={120 / 360} gap={60 / 360} ms={550} />
+        <SpinRing box={box} radius={box * 0.38} stroke={color.cyan} weight={weight} dash={120 / 360} gap={60 / 360} ms={550} />
         <SpinRing
           box={box}
           radius={box * 0.27}
-          stroke={color.chalk}
+          stroke={color.white}
           weight={weight}
           dash={90 / 360}
           gap={90 / 360}
@@ -235,7 +235,7 @@ const SkillDecal = memo(function SkillDecal({ skill, size }: { skill: number; si
     art = (
       <>
         <View style={[styles.cover, styles.sight, { borderRadius: box / 2 }]} />
-        <SpinRing box={box} radius={box * 0.4} stroke={color.chalk} weight={weight * 2.2} dash={3 / 360} gap={87 / 360} ms={3000} />
+        <SpinRing box={box} radius={box * 0.4} stroke={color.white} weight={weight * 2.2} dash={3 / 360} gap={87 / 360} ms={3000} />
       </>
     );
   }
@@ -260,7 +260,7 @@ const DustRing = memo(function DustRing({ size }: { size: number }) {
           height: box,
           borderRadius: box / 2,
           borderWidth: 1,
-          borderColor: color.chalk,
+          borderColor: color.white,
           opacity: run.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
           transform: [{ scale: run.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }],
         },
@@ -409,8 +409,8 @@ export function Ball({
 const styles = StyleSheet.create({
   ball: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   cover: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
-  shadow: { position: 'absolute', backgroundColor: color.black },
+  shadow: { position: 'absolute', backgroundColor: color.ink },
   decal: { position: 'absolute', pointerEvents: 'none' },
-  sight: { borderWidth: 1, borderColor: color.chalk, transform: [{ scale: 0.8 }] },
+  sight: { borderWidth: 1, borderColor: color.white, transform: [{ scale: 0.8 }] },
   halo: { position: 'absolute', left: -2.5, top: -2.5, borderWidth: 1.5 },
 });

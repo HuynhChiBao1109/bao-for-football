@@ -3489,6 +3489,8 @@ Trước đây hồ sơ Loki còn sút **ít** hơn hồ sơ mặc định (0,45
 
 **Mục tiêu:** mỗi cầu thủ dẫn bóng ở 80–92 % tốc độ không bóng của chính mình; khoảng cách với người chạy không bóng nhỏ lại rõ rệt.
 
+**Cập nhật 2026-12-22 (25.41):** tốc độ chạy không bóng cao nhất nay là dáng chạy nhanh (80 % nước rút, 25.36 MS2), nên phần rê bóng CS1 nhân vào dáng chạy nhanh; CS2 (thể lực nhân thẳng, phanh khi tới gần điểm đích) chỉ còn áp dụng cho người cầm bóng không có lệnh đưa bóng đi (CB5).
+
 **Kết quả (8 trận):** người dẫn bóng trung vị 3,7 → 5,0 m/s, p97 4,8 → 6,5 m/s; người chạy không bóng p97 6,8 m/s (tỉ lệ p97 73 % → 95 %, cao hơn tỉ lệ từng người vì nhóm không bóng gồm cả người đang giảm tốc khi tới điểm đích).
 
 ### 25.29 Cân chỉnh cú sút: sút xa nhiều hơn, trúng đích như thực tế
@@ -3732,16 +3734,42 @@ Người đang tham gia pha bóng **không nhanh hơn** người ở xa. Nguyên
 
 | Mã | Luật |
 |---|---|
-| MS1 | **Người có việc phải chạy (ứng viên nước rút):** chỉ những người thật sự ở trong pha bóng: bên tấn công: người được chuyền tới, người đang chạy chỗ có mục đích (ATTACK_SPACE_BEHIND, RUN_ON_SHOULDER, DIAGONAL_RUN, CURVED_RUN, THIRD_MAN_RUN, BACK_POST_RUN, OVERLAP, UNDERLAP, RECEIVE_PASS) hoặc có kế hoạch chạy (ONE_TWO_RETURN, THIRD_MAN_RUN, OVERLAP, UNDERLAP, BOX_RUN); bên phòng ngự: người áp sát chính, người đang tắc / cắt bóng, người áp sát phụ khi bóng trong 15 m, người đang lùi về khi đã mất vị trí (nước rút về khung thành, hoặc trạng thái lùi về khi bóng đã vượt qua anh ta). **Không** còn tính "mọi người trong 25 m / 12 m quanh bóng" (bản trước: 3 người trở lên của một đội cùng chạy nhanh trong 33,7 % số khung). Không tính thủ môn, người cầm bóng (CS1), bóng chết |
-| MS2 | **Nước rút theo đợt:** ứng viên bắt đầu một đợt nước rút với xác suất 0,14 + 0,12 × ý chí (defensiveWorkRate quy về 0–1) + 0,08 × (thể lực − 55)/45, giới hạn 0,08–0,30 mỗi nhịp; không bắt đầu thì giữ dáng chạy của trạng thái mình và cân nhắc lại ở nhịp sau. Một đợt dài 1,2 + 1,3 × sức bền giây di chuyển (≈ 1,7–3,5 s trên màn hình), sức bền = ½ ý chí + ½ thể lực (thể lực 40 → 0, 100 → 1), dao động ±0,25 s. Hết đợt (hoặc mất lý do chạy giữa chừng) là pha hồi sức 7 − 2,5 × sức bền giây (hết giữa chừng thì hồi sức tỉ lệ với phần đã chạy), trong lúc đó không nước rút, không drive. Băng vào vòng cấm theo kế hoạch (BOX_RUN) chỉ là lý do khi bóng trong 35 m; áp sát phụ (PRESS_BALL không phải người áp sát chính) chỉ trong 15 m; người bám người chạy không tự có lý do nước rút (drive theo MS2b khi người bị bám kéo xa); pha chạy chỗ chỉ tính khi lịch chạy đã bung (TriggerRun / CurveRun / ReceivePass). Tốc độ vẫn nhân speed / thể lực như cũ |
-| MS2b | **Người hỗ trợ gần bóng** (bên tấn công trong 25 m, bên phòng ngự trong 12 m, và người bám người chạy) chạy dáng bình thường (chạy bộ nhanh); chỉ khi điểm đích xa hơn khoảng 5 nhịp chạy bộ (≈ 2,3 s, tức phải vội mới kịp) mới chạy nhanh (80 % tốc độ nước rút, "drive"); đang hồi sức thì không. Người có lý do chạy (MS1) mà chưa bắt đầu đợt nước rút thì giữ dáng chạy của trạng thái mình, không drive |
-| MS3 | **Tới đích giảm tốc tự nhiên:** người đang nước rút chỉ phanh trong 2,5 đơn vị quanh điểm đích và giữ 30 % đà khi tới nơi (chạy tiếp pha chạy của mình); người chạy nhanh "drive" phanh trong 4 đơn vị và dừng hẳn khi tới; người khác như cũ (6,2 đơn vị, dừng hẳn). Bản trước giữ 50 % đà cho mọi người tham gia: 49,9 % số khung đã sát điểm đích (< 1,2 m) mà vẫn chạy > 3 m/s |
+| MS1 | **Người có lý do chạy:** chỉ những người thật sự ở trong pha bóng: bên tấn công: người được chuyền tới, người đang chạy chỗ có mục đích (ATTACK_SPACE_BEHIND, RUN_ON_SHOULDER, DIAGONAL_RUN, CURVED_RUN, THIRD_MAN_RUN, BACK_POST_RUN, OVERLAP, UNDERLAP, RECEIVE_PASS) hoặc có kế hoạch chạy (ONE_TWO_RETURN, THIRD_MAN_RUN, OVERLAP, UNDERLAP, BOX_RUN); bên phòng ngự: người áp sát chính, người đang tắc / cắt bóng, người áp sát phụ khi bóng trong 15 m, người đang lùi về khi đã mất vị trí (nước rút về khung thành, hoặc trạng thái lùi về khi bóng đã vượt qua anh ta). **Không** còn tính "mọi người trong 25 m / 12 m quanh bóng" (bản trước: 3 người trở lên của một đội cùng chạy nhanh trong 33,7 % số khung). Không tính thủ môn, người cầm bóng (25.41), bóng chết |
+| MS2 | **Chạy nhanh, không còn nước rút theo đợt (bản 3, 2026-12-22):** chỉ còn **một** dáng chạy nhanh = **80 % tốc độ nước rút** × chỉ số tốc độ × hệ số thể lực MS7a. Người có lý do chạy (MS1) bắt đầu chạy nhanh khi điểm đích xa hơn 1,6 − 0,6 × sức bền nhịp chạy bộ (sức bền = ½ ý chí + ½ thể lực, thể lực 40 → 0, 100 → 1: người chăm và còn sức xuất phát sớm hơn), với xác suất mỗi nhịp 0,30 + 0,25 × ý chí (defensiveWorkRate quy về 0–1) + 0,15 × (thể lực − 55)/45, giới hạn 0,20–0,95; chưa xuất phát thì giữ dáng chạy của trạng thái mình và cân nhắc lại ở nhịp sau. Đã chạy thì chạy tiếp tới khi còn cách đích 0,8 nhịp chạy bộ hoặc hết lý do: **không có độ dài đợt, không có pha hồi sức**. **Người trực tiếp trong pha bóng** (người được chuyền tới, pha chạy chỗ đã bung, người áp sát chính, đang tắc / cắt bóng) dùng đúng các số trên; **người có lý do phụ** (mới có kế hoạch chạy, áp sát phụ, hậu vệ đã bị vượt đang lùi về) cần điểm đích xa gấp 1,5 lần và xác suất xuất phát chỉ bằng 30 %. Băng vào vòng cấm theo kế hoạch (BOX_RUN) chỉ là lý do khi bóng trong 35 m; áp sát phụ chỉ trong 15 m; pha chạy chỗ chỉ tính khi lịch chạy đã bung (TriggerRun / CurveRun / ReceivePass) |
+| MS2b | **Người hỗ trợ gần bóng** (bên tấn công trong 25 m, bên phòng ngự trong 12 m, và người bám người chạy) chạy dáng bình thường; chỉ khi điểm đích xa hơn khoảng 5 nhịp chạy bộ (≈ 2,3 s, phải vội mới kịp) mới chạy nhanh (cùng dáng 80 % của MS2, không gieo xác suất, không mang sang nhịp sau) |
+| MS2c | **Không ai chạy nhanh hơn dáng chạy nhanh:** trong bóng sống, cầu thủ không bóng (trừ thủ môn) ở trạng thái nào cũng không vượt tốc độ chạy nhanh của chính mình (trước đây trạng thái "nước rút" khi thể lực trên ~80 còn nhanh hơn cả dáng chạy nhanh). Ngoại lệ: người đang **đua tới bóng** (bóng lỏng, bóng bật ra, chạy đón đường chuyền vào khoảng trống; 25.21) giữ tốc độ của mô hình tranh bóng, và nếu đang chạy nhanh thì không chậm hơn dáng chạy nhanh; skill giữ hệ số riêng |
+| MS3 | **Tới đích giảm tốc tự nhiên:** người chạy nhanh phanh trong 4 đơn vị quanh điểm đích và dừng hẳn khi tới; người khác như cũ (6,2 đơn vị, dừng hẳn). Bản 2 cho người nước rút phanh trong 2,5 đơn vị và giữ 30 % đà: bỏ cùng nước rút |
 | MS4 | Người ở xa pha bóng giữ như cũ: chạy bộ về vị trí nếu còn xa, đi bộ khi giữ đội hình |
-| MS5 | Người cầm bóng giữ CS1 (80–92 % tốc độ nước rút của chính mình), nên vẫn chậm hơn người chạy không bóng cùng tốc độ |
+| MS5 | Người cầm bóng theo 25.41: dáng chạy nhanh × (0,80 + 0,12 × rê bóng/100), nên vẫn chậm hơn người chạy nhanh không bóng cùng chỉ số |
 | MS6 | Thể lực tụt theo quãng đường chạy như cũ (3.x, MATCH_LENGTH_FATIGUE_SCALE): chạy nhiều thì mệt nhanh hơn, và MS2 tự giảm việc chạy hết tốc lực |
-| MS7 | **Người tham gia pha bóng chạy thật:** (a) thể lực chỉ lấy đi vài phần trăm tốc độ tối đa: hệ số 0,85 + 0,17 × thể lực/100 (100 → 1,02, 70 → 0,97, 40 → 0,92), thay vì nhân thẳng thể lực/100 (70 → 0,72; người ở xa pha bóng giữ cách cũ); (b) tăng tốc dứt khoát hơn: mỗi nhịp khép 0,78 khoảng cách tới tốc độ mong muốn (thay vì 0,52); (c) đổi hướng nhẹ ít mất tốc độ (phanh theo bình phương mức rẽ), rẽ gắt vẫn phanh như cũ. Đo trước khi thêm MS7: người tham gia chỉ tăng ~10 % vì họ bắt đầu mỗi bước ở 4,6 đơn vị/s, kết thúc 5,3, không bao giờ chạm tốc độ tối đa 9 đơn vị/s |
+| MS7 | **Người chạy nhanh (và người dẫn bóng, 25.41) chạy thật:** (a) thể lực chỉ lấy đi vài phần trăm tốc độ tối đa: hệ số 0,85 + 0,17 × thể lực/100 (100 → 1,02, 70 → 0,97, 40 → 0,92), thay vì nhân thẳng thể lực/100 (70 → 0,72; người ở xa pha bóng giữ cách cũ); (b) tăng tốc dứt khoát hơn: mỗi nhịp khép 0,78 khoảng cách tới tốc độ mong muốn (thay vì 0,52); (c) đổi hướng nhẹ ít mất tốc độ (phanh theo bình phương mức rẽ), rẽ gắt vẫn phanh như cũ. Đo trước khi thêm MS7: người tham gia chỉ tăng ~10 % vì họ bắt đầu mỗi bước ở 4,6 đơn vị/s, kết thúc 5,3, không bao giờ chạm tốc độ tối đa 9 đơn vị/s |
 
-**Mục tiêu (bản làm lại 2026-12-18, sau phản hồi "nhanh bất thường và liên tục quá"):** tiền vệ / tiền đạo ở cường độ cao (≥ 5,5 m/s) khoảng 10–15 % số khung; mỗi đợt nước rút ~2–4 s; một đội cùng lúc tối đa ~2–3 người chạy nhanh; người tới đích thì dừng lại được; người ở xa pha bóng như cũ; người cầm bóng vẫn 80–92 % tốc độ nước rút của mình (25.28); người có việc phải chạy vẫn nhanh hơn người không có việc.
+**Bản 3 (2026-12-22): bỏ nước rút theo đợt, chỉ còn chạy nhanh.** Phản hồi: "cái bức tốc nó quá nhanh nhìn mất cân bằng… bỏ cái bức tốc chừa cái chạy nhanh". Đo trước khi sửa (12 trận): 9,2 % số khung cầu thủ đang trong một đợt nước rút, tốc độ hiển thị của các khung đó p50 5,25 / p90 8,17 / p99 10,81 / cao nhất 14,71 m/s, trong khi mọi cầu thủ không bóng p50 2,82 / p90 5,75; người nhanh nhất của một khung hơn trung vị của khung đó 5,63 m/s (p90) và 8,00 m/s (p99). Một đợt nước rút = tốc độ nước rút đầy đủ + hệ số thể lực MS7a + tăng tốc 0,78, nên cuối trận nhanh hơn người cùng trạng thái không trong đợt tới ~35 %. Luật mới: MS2, MS2b, MS2c, MS3, MS5 ở bảng trên (trạng thái `sprintBurst` mang qua nhịp thay bằng cờ `fastRun`).
+
+**Mục tiêu bản 3:** không còn dáng nước rút; đuôi tốc độ (p99, cao nhất, người nhanh nhất so với trung vị của khung) giảm rõ; thời gian ở cường độ cao ≥ 5,5 m/s và số khung có ≥ 3 người một đội cùng chạy nhanh **gần như không đổi** so với bản 2 (trong ±2 điểm phần trăm, không quay lại "liên tục quá"); người có lý do chạy vẫn nhanh hơn người ở xa; bàn, cú sút, tắc bóng, phạm lỗi không lệch quá ±20 % ngoài phần do 25.41.
+
+**Kết quả bản 3 (12 trận cùng hạt giống; "trước" = bản 2 ở commit b1343f9; "sau" gồm cả 25.41):**
+
+| Chỉ số | Trước (nước rút theo đợt) | Sau (chỉ chạy nhanh) |
+|---|---|---|
+| Mọi cầu thủ không bóng p50 / p90 / p99 / cao nhất (m/s) | 2,82 / 5,75 / 8,57 / 16,30 | 2,87 / 5,72 / 8,05 / 14,00 |
+| Người nhanh nhất của mỗi khung p50 / p90 / p99 | 6,57 / 8,97 / 11,79 | 6,30 / 8,27 / 10,65 |
+| Người nhanh nhất − trung vị của khung p90 / p99 | 5,63 / 8,00 | 4,87 / 7,01 |
+| ≥ 5,5 m/s: tiền vệ / cánh / tiền đạo / hậu vệ biên / trung vệ | 16,2 / 13,9 / 7,1 / 12,8 / 6,5 % | 16,9 / 14,3 / 7,0 / 13,5 / 5,7 % |
+| ≥ 7 m/s (cùng thứ tự) | 6,4 / 5,8 / 2,3 / 5,1 / 1,9 % | 4,1 / 3,9 / 1,1 / 3,7 / 0,8 % |
+| ≥ 8,5 m/s (cùng thứ tự) | 1,2 / 1,8 / 0,5 / 1,6 / 0,3 % | 0,9 / 1,0 / 0,4 / 1,0 / 0,2 % |
+| Khung có ≥ 3 người một đội cùng chạy ≥ 5,5 m/s | 22,5 % | 23,7 % |
+| Sát điểm đích (< 1,2 m) mà vẫn chạy > 3 m/s | 27,8 % | 27,3 % |
+| Đang chạy chỗ p50 / p90 | 3,44 / 6,68 | 3,59 / 6,43 |
+| Áp sát p50 / p90 | 3,16 / 6,21 | 3,28 / 5,88 |
+| Lùi về p50 / p90 | 2,42 / 6,37 | 2,50 / 6,21 |
+| Ở xa pha bóng p50 / p90 | 3,03 / 4,51 | 2,95 / 4,52 |
+| Số khung cầu thủ đang chạy nhanh (cờ `fastRun`; trước: đang trong đợt nước rút) | 9,2 % | 14,2 % |
+| Thể lực cuối trận | 65,3 | 65,1 |
+
+Các khung còn ≥ 9 m/s (0,4 % số khung cầu thủ, trước 0,7 %) là người đua tới bóng hoặc chạy đón đường chuyền (RECEIVE_PASS, PRESS_BALL: ngoại lệ của MS2c) và skill. Khi thử, chỉ đổi nước rút thành chạy nhanh mà giữ xác suất xuất phát cao (0,55–0,95, không tách lý do phụ) thì 25,8 % số khung cầu thủ chạy nhanh và 30,1 % số khung có ≥ 3 người một đội cùng chạy nhanh (gần bản đầu "liên tục quá"); nhóm đông nhất là hậu vệ đã bị vượt đang lùi về (10,7 % số khung cầu thủ có lý do này), vì vậy lý do phụ bị siết ở MS2. Khung có ≥ 3 người cùng chạy nhanh tăng 1,2 điểm: khi tách riêng, người dẫn bóng nhanh hơn (25.41) kéo đồng đội chạy theo và góp khoảng +3 điểm, phần không bóng của bản 3 thấp hơn bản 2. Batch 200 trận: xem 25.41.
+
+**Mục tiêu (bản 2, làm lại 2026-12-18, sau phản hồi "nhanh bất thường và liên tục quá"):** tiền vệ / tiền đạo ở cường độ cao (≥ 5,5 m/s) khoảng 10–15 % số khung; mỗi đợt nước rút ~2–4 s; một đội cùng lúc tối đa ~2–3 người chạy nhanh; người tới đích thì dừng lại được; người ở xa pha bóng như cũ; người cầm bóng vẫn 80–92 % tốc độ nước rút của mình (25.28); người có việc phải chạy vẫn nhanh hơn người không có việc.
 
 **Mục tiêu của bản đầu (đã thay):** người đang chạy chỗ p50 ≥ 4,5 m/s, p90 ≥ 6,5; hỗ trợ, áp sát, bám người, lùi về nhanh hơn ít nhất 25 %; người tham gia nhanh hơn rõ rệt so với người ở xa (p50 gấp ≥ 1,4 lần); thể lực cuối trận ≥ 55; số bàn, cú sút, việt vị, đổi quyền kiểm soát không lệch quá ±20 %.
 
@@ -3899,6 +3927,58 @@ Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới 
 | GK6 | **Web vẽ độ cao:** thấp → sát đất (đỉnh ≤ 0,5 m); giữa → ~1 m khi tới khung; cao → lên dần, ~2,2 m ở vạch vôi, quả bóng vẽ đè lên hình thủ môn, bóng đổ tách xa quả bóng; lốp → vòng cao 4–6 m, rơi xuống ~1,8 m ở vạch vôi, sau lưng thủ môn. Nhãn bàn thắng thêm lý do: "vào góc cao, vượt tầm tay thủ môn" (cao), "lốp qua đầu thủ môn" (lốp), "sát cột, ngoài tầm với thủ môn" (ngang) |
 
 **Kỳ vọng:** ở bàn thắng thấp / giữa, lúc bóng qua độ sâu của thủ môn tâm người anh ta cách đường bóng ≥ 3,0 m trong 100 % số lần (trừ thủ môn đứng im vì Kaiser Shot); động tác bay người duỗi hết trong ±0,1 s quanh lúc bóng tới; số bàn, số lần cứu thua, số cú sút không đổi (GK1).
+
+### 25.41 Người cầm bóng: đã di chuyển là chạy nhanh
+
+> Đặc tả viết trước khi code (2026-12-22). Phản hồi: "các cầu thủ cầm dẫn banh di chuyển => luôn luôn lựa chọn chạy nhanh => hiện tại còn 1 vài tình huống cầu thủ chạy chậm nhìn khựng. Chỉ 1 vài case đặc biệt mới chạy chậm hay đứng im". Đo 8 trận (tốc độ hiển thị của người cầm bóng ở các khung anh ta tiếp tục giữ bóng, 63 khung / trận): p10 1,87 / p50 4,65 / p90 6,22 m/s; **25 %** số khung ở 1–3,5 m/s; khung "dẫn bóng" thường (78 % số khung) cũng có 20 % ở 1–3,5 m/s. Chuỗi "nhanh – dưới 2 m/s – nhanh": 7 trên 198 bộ ba khung (0,9 lần / trận), gần như đều là khung dẫn bóng đầu tiên ngay sau khi nhận bóng, đối thủ gần nhất cách 7–15 m. Nguyên nhân:
+> - Mỗi khung chỉ tính **một** bước di chuyển, và mỗi bước người dẫn bóng chỉ khép 52 % khoảng cách tới tốc độ mong muốn; tới điểm nhận bóng là vận tốc bị đặt về 0. Khung dẫn bóng đầu tiên vì vậy chỉ đạt ~52 % tốc độ, khung thứ hai ~77 %.
+> - Thể lực nhân thẳng vào tốc độ (thể lực 70 → 0,72): cuối trận người dẫn bóng mất gần một phần ba tốc độ.
+> - Phanh trong 6,2 đơn vị quanh điểm đích: qua người (điểm đích cách 2–4 đơn vị) và vượt pha tắc (3,4–4,2 đơn vị) luôn nằm trong vùng phanh.
+> - Nhận bóng khi đang chạy về phía khung thành nhà rồi dẫn ngược lên: cú quay 180° giữ lại 32 % đà ngược chiều, khung đó chỉ đi được ~1 m.
+
+| Mã | Luật |
+|---|---|
+| CB1 | **Có lệnh đưa bóng đi là chạy nhanh.** Khung dẫn bóng, khung qua người, khung vượt pha tắc / xoạc (engine giao cho người cầm bóng một điểm đích với trạng thái DRIBBLE) → anh ta chạy dáng chạy nhanh (25.36 MS2: 80 % nước rút × chỉ số tốc độ × hệ số thể lực MS7a 0,86–1,02) nhân phần rê bóng của CS1 (0,80 + 0,12 × rê bóng/100). Mệt chỉ mất vài phần trăm tốc độ, không mất một phần ba |
+| CB2 | **Xuất phát ngay:** mỗi khung khép 0,66 + 0,20 × (tăng tốc + rê bóng)/200 khoảng cách tới tốc độ dẫn bóng (chỉ số 50 → 0,76; 70 → 0,80; 90 → 0,84; trước 0,52 cho mọi người). Ai cũng chạy được ngay, chỉ số tốt thì vào tốc độ sớm hơn |
+| CB3 | **Không phanh trước điểm dẫn bóng:** điểm đích của một khung dẫn bóng là chỗ đẩy bóng tới, không phải chỗ dừng. Chỉ giảm tốc trong 1,5 đơn vị cuối (trước 6,2) và tới nơi vẫn giữ 70 % đà, khung sau chạy tiếp |
+| CB4 | **Quay người có bóng:** cú chạm bóng triệt tiêu phần đà ngược với hướng mới (trước giữ lại 32 %); đổi hướng nhẹ ít mất tốc độ như MS7c; cái giá của cú rẽ (tốc độ mong muốn giảm tới 30 %, tăng tốc chậm hơn 0,14) nhân (1 − 0,5 × rê bóng/100): rê bóng 40 trả 80 % cái giá, rê bóng 95 trả 52 %. Quay 180° vẫn chậm hơn chạy thẳng nhưng không đứng lại |
+| CB5 | **Các ca đặc biệt được chậm hoặc đứng yên** (không có lệnh đưa bóng đi): chờ đồng đội di chuyển / giữ bóng cho đội hình lên (quyết định wait, hold: che bóng, nhích 1–2 m); nhận bóng vào chân khi đứng đón; đang quay gắt (CB4); vừa bị tắc mất bóng, bị phạm lỗi, loạng choạng sau va chạm; bóng chết, thủ môn ôm bóng; điểm dẫn bị cắt ngắn vì sát đường biên. Các ca này giữ cách tính cũ (CS1 với thể lực nhân thẳng, tăng tốc 0,52, phanh 6,2 đơn vị) và không vượt tốc độ ở CB1 |
+| CB6 | Skill rê bóng (Magic / Lightning Dribble) giữ cách vẽ riêng (DS4). Tương quan với hàng thủ giữ như cũ: người áp sát chính chạy 0,78 dáng của mình, người dẫn bóng 0,80–0,92 |
+
+**Mục tiêu:** ở các khung tiếp tục giữ bóng, dưới 10 % ở 1–3,5 m/s (trước 25 %) và các khung đó là ca đặc biệt CB5 hoặc cú quay người; khung "dẫn bóng" thường p10 ≥ 3,5 m/s; không còn chuỗi "nhanh – dưới 2 m/s – nhanh"; bàn / trận trong khoảng mục tiêu 2,2–3,2; tắc bóng, phạm lỗi, cắt bóng không lệch quá ±20 %.
+
+**Kết quả (8 trận cùng hạt giống; "trước" = commit b1343f9; "sau" gồm cả 25.36 bản 3):**
+
+| Chỉ số (khung tiếp tục giữ bóng) | Trước | Sau |
+|---|---|---|
+| Tốc độ p10 / p50 / p90 (m/s) | 1,87 / 4,65 / 6,22 | 3,57 / 5,73 / 6,79 |
+| Dưới 1 m/s / 1–3,5 m/s / từ 5 m/s | 2 / 25 / 40 % | 0 / 8 / 74 % |
+| Khung "dẫn bóng" thường p10 / p50 / p90 | 2,55 / 4,79 / 6,01 | 4,14 / 5,76 / 6,62 |
+| … ở 1–3,5 m/s | 20 % | 4 % |
+| Khung qua người: p50; ở 1–3,5 m/s | 2,28; 66 % | 3,51; 47 % |
+| Khung vượt pha tắc: p50; dưới 1 m/s | 3,45; 16 % | 3,22; 0 % |
+| Chuỗi nhanh – dưới 2 m/s – nhanh | 7 / 198 (3,5 %) | 0 / 251 |
+
+Khung còn chậm sau khi sửa: qua người (đổi hướng sát đối thủ, điểm đích chỉ cách 2–4 đơn vị), chờ đồng đội (CB5), quay người (CB4).
+
+**Batch 200 trận (25.36 bản 3 + 25.41; baseline cũ lưu 2026-12-21):**
+
+| Chỉ số / trận | Baseline cũ | Sau |
+|---|---|---|
+| Bàn | 2,04 | 2,60 |
+| Cú sút | 9,48 | 11,25 |
+| Trúng đích | 5,44 | 6,95 |
+| Cứu thua | 3,40 | 4,36 |
+| Quyết định trong vòng cấm | 3,80 | 4,43 |
+| Tắc bóng | 8,22 | 7,45 |
+| Phạm lỗi | 4,45 | 4,01 |
+| Cắt bóng | 24,6 | 23,1 |
+| Việt vị | 1,22 | 1,24 |
+| Phạt góc | 1,03 | 1,19 |
+| Tỉ lệ chuyền thành công | 0,820 | 0,825 |
+| Tỉ lệ hoà | 0,295 | 0,285 |
+
+Bàn thắng vào khoảng mục tiêu 2,2–3,2 (trước đó thấp hơn): người dẫn bóng không còn khựng nên vào được vòng cấm nhiều hơn (+17 % quyết định trong vòng cấm), cú sút +19 %. Tắc bóng −9 %, phạm lỗi −10 % (người dẫn bóng khó bị bắt kịp hơn một chút), trong ngưỡng ±20 %.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

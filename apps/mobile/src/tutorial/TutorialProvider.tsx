@@ -309,7 +309,8 @@ function TutorialOverlay({
                 left: hole.left,
                 width: hole.right - hole.left,
                 height: hole.bottom - hole.top,
-                borderColor: isInfo ? color.chalk : color.red,
+                // Cyan asks for a press. An info step only lights the thing up: its edge is white.
+                borderColor: isInfo ? color.white : color.cyan,
               },
             ]}
           />
@@ -332,20 +333,20 @@ function TutorialOverlay({
         style={[styles.bubble, placeBubble(hole, width, height, insets.top, insets.bottom)]}
       >
         <View style={styles.head}>
-          <Slab shape="skew" fill={color.red} style={styles.badge}>
-            <Txt variant="figureSm" tone="black">
+          <Slab shape="skew" fill={color.cyan} style={styles.badge}>
+            <Txt variant="figureSm" tone="ink">
               {TUTORIAL_GUIDE.initials}
             </Txt>
           </Slab>
-          <Txt variant="smallStrong" style={styles.guide} numberOfLines={1}>
+          <Txt variant="smallStrong" tone="white" style={styles.guide} numberOfLines={1}>
             {TUTORIAL_GUIDE.name}
           </Txt>
-          <Txt variant="figureSm" tone="smoke" accessibilityLabel={`Bước ${view.index + 1} trên ${total}`}>
+          <Txt variant="figureSm" tone="frost" accessibilityLabel={`Bước ${view.index + 1} trên ${total}`}>
             {view.index + 1}/{total}
           </Txt>
         </View>
 
-        <Txt variant="body">{text}</Txt>
+        <Txt variant="body" tone="white">{text}</Txt>
 
         {step.kind === 'action' && step.target && !view.rect ? (
           <Txt variant="small" tone="gold">
@@ -355,12 +356,12 @@ function TutorialOverlay({
 
         {confirmOpen ? (
           <View style={styles.confirm}>
-            <Txt variant="small" tone="ash">
+            <Txt variant="small" tone="frost">
               Bỏ qua hướng dẫn? Thầy có thể tự khám phá mọi thứ sau.
             </Txt>
             <View style={styles.actions}>
               <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(null)}>
-                <Txt variant="smallStrong" tone="chalk" style={styles.link}>
+                <Txt variant="smallStrong" tone="white" style={styles.link}>
                   Tiếp tục hướng dẫn
                 </Txt>
               </Pressable>
@@ -370,14 +371,14 @@ function TutorialOverlay({
         ) : (
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(step.id)}>
-              <Txt variant="small" tone="ash" style={styles.link}>
+              <Txt variant="small" tone="frost" style={styles.link}>
                 Bỏ qua hướng dẫn
               </Txt>
             </Pressable>
             {isInfo ? (
               <Button label={step.nextLabel ?? 'Tiếp'} size="sm" onPress={onNext} />
             ) : (
-              <Txt variant="small" tone="smoke" style={styles.wait}>
+              <Txt variant="small" tone="frost" style={styles.wait}>
                 Làm theo chỉ dẫn để tiếp tục
               </Txt>
             )}
@@ -417,13 +418,15 @@ function placeBubble(hole: Hole | null, width: number, height: number, topInset:
 const styles = StyleSheet.create({
   layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'box-none' },
   shade: { position: 'absolute' },
-  ring: { position: 'absolute', borderWidth: 2, borderRadius: radius.sm, pointerEvents: 'none' },
+  // 3 points: a cyan line thinner than that does not hold against the white page.
+  ring: { position: 'absolute', borderWidth: 3, borderRadius: radius.sm, pointerEvents: 'none' },
+  // An ink plane: it reads over the white page, over the veil and over the pitch alike.
   bubble: {
     position: 'absolute',
-    backgroundColor: color.coal,
+    backgroundColor: color.ink,
     borderRadius: radius.md,
     borderLeftWidth: 4,
-    borderLeftColor: color.red,
+    borderLeftColor: color.cyan,
     borderTopWidth: 1,
     borderRightWidth: 1,
     borderBottomWidth: 1,

@@ -75,11 +75,11 @@ export function StageResultExtras({
               accessibilityLabel={`${check.label}: ${check.met ? 'Đạt' : 'Chưa đạt'}`}
               style={styles.row}
             >
-              <Icon name={check.met ? 'check' : 'close'} size={18} tone={check.met ? 'ok' : 'redInk'} />
+              <Icon name={check.met ? 'check' : 'close'} size={18} tone={check.met ? 'ok' : 'danger'} />
               <Txt variant="body" style={styles.fill}>
                 {check.label}
               </Txt>
-              <Txt variant="smallStrong" tone={check.met ? 'ok' : 'redInk'}>
+              <Txt variant="smallStrong" tone={check.met ? 'ok' : 'danger'}>
                 {check.met ? 'Đạt' : 'Chưa đạt'}
               </Txt>
             </View>
@@ -92,7 +92,7 @@ export function StageResultExtras({
           <Txt variant="body" style={styles.fill}>
             Thưởng xong quốc gia
           </Txt>
-          <Txt variant="figure" tone="gold">
+          <Txt variant="figure" tone="goldInk">
             +{formatMoney(bonus)}
           </Txt>
         </View>
@@ -103,7 +103,7 @@ export function StageResultExtras({
           <Txt variant="body" style={styles.fill}>
             Nhận vào túi đồ
           </Txt>
-          <Txt variant="bodyStrong" tone="gold" numberOfLines={1} style={styles.itemName}>
+          <Txt variant="bodyStrong" tone="goldInk" numberOfLines={1} style={styles.itemName}>
             {trainingCardName(item)}
           </Txt>
         </View>
@@ -118,7 +118,7 @@ export function StageResultExtras({
               size={28}
               label={skillName(playerSkill) ?? undefined}
             />
-            <Txt variant="h3" tone="gold" numberOfLines={1} style={styles.playerName}>
+            <Txt variant="h3" tone="goldInk" numberOfLines={1} style={styles.playerName}>
               {player.name}
             </Txt>
             {playerPosition ? (

@@ -13,13 +13,13 @@ import { hapticTap, Icon, Segmented, Sheet, Txt } from '@/ui';
 import { formatEventMinute, getEventView, type EventKind } from './matchEvents';
 
 const EVENT_TONE: Record<EventKind, ColorName> = {
-  goal: 'redInk',
+  goal: 'cyanInk',
   start: 'ash',
-  pass: 'chalk',
-  shot: 'chalk',
-  defense: 'chalk',
-  skill: 'chalk',
-  standard: 'chalk',
+  pass: 'ink',
+  shot: 'ink',
+  defense: 'ink',
+  skill: 'ink',
+  standard: 'ink',
 };
 
 /** The row under the pitch: what just happened, and the way into the sheet. */
@@ -226,13 +226,13 @@ function MatchStatistics({
   );
 }
 
-/** Home share in red, away share in chalk; nothing to compare is an even, empty bar. */
+/** Home share in cyan, away share in ink; nothing to compare is an even, empty bar. */
 function SplitBar({ home, away }: { home: number; away: number }) {
   const empty = home + away <= 0;
   return (
     <View style={styles.split}>
-      <View style={[styles.splitPart, empty ? styles.splitEmpty : { flex: home, backgroundColor: color.red }]} />
-      <View style={[styles.splitPart, empty ? styles.splitEmpty : { flex: away, backgroundColor: color.chalk }]} />
+      <View style={[styles.splitPart, empty ? styles.splitEmpty : { flex: home, backgroundColor: color.cyan }]} />
+      <View style={[styles.splitPart, empty ? styles.splitEmpty : { flex: away, backgroundColor: color.ink }]} />
     </View>
   );
 }
@@ -318,9 +318,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     borderTopWidth: 1,
     borderTopColor: color.line,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
   },
-  tickerPressed: { backgroundColor: color.slate },
+  tickerPressed: { backgroundColor: color.fog },
   tickerEvent: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   tickerMinute: { minWidth: 30 },
   tickerOpen: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -329,8 +329,8 @@ const styles = StyleSheet.create({
   team: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   teamAway: { justifyContent: 'flex-end' },
   marker: { width: 10, height: 10 },
-  markerHome: { backgroundColor: color.red },
-  markerAway: { backgroundColor: color.chalk },
+  markerHome: { backgroundColor: color.cyan },
+  markerAway: { backgroundColor: color.ink },
 
   metric: { paddingVertical: space.md, gap: space.sm, borderTopWidth: 1, borderTopColor: color.line },
   metricRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

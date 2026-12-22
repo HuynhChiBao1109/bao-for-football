@@ -19,7 +19,7 @@ type Stage = 'opening' | 'play' | 'closing';
  * "Bỏ qua" (or the Android back button during the play) ends it at once;
  * `onFinish` runs either way.
  *
- * Fills its parent with black: give it the whole screen.
+ * Fills its parent with white: give it the whole screen.
  */
 export function OnboardingCinematic({ onFinish }: { onFinish: () => void }) {
   const [stage, setStage] = useState<Stage>('opening');
@@ -51,5 +51,5 @@ export function OnboardingCinematic({ onFinish }: { onFinish: () => void }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: color.black },
+  screen: { flex: 1, backgroundColor: color.paper },
 });

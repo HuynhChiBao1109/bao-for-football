@@ -175,11 +175,11 @@ export function RosterScreen() {
                 <Notice tone="error">{error.message} Đang hiện danh sách cũ, bấm nút tải lại ở trên.</Notice>
               </View>
             ) : null}
-            <Slab shape="leanRight" fill={color.red} style={styles.head}>
-              <Txt variant="h3" tone="black" numberOfLines={1} style={styles.headCount}>
+            <Slab shape="leanRight" fill={color.cyan} style={styles.head}>
+              <Txt variant="h3" tone="ink" numberOfLines={1} style={styles.headCount}>
                 {cards.length} cầu thủ
               </Txt>
-              <Txt variant="smallStrong" tone="black" style={styles.total}>
+              <Txt variant="smallStrong" tone="ink" style={styles.total}>
                 Tổng
               </Txt>
               <View style={styles.chevronSpace} />
@@ -194,9 +194,9 @@ export function RosterScreen() {
           <RefreshControl
             refreshing={pulling}
             onRefresh={pullToRefresh}
-            tintColor={color.red}
-            colors={[color.red]}
-            progressBackgroundColor={color.coal}
+            tintColor={color.cyanInk}
+            colors={[color.cyanInk]}
+            progressBackgroundColor={color.mist}
           />
         }
       />
@@ -206,7 +206,7 @@ export function RosterScreen() {
 
 const styles = StyleSheet.create({
   flush: { paddingBottom: 0 },
-  headWrap: { backgroundColor: color.black },
+  headWrap: { backgroundColor: color.paper },
   stale: { paddingHorizontal: space.xl, paddingBottom: space.md },
   head: {
     flexDirection: 'row',
@@ -227,9 +227,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  rowPressed: { backgroundColor: color.coal },
+  rowPressed: { backgroundColor: color.mist },
   position: { width: 46, gap: 1 },
-  avatar: { borderRadius: radius.sm, backgroundColor: color.coal },
+  avatar: { borderRadius: radius.sm, backgroundColor: color.mist },
   who: { flex: 1, gap: 3 },
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: 2 },
   total: { width: 40, textAlign: 'right' },

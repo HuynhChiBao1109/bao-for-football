@@ -10,8 +10,9 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Wordmark } from '@/components/Brand';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage } from '@/lib/referenceImage';
 import { color, radius, space } from '@/theme';
@@ -23,21 +24,18 @@ const CARD_WIDTH = 176;
 const CARD_HEIGHT = 244;
 const NATIVE = Platform.OS !== 'web';
 
-/** The back of the card is the club mark: a red card with a keyhole. */
+/** The back of the card is the mark: the name on a cyan card. */
 function CardBack() {
   return (
-    <View style={[styles.card, { backgroundColor: color.red }]}>
-      <Svg width={CARD_WIDTH} height={CARD_HEIGHT} viewBox="14.5 9.5 31 43">
-        <Circle cx={30} cy={27.5} r={4.6} fill={color.black} />
-        <Path d="M27.7 30.2 26.4 40h7.2l-1.3-9.8z" fill={color.black} />
-      </Svg>
+    <View style={[styles.card, styles.cardBack]}>
+      <Wordmark size={72} />
     </View>
   );
 }
 
 function CardFront({ result }: { result: GachaResult }) {
   return (
-    <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.red }]}>
+    <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.cyan }]}>
       <GameImage
         source={resolvePlayerImage(result.playerImageUrl)}
         fallback={DEFAULT_PLAYER_SOURCE}
@@ -46,11 +44,11 @@ function CardFront({ result }: { result: GachaResult }) {
         style={styles.portrait}
       />
       <View style={styles.cardFoot}>
-        <Txt variant="h1" tone="black" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.rarity}>
+        <Txt variant="h1" tone="ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.rarity}>
           {result.rarity}
         </Txt>
         {result.isSpecial ? (
-          <Txt variant="smallStrong" tone="black" numberOfLines={1}>
+          <Txt variant="smallStrong" tone="ink" numberOfLines={1}>
             Đặc biệt
           </Txt>
         ) : null}
@@ -69,7 +67,7 @@ type RevealProps = {
 };
 
 /**
- * The one staged moment of the market: the red card comes up face down,
+ * The one staged moment of the market: the cyan card comes up face down,
  * turns over, and the player it holds is named.
  */
 function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealProps) {
@@ -190,16 +188,23 @@ function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealPro
           ]}
         >
           <View style={styles.name}>
-            <Txt variant="h1" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
+            <Txt
+              variant="h1"
+              tone="white"
+              numberOfLines={2}
+              adjustsFontSizeToFit
+              minimumFontScale={0.7}
+              accessibilityRole="header"
+            >
               {result.playerName}
             </Txt>
-            <Txt variant="small" tone={special ? 'gold' : 'ash'}>
+            <Txt variant="small" tone={special ? 'gold' : 'frost'}>
               {special ? 'Cầu thủ đặc biệt đã vào đội của bạn.' : 'Cầu thủ mới đã vào đội của bạn.'}
             </Txt>
             <PlayerStyleBadge style={result.playStyle} />
           </View>
 
-          <GachaResultFacts result={result} />
+          <GachaResultFacts result={result} onInk />
 
           {error ? <Notice tone="error">{error}</Notice> : null}
 
@@ -207,7 +212,6 @@ function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealPro
             <Button label="Xong" variant="quiet" size="lg" disabled={rolling} onPress={onClose} />
             <Button
               label="Quay tiếp"
-              variant="light"
               size="lg"
               loading={rolling}
               onPress={onRollAgain}
@@ -220,7 +224,7 @@ function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealPro
   );
 }
 
-/** The dark stage stays up between rolls; only the card and its facts start over. */
+/** The ink stage stays up between rolls; only the card and its facts start over. */
 function RevealShell({ result, ...rest }: RevealProps) {
   const backdrop = useRef(new Animated.Value(0)).current;
 
@@ -232,6 +236,8 @@ function RevealShell({ result, ...rest }: RevealProps) {
 
   return (
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
+      {/* The clock and battery turn white while the ink stage is under them. */}
+      <StatusBar style="light" />
       <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]} />
       <RevealStage key={`${result.bannerCode}:${result.totalRolls}`} result={result} {...rest} />
     </View>
@@ -253,7 +259,7 @@ export function GachaReveal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: color.black },
+  backdrop: { backgroundColor: color.ink },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   column: { width: '100%', maxWidth: 420, gap: space.lg },
   stage: { height: CARD_HEIGHT + space.xl, alignItems: 'center', justifyContent: 'center' },
@@ -263,7 +269,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     overflow: 'hidden',
   },
-  portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.black },
+  cardBack: { backgroundColor: color.cyan, alignItems: 'center', justifyContent: 'center' },
+  portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.ink },
   cardFoot: {
     flex: 1,
     flexDirection: 'row',

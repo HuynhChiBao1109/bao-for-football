@@ -5,30 +5,33 @@ import type { GachaResult } from '@/types';
 import { Txt } from '@/ui';
 import { seasonLabel } from './marketFormat';
 
-/** What one roll gave and cost, as plain rows. */
-export function GachaResultFacts({ result }: { result: GachaResult }) {
+/** What one roll gave and cost, as plain rows. `onInk`: on the ink stage of the reveal, not on the white page. */
+export function GachaResultFacts({ result, onInk = false }: { result: GachaResult; onInk?: boolean }) {
+  const figure: ColorName = onInk ? 'white' : 'ink';
+  const money: ColorName = onInk ? 'gold' : 'goldInk';
+  const rule = onInk ? styles.ruleOnInk : null;
   const rows: { label: string; value: string; tone?: ColorName }[] = [
     { label: 'Loại thẻ', value: seasonLabel(result.season) },
-    { label: 'Đặc biệt', value: result.isSpecial ? 'Có' : 'Không', tone: result.isSpecial ? 'gold' : 'chalk' },
+    { label: 'Đặc biệt', value: result.isSpecial ? 'Có' : 'Không', tone: result.isSpecial ? money : figure },
     { label: 'Pity kích hoạt', value: result.isPityTriggered ? 'Có' : 'Chưa' },
     { label: 'Tổng lượt quay', value: String(result.totalRolls) },
     { label: 'Sắp đến lượt đảm bảo', value: result.nextRollGuaranteedHint ? 'Có' : 'Không' },
-    { label: 'Chi phí', value: formatMoney(Number(result.costDeducted ?? 0)), tone: 'gold' },
+    { label: 'Chi phí', value: formatMoney(Number(result.costDeducted ?? 0)), tone: money },
   ];
 
   return (
     <View>
       {rows.map((row) => (
-        <View key={row.label} accessible accessibilityLabel={`${row.label}: ${row.value}`} style={styles.row}>
-          <Txt variant="small" tone="ash" style={styles.label}>
+        <View key={row.label} accessible accessibilityLabel={`${row.label}: ${row.value}`} style={[styles.row, rule]}>
+          <Txt variant="small" tone={onInk ? 'frost' : 'ash'} style={styles.label}>
             {row.label}
           </Txt>
-          <Txt variant="bodyStrong" tone={row.tone ?? 'chalk'}>
+          <Txt variant="bodyStrong" tone={row.tone ?? figure}>
             {row.value}
           </Txt>
         </View>
       ))}
-      <Txt variant="micro" tone="smoke" style={styles.trace}>
+      <Txt variant="micro" tone={onInk ? 'frost' : 'smoke'} style={[styles.trace, rule]}>
         Banner {result.bannerCode}, mã cầu thủ {result.playerId}
       </Txt>
     </View>
@@ -46,4 +49,6 @@ const styles = StyleSheet.create({
   },
   label: { flex: 1 },
   trace: { paddingTop: space.sm, borderTopWidth: 1, borderTopColor: color.line },
+  // A hairline on ink: as quiet there as `line` is on white.
+  ruleOnInk: { borderTopColor: color.inkDown },
 });

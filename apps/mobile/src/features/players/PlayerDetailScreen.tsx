@@ -65,22 +65,22 @@ function Identity({ card }: { card: UserPlayerCard }) {
 
   return (
     <Tut id="player-detail-id">
-      <Slab shape="drop" drop={28} fill={color.red} style={styles.hero}>
+      <Slab shape="drop" drop={28} fill={color.cyan} style={styles.hero}>
         <View style={styles.heroText}>
           <View style={styles.heroFigures}>
-            <Txt variant="hero" tone="black" accessibilityLabel={`Tổng chỉ số ${total}`}>
+            <Txt variant="hero" tone="ink" accessibilityLabel={`Tổng chỉ số ${total}`}>
               {total}
             </Txt>
-            <Txt variant="h1" tone="black" accessibilityLabel={`Vị trí ${primary}`}>
+            <Txt variant="h1" tone="ink" accessibilityLabel={`Vị trí ${primary}`}>
               {primary}
             </Txt>
           </View>
-          <Txt variant="bodyStrong" tone="black">
+          <Txt variant="bodyStrong" tone="ink">
             Tổng chỉ số hạng {rankOf(total)}
             {card.age ? `, ${card.age} tuổi` : ''}
           </Txt>
           {others.length > 0 ? (
-            <Txt variant="small" tone="black">
+            <Txt variant="small" tone="ink">
               Đá được cả {others.join(', ')}
             </Txt>
           ) : null}
@@ -160,7 +160,7 @@ function StatGroups({ card }: { card: UserPlayerCard }) {
                   {STAT_LABELS[key]}
                 </Txt>
                 <View style={styles.statBar}>
-                  <Meter value={value / 100} tone="ash" height={4} />
+                  <Meter value={value / 100} height={4} />
                 </View>
                 <Txt variant="figure" style={styles.statValue}>
                   {value}
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
   },
   heroText: { flex: 1, gap: 2 },
   heroFigures: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  portrait: { borderRadius: radius.sm, backgroundColor: color.black },
+  portrait: { borderRadius: radius.sm, backgroundColor: color.ink },
   level: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
   actions: { paddingHorizontal: space.xl },
   action: {
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     borderColor: color.line,
   },
   actionText: { flex: 1, gap: 1 },
-  pressed: { backgroundColor: color.coal },
+  pressed: { backgroundColor: color.mist },
   section: { paddingHorizontal: space.xl, paddingTop: space.xxl, gap: space.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   sectionTitle: { flex: 1 },
@@ -474,5 +474,5 @@ const styles = StyleSheet.create({
   factText: { flexShrink: 1 },
   pips: { flexDirection: 'row', gap: 3 },
   pip: { width: 8, height: 8, backgroundColor: color.line },
-  pipOn: { backgroundColor: color.chalk },
+  pipOn: { backgroundColor: color.ink },
 });

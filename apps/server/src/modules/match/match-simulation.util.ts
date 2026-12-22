@@ -19,7 +19,6 @@ export type {
   SimulationEventDraft,
   MatchNextTickResult,
   MatchKickoffLineups,
-  SprintBurst,
 } from "./match-types";
 export {
   MATCH_REAL_DURATION_MS,

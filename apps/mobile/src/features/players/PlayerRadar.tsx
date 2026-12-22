@@ -80,7 +80,7 @@ export function PlayerRadar({ axes }: { axes: RadarAxis[] }) {
       {width > 0 && total > 2 ? (
         <>
           <Svg width={width} height={height}>
-            <Polygon points={ring(total, radius, cx, cy)} fill={color.coal} stroke={color.line} strokeWidth={1} />
+            <Polygon points={ring(total, radius, cx, cy)} fill={color.mist} stroke={color.line} strokeWidth={1} />
             <Polygon points={ring(total, radius * 0.5, cx, cy)} fill="none" stroke={color.line} strokeWidth={1} />
             {axes.map((axis, index) => {
               const end = pointAt(index, total, radius, cx, cy);
@@ -90,9 +90,9 @@ export function PlayerRadar({ axes }: { axes: RadarAxis[] }) {
             })}
             <Polygon
               points={shape}
-              fill={color.red}
-              fillOpacity={0.5}
-              stroke={color.red}
+              fill={color.cyan}
+              fillOpacity={0.3}
+              stroke={color.cyanInk}
               strokeWidth={2}
               strokeLinejoin="round"
             />
@@ -105,8 +105,8 @@ export function PlayerRadar({ axes }: { axes: RadarAxis[] }) {
                   cx={point.x}
                   cy={point.y}
                   r={3.5}
-                  fill={color.chalk}
-                  stroke={color.black}
+                  fill={color.cyanInk}
+                  stroke={color.paper}
                   strokeWidth={1.5}
                 />
               );

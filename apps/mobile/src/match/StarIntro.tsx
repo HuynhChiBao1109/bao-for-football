@@ -68,7 +68,7 @@ export function StarIntro({
   );
 }
 
-/** The opponent's player: the away side is chalk with black figures. */
+/** The opponent's player: the away side is ink with white figures. */
 function StarCard({
   star,
   opponentName,
@@ -102,18 +102,18 @@ function StarCard({
         transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
       }}
     >
-      <Slab shape="drop" drop={CARD_DROP} fill={color.chalk} style={styles.card}>
+      <Slab shape="drop" drop={CARD_DROP} fill={color.ink} style={styles.card}>
         <View style={styles.head}>
           <View style={styles.fill}>
-            <Txt variant="h1" tone="black" accessibilityRole="header">
+            <Txt variant="h1" tone="white" accessibilityRole="header">
               {star.name}
             </Txt>
-            <Txt variant="small" tone="black">
+            <Txt variant="small" tone="frost">
               Ngôi sao của {opponentName}
             </Txt>
           </View>
           {count ? (
-            <Txt variant="figureSm" tone="black">
+            <Txt variant="figureSm" tone="frost">
               {count}
             </Txt>
           ) : null}
@@ -122,12 +122,12 @@ function StarCard({
         {star.rating || position ? (
           <View style={styles.facts}>
             {star.rating ? (
-              <Txt variant="hero" tone="black" accessibilityLabel={`Chỉ số ${star.rating}`}>
+              <Txt variant="hero" tone="white" accessibilityLabel={`Chỉ số ${star.rating}`}>
                 {star.rating}
               </Txt>
             ) : null}
             {position ? (
-              <Txt variant="figure" tone="black" style={styles.position}>
+              <Txt variant="figure" tone="white" style={styles.position}>
                 {position}
               </Txt>
             ) : null}
@@ -137,20 +137,20 @@ function StarCard({
         {skill ? (
           <View style={styles.skill}>
             <GameImage source={skillIcon(star.skill, star.skillSlug)} fallback={BRAND_MARK_SOURCE} size={28} />
-            <Txt variant="small" tone="black">
+            <Txt variant="small" tone="frost">
               Skill
             </Txt>
-            <Txt variant="bodyStrong" tone="black" numberOfLines={1} style={styles.fill}>
+            <Txt variant="bodyStrong" tone="white" numberOfLines={1} style={styles.fill}>
               {skill}
             </Txt>
           </View>
         ) : (
-          <Txt variant="small" tone="black">
+          <Txt variant="small" tone="frost">
             Không có skill
           </Txt>
         )}
 
-        <Txt variant="body" tone="black">
+        <Txt variant="body" tone="white">
           {intro}
         </Txt>
       </Slab>
@@ -160,7 +160,7 @@ function StarCard({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  veil: { backgroundColor: color.black, opacity: 0.92 },
+  veil: { backgroundColor: color.paper, opacity: 0.92 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   content: {
     flexGrow: 1,

@@ -8,7 +8,7 @@ import { formatStatus } from './matchEvents';
 import { EASE_IN_OUT, useLoop } from './motion';
 
 const FACE_HEIGHT = 56;
-/** The black cut between the two sides, in points. */
+/** The white cut between the two sides, in points. */
 const CUT = 3;
 
 /** Names and score. It only draws again when a goal goes in. */
@@ -29,10 +29,10 @@ const ScoreFace = memo(function ScoreFace({
       accessibilityLabel={`${homeTeamName} ${homeScore}, ${awayTeamName} ${awayScore}`}
       style={styles.face}
     >
-      <Slab shape="leanRight" fill={color.red} style={[styles.side, styles.home]}>
+      <Slab shape="leanRight" fill={color.cyan} style={[styles.side, styles.home]}>
         <Txt
           variant="h3"
-          tone="black"
+          tone="ink"
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.72}
@@ -40,17 +40,17 @@ const ScoreFace = memo(function ScoreFace({
         >
           {homeTeamName}
         </Txt>
-        <Txt variant="h1" tone="black" style={styles.score}>
+        <Txt variant="h1" tone="ink" style={styles.score}>
           {homeScore}
         </Txt>
       </Slab>
-      <Slab shape="leanLeft" fill={color.chalk} style={[styles.side, styles.away]}>
-        <Txt variant="h1" tone="black" style={styles.score}>
+      <Slab shape="leanLeft" fill={color.ink} style={[styles.side, styles.away]}>
+        <Txt variant="h1" tone="white" style={styles.score}>
           {awayScore}
         </Txt>
         <Txt
           variant="h3"
-          tone="black"
+          tone="white"
           numberOfLines={1}
           adjustsFontSizeToFit
           minimumFontScale={0.72}
@@ -82,7 +82,7 @@ const Status = memo(function Status({ label, live }: { label: string; live: bool
           styles.dot,
           live
             ? {
-                backgroundColor: color.redInk,
+                backgroundColor: color.cyanInk,
                 opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 0.35] }),
               }
             : { backgroundColor: color.smoke },
@@ -96,8 +96,8 @@ const Status = memo(function Status({ label, live }: { label: string; live: bool
 });
 
 /**
- * The red plane of the match screen: the home side on red, the away side on
- * chalk, both with black figures, and the clock on the black strip under them.
+ * The cyan plane of the match screen: the home side on cyan with ink figures,
+ * the away side on ink with white figures, and the clock on the white strip under them.
  * Also used by the scripted opening, so it needs no live match.
  */
 export function Scoreboard({
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   face: { flexDirection: 'row', height: FACE_HEIGHT },
   side: { flex: 1, height: FACE_HEIGHT, flexDirection: 'row', alignItems: 'center', gap: space.sm },
   home: { paddingLeft: space.lg, paddingRight: space.lg + FACE_HEIGHT * LEAN },
-  // The away side slides under the lean of the home side, leaving a thin black cut.
+  // The away side slides under the lean of the home side, leaving a thin white cut.
   away: {
     marginLeft: CUT - FACE_HEIGHT * LEAN,
     paddingLeft: space.lg + FACE_HEIGHT * LEAN,

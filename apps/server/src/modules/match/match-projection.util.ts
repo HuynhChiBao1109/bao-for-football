@@ -15,6 +15,7 @@ import { EMatchEvent } from "./enums";
 import { TrajectoryPoint } from "./match-skills.util";
 import {
   getTacticalTarget,
+  InvolvedPace,
   MOVEMENT,
   Player as MovementPlayer,
   PlayerAIState,
@@ -47,7 +48,6 @@ import type {
   MatchRenderPlayer,
   InternalLineupPlayer,
   PositionState,
-  SprintBurst,
 } from "./match-types";
 import {
   TRANSITION_PHASE_TICKS,
@@ -750,15 +750,16 @@ export function projectPlayers(input: {
           })
         : null;
     movementPlayer.movementUrgency = movementUrgency;
-    // logic.md 25.36 MS1–MS2b: sprint bursts for players with a reason to run,
-    // a drive for a supporter whose spot is out of jogging reach.
+    // logic.md 25.36 MS1–MS2b: a fast run for players with a reason to run and
+    // for a supporter whose spot is far out of jogging reach.
     const paceStamina = Number(movementPlayer.stamina ?? 70);
-    const involvement =
+    const inOpenPlay =
       input.matchStep === "play" &&
       !hasBall &&
       !keeperAction &&
       !(setPieceTarget && input.restartRun) &&
-      normalizeRole(player.role) !== "GK"
+      normalizeRole(player.role) !== "GK";
+    const involvement = inOpenPlay
         ? getInvolvedPace({
             onAttack,
             aiState,
@@ -772,8 +773,7 @@ export function projectPlayers(input: {
             stamina: paceStamina,
             workRate: getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8),
             random: createDeterministicSkillRandom(input.tick * 71 + 5, player.userPlayerId),
-            burst: prev.sprintBurst ?? null,
-            seconds: movementDeltaSeconds,
+            running: Boolean(prev.fastRun),
             targetMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, target),
             // Pitch units → metres at ~0.85 m per unit (x 0.68, y 1.05).
             jogReachMeters:
@@ -786,7 +786,14 @@ export function projectPlayers(input: {
           })
         : null;
     movementPlayer.involvedPace = involvement?.pace ?? null;
-    const nextSprintBurst = involvement?.burst ?? null;
+    // MS2c: nobody outruns the fast run in open play; a race for the ball
+    // (25.21) keeps its own sprint.
+    movementPlayer.fastRunLimit = inOpenPlay && !chaseOrder && !runsOntoPass;
+    const nextFastRun = involvement?.running ?? false;
+    // logic.md 25.41 CB1: an order to take the ball somewhere (carry, take-on,
+    // riding a tackle): he runs with it.
+    movementPlayer.carrying =
+      input.matchStep === "play" && hasBall && setPieceTarget?.aiState === "DRIBBLE";
     const isCheckingBackOnside = aiState === "CHECK_BACK_ONSIDE" || aiState === "DROP_SHORT";
     if (isCheckingBackOnside && movementPlayer.velocity.y * attackDirection(player.side) > 0) {
       movementPlayer.velocity = {
@@ -919,7 +926,7 @@ export function projectPlayers(input: {
       targetY: clamp(movementPlayer.targetPosition.y, 0, 100),
       aiState,
       stamina: nextStamina,
-      sprintBurst: nextSprintBurst,
+      ...(nextFastRun ? { fastRun: true } : {}),
       card: player.card ?? null,
       tackleState: player.tackleState,
       activeSkill: null,
@@ -1008,32 +1015,41 @@ function getMovementUrgency(input: {
 export const INVOLVED_PACE_BALANCE = Object.freeze({
   /** MS2b: attackers this close to the ball support the play… */
   attackSupportMeters: 25,
-  /** …defenders this close are in it (support pace only, never a sprint burst). */
+  /** …defenders this close are in it. */
   defendNearMeters: 12,
   /**
-   * MS2b: a supporter drives only when his spot is more than this many frames
-   * of jogging away (≈ 1.8 s): he must hurry to be there in time.
+   * MS2b: a supporter runs fast only when his spot is more than this many
+   * frames of jogging away (≈ 1.8 s): he must hurry to be there in time.
    */
   supportReachShare: 5,
-  /** MS1: a second presser (not the designated one) sprints only this close to the ball. */
+  /** MS1: a second presser (not the designated one) has a reason to run only this close to the ball. */
   pressBurstMeters: 15,
-  /** MS1: a planned box run is a reason to sprint only with the ball this close. */
+  /** MS1: a planned box run is a reason to run only with the ball this close. */
   boxRunBallMeters: 35,
-  /** MS2: chance to start a burst = base + work × willingness + stamina term, within [min, max]. */
-  sprintBase: 0.14,
-  sprintWorkRate: 0.12,
-  sprintStamina: 0.08,
+  /**
+   * MS2: with a reason to run he starts his fast run when his spot is further
+   * than this many frames of jogging: base − vigour × span (eager and fresh
+   * players set off for less).
+   */
+  needReachShare: 1.6,
+  needReachVigour: 0.6,
+  /** MS2: he keeps it up until his spot is this close (frames of jogging). */
+  arriveReachShare: 0.8,
+  /** MS2: chance per frame to set off = base + work × willingness + stamina term, within [min, max]. */
+  reactBase: 0.3,
+  reactWorkRate: 0.25,
+  reactStamina: 0.15,
   staminaPivot: 55,
   staminaSpan: 45,
-  minSprint: 0.08,
-  maxSprint: 0.3,
-  /** MS2: a burst lasts base + vigour × span seconds of movement (≈ 1.7–3.5 s on screen), ± jitter. */
-  burstBaseSeconds: 1.2,
-  burstVigourSeconds: 1.3,
-  burstJitterSeconds: 0.25,
-  /** MS2: recovery after a full burst: base − vigour × span seconds. */
-  recoveryBaseSeconds: 7,
-  recoveryVigourSeconds: 2.5,
+  minReact: 0.2,
+  maxReact: 0.95,
+  /**
+   * MS2: a player who is not directly on the ball (a planned run, a second
+   * presser, a beaten defender getting back) needs a spot this much further
+   * away and sets off with this share of the chance.
+   */
+  secondaryNeedScale: 1.5,
+  secondaryReactShare: 0.3,
   /** Vigour from stamina: 0 at this stamina, 1 at 100. */
   vigourStaminaFloor: 40,
 });
@@ -1073,11 +1089,12 @@ const INVOLVED_RECOVERY_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAISta
 ]);
 
 /**
- * logic.md 25.36 MS1–MS2b: only a player with a reason to run (receiver,
- * purposeful run, presser, tracker, beaten defender) sprints, and in bursts:
- * a burst of ~2–4 s, then a recovery before the next one. A supporter near the
- * ball drives (85 % of a sprint) only when his spot is out of jogging reach.
- * Everybody else returns null and keeps his usual gait (MS4).
+ * logic.md 25.36 MS1–MS2b: a player with a reason to run (receiver,
+ * purposeful run, presser, beaten defender) whose spot is out of jogging reach
+ * sets off on a fast run (80 % of a sprint) and keeps it up until he is there;
+ * there are no sprint bursts. A supporter near the ball runs fast only when
+ * his spot is far out of jogging reach. Everybody else returns null and keeps
+ * his usual gait (MS4).
  */
 export function getInvolvedPace(input: {
   onAttack: boolean;
@@ -1093,18 +1110,15 @@ export function getInvolvedPace(input: {
   /** defensiveWorkRate tendency, 0.45–1.8. */
   workRate: number;
   random: () => number;
-  /** MS2: his burst / recovery from the last frame. */
-  burst?: SprintBurst | null;
-  /** Seconds of movement in this frame. */
-  seconds?: number;
-  /** MS2b: metres to his target, and what he covers jogging this frame. */
+  /** MS2: he was on a fast run in the last frame. */
+  running?: boolean;
+  /** Metres to his target, and what he covers jogging this frame. */
   targetMeters?: number;
   jogReachMeters?: number;
   /** MS1: the run-timing state of his run, when he has one. */
   runTimingState?: string | null;
-}): { pace: "sprint" | "drive" | null; burst: SprintBurst | null } {
+}): { pace: InvolvedPace | null; running: boolean } {
   const balance = INVOLVED_PACE_BALANCE;
-  const seconds = Math.max(0, input.seconds ?? 0.45);
   // MS1: a run counts once it is released; a run being prepared or held does not.
   const releasedRun =
     INVOLVED_ATTACK_STATES.has(input.aiState) &&
@@ -1118,11 +1132,10 @@ export function getInvolvedPace(input: {
     : input.isPress ||
       INVOLVED_DEFEND_STATES.has(input.aiState) ||
       (input.aiState === "PRESS_BALL" && input.ballMeters <= balance.pressBurstMeters) ||
-      // A defender sprinting back already runs flat out by his urgency; only a
-      // beaten one (ball past him) gets a burst on top.
+      // A defender getting back has a reason once he is beaten (ball past him).
       (Boolean(input.ballPastHim) &&
         (input.sprintingBack || INVOLVED_RECOVERY_STATES.has(input.aiState)));
-  // MS2b: near the ball, or tracking a runner, he may drive to keep up.
+  // MS2b: near the ball, or tracking a runner, he may run fast to keep up.
   const supports =
     input.aiState === "TRACK_RUNNER" ||
     input.ballMeters <= (input.onAttack ? balance.attackSupportMeters : balance.defendNearMeters);
@@ -1130,57 +1143,49 @@ export function getInvolvedPace(input: {
   const vigour =
     0.5 * willingness +
     0.5 * clamp((input.stamina - balance.vigourStaminaFloor) / (100 - balance.vigourStaminaFloor), 0, 1);
-  const recoveryFor = (share: number) =>
-    (balance.recoveryBaseSeconds - balance.recoveryVigourSeconds * vigour) * clamp(share, 0, 1);
-  const previous = input.burst ?? null;
+  // MS2: directly on the ball (receiver, released run, the presser, a tackle
+  // or an interception) or a secondary reason (planned run, second presser,
+  // getting back).
+  const onTheBall = input.onAttack
+    ? input.isIntendedReceiver || releasedRun
+    : input.isPress || INVOLVED_DEFEND_STATES.has(input.aiState);
+  // How far his spot is, in frames of jogging (unknown = far).
+  const reach =
+    input.targetMeters != null && input.jogReachMeters != null
+      ? input.targetMeters / Math.max(0.01, input.jogReachMeters)
+      : null;
 
-  // Recovering: no burst and no drive until it is over.
-  if (previous && previous.recover > 0) {
-    const recover = previous.recover - seconds;
-    return { pace: null, burst: recover > 0 ? { used: 0, limit: 0, recover } : null };
-  }
-  // A burst running on.
-  if (previous && previous.used > 0) {
-    if (!hasReason) {
-      // The reason to run went away: recover in proportion to what he ran.
-      const recover = recoveryFor(previous.used / Math.max(0.1, previous.limit));
-      return { pace: null, burst: recover > 0 ? { used: 0, limit: 0, recover } : null };
-    }
-    const used = previous.used + seconds;
-    return {
-      pace: "sprint",
-      burst: used >= previous.limit ? { used: 0, limit: 0, recover: recoveryFor(1) } : { ...previous, used },
-    };
-  }
-  // A reason to run: start a burst with a chance from willingness and stamina.
   if (hasReason) {
-    const startChance = clamp(
-      balance.sprintBase +
-        balance.sprintWorkRate * willingness +
-        (balance.sprintStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan,
-      balance.minSprint,
-      balance.maxSprint,
-    );
-    if (input.random() < startChance) {
-      const limit =
-        balance.burstBaseSeconds +
-        balance.burstVigourSeconds * vigour +
-        (input.random() - 0.5) * 2 * balance.burstJitterSeconds;
-      return { pace: "sprint", burst: { used: seconds, limit, recover: 0 } };
+    // MS2: on his run he keeps it up until he is nearly there.
+    if (input.running) {
+      return reach != null && reach <= balance.arriveReachShare
+        ? { pace: null, running: false }
+        : { pace: "fast", running: true };
     }
+    // A spot within jogging reach needs no fast run: his usual gait gets him there.
+    const needShare =
+      (balance.needReachShare - balance.needReachVigour * vigour) *
+      (onTheBall ? 1 : balance.secondaryNeedScale);
+    if (reach != null && reach <= needShare) return { pace: null, running: false };
+    // He sets off with a chance from willingness and stamina; otherwise he
+    // keeps his gait and thinks again in the next frame.
+    const reactChance =
+      clamp(
+        balance.reactBase +
+          balance.reactWorkRate * willingness +
+          (balance.reactStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan,
+        balance.minReact,
+        balance.maxReact,
+      ) * (onTheBall ? 1 : balance.secondaryReactShare);
+    return input.random() < reactChance
+      ? { pace: "fast", running: true }
+      : { pace: null, running: false };
   }
-  // MS2b: a supporter only drives when his spot is out of jogging reach
-  // (a player with a reason who did not burst just keeps his gait).
-  if (
-    !hasReason &&
-    supports &&
-    input.targetMeters != null &&
-    input.jogReachMeters != null &&
-    input.targetMeters > input.jogReachMeters * balance.supportReachShare
-  ) {
-    return { pace: "drive", burst: null };
+  // MS2b: a supporter only runs fast when his spot is far out of jogging reach.
+  if (supports && reach != null && reach > balance.supportReachShare) {
+    return { pace: "fast", running: false };
   }
-  return { pace: null, burst: null };
+  return { pace: null, running: false };
 }
 
 function getMovementDeltaScale(input: {

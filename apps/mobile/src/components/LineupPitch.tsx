@@ -45,6 +45,8 @@ type LineupPitchProps = {
 const INSET_X = 22;
 const INSET_Y = 14;
 const STRIPES = 10;
+/** Quiet lines, so the tokens lead, yet strong enough to read on daylight grass. */
+const MARK_OPACITY = 0.45;
 
 const TOKEN_WIDTH = 68;
 const DISC = 34;
@@ -66,7 +68,7 @@ function PitchMarkings({ width, height, field }: { width: number; height: number
   const goalAreaDepth = field.height * 0.052;
   const goalWidth = field.width * 0.108;
   const spot = field.height * 0.105;
-  const line = { stroke: color.chalk, strokeOpacity: 0.3, strokeWidth: 1.5, fill: 'none' } as const;
+  const line ={ stroke: color.white, strokeOpacity: MARK_OPACITY, strokeWidth: 1.5, fill: 'none' } as const;
 
   return (
     <Svg width={width} height={height} style={styles.markings}>
@@ -83,12 +85,12 @@ function PitchMarkings({ width, height, field }: { width: number; height: number
       <Rect x={field.left} y={field.top} width={field.width} height={field.height} {...line} />
       <Line x1={field.left} y1={midY} x2={field.left + field.width} y2={midY} {...line} />
       <Circle cx={midX} cy={midY} r={field.width * 0.135} {...line} />
-      <Circle cx={midX} cy={midY} r={2} fill={color.chalk} fillOpacity={0.3} />
+      <Circle cx={midX} cy={midY} r={2} fill={color.white} fillOpacity={MARK_OPACITY} />
       {/* The goal being attacked. */}
       <Rect x={midX - boxWidth / 2} y={field.top} width={boxWidth} height={boxDepth} {...line} />
       <Rect x={midX - goalAreaWidth / 2} y={field.top} width={goalAreaWidth} height={goalAreaDepth} {...line} />
       <Rect x={midX - goalWidth / 2} y={field.top - 6} width={goalWidth} height={6} {...line} />
-      <Circle cx={midX} cy={field.top + spot} r={2} fill={color.chalk} fillOpacity={0.3} />
+      <Circle cx={midX} cy={field.top + spot} r={2} fill={color.white} fillOpacity={MARK_OPACITY} />
       {/* The goal being defended. */}
       <Rect
         x={midX - boxWidth / 2}
@@ -105,7 +107,7 @@ function PitchMarkings({ width, height, field }: { width: number; height: number
         {...line}
       />
       <Rect x={midX - goalWidth / 2} y={field.top + field.height} width={goalWidth} height={6} {...line} />
-      <Circle cx={midX} cy={field.top + field.height - spot} r={2} fill={color.chalk} fillOpacity={0.3} />
+      <Circle cx={midX} cy={field.top + field.height - spot} r={2} fill={color.white} fillOpacity={MARK_OPACITY} />
     </Svg>
   );
 }
@@ -124,7 +126,7 @@ function ZoneMap({ width, height, field }: { width: number; height: number; fiel
             y1={py(zone.y1)}
             x2={px(zone.x2)}
             y2={py(zone.y2)}
-            stroke={color.chalk}
+            stroke={color.white}
             strokeOpacity={0.55}
             strokeWidth={1}
             strokeDasharray="5 5"
@@ -135,6 +137,7 @@ function ZoneMap({ width, height, field }: { width: number; height: number; fiel
         <Txt
           key={zone.label}
           variant="micro"
+          tone="white"
           center
           numberOfLines={1}
           style={[styles.zoneLabel, { left: px(zone.x) - 55, top: py(zone.y) - 7 }]}
@@ -286,7 +289,7 @@ const Token = memo(function Token(props: TokenProps) {
         <View style={styles.discWrap}>
           {selected ? <View style={styles.ring} /> : null}
           <View style={[styles.disc, empty ? styles.discEmpty : styles.discFilled]}>
-            <Txt tone={empty ? 'chalk' : 'black'} numberOfLines={1} style={styles.discLabel}>
+            <Txt tone={empty ? 'white' : 'ink'} numberOfLines={1} style={styles.discLabel}>
               {token.label}
             </Txt>
           </View>
@@ -294,7 +297,7 @@ const Token = memo(function Token(props: TokenProps) {
         <View style={[styles.plate, selected ? styles.plateSelected : null]}>
           <Txt
             variant="micro"
-            tone={selected ? 'black' : empty ? 'ash' : 'chalk'}
+            tone={selected ? 'ink' : empty ? 'frost' : 'white'}
             numberOfLines={1}
             style={styles.plateText}
           >
@@ -368,7 +371,7 @@ const styles = StyleSheet.create({
   pitch: { alignSelf: 'stretch', backgroundColor: color.grassDark },
   markings: { position: 'absolute', left: 0, top: 0 },
   zoneMap: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, pointerEvents: 'none' },
-  zoneLabel: { position: 'absolute', width: 110, opacity: 0.75 },
+  zoneLabel: { position: 'absolute', width: 110 },
   token: { position: 'absolute', width: TOKEN_WIDTH, height: TOKEN_HEIGHT },
   tokenBody: { flex: 1, alignItems: 'center' },
   tokenMoving: { transform: [{ scale: 1.18 }] },
@@ -381,7 +384,7 @@ const styles = StyleSheet.create({
     bottom: -5,
     borderRadius: (DISC + 10) / 2,
     borderWidth: 3,
-    borderColor: color.chalk,
+    borderColor: color.white,
   },
   disc: {
     width: DISC,
@@ -390,12 +393,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  discFilled: { backgroundColor: color.red },
+  // Cyan sits close to the grass: a thin ink edge keeps the disc crisp.
+  discFilled: { backgroundColor: color.cyan, borderWidth: 1, borderColor: color.ink },
   discEmpty: {
     backgroundColor: color.scrim,
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: color.chalk,
+    borderColor: color.white,
   },
   discLabel: { fontFamily: font.figure, fontSize: 14, lineHeight: 17 },
   plate: {
@@ -406,6 +410,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: color.scrim,
   },
-  plateSelected: { backgroundColor: color.chalk },
+  plateSelected: { backgroundColor: color.white },
   plateText: { lineHeight: PLATE_HEIGHT },
 });

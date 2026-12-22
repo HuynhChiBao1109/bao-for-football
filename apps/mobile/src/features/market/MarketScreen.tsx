@@ -82,7 +82,7 @@ export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null 
                 <Txt variant="small" tone="ash">
                   Ngân sách
                 </Txt>
-                <Txt variant="figure" tone="gold" numberOfLines={1}>
+                <Txt variant="figure" tone="goldInk" numberOfLines={1}>
                   {formatMoney(team.budget)}
                 </Txt>
               </View>

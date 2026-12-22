@@ -14,9 +14,8 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Emblem } from '@/components/Emblem';
+import { Wordmark } from '@/components/Brand';
 import { useSession } from '@/hooks/useSession';
 import { resolveMedia, type ImageSource } from '@/lib/referenceImage';
 import { fillStorySteps, speakerInitials, speakerTone } from '@/lib/story';
@@ -53,12 +52,12 @@ type StoryDialogueProps = {
  * colours only: the badge reads like a shirt, not like a coloured avatar.
  */
 const BADGE_TONES: { fill: string; edge: string; ink: ColorName }[] = [
-  { fill: color.red, edge: color.red, ink: 'black' },
-  { fill: color.chalk, edge: color.chalk, ink: 'black' },
-  { fill: color.redDeep, edge: color.redInk, ink: 'redInk' },
-  { fill: color.slate, edge: color.smoke, ink: 'chalk' },
-  { fill: color.black, edge: color.chalk, ink: 'chalk' },
-  { fill: color.ash, edge: color.ash, ink: 'black' },
+  { fill: color.cyan, edge: color.cyanInk, ink: 'ink' },
+  { fill: color.ink, edge: color.ink, ink: 'white' },
+  { fill: color.cyanWash, edge: color.cyanInk, ink: 'ink' },
+  { fill: color.fog, edge: color.smoke, ink: 'ink' },
+  { fill: color.paper, edge: color.ink, ink: 'ink' },
+  { fill: color.ash, edge: color.ash, ink: 'white' },
 ];
 
 function SpeakerBadge({
@@ -285,7 +284,8 @@ function DialogueLayer({
       {!complete ? null : isLast ? (
         <Button label={finalLabel} onPress={onDone} style={styles.nextButton} />
       ) : (
-        <Txt variant="smallStrong" tone="redInk">
+        // Under a scene card the picture is veiled; without a picture the line stands on the white page.
+        <Txt variant="smallStrong" tone={step.kind === 'scene' && background ? 'white' : 'cyanInk'}>
           Tiếp tục
         </Txt>
       )}
@@ -297,25 +297,20 @@ function DialogueLayer({
       {background ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.art}>
           <Image source={background} contentFit="cover" transition={reducedMotion ? 0 : 400} style={StyleSheet.absoluteFill} />
-          <LinearGradient
-            colors={
-              step.kind === 'scene'
-                ? ['rgba(0,0,0,0.62)', 'rgba(0,0,0,0.12)', 'rgba(0,0,0,0.45)']
-                : ['rgba(0,0,0,0.72)', 'rgba(0,0,0,0.1)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.95)']
-            }
-            locations={step.kind === 'scene' ? [0, 0.3, 1] : [0, 0.2, 0.55, 0.8]}
-            style={StyleSheet.absoluteFill}
-          />
+          {/* The scene card and the line under it stand on a veil. During the lines the picture shows as
+              it is: nothing is written on it, the bar, the scene title and the panel are planes of their own. */}
+          {step.kind === 'scene' ? <View style={[StyleSheet.absoluteFill, styles.veil]} /> : null}
         </View>
       ) : null}
-      <View style={[styles.column, { paddingTop: insets.top }]}>
+      <View style={styles.column}>
         {background ? null : (
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.watermark}>
-            <Emblem size={Math.min(340, height * 0.42)} card={color.coal} hole={color.black} />
+            <Wordmark size={Math.round(Math.min(340, height * 0.42) * 0.6)} letters="mist" four="fog" />
           </View>
         )}
 
-        <View style={styles.top}>
+        {/* A white plane up to the top edge: the status bar's dark figures stay readable over any picture. */}
+        <View style={[styles.top, { paddingTop: insets.top, minHeight: TOP_BAR + insets.top }]}>
           <View style={styles.topTitle}>
             {title ? (
               <Txt variant="h3" numberOfLines={1} accessibilityRole="header">
@@ -353,8 +348,8 @@ function DialogueLayer({
         >
           {step.kind === 'scene' ? (
             <View style={[styles.sceneStage, { paddingBottom: insets.bottom + space.lg }]}>
-              <Slab shape="drop" drop={SCENE_DROP} fill={color.red} style={styles.sceneCard}>
-                <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="black">
+              <Slab shape="drop" drop={SCENE_DROP} fill={color.cyan} style={styles.sceneCard}>
+                <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="ink">
                   {step.text}
                 </Txt>
               </Slab>
@@ -376,12 +371,16 @@ function DialogueLayer({
                   />
                 ) : null}
                 {scene ? (
-                  <>
-                    <Slab shape="skew" fill={color.red} style={styles.marker} />
-                    <Txt variant={portrait ? 'smallStrong' : 'h2'} tone="ash" numberOfLines={portrait ? 1 : 4}>
+                  <View style={[styles.sceneTitle, background ? styles.sceneTitleOnArt : null]}>
+                    <Slab shape="skew" fill={color.cyan} style={styles.marker} />
+                    <Txt
+                      variant={portrait ? 'smallStrong' : 'h2'}
+                      tone={background ? 'frost' : 'ash'}
+                      numberOfLines={portrait ? 1 : 4}
+                    >
                       {scene.text}
                     </Txt>
-                  </>
+                  </View>
                 ) : null}
               </View>
 
@@ -415,7 +414,7 @@ function DialogueLayer({
                   style={{ height: step.kind === 'line' ? speechHeight : speechHeight + SPEAKER_ROW }}
                   contentContainerStyle={styles.speechBox}
                 >
-                  <Txt tone={step.kind === 'narration' ? 'ash' : 'chalk'} style={styles.speech}>
+                  <Txt tone={step.kind === 'narration' ? 'ash' : 'ink'} style={styles.speech}>
                     {chars.slice(0, shown).join('')}
                     {/* Not typed yet: holds the lines so words do not reflow while typing. */}
                     <Txt style={[styles.speech, styles.ghost]}>{chars.slice(shown).join('')}</Txt>
@@ -491,27 +490,29 @@ export function StoryTranscript({
 const PORTRAIT = 64;
 const SPEAKER_ROW = 40;
 const SCENE_DROP = 26;
+const TOP_BAR = 52;
 
 const styles = StyleSheet.create({
-  layer: { backgroundColor: color.black, alignItems: 'center' },
+  layer: { backgroundColor: color.paper, alignItems: 'center' },
   art: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none' },
+  veil: { backgroundColor: color.scrim },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
-  watermark: { position: 'absolute', right: -70, top: '16%', pointerEvents: 'none' },
+  watermark: { position: 'absolute', right: space.xl, top: '16%', pointerEvents: 'none' },
   top: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.sm,
-    minHeight: 52,
     paddingLeft: space.xl,
     paddingRight: space.sm,
     borderBottomWidth: 1,
     borderBottomColor: color.line,
+    backgroundColor: color.paper,
   },
   topTitle: { flex: 1 },
   skip: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.55 },
   stage: { flex: 1 },
-  // A scene is the red card: where and when the next lines happen.
+  // A scene is the cyan card: where and when the next lines happen.
   sceneStage: { flex: 1, justifyContent: 'center', gap: space.sm },
   sceneCard: {
     paddingHorizontal: space.xl,
@@ -520,14 +521,24 @@ const styles = StyleSheet.create({
   },
   sceneNext: { paddingHorizontal: space.xl },
   // After its card, the scene stays as a quiet title above the lines.
-  backdrop: { flex: 1, paddingHorizontal: space.xl, paddingTop: space.xl, gap: space.sm },
+  backdrop: { flex: 1, paddingHorizontal: space.xl, paddingTop: space.xl },
+  sceneTitle: { alignSelf: 'flex-start', gap: space.sm },
+  // Over a picture (of any brightness) the title stands on an ink band under the bar, above the speaker's head.
+  sceneTitleOnArt: {
+    alignSelf: 'stretch',
+    marginHorizontal: -space.xl,
+    marginTop: -space.xl,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.sm,
+    backgroundColor: color.ink,
+  },
   marker: { width: 34, height: 5 },
   // S14: the portraits are thigh-up; the panel covers them from about the hips down, so hands at the waist still show.
   portraitArt: { position: 'absolute', left: 0, right: 0, bottom: '-18%', height: '118%' },
   panel: {
-    backgroundColor: color.coal,
+    backgroundColor: color.paper,
     borderTopWidth: 3,
-    borderTopColor: color.red,
+    borderTopColor: color.cyan,
     paddingHorizontal: space.xl,
     paddingTop: space.md,
   },
@@ -542,9 +553,9 @@ const styles = StyleSheet.create({
   nextButton: { alignSelf: 'flex-end' },
   badge: { alignItems: 'center', justifyContent: 'center' },
   badgeFlat: { borderWidth: 1, borderRadius: radius.sm },
-  faceBadge: { overflow: 'hidden', backgroundColor: color.coal },
+  faceBadge: { overflow: 'hidden', backgroundColor: color.mist },
   transcript: { gap: space.sm },
-  transcriptScene: { borderLeftWidth: 3, borderLeftColor: color.red, paddingLeft: space.sm },
+  transcriptScene: { borderLeftWidth: 3, borderLeftColor: color.cyan, paddingLeft: space.sm },
   transcriptLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   transcriptText: { flex: 1, paddingTop: 3 },
 });

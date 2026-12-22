@@ -337,7 +337,7 @@ const TokenBody = memo(function TokenBody({
             // The keeper wears the other kit: a white shirt ringed in his team's colour.
             backgroundColor: keeper ? color.white : team,
             borderWidth: casting || ringTone ? 2 : keeper ? 2 : 1,
-            // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the other's figures.
+            // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the colour of its figures.
             borderColor: casting
               ? color[castTone]
               : ringTone
@@ -382,7 +382,7 @@ const TokenBody = memo(function TokenBody({
               width: size * 0.3,
               height: size * 0.44,
               backgroundColor: card === 'red' ? color.danger : color.gold,
-              // The red card is as dark as the grass, so its edge is white; the yellow one takes ink.
+              // The red card is as light as the grass, so its edge is white; the yellow one takes ink.
               borderColor: card === 'red' ? color.white : color.ink,
             },
           ]}
@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
     borderColor: color.ink,
   },
   card: { position: 'absolute', borderRadius: 1, borderWidth: 1 },
-  // A dark gauge with light fills: on the grass a light track would read as full.
+  // A dark gauge with light fills: green and grey fills would sink into the grass.
   bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.ink },
   barTrack: { backgroundColor: color.inkDown, overflow: 'hidden' },
   caret: {

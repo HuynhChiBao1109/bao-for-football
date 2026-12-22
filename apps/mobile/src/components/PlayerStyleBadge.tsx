@@ -29,7 +29,7 @@ export function PlayerStyleBadge({
   if (!isPlayerStyleKey(style)) {
     return showEmpty ? (
       <View style={styles.badge}>
-        <Txt variant="small" tone="smoke" numberOfLines={1}>
+        <Txt variant="small" tone="ash" numberOfLines={1}>
           Không có style
         </Txt>
       </View>
@@ -47,7 +47,7 @@ export function PlayerStyleBadge({
       }
       style={styles.badge}
     >
-      <Txt variant="smallStrong" tone={inactive ? 'smoke' : 'chalk'} numberOfLines={1} style={styles.name}>
+      <Txt variant="smallStrong" tone={inactive ? 'smoke' : 'ink'} numberOfLines={1} style={styles.name}>
         {info.vi}
       </Txt>
       {compact ? null : (
@@ -98,7 +98,7 @@ export function PlayerStyleDetail({
   return (
     <View accessibilityLabel="Style cầu thủ" style={styles.detail}>
       <View>
-        <Txt variant="h3" tone={inactive ? 'ash' : 'chalk'}>
+        <Txt variant="h3" tone={inactive ? 'ash' : 'ink'}>
           {info.vi}
         </Txt>
         <Txt variant="small" tone="ash">
@@ -106,7 +106,7 @@ export function PlayerStyleDetail({
         </Txt>
       </View>
       {inactive ? (
-        <Txt variant="smallStrong" tone="redInk">
+        <Txt variant="smallStrong" tone="danger">
           Không hoạt động ở vị trí {storyPositionLabel(position)}. Xếp cầu thủ vào {worksAt} để style có tác dụng.
         </Txt>
       ) : null}
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: radius.sm,
-    backgroundColor: color.slate,
+    backgroundColor: color.fog,
   },
   name: { flexShrink: 1 },
   detail: { gap: space.sm },

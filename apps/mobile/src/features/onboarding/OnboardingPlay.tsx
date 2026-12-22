@@ -42,7 +42,7 @@ function gripPhaseOf(beat: OnboardingBeat, ballY: number): GripPhase | null {
  * frame on the real match pitch. Each frame is handed to useMatchMotion once
  * the previous one has been shown, exactly like a live match.
  *
- * Fills its parent (a black full-screen stage). The Android back button skips.
+ * Fills its parent (a white full-screen stage). The Android back button skips.
  */
 export function OnboardingPlay({ onDone, onSkip }: { onDone: () => void; onSkip: () => void }) {
   const insets = useSafeAreaInsets();
@@ -197,7 +197,7 @@ export function OnboardingPlay({ onDone, onSkip }: { onDone: () => void; onSkip:
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', backgroundColor: color.black },
+  page: { flex: 1, alignItems: 'center', backgroundColor: color.paper },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
   // The same bar as the dialogue before and after (components/StoryDialogue).
   top: {

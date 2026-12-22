@@ -67,8 +67,8 @@ function inkSize(length: number) {
 }
 
 /**
- * logic.md 1.9 OB7: the club being made, as its card. The red face shows what
- * is settled (crest, club name, manager); the black strip is where the
+ * logic.md 1.9 OB7: the club being made, as its card. The cyan face shows what
+ * is settled (crest, club name, manager); the pale strip is where the
  * current line is written. One card for both name steps, so the last step
  * reads as the card being issued.
  */
@@ -124,7 +124,7 @@ export function ClubCard({
 
   return (
     <Animated.View style={landingStyle}>
-      <Slab shape="drop" drop={DROP} fill={color.red} style={styles.card}>
+      <Slab shape="drop" drop={DROP} fill={color.cyan} style={styles.card}>
         <View
           accessible
           accessibilityLabel={`Thẻ câu lạc bộ. Logo ${crestLabel}. ${club || 'Chưa có tên CLB'}. ${
@@ -136,7 +136,7 @@ export function ClubCard({
           <View style={styles.names}>
             <Txt
               variant="h2"
-              tone="black"
+              tone="ink"
               numberOfLines={1}
               adjustsFontSizeToFit
               minimumFontScale={0.55}
@@ -144,7 +144,7 @@ export function ClubCard({
             >
               {club || 'Tên CLB của bạn'}
             </Txt>
-            <Txt variant="bodyStrong" tone="black" numberOfLines={1} style={manager ? null : styles.unset}>
+            <Txt variant="bodyStrong" tone="ink" numberOfLines={1} style={manager ? null : styles.unset}>
               HLV {manager || 'Tên của bạn'}
             </Txt>
           </View>
@@ -180,8 +180,8 @@ export function ClubCard({
                 maxLength={spec.maxLength}
                 placeholder={spec.placeholder}
                 placeholderTextColor={color.smoke}
-                selectionColor={color.red}
-                cursorColor={color.red}
+                selectionColor={color.cyanInk}
+                cursorColor={color.cyanInk}
                 autoCapitalize="words"
                 autoCorrect={false}
                 spellCheck={false}
@@ -210,7 +210,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
     height: 52,
     paddingHorizontal: 14,
-    backgroundColor: color.black,
+    backgroundColor: color.mist,
     borderRadius: radius.sm,
   },
   input: {
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
     height: 52,
     paddingVertical: 0,
     paddingHorizontal: 0,
-    color: color.chalk,
+    color: color.ink,
     fontFamily: font.displayBold,
     // Web only: the browser's own focus ring would box the name being written.
     outlineWidth: 0,

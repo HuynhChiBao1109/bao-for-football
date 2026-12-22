@@ -24,19 +24,27 @@ export const MOVEMENT = {
 
   arrivalRadius: 6.2,
   stopRadius: 0.5,
-  /** logic.md 25.36 MS2b: "drive" pace (a supporter hurrying) as a share of the sprint. */
-  involvedDriveShare: 0.8,
-  /** MS3: a sprinter brakes only this close to his target… */
-  involvedArrivalRadius: 2.5,
-  /** …and keeps this share of his speed when he gets there (his run goes on). */
-  involvedArrivalMomentum: 0.3,
-  /** MS3: a driving supporter brakes from here and settles into his spot. */
-  involvedDriveArrivalRadius: 4,
+  /** logic.md 25.36 MS2: the fast run, the top pace off the ball, as a share of the sprint. */
+  fastRunShare: 0.8,
+  /** MS3: a fast runner brakes from here and settles into his spot. */
+  fastRunArrivalRadius: 4,
   /** MS7: top-speed share from stamina in the play: base + share × stamina/100 (0.86–1.02). */
   involvedStaminaBase: 0.85,
   involvedStaminaShare: 0.17,
   /** MS7: how much of the gap to the wanted speed he closes per step in the play. */
   involvedTurnSmoothing: 0.78,
+  /**
+   * logic.md 25.41 CB2: share of the gap to his carry speed a carrier closes
+   * per frame: base + stats × (acceleration + dribbling) / 200.
+   */
+  carryStartBase: 0.66,
+  carryStartStats: 0.2,
+  /** CB4: a turn with the ball costs this much less at dribbling 100. */
+  carryTurnDribbling: 0.5,
+  /** CB3: he only slows this close to the point he takes the ball to… */
+  carryArrivalRadius: 1.5,
+  /** …and keeps this share of his speed there: he runs on with the ball. */
+  carryArrivalMomentum: 0.7,
 
   sameTargetOffset: 4,
 
@@ -108,8 +116,8 @@ export type TacticalPhase =
 type AttackingBuildUpZone = "first_phase" | "progression" | "final_third";
 
 export type MovementUrgency = "jog" | "sprint";
-/** logic.md 25.36 MS2. */
-export type InvolvedPace = "sprint" | "drive";
+/** logic.md 25.36 MS2: the one fast pace off the ball (there is no sprint burst). */
+export type InvolvedPace = "fast";
 
 export type Player = {
   id: number;
@@ -135,10 +143,17 @@ export type Player = {
    */
   movementUrgency?: MovementUrgency | null;
   /**
-   * logic.md 25.36 MS1–MS3: he is in the play this frame: "sprint" = flat out,
-   * "drive" = 85 % of a sprint; he also brakes late and keeps his momentum.
+   * logic.md 25.36 MS1–MS3: he is in the play this frame and runs fast
+   * (80 % of a sprint), builds speed quicker and brakes later.
    */
   involvedPace?: InvolvedPace | null;
+  /**
+   * MS2c: open play, off the ball, not racing for it: nobody outruns the fast
+   * run, whatever his state says.
+   */
+  fastRunLimit?: boolean;
+  /** logic.md 25.41 CB1: he has an order to take the ball somewhere this frame. */
+  carrying?: boolean;
   stats?: {
     speed?: number;
     acceleration?: number;
@@ -207,29 +222,44 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   const direction = distance > 0 ? scale(toTarget, 1 / distance) : { x: 0, y: 0 };
   const maxSpeed = getPlayerMaxSpeed(player) * safeSpeedMultiplier;
-  // logic.md 25.36 MS3: a sprinter brakes late, a driving supporter a little
-  // earlier, everybody else as before.
-  const arrivalRadius =
-    player.involvedPace === "sprint"
-      ? MOVEMENT.involvedArrivalRadius
-      : player.involvedPace === "drive"
-        ? MOVEMENT.involvedDriveArrivalRadius
-        : MOVEMENT.arrivalRadius;
+  // logic.md 25.41 CB1: with an order to carry the ball he runs on with it.
+  const carries = Boolean(player.carrying && player.hasBall);
+  // logic.md 25.36 MS3: a fast runner brakes a little later than the others;
+  // CB3: a carrier does not brake for the point he takes the ball to.
+  const arrivalRadius = carries
+    ? MOVEMENT.carryArrivalRadius
+    : player.involvedPace
+      ? MOVEMENT.fastRunArrivalRadius
+      : MOVEMENT.arrivalRadius;
   const arrivalScale = clamp(distance / arrivalRadius, 0.15, 1);
   const currentSpeed = length(player.velocity);
   const currentDirection = currentSpeed > 0.05 ? scale(player.velocity, 1 / currentSpeed) : direction;
   const alignment = clamp(currentDirection.x * direction.x + currentDirection.y * direction.y, -1, 1);
   const turnSeverity = (1 - alignment) / 2;
-  const turnSpeedScale = 1 - turnSeverity * 0.3;
+  // CB4: he turns with the ball; a good dribbler loses less speed in the turn.
+  const turnCost = carries
+    ? 1 - (MOVEMENT.carryTurnDribbling * clamp(Number(player.stats?.dribbling ?? 70), 0, 100)) / 100
+    : 1;
+  const turnSpeedScale = 1 - turnSeverity * 0.3 * turnCost;
   // MS7: in the play a slight change of line costs less speed (sharp turns still do).
-  const turnBraking = player.involvedPace ? turnSeverity * turnSeverity * 2 : turnSeverity;
+  const turnBraking =
+    player.involvedPace || carries ? turnSeverity * turnSeverity * 2 : turnSeverity;
   const brakingShare = Math.min(0.68, MOVEMENT.braking * deltaTime * turnBraking * 0.18);
-  const steeredVelocity = scale(player.velocity, 1 - brakingShare);
+  const brakedVelocity = scale(player.velocity, 1 - brakingShare);
+  // CB4: his touch takes the pace off a run in the wrong direction.
+  const againstTarget = brakedVelocity.x * direction.x + brakedVelocity.y * direction.y;
+  const steeredVelocity =
+    carries && againstTarget < 0
+      ? sub(brakedVelocity, scale(direction, againstTarget))
+      : brakedVelocity;
   const desiredVelocity = scale(direction, maxSpeed * arrivalScale * turnSpeedScale);
   // MS7: in the play he commits to the run: speed builds up quicker.
-  const turnSmoothing = player.involvedPace
-    ? clamp(MOVEMENT.involvedTurnSmoothing - turnSeverity * 0.14, 0.45, 0.82)
-    : clamp(MOVEMENT.turnSmoothing - turnSeverity * 0.14, 0.32, 0.62);
+  // CB2: a carrier gets going at once, quicker with acceleration and dribbling.
+  const turnSmoothing = carries
+    ? clamp(getCarryStartShare(player) - turnSeverity * 0.14 * turnCost, 0.45, 0.9)
+    : player.involvedPace
+      ? clamp(MOVEMENT.involvedTurnSmoothing - turnSeverity * 0.14, 0.45, 0.82)
+      : clamp(MOVEMENT.turnSmoothing - turnSeverity * 0.14, 0.32, 0.62);
   const smoothedDesired = lerpVec(steeredVelocity, desiredVelocity, turnSmoothing);
   const steering = clampVector(
     sub(smoothedDesired, steeredVelocity),
@@ -241,12 +271,10 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
 
   if (length(nextStep) >= distance) {
     player.position = target;
-    // MS3: only a sprinter carries on through his spot (his run goes on);
-    // everybody else settles into it.
-    player.velocity =
-      player.involvedPace === "sprint"
-        ? scale(nextVelocity, MOVEMENT.involvedArrivalMomentum)
-        : { x: 0, y: 0 };
+    // MS3: he settles into his spot. CB3: a carrier runs on with the ball.
+    player.velocity = carries
+      ? scale(nextVelocity, MOVEMENT.carryArrivalMomentum)
+      : { x: 0, y: 0 };
     return;
   }
 
@@ -1702,16 +1730,19 @@ export function predictBallIntercept(player: Player, ball: Ball, playerSpeedMult
 
 function getPlayerMaxSpeed(player: Player) {
   const statScale = clamp(Number(player.stats?.speed ?? 70) / 100, 0.78, 1.12);
-  // logic.md 25.36 MS7: in the play, fatigue costs a few per cent of top speed,
-  // not a third of it; away from the play the old gentle coasting stays.
-  const staminaScale = player.involvedPace
-    ? clamp(
-        MOVEMENT.involvedStaminaBase +
-          (MOVEMENT.involvedStaminaShare * clamp(Number(player.stamina ?? 70), 0, 100)) / 100,
-        0.86,
-        1.02,
-      )
-    : clamp(Number(player.stamina ?? 70) / 100, 0.72, 1.05);
+  // logic.md 25.36 MS7: on a fast run (and carrying the ball, 25.41 CB1)
+  // fatigue costs a few per cent of top speed, not a third of it; the usual
+  // gaits keep the old gentle coasting.
+  const runStaminaScale = clamp(
+    MOVEMENT.involvedStaminaBase +
+      (MOVEMENT.involvedStaminaShare * clamp(Number(player.stamina ?? 70), 0, 100)) / 100,
+    0.86,
+    1.02,
+  );
+  const staminaScale = clamp(Number(player.stamina ?? 70) / 100, 0.72, 1.05);
+  // MS2: the fast run is the top pace off the ball; there is no sprint burst.
+  const fastRunSpeed =
+    MOVEMENT.sprintSpeed * MOVEMENT.fastRunShare * statScale * runStaminaScale;
   const stateSpeed =
     player.state === "PRESS_BALL" ||
     player.state === "RECEIVE_PASS" ||
@@ -1749,18 +1780,32 @@ function getPlayerMaxSpeed(player: Player) {
     const withBallShare =
       MOVEMENT.carrySpeedShareBase +
       (MOVEMENT.carrySpeedShareDribbling * clamp(Number(player.stats?.dribbling ?? 70), 0, 100)) / 100;
-    return MOVEMENT.sprintSpeed * withBallShare * statScale * staminaScale;
+    // CB1: his pace with the ball is the fast run with his dribbling share.
+    const carrySpeed = fastRunSpeed * withBallShare;
+    // CB5: without an order to carry (he waits or holds it) he keeps the old
+    // coasting, never above his carry pace.
+    return player.carrying
+      ? carrySpeed
+      : Math.min(MOVEMENT.sprintSpeed * withBallShare * statScale * staminaScale, carrySpeed);
   }
   const ballScale = player.hasBall ? MOVEMENT.playerWithBallSpeedMultiplier : 1;
-  // logic.md 25.36 MS2: in the play he runs flat out or close to it.
-  const involvedSpeed =
-    player.involvedPace === "sprint"
-      ? MOVEMENT.sprintSpeed
-      : player.involvedPace === "drive"
-        ? MOVEMENT.sprintSpeed * MOVEMENT.involvedDriveShare
-        : 0;
+  const gaitSpeed = Math.max(stateSpeed, urgentSpeed) * statScale * staminaScale * ballScale;
+  if (player.fastRunLimit) {
+    // MS2 / MS2c: in the play he runs fast; nobody else outruns the fast run.
+    return player.involvedPace ? fastRunSpeed : Math.min(gaitSpeed, fastRunSpeed);
+  }
+  // A race for the ball keeps its own sprint (25.21); in the play he is never
+  // slower than the fast run.
+  return player.involvedPace ? Math.max(gaitSpeed, fastRunSpeed) : gaitSpeed;
+}
 
-  return Math.max(stateSpeed, urgentSpeed, involvedSpeed) * statScale * staminaScale * ballScale;
+/** logic.md 25.41 CB2: 0–1, how much of the gap to his carry speed he closes in a frame. */
+function getCarryStartShare(player: Player) {
+  const stats =
+    (clamp(Number(player.stats?.acceleration ?? 70), 0, 100) +
+      clamp(Number(player.stats?.dribbling ?? 70), 0, 100)) /
+    200;
+  return MOVEMENT.carryStartBase + MOVEMENT.carryStartStats * stats;
 }
 
 function getPlayerAcceleration(player: Player) {

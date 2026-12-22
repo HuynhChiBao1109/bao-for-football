@@ -92,7 +92,7 @@ function StepButton({ icon, label, disabled, onStep }: StepButtonProps) {
       onPressOut={stop}
       style={({ pressed }) => [styles.step, pressed ? styles.stepPressed : null]}
     >
-      <Icon name={icon} size={20} tone={disabled ? 'smoke' : 'chalk'} />
+      <Icon name={icon} size={20} tone={disabled ? 'smoke' : 'ink'} />
     </Pressable>
   );
 }
@@ -168,7 +168,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
               <Txt variant="small" tone="ash">
                 Điểm sẽ dùng
               </Txt>
-              <Txt variant="figure" tone={spendPoints < 0 ? 'ok' : spendPoints > 0 ? 'chalk' : 'ash'}>
+              <Txt variant="figure" tone={spendPoints < 0 ? 'ok' : spendPoints > 0 ? 'ink' : 'ash'}>
                 {spendPoints}
               </Txt>
             </View>
@@ -176,7 +176,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
               <Txt variant="small" tone="ash">
                 Còn lại sau
               </Txt>
-              <Txt variant="figure" tone={projectedPoints < 0 ? 'redInk' : 'chalk'}>
+              <Txt variant="figure" tone={projectedPoints < 0 ? 'danger' : 'ink'}>
                 {projectedPoints}
               </Txt>
             </View>
@@ -254,7 +254,7 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
                   style={styles.value}
                 >
                   <Txt variant="figure">{value}</Txt>
-                  <Txt variant="micro" tone={change > 0 ? 'ok' : 'redInk'}>
+                  <Txt variant="micro" tone={change > 0 ? 'ok' : 'danger'}>
                     {change === 0 ? ' ' : change > 0 ? `+${change}` : change}
                   </Txt>
                 </View>
@@ -291,7 +291,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
-    backgroundColor: color.slate,
+    backgroundColor: color.fog,
   },
   stepPressed: { backgroundColor: color.line },
   footer: { gap: space.md },

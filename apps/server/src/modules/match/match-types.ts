@@ -400,8 +400,8 @@ export type MatchRenderPlayer = {
   targetY?: number;
   aiState?: PlayerAIState;
   stamina: number;
-  /** logic.md 25.36 MS2: his sprint burst or the recovery after it, carried to the next frame. */
-  sprintBurst?: SprintBurst | null;
+  /** logic.md 25.36 MS2: he is on a fast run, carried to the next frame. */
+  fastRun?: boolean;
   card?: TackleCard;
   tackleState?: PlayerTackleState;
   activeSkill: EPlayerSkill | null;
@@ -563,7 +563,7 @@ export type PositionState = {
       targetY: number;
       aiState: PlayerAIState;
       /** logic.md 25.36 MS2. */
-      sprintBurst?: SprintBurst | null;
+      fastRun?: boolean;
     }
   >;
   ball: { x: number; y: number };
@@ -579,14 +579,4 @@ export type PositionState = {
   attackingIntents?: AttackingIntent[];
   /** logic.md 25.9 T12: the last frame set up a kick; the taker waits behind the ball. */
   restartRunUp?: { takerId: number; spot: TrajectoryPoint } | null;
-};
-
-/** logic.md 25.36 MS2: a sprint burst in progress, or the recovery after one. */
-export type SprintBurst = {
-  /** Seconds of movement already sprinted in this burst (0 = none running). */
-  used: number;
-  /** Length of this burst, seconds of movement. */
-  limit: number;
-  /** Seconds of recovery left before the next burst may start. */
-  recover: number;
 };

@@ -26,7 +26,6 @@ import type {
   MatchSnapshot,
   InternalLineupPlayer,
   PositionState,
-  SprintBurst,
 } from "./match-types";
 import {
   FRAME_DURATION_MS,
@@ -777,7 +776,7 @@ export function extractPositionState(snapshot: MatchSnapshot): PositionState {
       targetX: number;
       targetY: number;
       aiState: PlayerAIState;
-      sprintBurst?: SprintBurst | null;
+      fastRun?: boolean;
     }
   >();
   [...snapshot.homePlayers, ...snapshot.awayPlayers].forEach((player) =>
@@ -789,8 +788,8 @@ export function extractPositionState(snapshot: MatchSnapshot): PositionState {
       targetX: player.targetX ?? player.x,
       targetY: player.targetY ?? player.y,
       aiState: player.aiState ?? "HOLD_POSITION",
-      // logic.md 25.36 MS2: a burst or its recovery carries over.
-      sprintBurst: player.sprintBurst ?? null,
+      // logic.md 25.36 MS2: a fast run carries over.
+      ...(player.fastRun ? { fastRun: true } : {}),
     }),
   );
   const runUpTakerId = snapshot.ball.ownerPlayerId ?? snapshot.highlight?.actorPlayerId ?? null;

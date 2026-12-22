@@ -50,9 +50,9 @@ function mix(first: string, second: string, shareOfFirst: number) {
   return `rgb(${rgb.join(', ')})`;
 }
 
-const LIMB_COLOR = mix(color.chalk, color.red, 0.86);
-const SHARD_COLOR = mix(color.chalk, color.red, 0.8);
-const FLASH_COLOR = mix(color.chalk, color.red, 0.85);
+const LIMB_COLOR = mix(color.white, color.cyan, 0.86);
+const SHARD_COLOR = mix(color.white, color.cyan, 0.8);
+const FLASH_COLOR = mix(color.white, color.cyan, 0.85);
 
 /* One arm (the keeper's left, on the right of the drawing); the other is its mirror. */
 const ARM_PATH = 'M7,25 C18,22 26,17 32,12 S46,0 52,-8';
@@ -67,7 +67,7 @@ const FINGERS = [
 ] as const;
 
 /**
- * The web blurs one wide red stroke. Two strokes, wide and faint under
+ * The web blurs one wide stroke of the glow. Two cyan strokes, wide and faint under
  * narrow and stronger, give the same soft edge without an SVG filter.
  */
 const HALO = [
@@ -163,7 +163,7 @@ function Arm() {
   return (
     <>
       {HALO.map((halo) => (
-        <G key={halo.arm} stroke={color.red} strokeOpacity={halo.opacity} strokeLinecap="round" strokeLinejoin="round">
+        <G key={halo.arm} stroke={color.cyan} strokeOpacity={halo.opacity} strokeLinecap="round" strokeLinejoin="round">
           <Path d={ARM_PATH} fill="none" strokeWidth={halo.arm} />
           <Ellipse
             cx={PALM.x}
@@ -171,7 +171,7 @@ function Arm() {
             rx={PALM.rx}
             ry={PALM.ry}
             transform={PALM_TURN}
-            fill={color.red}
+            fill={color.cyan}
             fillOpacity={0.17}
             strokeWidth={halo.arm}
           />
@@ -195,7 +195,7 @@ function Arm() {
           rx={PALM.rx}
           ry={PALM.ry}
           transform={PALM_TURN}
-          fill={color.chalk}
+          fill={color.white}
           fillOpacity={0.18}
           strokeWidth={6.5}
         />
@@ -210,7 +210,7 @@ function Arm() {
           />
         ))}
       </G>
-      <Path d={ARM_PATH} fill="none" stroke={color.chalk} strokeWidth={1.6} strokeLinecap="round" opacity={0.85} />
+      <Path d={ARM_PATH} fill="none" stroke={color.white} strokeWidth={1.6} strokeLinecap="round" opacity={0.85} />
     </>
   );
 }
@@ -377,7 +377,7 @@ export const IronGripArms = memo(function IronGripArms({ phase }: { phase: GripP
         {
           borderRadius: ringOuter * unit,
           borderWidth: RING_STROKE * unit,
-          borderColor: color.red,
+          borderColor: color.cyan,
           opacity: fading(motion.ring, 0.9),
           transform: [{ scale: motion.ring.interpolate({ inputRange: [0, 1], outputRange: [0.2, 2.2] }) }],
         },
@@ -441,7 +441,7 @@ export const IronGripArms = memo(function IronGripArms({ phase }: { phase: GripP
                   key={points}
                   points={points}
                   fill="none"
-                  stroke={color.chalk}
+                  stroke={color.white}
                   strokeWidth={1.8}
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -456,7 +456,7 @@ export const IronGripArms = memo(function IronGripArms({ phase }: { phase: GripP
           {scene.shards.map((shard) => (
             <Animated.View key={shard.points} style={shard.style}>
               <Svg width={shard.width} height={shard.height} viewBox={shard.viewBox}>
-                <Polygon points={shard.points} fill={SHARD_COLOR} stroke={color.red} strokeWidth={0.8} />
+                <Polygon points={shard.points} fill={SHARD_COLOR} stroke={color.cyan} strokeWidth={0.8} />
               </Svg>
             </Animated.View>
           ))}

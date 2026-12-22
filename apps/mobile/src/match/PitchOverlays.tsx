@@ -110,8 +110,8 @@ function FocusStreaks({ width, height }: Box) {
         },
       ]}
     >
-      <View style={[styles.streak, streak, styles.streakRed]} />
-      <View style={[styles.streak, streak, styles.streakChalk]} />
+      <View style={[styles.streak, streak, styles.streakCyan]} />
+      <View style={[styles.streak, streak, styles.streakWhite]} />
     </Animated.View>
   );
 }
@@ -165,7 +165,8 @@ export const SkillOverlay = memo(function SkillOverlay({
       )}
       <Animated.View style={[styles.banner, { paddingTop: height * 0.1, opacity: label }]}>
         <View style={styles.skillPanel}>
-          <View style={[styles.skillAccent, { backgroundColor: tint }]} />
+          {/* The panel is light, so its accent takes the readable form of the skill's colour. */}
+          <View style={[styles.skillAccent, { backgroundColor: power ? color.cyanInk : color.ink }]} />
           <View style={styles.skillRow}>
             <GameImage source={skillIcon(skill)} fallback={BRAND_MARK_SOURCE} size={40} style={styles.skillIcon} />
             <View style={styles.bannerText}>
@@ -189,18 +190,18 @@ const FALL_MS = 2400;
 
 /** One piece of paper: where it falls, how far into its fall it starts, its colour. */
 const CONFETTI: { left: number; start: number; tone: ColorName }[] = [
-  { left: 8, start: 0, tone: 'red' },
-  { left: 16, start: 1100, tone: 'chalk' },
-  { left: 24, start: 450, tone: 'redInk' },
-  { left: 32, start: 1700, tone: 'chalk' },
-  { left: 40, start: 800, tone: 'red' },
-  { left: 48, start: 2000, tone: 'ash' },
-  { left: 56, start: 250, tone: 'chalk' },
-  { left: 64, start: 1400, tone: 'redInk' },
-  { left: 72, start: 650, tone: 'chalk' },
-  { left: 80, start: 1850, tone: 'red' },
-  { left: 88, start: 950, tone: 'ash' },
-  { left: 94, start: 1250, tone: 'chalk' },
+  { left: 8, start: 0, tone: 'cyan' },
+  { left: 16, start: 1100, tone: 'white' },
+  { left: 24, start: 450, tone: 'gold' },
+  { left: 32, start: 1700, tone: 'white' },
+  { left: 40, start: 800, tone: 'cyan' },
+  { left: 48, start: 2000, tone: 'frost' },
+  { left: 56, start: 250, tone: 'white' },
+  { left: 64, start: 1400, tone: 'gold' },
+  { left: 72, start: 650, tone: 'white' },
+  { left: 80, start: 1850, tone: 'cyan' },
+  { left: 88, start: 950, tone: 'frost' },
+  { left: 94, start: 1250, tone: 'white' },
 ];
 
 const FADE_IN = 0.12;
@@ -269,7 +270,7 @@ const Confetti = memo(function Confetti({ width, height }: Box) {
 
 const SLAM = Easing.out(Easing.back(1.8));
 
-/** The referee shows the card: the one big red moment of the match. */
+/** The goal card slams down: the one big cyan moment of the match. */
 function GoalCard({ label, width }: { label: string; width: number }) {
   const slam = useOnce(460, { easing: SLAM });
   const note = useOnce(260, { delay: 240 });
@@ -286,8 +287,8 @@ function GoalCard({ label, width }: { label: string; width: number }) {
           ],
         }}
       >
-        <Slab shape="skew" fill={color.red} style={styles.goalSlab}>
-          <Txt variant={variant} tone="black">
+        <Slab shape="skew" fill={color.cyan} style={styles.goalSlab}>
+          <Txt variant={variant} tone="ink">
             Bàn thắng!
           </Txt>
         </Slab>
@@ -299,7 +300,7 @@ function GoalCard({ label, width }: { label: string; width: number }) {
             { opacity: note, transform: [{ translateY: note.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
           ]}
         >
-          <Txt variant="bodyStrong" center numberOfLines={2}>
+          <Txt variant="bodyStrong" tone="white" center numberOfLines={2}>
             {label}
           </Txt>
         </Animated.View>
@@ -424,11 +425,11 @@ function KickoffStamp({ width, height }: Box) {
       />
       <WhistleRing width={width} height={height} delay={0} />
       <WhistleRing width={width} height={height} delay={420} />
-      <Icon name="whistle" size={40} />
-      <Txt variant="h2" center>
+      <Icon name="whistle" size={40} tone="white" />
+      <Txt variant="h2" tone="white" center>
         Giao bóng
       </Txt>
-      <Txt variant="small" center>
+      <Txt variant="small" tone="white" center>
         Trọng tài thổi còi
       </Txt>
     </Animated.View>
@@ -497,15 +498,15 @@ const styles = StyleSheet.create({
   innerRing: { flex: 1, borderWidth: 1 },
   dashed: { borderWidth: 2, borderStyle: 'dashed', opacity: 0.55 },
   streak: { position: 'absolute', width: 4 },
-  streakRed: { backgroundColor: color.red, opacity: 0.3, transform: [{ rotate: '12deg' }] },
-  streakChalk: { backgroundColor: color.chalk, opacity: 0.22, transform: [{ rotate: '-12deg' }] },
+  streakCyan: { backgroundColor: color.cyan, opacity: 0.3, transform: [{ rotate: '12deg' }] },
+  streakWhite: { backgroundColor: color.white, opacity: 0.22, transform: [{ rotate: '-12deg' }] },
   skillPanel: {
     maxWidth: '86%',
     overflow: 'hidden',
     borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.line,
-    backgroundColor: color.coal,
+    backgroundColor: color.mist,
   },
   skillAccent: { height: 2 },
   skillRow: {
@@ -519,15 +520,15 @@ const styles = StyleSheet.create({
   skillIcon: { borderRadius: radius.sm },
 
   goal: { zIndex: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  goalShade: { backgroundColor: color.black, opacity: 0.5 },
+  goalShade: { backgroundColor: color.ink, opacity: 0.5 },
   goalStack: { alignItems: 'center', gap: space.md, maxWidth: '92%' },
   goalSlab: { paddingLeft: space.xl, paddingRight: space.xl + 4, paddingTop: 6, paddingBottom: 2 },
   goalNote: { maxWidth: '86%' },
   paper: { position: 'absolute', top: 0, width: 7, height: 16, borderRadius: 1 },
 
   kickoff: { zIndex: 12, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  kickoffDisc: { backgroundColor: color.black, opacity: 0.55 },
-  whistleRing: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1, borderColor: color.chalk },
+  kickoffDisc: { backgroundColor: color.ink, opacity: 0.55 },
+  whistleRing: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1, borderColor: color.white },
 
   stoppage: { zIndex: 12 },
   stoppagePanel: {
@@ -540,6 +541,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.line,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
   },
 });

@@ -42,7 +42,7 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
       <View style={styles.itemFacts}>
         <Txt variant="small" tone="ash">
           Giá mỗi thẻ{' '}
-          <Txt variant="smallStrong" tone="gold">
+          <Txt variant="smallStrong" tone="goldInk">
             {formatMoney(item.price)}
           </Txt>
         </Txt>
@@ -73,12 +73,12 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
             style={styles.stepper}
           />
         </View>
-        <Txt variant="figure" tone={affordable ? 'gold' : 'smoke'} numberOfLines={1} style={styles.total}>
+        <Txt variant="figure" tone={affordable ? 'goldInk' : 'smoke'} numberOfLines={1} style={styles.total}>
           {formatMoney(total)}
         </Txt>
         <Button
           label="Mua"
-          variant="light"
+          variant="dark"
           accessibilityLabel={`Mua ${quantity} ${item.name} với giá ${formatMoney(total)}`}
           disabled={!affordable || locked}
           loading={buying}
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   buy: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.xs },
   quantity: { flexDirection: 'row', alignItems: 'center' },
   quantityValue: { width: 40 },
-  stepper: { backgroundColor: color.slate, borderRadius: radius.sm },
+  stepper: { backgroundColor: color.fog, borderRadius: radius.sm },
   total: { flex: 1, textAlign: 'right' },
   owned: {
     flexDirection: 'row',

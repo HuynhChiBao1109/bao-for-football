@@ -1011,6 +1011,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Test: `test/match-involved-pace.test.js` (6). Sửa test do hành vi đổi: `match-restart` T1 (chỉ kiểm tra chen người ở khung chuẩn bị và quả ném gọn), `match-ball-flight` BF7 (kiểm tra mọi khung sau một bóng còn đà).
 - Đo: `speed26.js` (tốc độ theo vai trò / tình huống), batch 200 trận A/B bật / tắt.
 - Làm lại (phản hồi "nhanh bất thường và liên tục quá"): nước rút theo đợt có hồi sức, trạng thái `sprintBurst` mang qua nhịp (`MatchRenderPlayer`, `PositionState`, `extractPositionState`); `getInvolvedPace` trả `{ pace, burst }`; người hỗ trợ gần bóng chỉ "drive" khi đích xa; giữ 30 % đà khi tới đích chỉ cho người đang nước rút. Tiền vệ cường độ cao 27,7 % → 16,9 % (tắt MS 12,0 %), ≥ 3 người một đội cùng chạy nhanh 33,7 % → 14,5 %. Test `match-involved-pace` (8); `match-rebound` "shooter follows in" bỏ qua cả khi đồng đội chơi ngay bóng bật ra.
+- Bản 3 (2026-12-22, Phase 37): bỏ nước rút theo đợt, chỉ còn một dáng chạy nhanh; `sprintBurst` → cờ `fastRun`, `getInvolvedPace` trả `{ pace: "fast" | null, running }`, MOVEMENT `fastRunShare` / `fastRunArrivalRadius` thay `involvedDriveShare` / `involvedArrivalRadius` / `involvedArrivalMomentum` / `involvedDriveArrivalRadius`.
 
 ## Phase 27 – Du đấu giao hữu theo quốc gia
 
@@ -1169,6 +1170,18 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - Engine: OF1–OF6 (khung chuyền bình thường → khung việt vị lúc chạm bóng → đá phạt ở chỗ chạm; cắt bóng xét trước việt vị); GK2, GK4, GK5 (độ cao cú sút, chỗ thủ môn ở khung bàn thắng, nhãn).
 - Web: OF3 (còi, bảng thông báo khi chạm bóng), GK6 (vẽ độ cao, bóng đè lên thủ môn).
 - Đo: số việt vị / trận, khoảng cách bóng–chân lúc thổi; khoảng cách thủ môn–đường bóng ở bàn thắng; batch 200 trận (đổi luật việt vị nên hash đổi, cần ghi baseline mới).
+
+## Phase 37 – Bỏ nước rút theo đợt; người cầm bóng đã di chuyển là chạy nhanh (2026-12-22)
+
+> Yêu cầu: (1) "cái bức tốc nó quá nhanh nhìn mất cân bằng => bỏ cái bức tốc chừa cái chạy nhanh"; (2) "các cầu thủ cầm dẫn banh di chuyển => luôn luôn lựa chọn chạy nhanh… chỉ 1 vài case đặc biệt mới chạy chậm hay đứng im". Đặc tả: logic.md 25.36 bản 3 (MS2, MS2b, MS2c, MS3, MS5), 25.41 (CB1–CB6).
+
+- ✅ `match-projection.util.ts`: `getInvolvedPace` trả `{ pace: "fast" | null, running }` (bỏ `burst`, bỏ dáng `"sprint"` / `"drive"`); `INVOLVED_PACE_BALANCE` bỏ các hằng số đợt nước rút / hồi sức, thêm `needReachShare`, `needReachVigour`, `arriveReachShare`, `reactBase` / `reactWorkRate` / `reactStamina` / `minReact` / `maxReact`, `secondaryNeedScale`, `secondaryReactShare`; `projectPlayers` gán `fastRunLimit` (MS2c, trừ người đua tới bóng) và `carrying` (CB1).
+- ✅ `match-movement.util.ts`: `InvolvedPace = "fast"`; MOVEMENT `fastRunShare`, `fastRunArrivalRadius` (thay `involvedDriveShare`, `involvedArrivalRadius`, `involvedArrivalMomentum`, `involvedDriveArrivalRadius`), `carryStartBase`, `carryStartStats`, `carryTurnDribbling`, `carryArrivalRadius`, `carryArrivalMomentum`; `getPlayerMaxSpeed` (MS2, MS2c, CB1, CB5), `updatePlayerMovement` (MS3, CB2–CB4), `getCarryStartShare`.
+- ✅ `match-types.ts`, `match-snapshot.util.ts`, `match-simulation.util.ts`: trạng thái `sprintBurst` (kiểu `SprintBurst`) thay bằng cờ `fastRun` mang qua nhịp.
+- ✅ Test `match-involved-pace` viết lại: 16 ca (MS1, MS2 ×5, MS2b, MS2c, MS3, MS5, MS7, CB1–CB4).
+- ✅ Đo 12 trận (không bóng) và 8 trận (người cầm bóng): bảng ở logic.md 25.36 bản 3 và 25.41. Tóm tắt: tốc độ cao nhất 16,3 → 14,0 m/s, người nhanh nhất so với trung vị của khung p99 8,00 → 7,01 m/s, tiền vệ ≥ 7 m/s 6,4 → 4,1 %; khung giữ bóng ở 1–3,5 m/s 25 → 8 %, chuỗi khựng 7 / 198 → 0 / 251.
+- ✅ Batch 200 trận: bàn 2,04 → 2,60 (vào khoảng mục tiêu 2,2–3,2), cú sút 9,48 → 11,25, tắc bóng 8,22 → 7,45, phạm lỗi 4,45 → 4,01; hash đổi (đổi luật), baseline mới đã lưu.
+- Còn lệch: khung có ≥ 3 người một đội cùng chạy ≥ 5,5 m/s 22,5 → 23,7 % (người dẫn bóng nhanh hơn kéo đồng đội chạy theo); khung qua người vẫn 47 % ở 1–3,5 m/s (đổi hướng sát đối thủ).
 
 ---
 

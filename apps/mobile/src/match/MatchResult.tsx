@@ -93,8 +93,8 @@ export function MatchResultOverlay({
         >
           <View style={styles.heading}>
             {won ? (
-              <Slab shape="skew" fill={color.red} style={styles.titleSlab}>
-                <Txt variant="h1" tone="black" accessibilityRole="header">
+              <Slab shape="skew" fill={color.cyan} style={styles.titleSlab}>
+                <Txt variant="h1" tone="ink" accessibilityRole="header">
                   {title}
                 </Txt>
               </Slab>
@@ -147,7 +147,7 @@ export function MatchResultOverlay({
               <Txt variant="body" style={styles.fill}>
                 Phần thưởng
               </Txt>
-              <Txt variant="figure" tone="gold">
+              <Txt variant="figure" tone="goldInk">
                 +{formatMoney(rewardGranted)}
               </Txt>
             </View>
@@ -237,7 +237,7 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
                 </View>
               ) : null}
             </View>
-            <Txt variant="figureSm" tone={levelled ? 'chalk' : 'ash'}>
+            <Txt variant="figureSm" tone={levelled ? 'ink' : 'ash'}>
               +{formatMoney(award.expGained)} EXP
             </Txt>
           </View>
@@ -250,7 +250,8 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  veil: { backgroundColor: color.black, opacity: 0.94 },
+  // Nearly solid: on white the match behind would smudge the page and thin the contrast of small text.
+  veil: { backgroundColor: color.paper, opacity: 0.97 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   content: { paddingHorizontal: space.xl, paddingTop: space.xxl, paddingBottom: space.xl, gap: space.lg },
 
@@ -262,8 +263,8 @@ const styles = StyleSheet.create({
   scoreSideAway: { alignItems: 'flex-end' },
   scoreTeam: { flexDirection: 'row', alignItems: 'center', gap: space.sm, maxWidth: '100%' },
   marker: { width: 10, height: 10 },
-  markerHome: { backgroundColor: color.red },
-  markerAway: { backgroundColor: color.chalk },
+  markerHome: { backgroundColor: color.cyan },
+  markerAway: { backgroundColor: color.ink },
 
   reward: {
     minHeight: 48,

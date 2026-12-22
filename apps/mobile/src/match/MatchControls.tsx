@@ -18,7 +18,7 @@ function ControlButton({
   accessibilityLabel,
   narrow,
 }: MatchControl & { accessibilityLabel?: string; narrow?: boolean }) {
-  const tone = disabled ? 'smoke' : 'chalk';
+  const tone = disabled ? 'smoke' : 'ink';
 
   return (
     <Pressable
@@ -83,12 +83,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.line,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
   },
   group: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   control: { height: 56, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 4 },
   wide: { flex: 1 },
   narrow: { width: 68 },
-  pressed: { backgroundColor: color.slate },
+  pressed: { backgroundColor: color.fog },
   rule: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: color.line },
 });

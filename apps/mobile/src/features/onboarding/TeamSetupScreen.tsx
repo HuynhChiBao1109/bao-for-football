@@ -107,14 +107,14 @@ function StepTrack({ index }: { index: number }) {
     >
       {STEPS.map((item, at) => (
         <View key={item.key} style={styles.trackItem}>
-          <View style={[styles.trackBar, { backgroundColor: at <= index ? color.chalk : color.line }]} />
+          <View style={[styles.trackBar, { backgroundColor: at <= index ? color.ink : color.line }]} />
           <View style={styles.trackLabel}>
-            <Txt variant="figureSm" tone={at === index ? 'chalk' : 'smoke'}>
+            <Txt variant="figureSm" tone={at === index ? 'ink' : 'smoke'}>
               {at + 1}
             </Txt>
             <Txt
               variant={at === index ? 'smallStrong' : 'small'}
-              tone={at === index ? 'chalk' : at < index ? 'ash' : 'smoke'}
+              tone={at === index ? 'ink' : at < index ? 'ash' : 'smoke'}
               numberOfLines={1}
               style={styles.trackName}
             >
@@ -354,7 +354,7 @@ export function TeamSetupScreen() {
                 still={reducedMotion}
               />
               {showError ? (
-                <Txt variant="smallStrong" tone="redInk" accessibilityLiveRegion="assertive">
+                <Txt variant="smallStrong" tone="danger" accessibilityLiveRegion="assertive">
                   {showError}
                 </Txt>
               ) : (
@@ -393,7 +393,7 @@ export function TeamSetupScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, alignItems: 'center', backgroundColor: color.black },
+  page: { flex: 1, alignItems: 'center', backgroundColor: color.paper },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH },
   fill: { flex: 1 },
   track: { flexDirection: 'row', gap: space.xs, paddingHorizontal: space.xl },
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
     borderTopWidth: 1,
     borderTopColor: color.line,
-    backgroundColor: color.black,
+    backgroundColor: color.paper,
   },
   primary: { flex: 1 },
 });

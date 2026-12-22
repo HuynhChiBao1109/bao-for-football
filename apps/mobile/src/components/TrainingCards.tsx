@@ -352,11 +352,11 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
                   <Txt variant="bodyStrong" numberOfLines={1} style={styles.playerName}>
                     {player.name}
                   </Txt>
-                  <Txt variant="small" tone={active ? 'chalk' : 'ash'}>
+                  <Txt variant="small" tone={active ? 'ink' : 'ash'}>
                     {isMax ? `Cấp ${level}, tối đa` : `Cấp ${level}`}
                   </Txt>
                 </View>
-                <Meter value={share} height={4} tone={active ? 'red' : 'ash'} />
+                <Meter value={share} height={4} />
               </Pressable>
             );
           })}
@@ -404,8 +404,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  playerActive: { backgroundColor: color.redDeep, borderLeftColor: color.red },
-  playerPressed: { backgroundColor: color.slate },
+  playerActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
+  playerPressed: { backgroundColor: color.fog },
   playerMax: { opacity: 0.45 },
   playerLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   playerPosition: { width: 38 },

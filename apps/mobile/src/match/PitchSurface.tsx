@@ -23,7 +23,8 @@ const GOAL = { left: 41.5, right: 58.5, depth: 2.4 };
 const CIRCLE_SHARE = (9.15 / 68) * ((FAR - EDGE) / 100);
 const CORNER_SHARE = (1.2 / 68) * ((FAR - EDGE) / 100);
 
-const LINE_OPACITY = 0.72;
+/** Daylight grass is light: the lines are drawn nearly solid so they stay white on it. */
+const LINE_OPACITY = 0.9;
 const NET_LINES = [0.2, 0.4, 0.6, 0.8];
 
 function Goal({ width, height, top }: { width: number; height: number; top: boolean }) {
@@ -41,9 +42,9 @@ function Goal({ width, height, top }: { width: number; height: number; top: bool
         y={netTop}
         width={right - left}
         height={depth}
-        fill={color.black}
+        fill={color.ink}
         fillOpacity={0.38}
-        stroke={color.chalk}
+        stroke={color.white}
         strokeOpacity={0.55}
         strokeWidth={1}
       />
@@ -56,7 +57,7 @@ function Goal({ width, height, top }: { width: number; height: number; top: bool
             y1={netTop}
             x2={x}
             y2={netTop + depth}
-            stroke={color.chalk}
+            stroke={color.white}
             strokeOpacity={0.28}
             strokeWidth={1}
           />
@@ -67,14 +68,14 @@ function Goal({ width, height, top }: { width: number; height: number; top: bool
         y1={(line + back) / 2}
         x2={right}
         y2={(line + back) / 2}
-        stroke={color.chalk}
+        stroke={color.white}
         strokeOpacity={0.28}
         strokeWidth={1}
       />
       {/* The crossbar on the goal line, with the two posts. */}
-      <Line x1={left} y1={line} x2={right} y2={line} stroke={color.chalk} strokeWidth={2.6} strokeLinecap="round" />
-      <Circle cx={left} cy={line} r={2.4} fill={color.chalk} />
-      <Circle cx={right} cy={line} r={2.4} fill={color.chalk} />
+      <Line x1={left} y1={line} x2={right} y2={line} stroke={color.white} strokeWidth={2.6} strokeLinecap="round" />
+      <Circle cx={left} cy={line} r={2.4} fill={color.white} />
+      <Circle cx={right} cy={line} r={2.4} fill={color.white} />
     </G>
   );
 }
@@ -107,7 +108,7 @@ export const PitchSurface = memo(function PitchSurface({ width, height }: { widt
           <Rect key={index} x={0} y={(index * 2 + 1) * band} width={width} height={band} fill={color.grassDark} />
         ))}
 
-        <G stroke={color.chalk} strokeOpacity={LINE_OPACITY} strokeWidth={1.5} fill="none">
+        <G stroke={color.white} strokeOpacity={LINE_OPACITY} strokeWidth={1.5} fill="none">
           <Rect x={x(EDGE)} y={y(EDGE)} width={x(FAR - EDGE)} height={y(FAR - EDGE)} />
           <Line x1={x(EDGE)} y1={y(50)} x2={x(FAR)} y2={y(50)} />
           <Circle cx={centerX} cy={y(50)} r={circle} />
@@ -145,7 +146,7 @@ export const PitchSurface = memo(function PitchSurface({ width, height }: { widt
           <Path d={`M ${x(FAR) - corner} ${y(FAR)} A ${corner} ${corner} 0 0 1 ${x(FAR)} ${y(FAR) - corner}`} />
         </G>
 
-        <G fill={color.chalk} fillOpacity={LINE_OPACITY}>
+        <G fill={color.white} fillOpacity={LINE_OPACITY}>
           <Circle cx={centerX} cy={y(50)} r={2} />
           <Circle cx={centerX} cy={y(SPOT_Y)} r={1.8} />
           <Circle cx={centerX} cy={y(100 - SPOT_Y)} r={1.8} />
@@ -195,7 +196,7 @@ export const Tunnel = memo(function Tunnel({
       <View
         style={[
           styles.tunnel,
-          { top, width: mouthWidth, height: mouthHeight, borderColor: active ? color.chalk : color.line },
+          { top, width: mouthWidth, height: mouthHeight, borderColor: active ? color.white : color.inkDown },
         ]}
       />
     </>
@@ -207,12 +208,12 @@ const styles = StyleSheet.create({
   tunnel: {
     position: 'absolute',
     right: 0,
-    backgroundColor: color.black,
+    backgroundColor: color.ink,
     borderWidth: 1,
     borderRightWidth: 0,
     borderTopLeftRadius: 2,
     borderBottomLeftRadius: 2,
     pointerEvents: 'none',
   },
-  tunnelGlow: { position: 'absolute', backgroundColor: color.chalk, pointerEvents: 'none' },
+  tunnelGlow: { position: 'absolute', backgroundColor: color.white, pointerEvents: 'none' },
 });

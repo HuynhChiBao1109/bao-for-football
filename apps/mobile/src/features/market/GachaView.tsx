@@ -47,11 +47,11 @@ function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
           {expiryLine(banner)}
         </Txt>
         <View style={styles.bannerState}>
-          <Txt variant="smallStrong" tone={open ? 'ash' : 'redInk'}>
+          <Txt variant="smallStrong" tone={open ? 'ash' : 'danger'}>
             {open ? 'Đang mở' : 'Đã đóng'}
           </Txt>
           {selected ? (
-            <Txt variant="smallStrong" tone="redInk">
+            <Txt variant="smallStrong" tone="cyanInk">
               Đã chọn
             </Txt>
           ) : null}
@@ -80,7 +80,7 @@ function LastResult({ result }: { result: GachaResult }) {
           </Txt>
           <PlayerStyleBadge style={result.playStyle} />
         </View>
-        <Txt variant="h2" tone={result.isSpecial ? 'gold' : 'chalk'}>
+        <Txt variant="h2" tone={result.isSpecial ? 'goldInk' : 'ink'}>
           {result.rarity}
         </Txt>
       </View>
@@ -110,7 +110,7 @@ function History({ rolls }: { rolls: GachaResult[] }) {
               }`}
               style={styles.roll}
             >
-              <Txt variant="h3" tone={roll.isSpecial ? 'gold' : 'chalk'} numberOfLines={1} style={styles.rollRarity}>
+              <Txt variant="h3" tone={roll.isSpecial ? 'goldInk' : 'ink'} numberOfLines={1} style={styles.rollRarity}>
                 {roll.rarity}
               </Txt>
               <View style={styles.rollText}>
@@ -122,7 +122,7 @@ function History({ rolls }: { rolls: GachaResult[] }) {
                 </Txt>
               </View>
               {roll.isSpecial ? (
-                <Txt variant="smallStrong" tone="gold">
+                <Txt variant="smallStrong" tone="goldInk">
                   Đặc biệt
                 </Txt>
               ) : null}
@@ -228,16 +228,17 @@ export function GachaRollBar({ session }: { session: GachaSession }) {
 const styles = StyleSheet.create({
   page: { gap: space.xl, paddingTop: space.lg },
   banners: { gap: space.md },
+  // The spine is ink like the well of the artwork, so an unchosen poster keeps both its round corners.
   banner: {
-    backgroundColor: color.coal,
+    backgroundColor: color.mist,
     borderRadius: radius.md,
     borderLeftWidth: 4,
-    borderLeftColor: color.coal,
+    borderLeftColor: color.ink,
     overflow: 'hidden',
   },
-  bannerSelected: { borderLeftColor: color.red },
-  bannerPressed: { backgroundColor: color.slate },
-  bannerArt: { width: '100%', backgroundColor: color.black },
+  bannerSelected: { borderLeftColor: color.cyan },
+  bannerPressed: { backgroundColor: color.fog },
+  bannerArt: { width: '100%', backgroundColor: color.ink },
   bannerText: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
   bannerState: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: 2 },
   progress: { gap: space.sm },
@@ -252,7 +253,7 @@ const styles = StyleSheet.create({
   figureRight: { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: space.lg },
   section: { gap: space.md },
   resultHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  resultArt: { borderRadius: radius.sm, backgroundColor: color.coal },
+  resultArt: { borderRadius: radius.sm, backgroundColor: color.mist },
   resultText: { flex: 1, gap: space.xs },
   roll: {
     flexDirection: 'row',
