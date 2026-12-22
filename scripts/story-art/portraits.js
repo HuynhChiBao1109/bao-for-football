@@ -649,23 +649,22 @@ function hairStyle(name, F, C) {
       };
     }
     case 'curls': {
-      const outer = arc(F, 12, 166, 374, 25, (i) => (i % 2 ? 7 : 0));
-      const inner = [[404, 316, 1], [404, 288], [398, 262], [388, 246], [376, 240], [364, 246], [350, 236], [336, 242], [322, 234], [308, 240], [294, 234], [280, 240], [266, 234], [252, 242], [238, 238], [224, 246], [212, 258], [204, 282], [198, 316, 1]];
-      const curls = [];
-      for (let y = 190; y < 250; y += 15) {
-        for (let x = 214 + ((y / 15) % 2) * 9; x < 390; x += 18) curls.push(`M${r0(CX + (x - CX) * sx)} ${y}a6 6 0 0 1 9 5`);
-      }
-      return { front: [{ d: cap(outer, inner), inner: line(curls.join(''), C.hairHi, 2.5, { opacity: 0.55 }) }] };
+      const outer = arc(F, 12, 166, 374, 21, (i) => (i % 2 ? 7 : 0));
+      const inner = [[404, 316, 1], [404, 288], [398, 262], [384, 244], [366, 246], [346, 236], [324, 240], [300, 234], [276, 240], [254, 236], [234, 242], [216, 252], [204, 280], [198, 316, 1]];
+      // rows of small scallops read as tight curls
+      let curls = '';
+      for (let y = 188, row = 0; y < 250; y += 14, row++) curls += `M${r0(CX - 112 * sx + (row % 2) * 5)} ${y}q5-8 10 0` + 't10 0'.repeat(22);
+      return { front: [{ d: cap(outer, inner), inner: line(curls, C.hairHi, 2.5, { opacity: 0.5 }) }] };
     }
     case 'twists': {
       const outer = arc(F, 18, 166, 374, 27, (i) => (i % 2 ? 9 : 0));
       const inner = [[404, 316, 1], [404, 286], [398, 260], [388, 244], [374, 238], [360, 244], [346, 236], [332, 242], [318, 234], [304, 240], [290, 234], [276, 240], [262, 234], [248, 242], [234, 238], [222, 246], [212, 258], [204, 282], [198, 316, 1]];
-      const tw = [];
+      let tw = '';
       for (let x = 206; x < 400; x += 16) {
         const top = 300 - Math.sqrt(Math.max(0, 1 - ((x - CX) / 124) ** 2)) * 140;
-        tw.push(`M${r0(CX + (x - CX) * sx)} ${r0(top + 12)}l2 8m-4 4l3 7m-3 4l2 7`);
+        tw += `M${r0(CX + (x - CX) * sx)} ${r0(top + 12)}l5 34`;
       }
-      return { front: [{ d: cap(outer, inner), inner: line(tw.join(''), C.hairHi, 2.5, { opacity: 0.6 }) }] };
+      return { front: [{ d: cap(outer, inner), inner: line(tw, C.hairHi, 2.5, { opacity: 0.6, 'stroke-dasharray': '7 4' }) }] };
     }
     case 'fade': {
       const sides = arc(F, 4, 168, 372, 11);
@@ -696,8 +695,8 @@ function hairStyle(name, F, C) {
       };
     }
     case 'scarf': {
-      const hair = arc(F, 6, 168, 372, 11);
-      const hairIn = [[402, 316, 1], [400, 290], [392, 264], [376, 246], [350, 240], [326, 244], [300, 240], [274, 244], [250, 240], [224, 246], [208, 264], [200, 290], [198, 316, 1]];
+      const hair = arc(F, 6, 168, 372, 7);
+      const hairIn = [[402, 316, 1], [398, 284], [384, 256], [352, 242], [300, 240], [248, 242], [216, 256], [202, 284], [198, 316, 1]];
       const scarf = [...arc(F, 16, 172, 368, 11), ...X([[410, 318, 1], [402, 288], [388, 260], [366, 242], [336, 232], [300, 230], [264, 232], [234, 242], [212, 260], [198, 288], [190, 318, 1]])];
       const dots = [];
       for (let y = 176, row = 0; y < 330; y += 22, row++) dots.push(`M${r0(CX - 106 * sx + (row % 2) * 11)} ${y}H${r0(CX + 112 * sx)}`);
