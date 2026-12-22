@@ -150,7 +150,7 @@ function cel(ctx, d, fill, shadow, o = {}) {
   const off = o.off || [-12, -8];
   const id = ctx.clip(d, o.rule);
   if (o.glow) o.glow.push(d);
-  let s = `<g clip-path="url(#${id})"><rect x="-20" y="-20" width="640" height="880" fill="${shadow}"/>`;
+  let s = `<g clip-path="url(#${id})"><rect width="600" height="850" fill="${shadow}"/>`;
   s += path_(d, { fill, transform: `translate(${off[0]} ${off[1]})`, 'fill-rule': o.rule });
   s += (o.inner || '') + '</g>';
   if (o.outline !== false) s += line(d, INK, o.sw || 4);
@@ -648,9 +648,8 @@ function hairStyle(name, F, C) {
         front: [
           { d: cap(hair, hairIn), inner: strands([[[230, 246], [226, 262]], [[372, 248], [378, 264]]]) },
           { d: spline(scarf), fill: sc, inner: pat + line(open(X([[206, 270], [250, 246], [300, 240], [350, 246], [394, 270]])), mix(sc, '#2a1430', 0.3), 3) },
-          { d: spline(knot), fill: sc, inner: pat },
-          { d: spline(knot2), fill: sc, inner: pat },
-          { d: spline(knotC), fill: sc, inner: pat },
+          { d: spline(knot) + spline(knot2), fill: sc, inner: line('M352 150l14-14M392 168l14-4', C.scarfDot, 6, { opacity: 0.85 }) },
+          { d: spline(knotC), fill: sc },
         ],
         noCast: 1,
       };
@@ -1010,7 +1009,7 @@ function outfit(ctx, G, C, kind, extras) {
     const depth = { open: 606, wide: 624, small: 582, closed: 556, polo: 584 }[style];
     neckline = style === 'closed' ? crewPts(G, 30) : veePts(depth);
     out.inner += castSh + armFolds + line(`M${CX + 4} ${depth}L${CX + 6} 840`, sh, 3);
-    out.front += leaf(ctx, LEAF[style](N), opts.collar || main, sh, ctx.glowBody);
+    out.front += leaf(ctx, LEAF[style](N), opts.collar || main, sh, style === 'polo' ? ctx.glowBody : null);
     if (opts.buttons !== false) out.front += buttons(CX + 10, style === 'closed' ? [566, 640, 720, 800] : [depth + 30, depth + 100, depth + 170].filter((y) => y < 820), opts.btn || hi);
   };
 
@@ -1052,17 +1051,17 @@ function outfit(ctx, G, C, kind, extras) {
       break;
     case 'floralShirt': {
       shirt('wide', { btn: acc });
-      const fl = [[110, 640], [196, 700], [128, 780], [250, 800], [396, 690], [470, 620], [500, 740], [372, 800], [210, 600], [420, 580]];
+      const fl = [[110, 646], [204, 716], [140, 800], [398, 700], [476, 626], [494, 770], [356, 808], [212, 604], [424, 586]];
       let petals = '';
+      let centres = '';
       for (const [x, y] of fl) {
         for (let i = 0; i < 5; i++) {
           const a = (i * 72 + (x % 40)) * (Math.PI / 180);
-          const px = x + Math.cos(a) * 14;
-          const py = y + Math.sin(a) * 14;
-          petals += `M${r0(px - 10)} ${r0(py)}a10 10 0 1 0 20 0a10 10 0 1 0 -20 0`;
+          petals += `M${r0(x + Math.cos(a) * 14)} ${r0(y + Math.sin(a) * 14)}h0`;
         }
+        centres += `M${x} ${y}h0`;
       }
-      out.inner += path_(petals, { fill: acc, opacity: 0.85 }) + fl.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="6" fill="${mix(main, '#000', 0.2)}"/>`).join('');
+      out.inner += line(petals, acc, 21, { opacity: 0.85 }) + line(centres, mix(main, '#000', 0.2), 11);
       break;
     }
     case 'jersey': {
@@ -1163,11 +1162,9 @@ function outfit(ctx, G, C, kind, extras) {
     case 'floralBlouse': {
       neckline = crewPts(G, 38);
       out.back += innerBack(G, mix(main, '#000', 0.3));
-      const dots = [];
-      for (let y = 560; y < 840; y += 34) {
-        for (let x = 60 + ((y / 34) % 2) * 17; x < 560; x += 34) dots.push(`<circle cx="${x}" cy="${y}" r="4"/>`);
-      }
-      out.inner += castSh + armFolds + g(dots.join(''), { fill: 'none', stroke: acc, 'stroke-width': 4.5, 'stroke-dasharray': '2.6 1.6', opacity: 0.8 }) +
+      let dots = '';
+      for (let y = 560, row = 0; y < 840; y += 34, row++) dots += `M${60 + (row % 2) * 17} ${y}h0` + 'm34 0h0'.repeat(14);
+      out.inner += castSh + armFolds + line(dots, acc, 9, { opacity: 0.75 }) + line(dots, mix(main, '#ffffff', 0.5), 3) +
         line(crewCurve(G, 38, 4), mix(acc, main, 0.3), 6);
       break;
     }

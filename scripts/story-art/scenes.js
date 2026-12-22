@@ -155,6 +155,16 @@ function blob(R, cx, cy, rx, ry, n = 9, jit = 0.28) {
   return smooth(pts, true);
 }
 
+/** Flake of peeled paint: jagged plaster patch with a dark lip and a little brick. */
+function peel(R, x, y, w, h, wall, plaster, brick) {
+  const outer = blob(R, x, y, w, h, 14, 0.42);
+  return g([
+    pth(outer, darken(wall, 0.25), { transform: 'translate(2 3)', opacity: 0.6 }),
+    pth(outer, plaster),
+    brick ? pth(blob(R, x + w * 0.1, y + h * 0.1, w * 0.45, h * 0.4, 9, 0.35), brick, { opacity: 0.85 }) : '',
+  ]);
+}
+
 // ---------------------------------------------------------------- document
 
 class Scene {
@@ -1610,6 +1620,438 @@ BUILD['phong-dem'] = (s) => {
   // cool screen light over the room, deep blue shadow
   s.add(rect(0, 0, W, H, s.lin([[0, '#0a0f1e', 0.35], [0.5, '#0a0f1e', 0.05], [1, '#05070d', 0.4]])));
   s.add(calmBottom(s, 0.3, 620), vignette(s, 0.6));
+};
+
+// ---------------------------------------------------------------- van-phong-clb
+
+/** Small trophy cup standing on y. */
+function trophy(x, y, h, fill, dust) {
+  const w = h * 0.55;
+  return g([
+    rect(x - w * 0.5, y - h * 0.16, w, h * 0.16, darken(fill, 0.35)),
+    rect(x - w * 0.12, y - h * 0.42, w * 0.24, h * 0.27, darken(fill, 0.1)),
+    pth(d`M${x - w * 0.5} ${y - h}H${x + w * 0.5}L${x + w * 0.3} ${y - h * 0.48}Q${x} ${y - h * 0.38} ${x - w * 0.3} ${y - h * 0.48}Z`, fill),
+    pth(d`M${x - w * 0.46} ${y - h * 0.92}q${-w * 0.35} ${h * 0.05} ${-w * 0.05} ${h * 0.32}M${x + w * 0.46} ${y - h * 0.92}q${w * 0.35} ${h * 0.05} ${w * 0.05} ${h * 0.32}`, 'none', { stroke: fill, strokeWidth: 2 }),
+    rect(x - w * 0.5, y - h, w, h * 0.06, dust, { opacity: 0.8 }),
+  ]);
+}
+
+BUILD['van-phong-clb'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 300], 0.5);
+  const q = rm.qb;
+  const back = roomShell(s, rm, {
+    ceil: '#4a3c34',
+    floor: s.lin([[0, '#6a665c'], [1, '#4b4841']], 0, 600, 0, 900, true),
+    left: s.lin([[0, '#5e7672'], [1, '#7a928d']], 0, 0, 400, 0, true),
+    right: s.lin([[0, '#80978f'], [1, '#6c827c']], 1200, 0, 1600, 0, true),
+    back: '#86a09a',
+  });
+  // corrugated tin underside and timber purlins
+  let corr = '';
+  for (let fx = -400; fx <= 2000; fx += 40) {
+    const a = rm.P(fx, 0, 1);
+    const b = rm.P(fx, 0, q);
+    corr += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  s.add(pth(corr, 'none', { stroke: '#2f2622', strokeWidth: 2, opacity: 0.55 }));
+  const purl = [];
+  for (const z of [1.08, 1.4, 1.75]) purl.push(poly(rm.flat(-200, 1800, 0, 1 / z, 1 / (z + 0.05)), '#3a2a20'), poly([rm.P(-200, 0, 1 / (z + 0.05)), rm.P(1800, 0, 1 / (z + 0.05)), rm.P(1800, 40, 1 / (z + 0.05)), rm.P(-200, 40, 1 / (z + 0.05))], '#2a1e17'));
+  s.add(g(purl));
+  s.add(pth(blob(R, 620, 60, 140, 26) + blob(R, 1050, 105, 90, 16), '#7a4a32', { opacity: 0.45 }));
+  // pinholes of daylight in the tin
+  s.add(g([[540, 40], [980, 70], [1180, 30], [700, 110]].map(([x, y]) => circ(x, y, 1.8, '#e9eef0', { opacity: 0.9 }))));
+  // peeling paint and a water stain under the leak
+  const [bx, by, bw, bh] = back;
+  s.add(peel(R, bx + 90, by + 60, 34, 20, '#86a09a', '#b9bba8', '#8a5a48'), peel(R, bx + bw - 70, by + 250, 22, 30, '#86a09a', '#b9bba8'), peel(R, bx + 250, by + bh - 60, 40, 14, '#86a09a', '#b4b5a2', '#7a5040'));
+  s.add(pth(d`M${bx + 330} ${by}C${bx + 300} ${by + 80} ${bx + 380} ${by + 140} ${bx + 340} ${by + 230}L${bx + 380} ${by + 230}C${bx + 410} ${by + 140} ${bx + 360} ${by + 80} ${bx + 400} ${by}Z`, '#5f7570', { opacity: 0.5 }));
+  // shelf of dusty trophies
+  const shelf = rm.face(120, 330, 640, 345, q);
+  s.add(rect(shelf[0], shelf[1], shelf[2], 6, '#6b5040'), rect(shelf[0] + 8, shelf[1] + 6, 4, 10, '#4a3628'), rect(shelf[0] + shelf[2] - 12, shelf[1] + 6, 4, 10, '#4a3628'));
+  const ty = shelf[1];
+  s.add(trophy(shelf[0] + 24, ty, 34, '#a8915a', '#cfc6a8'), trophy(shelf[0] + 62, ty, 46, '#9c8a5e', '#cfc6a8'), trophy(shelf[0] + 104, ty, 30, '#a0947a', '#d4cfbe'), trophy(shelf[0] + 140, ty, 40, '#a8915a', '#cfc6a8'));
+  s.add(rect(shelf[0] + 166, ty - 26, 34, 26, '#5d4a3a'), rect(shelf[0] + 170, ty - 22, 26, 18, '#8a8270'));
+  s.add(circ(shelf[0] + shelf[2] - 24, ty - 15, 15, '#d8d2c4'), pth(d`M${shelf[0] + shelf[2] - 30} ${ty - 20}l6 -4 6 4 -2 6h-8z`, '#4a4740'));
+  s.add(pth(d`M${shelf[0] + 40} ${ty + 16}h70l-35 38Z`, '#a3242e'), rect(shelf[0] + 40, ty + 14, 70, 3, '#6b5040'));
+  // the faded team photo
+  const ph = rm.face(760, 230, 1120, 470, q);
+  const [px, py, pw, phh] = ph;
+  s.add(rect(px - 7, py - 7, pw + 14, phh + 14, '#4a3628'), rect(px, py, pw, phh, '#e3dccb'), rect(px + 8, py + 8, pw - 16, phh - 16, s.lin([[0, '#bfae90'], [1, '#a69273']])));
+  const team = [];
+  for (let i = 0; i < 7; i++) team.push(figure(px + 20 + i * ((pw - 40) / 6), py + phh * 0.62, 30, '#8f5a50'));
+  for (let i = 0; i < 6; i++) team.push(figure(px + 30 + i * ((pw - 60) / 5), py + phh - 12, 26, '#e4d9c4'));
+  s.add(g(team, { opacity: 0.75 }), poly([[px + pw * 0.55, py + 8], [px + pw * 0.75, py + 8], [px + pw * 0.4, py + phh - 8], [px + pw * 0.2, py + phh - 8]], '#ffffff', { opacity: 0.12 }));
+  // wall tube light
+  const tl = rm.P(860, 120, q);
+  s.add(tubeLight(s, tl[0], tl[1], 150, true));
+  // louvred window on the left wall, grey rain light
+  const lw = rm.side(0, 220, 560, 0.86, 0.68);
+  s.add(poly(lw, '#b7c4c8'));
+  let louv = '';
+  for (let t = 0.08; t < 1; t += 0.1) {
+    const a = [lerp(lw[0][0], lw[3][0], t), lerp(lw[0][1], lw[3][1], t)];
+    const b = [lerp(lw[1][0], lw[2][0], t), lerp(lw[1][1], lw[2][1], t)];
+    louv += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+  }
+  s.add(pth(louv, 'none', { stroke: '#5a5048', strokeWidth: 6 }), pline([...lw, lw[0]], '#4a3e36', 7));
+  s.add(poly([lw[0], lw[1], lw[2], lw[3], [lw[3][0] + 380, H], [lw[0][0] + 160, H]], s.lin([[0, '#c9d6dc', 0.18], [1, '#c9d6dc', 0]], 0, 0, 1, 1)));
+  // plastic table with the ledger, thermos and cups
+  const tq = 0.6;
+  const tTop = rm.flat(900, 1420, 640, rm.deeper(tq, -0.12), tq);
+  for (const [fx, qq] of [[930, rm.deeper(tq, -0.11)], [1390, rm.deeper(tq, -0.11)], [930, tq], [1390, tq]]) {
+    const a = rm.P(fx, 650, qq);
+    s.add(rect(a[0] - 4, a[1], 8, rm.P(fx, H, qq)[1] - a[1], '#8f9da3'));
+  }
+  const chairsBack = [[1000, 0.56], [1300, 0.56]];
+  for (const [fx, qq] of chairsBack) {
+    const p = rm.P(fx, H, qq);
+    s.add(plasticChair(p[0], p[1], 285 * qq, '#a8323a'));
+  }
+  s.add(poly(tTop, '#c6d0d2'), poly([tTop[0], tTop[1], [tTop[1][0], tTop[1][1] + 10], [tTop[0][0], tTop[0][1] + 10]], '#9aa8ad'));
+  const T = (u, v) => [lerp(lerp(tTop[0][0], tTop[1][0], u), lerp(tTop[3][0], tTop[2][0], u), v), lerp(lerp(tTop[0][1], tTop[1][1], u), lerp(tTop[3][1], tTop[2][1], u), v)];
+  const led = T(0.3, 0.5);
+  s.add(poly([[led[0] - 50, led[1] + 10], [led[0] + 30, led[1] + 10], [led[0] + 40, led[1] - 12], [led[0] - 36, led[1] - 12]], '#2f4a3a'), poly([[led[0] - 50, led[1] + 10], [led[0] + 30, led[1] + 10], [led[0] + 30, led[1] + 14], [led[0] - 50, led[1] + 14]], '#e3dccb'));
+  const pap = T(0.62, 0.4);
+  s.add(poly([[pap[0] - 34, pap[1] + 8], [pap[0] + 30, pap[1] + 12], [pap[0] + 36, pap[1] - 8], [pap[0] - 26, pap[1] - 12]], '#efece4'), poly([[pap[0] - 28, pap[1] + 4], [pap[0] + 26, pap[1] + 8], [pap[0] + 30, pap[1] - 10], [pap[0] - 22, pap[1] - 14]], '#e2ded4'));
+  const th = T(0.85, 0.65);
+  s.add(rect(th[0] - 13, th[1] - 74, 26, 74, '#b83a3a', { rx: 6 }), rect(th[0] - 13, th[1] - 54, 26, 28, '#e3d8b8'), circ(th[0] - 2, th[1] - 40, 6, '#c96a6a'), rect(th[0] - 9, th[1] - 82, 18, 9, '#5a2a2a', { rx: 3 }));
+  for (const [u, v] of [[0.12, 0.3], [0.5, 0.75], [0.7, 0.85]]) {
+    const c = T(u, v);
+    s.add(rect(c[0] - 8, c[1] - 14, 16, 14, '#e8e4da', { rx: 3 }), ell(c[0], c[1] - 14, 8, 2.5, '#9a7a4a'));
+  }
+  const sideChair = rm.P(1520, H, 0.7);
+  s.add(plasticChair(sideChair[0], sideChair[1], 285 * 0.7, '#a8323a'));
+  // the leak: drip line, drops, the bucket and its puddle
+  const leak = rm.P(700, 0, 0.56);
+  const bk = rm.P(700, H, 0.56);
+  const bh2 = 70;
+  s.add(pth(blob(R, bk[0], bk[1] + 2, 110, 16), '#3a3c3c', { opacity: 0.45 }), pth(blob(R, bk[0] + 60, bk[1] + 6, 50, 7), '#7c8a8e', { opacity: 0.4 }));
+  s.add(pth(d`M${bk[0] - 40} ${bk[1] - bh2}L${bk[0] - 32} ${bk[1]}H${bk[0] + 32}L${bk[0] + 40} ${bk[1] - bh2}Z`, '#3f6fa0'), rect(bk[0] - 42, bk[1] - bh2 - 6, 84, 8, '#4f80b2', { rx: 3 }));
+  s.add(ell(bk[0], bk[1] - bh2 - 2, 38, 7, '#2b3e4e'), ell(bk[0], bk[1] - bh2 - 1, 30, 5, '#5d7a8a'), ell(bk[0], bk[1] - bh2 - 1, 16, 3, 'none', { stroke: '#a9c0cc', strokeWidth: 1.2 }));
+  s.add(pth(d`M${bk[0] - 40} ${bk[1] - bh2 + 6}Q${bk[0]} ${bk[1] - bh2 - 36} ${bk[0] + 40} ${bk[1] - bh2 + 6}`, 'none', { stroke: '#2a4a6a', strokeWidth: 2 }));
+  s.add(line(leak[0], leak[1] + 6, bk[0], bk[1] - bh2 - 6, '#b9cbd4', 1.2, { opacity: 0.35, strokeDasharray: '10 18' }));
+  for (const t of [0.18, 0.47, 0.76]) {
+    const y = lerp(leak[1] + 8, bk[1] - bh2 - 8, t);
+    s.add(pth(d`M${leak[0]} ${y - 9}Q${leak[0] + 5} ${y} ${leak[0]} ${y + 3}Q${leak[0] - 5} ${y} ${leak[0]} ${y - 9}Z`, '#c9dbe4', { opacity: 0.9 }));
+  }
+  s.add(pth(d`M${leak[0] - 6} ${leak[1]}q6 12 12 0`, '#5a4a40'), circ(leak[0], leak[1] + 4, 3, '#c9dbe4'));
+  s.add(pth(d`M${bk[0] - 10} ${bk[1] - bh2 - 2}l-6 -10M${bk[0] + 10} ${bk[1] - bh2 - 2}l6 -10M${bk[0]} ${bk[1] - bh2 - 3}v-12`, 'none', { stroke: '#c9dbe4', strokeWidth: 1.6, strokeLinecap: 'round' }));
+  // grey rainy light overall
+  s.add(rect(0, 0, W, H, s.lin([[0, '#2a3238', 0.3], [0.5, '#2a3238', 0.05], [1, '#14181a', 0.35]])));
+  s.add(calmBottom(s, 0.3, 640), vignette(s, 0.55));
+};
+
+// ---------------------------------------------------------------- phong-thay-do
+
+/** A shirt hanging on a nail. */
+function jersey(x, y, w, fill, trim) {
+  const h = w * 1.05;
+  return g([
+    circ(x, y - 6, 2.5, '#2a2622'),
+    line(x, y - 6, x, y + 2, '#2a2622', 1),
+    pth(
+      d`M${x - w * 0.18} ${y}L${x - w * 0.5} ${y + h * 0.12}L${x - w * 0.42} ${y + h * 0.36}L${x - w * 0.3} ${y + h * 0.32}L${x - w * 0.32} ${y + h}H${x + w * 0.32}L${x + w * 0.3} ${y + h * 0.32}L${x + w * 0.42} ${y + h * 0.36}L${x + w * 0.5} ${y + h * 0.12}L${x + w * 0.18} ${y}Q${x} ${y + h * 0.16} ${x - w * 0.18} ${y}Z`,
+      fill,
+    ),
+    pth(d`M${x - w * 0.18} ${y}Q${x} ${y + h * 0.16} ${x + w * 0.18} ${y}L${x + w * 0.13} ${y}Q${x} ${y + h * 0.1} ${x - w * 0.13} ${y}Z`, trim),
+    pth(d`M${x - w * 0.47} ${y + h * 0.22}L${x - w * 0.42} ${y + h * 0.36}M${x + w * 0.47} ${y + h * 0.22}L${x + w * 0.42} ${y + h * 0.36}`, 'none', { stroke: trim, strokeWidth: 2 }),
+    pth(d`M${x - w * 0.05} ${y + h * 0.3}L${x - w * 0.1} ${y + h}H${x + w * 0.04}Z`, darken(fill, 0.25), { opacity: 0.45 }),
+  ]);
+}
+
+BUILD['phong-thay-do'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 320], 0.55);
+  const q = rm.qb;
+  const back = roomShell(s, rm, {
+    ceil: '#707464',
+    floor: s.lin([[0, '#5f625c'], [1, '#3e403c']], 0, 630, 0, 900, true),
+    left: s.lin([[0, '#6e7a66'], [1, '#8b9681']], 0, 0, 360, 0, true),
+    right: s.lin([[0, '#8f9a84'], [1, '#79846f']], 1240, 0, 1600, 0, true),
+    back: '#97a28b',
+  });
+  const [bx, by, bw, bh] = back;
+  // tiled lower half, grimy
+  const tile = 560;
+  s.add(rectOf(rm.face(0, tile, W, H, q), '#c2c0b2'), poly(rm.side(0, tile, H, 1, q), '#a9a898'), poly(rm.side(W, tile, H, 1, q), '#b3b2a3'));
+  let tg = '';
+  const tb = rm.face(0, tile, W, H, q);
+  for (let x = tb[0]; x <= tb[0] + tb[2]; x += 22) tg += d`M${x} ${tb[1]}V${tb[1] + tb[3]}`;
+  for (let y = tb[1]; y <= tb[1] + tb[3]; y += 22) tg += d`M${tb[0]} ${y}H${tb[0] + tb[2]}`;
+  s.add(pth(tg, 'none', { stroke: '#8f8e80', strokeWidth: 1, opacity: 0.6 }), rect(tb[0], tb[1], tb[2], tb[3], s.lin([[0, '#6a5a40', 0], [1, '#6a5a40', 0.3]])));
+  s.add(rectOf(rm.face(0, tile - 10, W, tile, q), '#6f7a64'));
+  // peeling paint
+  s.add(peel(R, bx + 70, by + 36, 36, 20, '#97a28b', '#cfcab6', '#9a6a52'), peel(R, bx + bw - 50, by + 150, 26, 36, '#97a28b', '#cfcab6', '#9a6a52'), peel(R, bx + 600, by + 26, 40, 14, '#97a28b', '#cfcab6'));
+  s.add(pth(blob(R, 150, 380, 60, 120) + blob(R, 1460, 260, 50, 90), '#c9c6b2', { opacity: 0.35 }));
+  // small tactics board
+  const tb2 = rm.face(70, 150, 420, 340, q);
+  s.add(rect(tb2[0] - 5, tb2[1] - 5, tb2[2] + 10, tb2[3] + 10, '#5a4636'), rect(tb2[0], tb2[1], tb2[2], tb2[3], '#2f5a3e'));
+  s.add(g([rect(tb2[0] + 10, tb2[1] + 8, tb2[2] - 20, tb2[3] - 16, 'none'), line(tb2[0] + tb2[2] / 2, tb2[1] + 8, tb2[0] + tb2[2] / 2, tb2[1] + tb2[3] - 8, '#e4e8e0', 1.2), circ(tb2[0] + tb2[2] / 2, tb2[1] + tb2[3] / 2, 12, 'none')], { stroke: '#e4e8e0', strokeWidth: 1.2, opacity: 0.7 }));
+  for (const [u, v, c] of [[0.2, 0.3, '#d23a3a'], [0.2, 0.7, '#d23a3a'], [0.35, 0.5, '#d23a3a'], [0.45, 0.25, '#d23a3a'], [0.45, 0.75, '#d23a3a'], [0.7, 0.4, '#eeeeea'], [0.62, 0.62, '#eeeeea'], [0.8, 0.55, '#eeeeea']]) s.add(circ(tb2[0] + tb2[2] * u, tb2[1] + tb2[3] * v, 5, c));
+  // the strip light
+  const sl = rm.P(900, 70, q);
+  s.add(tubeLight(s, sl[0], sl[1], 190, true, '#8d8c82'));
+  // muddy team photo pinned under the fan
+  const mp = rm.face(720, 190, 880, 300, q);
+  s.add(rect(mp[0], mp[1], mp[2], mp[3], '#d9d2bf', { transform: `rotate(-3 ${num(mp[0] + mp[2] / 2)} ${num(mp[1])})` }));
+  const ppl = [];
+  for (let i = 0; i < 6; i++) ppl.push(figure(mp[0] + 10 + i * ((mp[2] - 20) / 5), mp[1] + mp[3] * 0.72, 18, '#a3343a'));
+  s.add(g([rect(mp[0] + 5, mp[1] + 5, mp[2] - 10, mp[3] - 10, '#8f9a7a'), ...ppl, pth(blob(R, mp[0] + mp[2] * 0.7, mp[1] + mp[3] * 0.6, 22, 12) + blob(R, mp[0] + 16, mp[1] + mp[3] * 0.3, 10, 14), '#6a4a2e', { opacity: 0.8 })], { transform: `rotate(-3 ${num(mp[0] + mp[2] / 2)} ${num(mp[1])})` }));
+  s.add(circ(mp[0] + mp[2] / 2, mp[1] + 4, 4, '#c0262f'));
+  // red jerseys on nails, one nail empty
+  const jy = rm.P(0, 345, q)[1];
+  const jx = [];
+  for (let fx = 230; fx <= 1400; fx += 165) jx.push(rm.P(fx, 0, q)[0]);
+  jx.forEach((x, i) => {
+    if (i === 4) s.add(circ(x, jy - 6, 2.5, '#2a2622'));
+    else s.add(jersey(x, jy, 76, i === 2 ? '#9e2630' : '#b3262f', '#e6e2d8'));
+  });
+  // bench along the back wall
+  const bench = (q0, fx0, fx1, fySeat) => {
+    const qf = rm.deeper(q0, 0.06);
+    const top = rm.flat(fx0, fx1, fySeat, q0, qf);
+    const front = rm.face(fx0, fySeat, fx1, fySeat + 26, q0);
+    const out = [];
+    for (const fx of [fx0 + 40, fx1 - 40]) {
+      const a = rm.P(fx, fySeat + 26, q0);
+      out.push(rect(a[0] - 5, a[1], 10, rm.P(fx, H, q0)[1] - a[1], '#4a3426'));
+    }
+    out.push(poly(top, '#9a7452'), rectOf(front, '#6e5038'));
+    return g(out);
+  };
+  s.add(bench(rm.deeper(q, -0.05), 120, 1480, 730));
+  // boots and a towel on the back bench
+  const bt = rm.P(380, 730, rm.deeper(q, -0.03));
+  s.add(rect(bt[0] - 50, bt[1] - 10, 70, 12, '#e8e4dc', { rx: 3 }));
+  const boot = (x, y, c) => pth(d`M${x} ${y}h30l4 -8 -8 -14h-12l-2 10h-12Z`, c);
+  const bb = rm.P(1100, H, 0.66);
+  s.add(boot(bb[0], bb[1], '#2a2826'), boot(bb[0] + 40, bb[1] + 4, '#33302d'), pth(blob(R, bb[0] + 30, bb[1] + 2, 50, 6), '#5a4a32', { opacity: 0.45 }));
+  // drain and wet concrete
+  const dr = rm.P(800, H, 0.72);
+  s.add(pth(blob(R, dr[0] - 40, dr[1], 120, 14), '#2e302c', { opacity: 0.35 }), ell(dr[0], dr[1], 16, 5, '#2a2b28'));
+  // centre bench (calm, low)
+  s.add(bench(0.78, 180, 1420, 760));
+  // creaky ceiling fan
+  s.add(ceilingFan(800, 0, 86, 300, 34, '#2c2d29', 0.2));
+  s.add(pth(d`M560 110q-30 10 -40 30M1050 76q30 6 40 26`, 'none', { stroke: '#6a6a60', strokeWidth: 1.5, opacity: 0.6 }));
+  // high louvre window on the right wall with a warm shaft
+  const hw = rm.side(W, 120, 300, 0.9, 0.75);
+  s.add(poly(hw, '#f1d9a8'));
+  s.add(poly([hw[0], hw[1], hw[2], hw[3], [hw[3][0] - 600, H], [hw[0][0] - 520, H]], s.lin([[0, '#ffd08a', 0.22], [1, '#ffd08a', 0]], 1, 0, 0, 1)));
+  // door on the left wall
+  s.add(poly(rm.side(0, 160, H, 0.96, 0.8), '#5b4a3a'), poly(rm.side(0, 200, 470, 0.93, 0.83), '#b9c2b4', { opacity: 0.6 }));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#203028', 0.25], [0.5, '#203028', 0.05], [1, '#101410', 0.35]])));
+  s.add(calmBottom(s, 0.3, 640), vignette(s, 0.55));
+};
+
+// ---------------------------------------------------------------- tap-hoa
+
+BUILD['tap-hoa'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#0a0f1c'], [1, '#151b2a']]);
+  // facade
+  s.add(rect(0, 0, W, 660, s.lin([[0, '#1b2130'], [1, '#232a3a']])));
+  s.add(pth(blob(R, 160, 420, 120, 160) + blob(R, 1450, 300, 90, 200), '#151a26', { opacity: 0.7 }));
+  // left neighbour: shutter fully down
+  s.add(rect(30, 140, 260, 500, '#2a303c'), ribs(30, 140, 260, 500, 11, '#1a1f2a', 2, 1, false), rect(30, 620, 260, 20, '#363c48'), rect(150, 618, 14, 16, '#7a6a4a'));
+  // right: meter boxes and wire bundle
+  s.add(rect(1350, 210, 54, 70, '#3a404c'), rect(1414, 222, 46, 58, '#3a404c'), rect(1358, 222, 38, 22, '#1d2230'));
+  s.add(pth(d`M1377 210C1380 150 1420 120 1460 0M1437 222C1440 160 1470 100 1500 0M1377 210C1360 120 1330 70 1300 0`, 'none', { stroke: '#0c0f16', strokeWidth: 3 }));
+  // balcony slab and railing above
+  s.add(rect(0, 40, W, 34, '#2b3242'), rect(0, 74, W, 8, '#151a24'));
+  let rail = '';
+  for (let x = 10; x < W; x += 28) rail += d`M${x} 0V40`;
+  s.add(pth(rail, 'none', { stroke: '#0f131c', strokeWidth: 4 }), rect(0, 0, W, 6, '#0f131c'));
+  s.add(g([[220, 40, 46], [1200, 40, 40]].map(([x, y, r]) => g([rect(x - 16, y - 18, 32, 18, '#4a2f28'), pth(d`M${x - r / 2} ${y - 18}Q${x - r} ${y - 60} ${x} ${y - 50}Q${x + r} ${y - 66} ${x + r / 2} ${y - 18}Z`, '#1d2a22')]))));
+  // blank sign board over the shop
+  s.add(rect(360, 92, 880, 46, '#5a1a22'), rect(360, 108, 880, 8, '#8a2a30', { opacity: 0.7 }), rect(360, 92, 880, 3, '#7a2a30'));
+  // the opening: interior lit by one bulb
+  const ox0 = 340;
+  const ox1 = 1260;
+  const oy0 = 150;
+  const floorY = 640;
+  s.add(rect(ox0, oy0, ox1 - ox0, floorY - oy0, s.lin([[0, '#6a4a2e'], [0.6, '#a8783f'], [1, '#7a5634']])));
+  // shelves and goods
+  const shelves = [400, 470, 540];
+  for (const y of shelves) s.add(rect(ox0 + 20, y, ox1 - ox0 - 40, 8, '#5a3e26'), rect(ox0 + 20, y + 8, ox1 - ox0 - 40, 4, '#3a2818', { opacity: 0.6 }));
+  const goods = [];
+  // top shelf: cartons of noodles
+  for (let x = ox0 + 30; x < ox1 - 60; x += 64) goods.push(rect(x, 362, 56, 38, R.pick(['#b8742e', '#a8562e', '#c99a4a'])), rect(x, 370, 56, 6, '#e8d8b0', { opacity: 0.5 }));
+  // fish sauce bottles and oil
+  for (let x = ox0 + 34; x < ox1 - 40; x += 22) {
+    const oil = R.chance(0.25);
+    const c = oil ? '#c9a23a' : '#7a3a1a';
+    goods.push(rect(x, 428, 15, 42, c, { rx: 3 }), rect(x + 4, 418, 7, 12, c), rect(x + 3, 413, 9, 6, oil ? '#2f6a3a' : '#b0262f'), rect(x, 444, 15, 12, '#e3dcc8', { opacity: 0.8 }));
+  }
+  // sacks of MSG
+  for (let x = ox0 + 30; x < ox1 - 70; x += 58) {
+    goods.push(rect(x, 492, 52, 48, '#e8e5dc', { rx: 8 }), rect(x, 508, 52, 12, '#3f6fb0'), rect(x + 14, 492, 24, 6, '#d0ccc2'));
+  }
+  s.add(g(goods));
+  // hanging snack strips
+  const strips = [];
+  for (const x of [ox0 + 60, ox0 + 110, ox1 - 120, ox1 - 70]) {
+    for (let i = 0; i < 6; i++) strips.push(rect(x - 9, 338 + i * 18, 18, 15, R.pick(['#d8b23a', '#c0423a', '#3a8a6a', '#e0e0d8']), { rx: 2 }));
+    strips.push(line(x, 332, x, 338, '#2a2018', 1));
+  }
+  s.add(g(strips));
+  // big rice sacks on the floor at the back
+  for (const [x, w] of [[ox0 + 30, 90], [ox0 + 130, 80], [ox1 - 120, 90]]) s.add(pth(d`M${x} ${floorY - 10}Q${x - 6} ${floorY - 70} ${x + 10} ${floorY - 82}H${x + w - 10}Q${x + w + 6} ${floorY - 70} ${x + w} ${floorY - 10}Z`, '#d9d2c0'), rect(x + 10, floorY - 60, w - 20, 10, '#3a8a5a', { opacity: 0.6 }));
+  // the bare bulb
+  const bulbX = 760;
+  const bulbY = 352;
+  s.add(glow(s, bulbX, bulbY, 460, 330, '#ffc06a', 0.45));
+  s.add(line(bulbX, oy0, bulbX, bulbY - 10, '#1a120a', 1.5), rect(bulbX - 4, bulbY - 12, 8, 6, '#3a3028'), circ(bulbX, bulbY, 9, '#fff4d6'), glow(s, bulbX, bulbY, 48, 48, '#ffe0a0', 1, 0.2));
+  // counter: glass case with a wooden top
+  const cx0 = 520;
+  const cx1 = 1100;
+  const cy = 548;
+  s.add(rect(cx0, cy, cx1 - cx0, floorY - cy, '#4a3424'), rect(cx0 + 10, cy + 12, cx1 - cx0 - 20, 58, '#2f3a40', { opacity: 0.85 }));
+  const jars = [];
+  for (let x = cx0 + 24; x < cx1 - 40; x += 46) jars.push(rect(x, cy + 30, 32, 38, '#c9d6d8', { opacity: 0.4, rx: 6 }), rect(x + 4, cy + 44, 24, 22, R.pick(['#d0a040', '#c05040', '#e0d0a0', '#6a9a5a']), { opacity: 0.8, rx: 3 }));
+  s.add(g(jars), rect(cx0 - 6, cy - 6, cx1 - cx0 + 12, 10, '#6a4a30'), line(cx0 + 30, cy + 16, cx0 + 80, cy + 64, '#ffffff', 2, { opacity: 0.18 }));
+  // laptop with a cracked screen
+  const lx = 860;
+  s.add(glow(s, lx + 60, cy - 50, 260, 160, '#8fb8f0', 0.35));
+  s.add(poly([[lx - 10, cy - 6], [lx + 140, cy - 6], [lx + 128, cy - 18], [lx + 4, cy - 18]], '#4a4e58'));
+  s.add(poly([[lx + 4, cy - 18], [lx + 128, cy - 18], [lx + 138, cy - 104], [lx + 14, cy - 110]], '#1d2028'), poly([[lx + 10, cy - 23], [lx + 123, cy - 23], [lx + 132, cy - 99], [lx + 19, cy - 104]], s.lin([[0, '#dbe9ff'], [1, '#8fb2e2']])));
+  s.add(pth(d`M${lx + 88} ${cy - 102}l-12 26 10 10 -16 30`, 'none', { stroke: '#4a5a78', strokeWidth: 1.2 }));
+  s.add(rect(cx0 + 40, cy - 12, 70, 8, '#d8d2c0'), rect(cx0 + 46, cy - 18, 58, 6, '#cfc8b4'), rect(cx1 - 80, cy - 30, 22, 26, '#e8e4da', { rx: 3 }), ell(cx1 - 69, cy - 30, 11, 3, '#8a6a3a'));
+  // half-down roller shutter
+  const shBot = 330;
+  s.add(rect(ox0 - 10, oy0 - 10, ox1 - ox0 + 20, shBot - oy0 + 10, '#5d6372'), ribs(ox0 - 10, oy0 - 10, ox1 - ox0 + 20, shBot - oy0 + 10, 10, '#3d424e', 2.5, 1, false));
+  s.add(rect(ox0 - 10, shBot - 30, ox1 - ox0 + 20, 30, s.lin([[0, '#ffb060', 0], [1, '#ffb060', 0.35]])), rect(ox0 - 10, shBot - 6, ox1 - ox0 + 20, 10, '#7a7f8a'), rect(ox0 + 200, shBot, 40, 6, '#3a3e48'), rect(ox1 - 240, shBot, 40, 6, '#3a3e48'));
+  s.add(rect(ox0 - 10, oy0 - 18, ox1 - ox0 + 20, 12, '#3a3e48'));
+  // pillars
+  s.add(rect(ox0 - 34, 82, 26, floorY - 82, '#2e3546'), rect(ox1 + 8, 82, 26, floorY - 82, '#2e3546'));
+  // step and pavement with spilled light
+  s.add(rect(0, floorY, W, 22, '#2e3442'), rect(0, floorY, W, 4, '#4a5060'), rect(0, floorY + 22, W, H - floorY - 22, s.lin([[0, '#1d2230'], [1, '#0d1018']])));
+  let pav = '';
+  for (let y = floorY + 50; y < H; y += 46 + (y - floorY) * 0.25) pav += d`M0 ${y}H${W}`;
+  s.add(pth(pav, 'none', { stroke: '#2a3040', strokeWidth: 1.5, opacity: 0.6 }));
+  s.add(poly([[ox0, floorY], [ox1, floorY], [ox1 + 260, H], [ox0 - 260, H]], s.lin([[0, '#ffb060', 0.28], [1, '#ffb060', 0]])));
+  // a stool and a crate of empty bottles outside
+  s.add(stool(1330, 704, 56, '#2f5a8a'));
+  s.add(rect(150, 676, 110, 34, '#7a2a2a'), ribs(150, 676, 110, 34, 22, '#5a1a1a', 3));
+  for (let x = 160; x < 250; x += 18) s.add(rect(x, 652, 10, 26, '#2e5a3e', { rx: 3 }), rect(x + 3, 644, 4, 10, '#2e5a3e'));
+  s.add(calmBottom(s, 0.35, 650), vignette(s, 0.6));
+};
+
+// ---------------------------------------------------------------- xe-dem
+
+BUILD['xe-dem'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 400], 0.16);
+  const qE = rm.qb;
+  const L = -60;
+  const Rt = W + 60;
+  const top = -40;
+  // far end: windshield onto the night road
+  const ws = rm.face(L, 150, Rt, 600, qE);
+  s.add(rect(0, 0, W, H, '#05070d'));
+  s.add(rect(ws[0], ws[1], ws[2], ws[3], s.lin([[0, '#0c1428'], [1, '#141a26']])));
+  s.add(poly([[ws[0], ws[1] + ws[3]], [ws[0] + ws[2], ws[1] + ws[3]], [ws[0] + ws[2] * 0.56, ws[1] + ws[3] * 0.5], [ws[0] + ws[2] * 0.44, ws[1] + ws[3] * 0.5]], '#2a2a2e'));
+  s.add(poly([[ws[0] + ws[2] * 0.1, ws[1] + ws[3]], [ws[0] + ws[2] * 0.9, ws[1] + ws[3]], [ws[0] + ws[2] * 0.55, ws[1] + ws[3] * 0.52], [ws[0] + ws[2] * 0.45, ws[1] + ws[3] * 0.52]], s.lin([[0, '#f6e2b0', 0.0], [1, '#f6e2b0', 0.4]], 0, 1, 0, 0)));
+  s.add(glow(s, ws[0] + ws[2] * 0.75, ws[1] + ws[3] * 0.42, 30, 18, '#ff9a40', 0.8), glow(s, ws[0] + ws[2] * 0.2, ws[1] + ws[3] * 0.45, 22, 14, '#ff9a40', 0.6));
+  s.add(rect(ws[0], ws[1] + ws[3] * 0.82, ws[2], ws[3] * 0.18, '#090b12'), circ(ws[0] + ws[2] * 0.3, ws[1] + ws[3] * 0.88, 2, '#5fe08a'), circ(ws[0] + ws[2] * 0.36, ws[1] + ws[3] * 0.88, 2, '#ffb040'));
+  s.add(line(ws[0] + ws[2] * 0.6, ws[1], ws[0] + ws[2] * 0.6, ws[1] + ws[3] * 0.32, '#6a1a1a', 1), rect(ws[0] + ws[2] * 0.6 - 3, ws[1] + ws[3] * 0.32, 6, 10, '#c0262f'));
+  // shell: ceiling, floor, side walls
+  s.add(poly([rm.P(L, top, 1), rm.P(Rt, top, 1), rm.P(Rt, top, qE), rm.P(L, top, qE)], s.lin([[0, '#080b14'], [1, '#121a2c']], 0, 0, 0, 380, true)));
+  s.add(poly([rm.P(L, H, 1), rm.P(Rt, H, 1), rm.P(Rt, H, qE), rm.P(L, H, qE)], s.lin([[0, '#151a26'], [1, '#07090e']], 0, 460, 0, 900, true)));
+  s.add(poly(rm.flat(680, 920, H, 1, qE), '#2a1418', { opacity: 0.8 }));
+  for (const fx of [L, Rt]) s.add(poly(rm.side(fx, top, H, 1, qE), '#0d111c'));
+  // windows with passing orange streetlights
+  const zs = [1, 1.3, 1.65, 2.05, 2.55, 3.15, 3.9, 4.8, 6.25];
+  for (const fx of [L, Rt]) {
+    for (let i = 0; i < zs.length - 1; i++) {
+      const pane = rm.side(fx, 120, 520, 1 / zs[i] - 0.004, 1 / zs[i + 1] + 0.004);
+      s.add(poly(pane, '#04060c'));
+    }
+    const band = rm.side(fx, 140, 330, 1, qE);
+    const RS = rng('xe-lights' + fx);
+    for (let k = 0; k < 7; k++) {
+      const t = RS.range(0.05, 0.75);
+      const u = RS.range(0.25, 0.75);
+      const a = [lerp(lerp(band[0][0], band[1][0], t), lerp(band[3][0], band[2][0], t), u), lerp(lerp(band[0][1], band[1][1], t), lerp(band[3][1], band[2][1], t), u)];
+      const sc = 1 - t * 0.85;
+      s.add(glow(s, a[0], a[1], 120 * sc, 9 * sc, '#ff9a3a', 0.75), glow(s, a[0], a[1], 40 * sc, 4 * sc, '#ffd9a0', 0.9));
+    }
+    // window pillars and bunched curtains
+    let pil = '';
+    for (const z of zs) {
+      const a = rm.P(fx, 120, 1 / z);
+      const b = rm.P(fx, 520, 1 / z);
+      const w = 26 / z;
+      pil += d`M${a[0] - w / 2} ${a[1]}L${a[0] + w / 2} ${a[1]}L${b[0] + w / 2} ${b[1]}L${b[0] - w / 2} ${b[1]}Z`;
+    }
+    s.add(pth(pil, '#141a28'));
+    let cur = '';
+    for (const z of zs.slice(1, 6)) {
+      const a = rm.P(fx, 120, 1 / z);
+      const b = rm.P(fx, 420, 1 / z);
+      const w = 44 / z;
+      cur += d`M${a[0] - w / 2} ${a[1]}C${a[0] - w} ${(a[1] + b[1]) / 2} ${b[0] - w * 0.4} ${b[1]} ${b[0]} ${b[1]}C${b[0] + w * 0.4} ${b[1]} ${a[0] + w} ${(a[1] + b[1]) / 2} ${a[0] + w / 2} ${a[1]}Z`;
+    }
+    s.add(pth(cur, '#3a1a22'));
+  }
+  // luggage racks with blue strips
+  for (const [fx0, fx1] of [[L, 300], [1300, Rt]]) {
+    s.add(poly(rm.flat(fx0, fx1, 70, 1, qE), '#0a0e18'), poly([rm.P(fx0 < 0 ? fx1 : fx0, 70, 1), rm.P(fx0 < 0 ? fx1 : fx0, 70, qE), rm.P(fx0 < 0 ? fx1 : fx0, 100, qE), rm.P(fx0 < 0 ? fx1 : fx0, 100, 1)], '#111827'));
+    const e = fx0 < 0 ? fx1 : fx0;
+    const a = rm.P(e, 102, 1);
+    const b = rm.P(e, 102, qE);
+    s.add(line(a[0], a[1], b[0], b[1], '#3f7cff', 3, { opacity: 0.7 }), pth(d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`, 'none', { stroke: '#3f7cff', strokeWidth: 16, opacity: 0.08 }));
+  }
+  // ceiling aisle lights
+  for (const z of [1.2, 1.6, 2.1, 2.8, 3.7, 4.9]) {
+    const p = rm.P(800, top, 1 / z);
+    s.add(glow(s, p[0], p[1] + 6 / z, 70 / z, 18 / z, '#4a86ff', 0.6), ell(p[0], p[1] + 4 / z, 16 / z, 4 / z, '#a9c8ff'));
+  }
+  // aisle floor lights
+  for (const z of [1.3, 1.75, 2.3, 3, 4]) {
+    for (const fx of [690, 910]) {
+      const p = rm.P(fx, H, 1 / z);
+      s.add(glow(s, p[0], p[1], 30 / z, 8 / z, '#3f7cff', 0.8));
+    }
+  }
+  s.add(glow(s, 800, 560, 260, 300, '#2a5adf', 0.12));
+  // seat rows, far to near, with sleeping heads
+  const rows = [6, 4.9, 3.9, 3.1, 2.45, 1.95, 1.55, 1.22];
+  const heads = rng('xe-heads');
+  let phoneDone = false;
+  for (const z of rows) {
+    const qq = 1 / z;
+    for (const [fx0, fx1, win] of [[-20, 650, -1], [950, 1620, 1]]) {
+      const back = rm.face(fx0, 360, fx1, 980, qq);
+      const out = [];
+      for (const k of [0.27, 0.73]) {
+        if (!heads.chance(0.7)) continue;
+        const hx = lerp(fx0, fx1, k) + heads.range(-30, 30);
+        const tilt = (k < 0.5 ? -1 : 1) * win * heads.range(0.15, 0.4);
+        const hp = rm.P(hx + win * 40 * tilt, 300, qq);
+        const r = 62 * qq;
+        out.push(ell(hp[0], hp[1], r * 0.86, r, '#080a10', { transform: `rotate(${num(tilt * 40)} ${num(hp[0])} ${num(hp[1])})` }));
+        if (heads.chance(0.3)) out.push(ell(hp[0], hp[1] - r * 0.7, r * 0.9, r * 0.35, '#141826'));
+      }
+      if (!phoneDone && z < 2.2 && win < 0) {
+        const pp = rm.P(610, 345, qq);
+        out.push(glow(s, pp[0], pp[1], 220 * qq, 180 * qq, '#a9cfff', 0.5));
+        out.push(ell(pp[0] - 30 * qq, pp[1] - 30 * qq, 52 * qq, 60 * qq, '#0b0e16'), pth(d`M${pp[0] - 3 * qq} ${pp[1] - 70 * qq}a${52 * qq} ${60 * qq} 0 0 1 ${10 * qq} ${70 * qq}`, 'none', { stroke: '#7fa8e0', strokeWidth: 3 * qq, opacity: 0.8 }));
+        out.push(rect(pp[0] + 6 * qq, pp[1] - 30 * qq, 30 * qq, 54 * qq, '#e6f2ff', { rx: 4 * qq, transform: `rotate(-12 ${num(pp[0])} ${num(pp[1])})` }));
+        phoneDone = true;
+      }
+      out.push(rect(back[0], back[1], back[2], back[3], '#161c2c', { rx: 70 * qq }));
+      const seatW = (fx1 - fx0) / 2;
+      for (let i = 0; i < 2; i++) {
+        const hr = rm.face(fx0 + i * seatW + 40, 380, fx0 + (i + 1) * seatW - 40, 470, qq);
+        out.push(rect(hr[0], hr[1], hr[2], hr[3], '#9aa3b8', { rx: 14 * qq, opacity: 0.55 }), rect(hr[0], hr[1] + hr[3] - 6 * qq, hr[2], 5 * qq, '#3f7cff', { opacity: 0.35 }));
+      }
+      out.push(line(back[0] + back[2] / 2, back[1] + 30 * qq, back[0] + back[2] / 2, back[1] + back[3], '#0c101a', 3 * qq));
+      s.add(g(out));
+    }
+  }
+  s.add(rect(0, 0, W, H, s.lin([[0, '#000000', 0.15], [0.55, '#000000', 0], [1, '#000000', 0.45]])));
+  s.add(calmBottom(s, 0.3, 620), vignette(s, 0.65));
 };
 
 // ---------------------------------------------------------------- main
