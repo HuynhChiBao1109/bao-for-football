@@ -114,15 +114,61 @@ const clothHi = (c) => (lum(c) < 0.14 ? mix(c, '#c8c4d0', 0.16) : mix(c, '#fff6e
 
 // ---------------------------------------------------------------- svg helpers
 
+/** Short number: two decimals at most, no leading zero ("0.45" -> ".45"). */
+function fnum(v) {
+  const n = Math.round(v * 100) / 100;
+  if (n === 0) return '0';
+  return String(n).replace(/^(-?)0\./, '$1.');
+}
 function attrs(a) {
   let s = '';
-  for (const k of Object.keys(a)) if (a[k] !== undefined && a[k] !== null && a[k] !== false) s += ` ${k}="${a[k]}"`;
+  for (const k of Object.keys(a)) {
+    const v = a[k];
+    if (v !== undefined && v !== null && v !== false) s += ` ${k}="${typeof v === 'number' ? fnum(v) : v}"`;
+  }
   return s;
+}
+
+/**
+ * Merges neighbouring <path> elements that share every attribute (and have no
+ * id or transform) into one element. Only neighbours merge, so paint order is
+ * unchanged.
+ */
+function mergePaths(svg) {
+  const re = /<path d="([^"]*)"((?: [a-z:-]+="[^"]*")*)\/>/g;
+  let out = '';
+  let last = 0;
+  let pend = null;
+  const flush = () => {
+    if (pend) out += `<path d="${pend.d}"${pend.a}/>`;
+    pend = null;
+  };
+  let m;
+  while ((m = re.exec(svg))) {
+    const between = svg.slice(last, m.index);
+    const a = m[2];
+    const mergeable = !/ (id|transform)=/.test(a);
+    if (between.length || !pend || !mergeable || pend.a !== a) {
+      flush();
+      out += between;
+      if (mergeable) pend = { d: m[1], a };
+      else out += m[0];
+    } else {
+      pend.d += m[1];
+    }
+    last = re.lastIndex;
+  }
+  flush();
+  return out + svg.slice(last);
 }
 const path_ = (d, a = {}) => `<path d="${d}"${attrs(a)}/>`;
 /** Stroked path; the root group already sets fill="none" and stroke-width="4". */
 const line = (d, stroke, w, a = {}) => path_(d, { stroke, 'stroke-width': w === 4 ? undefined : w, ...a });
-const g = (inner, a = {}) => (inner ? `<g${attrs(a)}>${inner}</g>` : '');
+const g = (inner, a = {}) => {
+  if (!inner) return '';
+  const at = attrs(a);
+  return at ? `<g${at}>${inner}</g>` : inner;
+};
 /** Reference to a clip path's own geometry; only used for decoration (rim glow, cast shadow). */
 const use = (id) => `<use href="#${id}" xlink:href="#${id}"/>`;
 
@@ -137,6 +183,17 @@ class Ctx {
   id() {
     return this.prefix + (this.n++).toString(36);
   }
+  /** Hard-stop gradient (one cel shadow tone), shared by every shape with the same colours. */
+  grad(base, shadow, stop = 0.72) {
+    const key = base + shadow + stop;
+    this.grads = this.grads || {};
+    if (!this.grads[key]) {
+      const id = this.id();
+      this.grads[key] = id;
+      this.defs.push(`<linearGradient id="${id}" x2="1" y2="1"><stop offset="${fnum(stop)}" stop-color="${base}"/><stop offset="${fnum(stop)}" stop-color="${shadow}"/></linearGradient>`);
+    }
+    return `url(#${this.grads[key]})`;
+  }
   clip(d, rule) {
     const id = this.id();
     this.defs.push(`<clipPath id="${id}"><path id="${id}p" d="${d}"${rule ? ` clip-rule="${rule}"` : ''}/></clipPath>`);
@@ -149,6 +206,11 @@ class Ctx {
  * (so a crescent of shadow stays on the lower right), extras clipped inside,
  * then the ink outline.
  */
+/** Single-element cel shape for small pieces with nothing clipped inside. */
+function flat(ctx, d, fill, shadow, o = {}) {
+  return path_(d, { fill: ctx.grad(fill, shadow, o.stop), stroke: INK, 'stroke-width': o.sw && o.sw !== 4 ? o.sw : undefined });
+}
+
 function cel(ctx, d, fill, shadow, o = {}) {
   const off = o.off || [-12, -8];
   const id = ctx.clip(d, o.rule);
@@ -625,11 +687,11 @@ function hairStyle(name, F, C) {
     case 'shortBand': {
       const outer = arc(F, 10, 166, 374, 15, (i) => (i > 3 && i < 11 ? 2 : 0));
       const inner = [[403, 318, 1], [402, 286], [394, 260], [378, 244], [356, 240], [340, 248, 1], [324, 238], [300, 242], [278, 238], [262, 248, 1], [246, 240], [222, 246], [208, 262], [200, 288], [198, 318, 1]];
-      const band = X([[192, 262, 1], [240, 242], [300, 234], [360, 242], [408, 262, 1], [407, 282, 1], [360, 262], [300, 254], [240, 262], [193, 282, 1]]);
+      const band = X([[194, 258, 1], [240, 240], [300, 233], [360, 240], [406, 258, 1], [405, 272, 1], [360, 254], [300, 247], [240, 254], [195, 272, 1]]);
       return {
         front: [
           { d: cap(outer, inner), inner: hiArc(4, 210, 250, 8, 0.45) },
-          { d: spline(band), fill: '#232326', sh: '#0e0e10', off: [0, -4], inner: line(open(X([[200, 268], [300, 243], [400, 268]])), '#7a7a84', 3, { opacity: 0.9 }) },
+          { d: spline(band), fill: '#26262a', sh: '#0e0e10', off: [0, -3], inner: line(open(X([[200, 262], [300, 239], [400, 262]])), '#8a8a94', 2.5, { opacity: 0.9 }) },
         ],
       };
     }
@@ -673,13 +735,13 @@ function hairStyle(name, F, C) {
       };
     }
     case 'lowBun': {
-      const backH = [[300, 176], [380, 188], [414, 236], [420, 300], [414, 370], [398, 424], [360, 462], [300, 474], [240, 462], [202, 424], [186, 370], [180, 300], [186, 236], [220, 188]];
-      const bun = [[350, 446], [380, 432], [410, 444], [418, 470], [404, 494], [372, 498], [350, 480]];
+      // a low bun is hidden from the front: show the pulled-back mass behind the ears instead
+      const backH = [[300, 176], [384, 190], [418, 240], [426, 310], [422, 380], [404, 432], [364, 466], [300, 476], [236, 466], [196, 432], [178, 380], [174, 310], [182, 240], [216, 190]];
       const outer = arc(F, 12, 160, 380, 13);
       const inner = [[414, 350, 1], [404, 318], [398, 286], [390, 258], [372, 234], [346, 220], [320, 214], [300, 218, 1], [280, 214], [254, 220], [228, 234], [210, 258], [202, 286], [196, 318], [186, 350, 1]];
       const grey = mix(C.hair, '#cfc9c2', 0.7);
       return {
-        back: [{ d: spline(X(backH)) }, { d: spline(X(bun)), inner: strands([[[362, 452], [392, 448], [410, 466]], [[358, 474], [386, 478], [408, 486]]]) }],
+        back: [{ d: spline(X(backH)), inner: strands([[[196, 360], [204, 420], [236, 456]], [[404, 360], [396, 420], [364, 456]]]) }],
         front: [{
           d: cap(outer, inner),
           inner: hiArc(5, 205, 255, 11, 0.5) +
@@ -720,8 +782,7 @@ function eyeSvg(ctx, o) {
   const icy = cy + o.gy + 1;
   const ir = o.irisR;
   const pr = 5 * o.pupil;
-  let s = path_(shape, { fill: WHITE });
-  s += `<g clip-path="url(#${id})">`;
+  let s = `<g clip-path="url(#${id})"><rect x="${r0(cx - w - 2)}" y="${r0(cy - 30)}" width="${r0(2 * w + 4)}" height="60" fill="${WHITE}"/>`;
   s += `<circle cx="${r1(icx)}" cy="${r1(icy)}" r="${r1(ir)}" fill="${o.iris}"/>`;
   s += `<ellipse cx="${r1(icx)}" cy="${r1(icy + ir * 0.48)}" rx="${r1(ir * 0.72)}" ry="${r1(ir * 0.36)}" fill="${o.irisHi}"/>`;
   s += `<circle cx="${r1(icx)}" cy="${r1(icy)}" r="${r1(pr)}" fill="${INK}"/>`;
@@ -958,8 +1019,8 @@ const veePts = (y) => [[CX, y, 1]];
 const crewCurve = (G, dip, dy = 0) => `M${CX - G.N - 6} ${526 + dy}Q${CX} ${r0(526 + dip * 2 + dy)} ${CX + G.N + 6} ${526 + dy}`;
 
 function leaf(ctx, pts, fill, sh, glow) {
-  const d = spline(pts);
-  return cel(ctx, d, fill, sh, { off: [-6, -4], sw: 3.5, glow }) + cel(ctx, spline(pts.map(mx)), fill, sh, { off: [-6, -4], sw: 3.5, glow });
+  if (!glow) return flat(ctx, spline(pts) + spline(pts.map(mx)), fill, sh, { sw: 3.5, stop: 0.78 });
+  return cel(ctx, spline(pts), fill, sh, { off: [-6, -4], sw: 3.5, glow }) + cel(ctx, spline(pts.map(mx)), fill, sh, { off: [-6, -4], sw: 3.5, glow });
 }
 const LEAF = {
   open: (N) => [[CX + N - 6, 494, 1], [CX + N + 22, 504], [CX + N + 44, 538], [CX + N + 56, 568, 1], [CX + 20, 622, 1], [CX + N * 0.4, 566], [CX + N, 524]],
@@ -969,7 +1030,7 @@ const LEAF = {
   polo: (N) => [[CX + N - 10, 466, 1], [CX + N + 26, 470, 1], [CX + N + 42, 534], [CX + N + 48, 556, 1], [CX + 16, 592, 1], [CX + N * 0.4, 560], [CX + N - 2, 516]],
 };
 const collarBack = (ctx, G, fill, top = 488) =>
-  cel(ctx, spline([[CX - G.N - 8, 534, 1], [CX - G.N - 4, top + 6], [CX, top], [CX + G.N + 4, top + 6], [CX + G.N + 8, 534, 1]]), fill, mix(fill, '#000', 0.25), { sw: 3.5 });
+  flat(ctx, spline([[CX - G.N - 8, 534, 1], [CX - G.N - 4, top + 6], [CX, top], [CX + G.N + 4, top + 6], [CX + G.N + 8, 534, 1]]), fill, mix(fill, '#000', 0.25), { sw: 3.5 });
 const innerBack = (G, fill) =>
   path_(spline([[CX - G.N - 10, 540, 1], [CX - G.N - 6, 508], [CX + G.N + 6, 508], [CX + G.N + 10, 540, 1]]), { fill, stroke: INK, 'stroke-width': 3.5 });
 
@@ -979,7 +1040,8 @@ function pocket(x, y, sh, flap, btn) {
   return s;
 }
 function buttons(x, ys, fill) {
-  return ys.map((y) => `<circle cx="${x}" cy="${y}" r="4.5" fill="${fill}" stroke="${INK}" stroke-width="2"/>`).join('');
+  const d = ys.map((y) => `M${r0(x)} ${y}h0`).join('');
+  return line(d, INK, 13) + line(d, fill, 9);
 }
 function whistle(x, y, body, cord, G) {
   const L = CX - G.N - 2;
@@ -1040,8 +1102,8 @@ function outfit(ctx, G, C, kind, extras) {
       shirt('open', { buttons: false });
       const tie = mix(acc, '#2a1430', 0.1);
       out.front =
-        cel(ctx, `M${CX - 16} 590L${CX + 16} 590L${CX + 11} 616L${CX - 11} 616Z`, tie, mix(tie, '#000', 0.3), { off: [-4, -3], sw: 3.5 }) +
-        cel(ctx, `M${CX - 10} 614L${CX + 10} 614L${CX + 30} 790L${CX} 840L${CX - 26} 790Z`, tie, mix(tie, '#000', 0.3), { off: [-6, 0], sw: 3.5 }) +
+        flat(ctx, `M${CX - 10} 614L${CX + 10} 614L${CX + 30} 790L${CX} 840L${CX - 26} 790Z`, tie, mix(tie, '#000', 0.3), { sw: 3.5 }) +
+        flat(ctx, `M${CX - 16} 590L${CX + 16} 590L${CX + 11} 616L${CX - 11} 616Z`, tie, mix(tie, '#000', 0.3), { sw: 3.5 }) +
         out.front;
       break;
     }
@@ -1126,7 +1188,7 @@ function outfit(ctx, G, C, kind, extras) {
       } else {
         out.inner += `<circle cx="${CX + S * 0.45}" cy="626" r="9" fill="${acc}"/>`;
       }
-      out.front += cel(ctx, band, main, sh, { off: [-4, -2], sw: 3.5 }) + cel(ctx, spline([[CX - N - 6, 484, 1], [CX - 4, 540, 1], [CX - 6, 568, 1], [CX - N - 10, 530, 1]]), main, sh, { off: [-4, -2], sw: 3.5 });
+      out.front += flat(ctx, band + spline([[CX - N - 6, 484, 1], [CX - 4, 540, 1], [CX - 6, 568, 1], [CX - N - 10, 530, 1]]), main, sh, { sw: 3.5 });
       if (kind === 'coachJacket') out.front += line(`M${CX + N + 6} 486L${CX + 4} 540M${CX - N - 6} 486L${CX - 4} 540`, acc, 3);
       out.front += path_(`M${CX - 4} 572h10v18h-10z`, { fill: kind === 'coachJacket' ? acc : '#c9ced4', stroke: INK, 'stroke-width': 2.5 });
       break;
@@ -1147,7 +1209,7 @@ function outfit(ctx, G, C, kind, extras) {
       }
       const lap = (s) => [[CX + s * (N + 6), 528, 1], [CX + s * (N + 30), 546], [CX + s * (N + 58), 606, 1], [CX + s * (N + 40), 616, 1], [CX + s * (N + 26), 652], [CX + s * 4, vy, 1], [CX + s * (N * 0.5), 620]];
       out.inner += castSh + armFolds;
-      out.front += cel(ctx, spline(lap(1)), hi, main, { off: [-8, -4], sw: 3.5 }) + cel(ctx, spline(lap(-1)), hi, main, { off: [-8, -4], sw: 3.5 });
+      out.front += flat(ctx, spline(lap(1)) + spline(lap(-1)), hi, main, { sw: 3.5, stop: 0.8 });
       if (kind === 'suit') out.front += leaf(ctx, LEAF.open(N).map((p) => [p[0], p[1] - 6, p[2]]), shirtC, shirtSh, null);
       break;
     }
@@ -1229,9 +1291,9 @@ function portrait(ch, emo, ci, ei) {
   const G = { S: cast.S, N: cast.N };
 
   const [rot, pdx, pdy] = E.pose;
-  const headT = `rotate(${r1(rot)} 300 480) translate(${r1(pdx)} ${r1(pdy)})`;
+  const headT = rot || pdx || pdy ? `rotate(${r1(rot)} 300 480) translate(${r1(pdx)} ${r1(pdy)})`.replace(' translate(0 0)', '') : undefined;
   const bodyDy = (cast.bodyY || 0) + E.bodyDy;
-  const bodyT = `translate(0 ${r1(bodyDy)})`;
+  const bodyT = bodyDy ? `translate(0 ${r1(bodyDy)})` : undefined;
 
   const ny = 385 + Math.max(0, F.chinY - 470) * 0.5;
   const my = 427 + Math.max(0, F.chinY - 470) * 0.6;
@@ -1257,7 +1319,8 @@ function portrait(ch, emo, ci, ei) {
   const neckD = spline(neckPts);
   const neckSkin = extras.includes('tanNeck') ? mix(C.skin, '#6a3416', 0.18) : C.skin;
   const faceD = spline(faceLoop(F));
-  const chinShadow = g(`<ellipse cx="${CX + 6}" cy="${F.chinY - 4}" rx="${r0(F.hwJ * 0.86)}" ry="34" fill="${C.skinSh}"/>`, { transform: `translate(0 ${r1(-bodyDy)}) ${headT}` });
+  const chinT = `${bodyDy ? `translate(0 ${r1(-bodyDy)}) ` : ''}${headT || ''}`.trim();
+  const chinShadow = g(`<ellipse cx="${CX + 6}" cy="${F.chinY - 4}" rx="${r0(F.hwJ * 0.86)}" ry="34" fill="${C.skinSh}"/>`, { transform: chinT || undefined });
   let neckInner = chinShadow;
   if (cast.age && cast.age.neck) neckInner += line(`M${CX - 16} 480Q${CX - 22} 520 ${CX - 34} 556M${CX + 16} 480Q${CX + 22} 520 ${CX + 34} 556`, C.skinSh, 3.5);
   if (cast.age && cast.age.chin2) neckInner += line(`M${CX - 50} 478Q${CX} 506 ${CX + 50} 478`, C.skinSh, 6, { opacity: 0.9 });
@@ -1324,7 +1387,7 @@ function portrait(ch, emo, ci, ei) {
   const fh = cast.facial;
   if (fh === 'stubble' || fh === 'stubbleLight' || fh === 'stubbleWhite') {
     const col = fh === 'stubbleWhite' ? '#e8e4de' : C.hair;
-    const op = { stubble: 0.17, stubbleLight: 0.11, stubbleWhite: 0.3 }[fh];
+    const op = { stubble: 0.17, stubbleLight: 0.11, stubbleWhite: 0.2 }[fh];
     faceIn += path_(beardD(F, 0, my, cast.mouth.w), { fill: col, opacity: op, 'fill-rule': 'evenodd' });
   }
   if (extras.includes('sunburn')) faceIn += `<ellipse cx="${CX}" cy="372" rx="78" ry="13" fill="#e2563f" opacity=".22"/>`;
@@ -1425,7 +1488,7 @@ function portrait(ch, emo, ci, ei) {
   } else if (fh === 'mustacheThick') {
     mustache = spline([[CX - 40, my + 2, 1], [CX - 30, my - 16], [CX, my - 21], [CX + 30, my - 16], [CX + 40, my + 2, 1], [CX + 20, my - 5], [CX, my - 7], [CX - 20, my - 5]]);
   }
-  if (mustache) head += cel(ctx, mustache, C.hairBase, C.hairSh, { off: [-4, -4], sw: 3 });
+  if (mustache) head += flat(ctx, mustache, C.hairBase, C.hairSh, { sw: 3, stop: 0.75 });
 
   // hair over the face
   head += hairFront;
@@ -1471,10 +1534,9 @@ function portrait(ch, emo, ci, ei) {
         const xo = CX + s * 75;
         const xa = Math.min(xi, xo);
         const lensD = `M${xa + 8} ${y0}h${Math.abs(xo - xi) - 16}q8 0 8 8v${y1 - y0 - 16}q0 8-8 8h-${Math.abs(xo - xi) - 16}q-8 0-8-8v-${y1 - y0 - 16}q0-8 8-8z`;
-        gl += path_(lensD, { fill: '#d8e8ff', 'fill-opacity': 0.05 });
         gl += line(`M${xa + 12} ${y1 - 8}l16-30M${xa + 26} ${y1 - 6}l10-18`, '#ffffff', 3, { opacity: 0.35 });
-        if (kind === 'thick') gl += line(lensD, INK, w + 3.5);
-        gl += line(lensD, fr, w);
+        gl += path_(lensD, { fill: '#d8e8ff', 'fill-opacity': 0.05, stroke: INK, 'stroke-width': kind === 'thick' ? w + 3.5 : w });
+        if (kind === 'thick') gl += line(lensD, fr, w);
         gl += line(`M${xo} ${y0 + 10}L${CX + s * (F.hwC + 4)} ${y0 + 8}`, kind === 'thick' ? INK : INK, kind === 'thick' ? 6 : 3.5);
       }
       gl += line(`M${CX - 13} ${y0 + 12}Q${CX} ${y0 + 4} ${CX + 13} ${y0 + 12}`, kind === 'thick' ? INK : INK, kind === 'thick' ? 6 : 3.5);
@@ -1505,7 +1567,7 @@ function portrait(ch, emo, ci, ei) {
   const tone = ch.tone || '#f4f4f2';
   const glowC = lum(tone) < 0.3 ? mix(tone, '#f4f4f2', 0.4) : tone;
   const glowPaths = (list) => list.map(use).join('');
-  const glow = `<g fill="none" stroke="${glowC}" stroke-width="10" opacity=".42"><g transform="${bodyT}">${glowPaths(ctx.glowBody)}</g><g transform="${headT}">${glowPaths(ctx.glowHead)}</g></g>`;
+  const glow = `<g stroke="${glowC}" stroke-width="10" opacity=".42">${g(glowPaths(ctx.glowBody), { transform: bodyT })}${g(glowPaths(ctx.glowHead), { transform: headT })}</g>`;
 
   const hairBack = (hair.back || []).map(hairPart).join('');
   const hairOver = (hair.over || []).map(hairPart).join('');
@@ -1523,7 +1585,7 @@ function portrait(ch, emo, ci, ei) {
   svg += g(hairOver, { transform: headT });
   svg += g(head, { transform: headT });
   svg += '</g></svg>\n';
-  return svg;
+  return mergePaths(svg);
 }
 
 // ---------------------------------------------------------------- main

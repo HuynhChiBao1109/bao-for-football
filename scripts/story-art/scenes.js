@@ -2054,6 +2054,395 @@ BUILD['xe-dem'] = (s) => {
   s.add(calmBottom(s, 0.3, 620), vignette(s, 0.65));
 };
 
+// ---------------------------------------------------------------- shared outdoor props
+
+/** Parked scooter silhouette, rear wheel at x, ground y, ~1 = 110 px long. */
+function motorbike(x, y, sc, fill, flip = false) {
+  const f = flip ? -1 : 1;
+  return g(
+    [
+      circ(-38, -16, 16, fill),
+      circ(40, -16, 16, fill),
+      pth('M-52 -24C-50 -46 -30 -52 -6 -50L18 -50L30 -70L40 -70L36 -50L50 -30L56 -20L30 -24L-20 -22Z', fill),
+      pth('M-30 -50C-26 -62 -4 -64 8 -56L4 -50Z', darken(fill, 0.2)),
+      rect(34, -82, 20, 4, fill),
+    ],
+    { transform: `translate(${num(x + 52 * sc * f)} ${num(y)}) scale(${num(sc * f)} ${num(sc)})` },
+  );
+}
+
+/** Long vertical festival banner hanging from (x, y). */
+function banner(x, y, w, h, fill, wave = 6) {
+  return pth(
+    d`M${x} ${y}H${x + w}C${x + w + wave} ${y + h * 0.3} ${x + w - wave} ${y + h * 0.6} ${x + w + wave * 0.5} ${y + h}L${x + w * 0.5 + wave * 0.5} ${y + h - w * 0.6}L${x + wave * 0.5} ${y + h}C${x - wave} ${y + h * 0.6} ${x + wave} ${y + h * 0.3} ${x} ${y}Z`,
+    fill,
+  );
+}
+
+/** Bunting: small triangle flags along a sagging line. */
+function bunting(R, x1, y1, x2, y2, sag, colors, size = 14) {
+  const out = [pth(wire(x1, y1, x2, y2, sag), 'none', { stroke: '#3a3228', strokeWidth: 1.2 })];
+  const n = Math.floor(Math.hypot(x2 - x1, y2 - y1) / (size * 1.6));
+  for (let i = 1; i < n; i++) {
+    const t = i / n;
+    const x = lerp(x1, x2, t);
+    const y = lerp(y1, y2, t) + 4 * sag * t * (1 - t);
+    out.push(poly([[x - size / 2, y], [x + size / 2, y], [x, y + size * 1.2]], colors[i % colors.length]));
+  }
+  return g(out);
+}
+
+// ---------------------------------------------------------------- san-phong-trao
+
+BUILD['san-phong-trao'] = (s) => {
+  const R = s.R;
+  const hy = 470;
+  const T = (X, D, Y = 0) => [800 + (1300 * X) / D, hy - (1300 * (Y - 1.7)) / D];
+  sky(s, [[0, '#04060d'], [0.5, '#0e1424'], [0.8, '#241f2e'], [1, '#3a2c34']], 0, 560);
+  s.add(glow(s, 800, 520, 1100, 260, '#a8704a', 0.25));
+  // apartment blocks behind, far then near
+  s.add(skyline(rng('spt-far'), -40, 1640, 560, 330, 460, 160, 280, '#1b2133', { gx: 16, gy: 18, w: 7, h: 8, p: 0.12, color: '#d9b57a', op: 0.6 }));
+  s.add(mist(s, 250, 560, '#3a3040', 0.45));
+  const near = rng('spt-near');
+  const blocks = [[60, 560, 240], [580, 900, 300], [940, 1220, 260], [1240, 1640, 220]];
+  for (const [x0, x1, top] of blocks) {
+    s.add(rect(x0, top, x1 - x0, 560 - top, '#121725'), rect(x0 - 6, top - 6, x1 - x0 + 12, 8, '#181e2e'));
+    if (near.chance(0.7)) s.add(rect(x0 + 30, top - 30, 40, 26, '#181e2e'), rect(x0 + 90, top - 18, 26, 14, '#181e2e'));
+    let lit = '';
+    let cool = '';
+    let balc = '';
+    for (let y = top + 18; y < 540; y += 30) {
+      balc += d`M${x0} ${y + 20}H${x1}`;
+      for (let x = x0 + 14; x < x1 - 20; x += 34) {
+        const r = near.next();
+        if (r < 0.22) lit += d`M${x} ${y}h18v14h-18Z`;
+        else if (r < 0.32) cool += d`M${x} ${y}h18v14h-18Z`;
+      }
+    }
+    s.add(pth(balc, 'none', { stroke: '#1d2436', strokeWidth: 3 }), pth(lit, '#f0bf72', { opacity: 0.85 }), pth(cool, '#9fbad6', { opacity: 0.7 }));
+  }
+  // laundry and AC units on a near block
+  s.add(g([[640, 330], [700, 390], [1010, 360], [1110, 450]].map(([x, y]) => rect(x, y, 22, 14, '#2a3040'))));
+  // the four floodlights: two on the far side, two by us at the edges
+  // turf
+  const tl = T(0, 25)[1];
+  s.add(rect(-5, tl - 6, W + 10, H - tl + 10, s.lin([[0, '#3f7550'], [0.4, '#356846'], [1, '#22462f']])));
+  let bands = '';
+  for (const [a, b] of [[25, 21], [17.6, 15], [12.9, 11.2], [9.8, 8.6], [7.6, 6.8]]) bands += d`M-5 ${T(0, a)[1]}H${W + 5}V${T(0, b)[1]}H-5Z`;
+  s.add(pth(bands, '#ffffff', { opacity: 0.045 }));
+  // lines: far touchline, halfway line, centre circle
+  const lw = (X1, D1, X2, D2) => groundStripT(T, X1, D1, X2, D2, 0.1);
+  const strips = [lw(-30, 25, 30, 25), lw(6, 25, 6, 5)];
+  const circle = [];
+  for (let a = 0; a <= 360; a += 10) {
+    const t = (a * Math.PI) / 180;
+    circle.push(T(6 + 5 * Math.cos(t), 15 + 5 * Math.sin(t)));
+  }
+  s.add(g([pth(strips.map((q) => d`M${q[0][0]} ${q[0][1]}L${q[1][0]} ${q[1][1]}L${q[2][0]} ${q[2][1]}L${q[3][0]} ${q[3][1]}Z`).join(''), '#eef2ee'), pline(circle, '#eef2ee', 2.4)], { opacity: 0.75 }));
+  // netting fence: kick board, poles, mesh
+  const fb = T(0, 26.5)[1];
+  const ft = T(0, 26.5, 8.5)[1];
+  let mesh = '';
+  for (let x = -10; x < W + 10; x += 13) mesh += d`M${x} ${ft}V${fb}`;
+  for (let y = ft; y < fb; y += 13) mesh += d`M-10 ${y}H${W + 10}`;
+  s.add(pth(mesh, 'none', { stroke: '#4f7a5e', strokeWidth: 1, opacity: 0.28 }));
+  s.add(rect(-10, ft - 3, W + 20, 4, '#2c3e33'), rect(-10, (ft + fb) / 2, W + 20, 3, '#2c3e33', { opacity: 0.7 }));
+  let poles = '';
+  for (let X = -16; X <= 16; X += 4) {
+    const [x] = T(X, 26.5);
+    poles += d`M${x - 3} ${fb}V${ft - 4}h6V${fb}Z`;
+  }
+  s.add(pth(poles, '#2a3a30'), rect(-10, fb - 14, W + 20, 14, '#1f3a2a'));
+  // small portable goal and stools along the fence
+  const g0 = T(-12, 25.8);
+  const g1 = T(-7.5, 25.8);
+  const gt = T(-12, 25.8, 2)[1];
+  let gm = '';
+  for (let x = g0[0] + 10; x < g1[0]; x += 10) gm += d`M${x} ${gt}V${g0[1]}`;
+  for (let y = gt + 10; y < g0[1]; y += 10) gm += d`M${g0[0]} ${y}H${g1[0]}`;
+  s.add(pth(gm, 'none', { stroke: '#e6ece6', strokeWidth: 0.8, opacity: 0.4 }), pline([g0, [g0[0], gt], [g1[0], gt], g1], '#eef2ee', 4));
+  const stools = [];
+  for (let X = -4; X <= 2.5; X += 0.75) {
+    const [x, y] = T(X, 25.8);
+    stools.push(stool(x, y, 22, R.pick(['#c23a42', '#2f6aa8', '#c23a42', '#2f6aa8', '#d0a03a'])));
+  }
+  for (let X = 8; X <= 10; X += 0.75) {
+    const [x, y] = T(X, 25.8);
+    stools.push(stool(x, y, 22, R.pick(['#c23a42', '#2f6aa8'])));
+  }
+  const [bx, by] = T(4.5, 25.6);
+  stools.push(rect(bx - 18, by - 16, 36, 16, '#2a2f3a', { rx: 4 }), rect(bx + 22, by - 18, 7, 18, '#9fc4e0', { rx: 2, opacity: 0.8 }), rect(bx + 32, by - 18, 7, 18, '#9fc4e0', { rx: 2, opacity: 0.8 }));
+  s.add(g(stools));
+  // floodlight poles and lamp banks
+  for (const X of [-10.5, 10.5]) {
+    const [x, b] = T(X, 27);
+    const top = T(X, 27, 10.5)[1];
+    s.add(rect(x - 4, top, 8, b - top, '#2a2f38'));
+    s.add(poly([[x, top + 10], [x - 340 * Math.sign(X) - 220, H + 20], [x - 340 * Math.sign(X) + 260, H + 20]], s.lin([[0, '#f4f8ff', 0.16], [1, '#f4f8ff', 0]])));
+    s.add(rect(x - 46, top - 18, 92, 30, '#3a404c'), glow(s, x, top - 3, 260, 160, '#eef4ff', 0.45));
+    for (let i = 0; i < 3; i++) s.add(rect(x - 40 + i * 28, top - 13, 24, 20, '#ffffff'));
+  }
+  for (const x of [26, 1574]) {
+    s.add(rect(x - 16, -10, 32, 760, s.lin([[0, '#3a404a'], [1, '#1a1d24']], 0, 0, 1, 0)));
+    s.add(glow(s, x, -30, 420, 300, '#f4f8ff', 0.55), glow(s, x, -10, 140, 90, '#ffffff', 0.9, 0.3));
+  }
+  s.add(rect(0, 0, W, H, s.lin([[0, '#000000', 0.1], [0.6, '#000000', 0], [1, '#000000', 0.35]])));
+  s.add(calmBottom(s, 0.3, 620), vignette(s, 0.5));
+};
+
+/** groundStrip for a custom projector. */
+function groundStripT(T, X1, D1, X2, D2, w) {
+  const dx = X2 - X1;
+  const dz = D2 - D1;
+  const L = Math.hypot(dx, dz);
+  const nx = (-dz / L) * (w / 2);
+  const nz = (dx / L) * (w / 2);
+  return [T(X1 + nx, D1 + nz), T(X2 + nx, D2 + nz), T(X2 - nx, D2 - nz), T(X1 - nx, D1 - nz)];
+}
+
+// ---------------------------------------------------------------- quan-banh-da
+
+BUILD['quan-banh-da'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#1b1d3a'], [0.3, '#3d3358'], [0.55, '#8a5070'], [0.75, '#d47c6e'], [0.88, '#efa366'], [1, '#f6c27e']], 0, 560);
+  s.add(glow(s, 1180, 500, 700, 250, '#ffb06a', 0.5), glow(s, 1180, 500, 160, 70, '#ffe0b0', 0.8, 0.3));
+  s.add(cloud(R, 360, 200, 520, 24, '#a05a78', 0.45), cloud(R, 1060, 140, 420, 20, '#6e4a6e', 0.5), cloud(R, 1350, 330, 300, 16, '#e38f78', 0.5));
+  // far Da Bac karst dissolving in the dusk, then rolling ridges
+  s.add(g(karstRow(s, DA_BAC_FAR.map(([x, w, h, l]) => [x, w * 0.8, h * 0.62, l]), 470, '#c08aa0', { seed: 'dabac-far' }), { opacity: 0.55 }));
+  const layers = [['#b07a96', 450, 22, 3], ['#8f6283', 478, 26, 4], ['#6d4c6e', 505, 24, 5], ['#4f3a58', 532, 20, 3]];
+  layers.forEach(([c, y, a, wv], i) => {
+    s.add(pth(ridge('qbd-r' + i, y, a, wv, 600), c));
+    s.add(mist(s, y - 40, y + 30, '#e3a089', 0.25));
+  });
+  // ground at the top of the slope and the road dipping over the crest
+  s.add(pth(d`M-10 586C300 570 900 560 1200 566C1400 570 1520 580 1610 590V910H-10Z`, s.lin([[0, '#3d3040'], [1, '#221a26']])));
+  s.add(pth(d`M1610 900H1240C1220 760 1180 640 1150 572C1190 566 1240 566 1300 570C1380 640 1480 760 1610 830Z`, s.lin([[0, '#4a3f4e'], [1, '#2c2532']])));
+  s.add(pth(d`M1300 570C1380 640 1480 760 1610 830`, 'none', { stroke: '#8a7a80', strokeWidth: 2, opacity: 0.5 }));
+  // electric pole on the right
+  s.add(utilityPole(1420, 640, 250, '#4a3f4a', '#3a3040', 12), pth(wire(1390, 262, -20, 300, 30) + wire(1450, 262, 1620, 270, 8), 'none', { stroke: '#1a1420', strokeWidth: 1.4 }));
+  // framing tree on the left
+  s.add(pth(d`M70 640C80 520 74 420 92 300L112 300C120 420 118 520 130 640Z`, '#1c1622'));
+  s.add(pth(blob(rng('qbd-tree'), 100, 170, 230, 150, 14, 0.25) + blob(rng('qbd-tree2'), 260, 120, 150, 90, 12, 0.3), '#1e1826'));
+  // tarp canopy over the cart
+  s.add(poly([[190, 330], [640, 300], [660, 330], [210, 366]], '#3e5a78'), poly([[190, 330], [640, 300], [642, 306], [192, 336]], '#5a7898'));
+  s.add(rect(206, 360, 6, 250, '#4a3a2e'), rect(640, 326, 6, 280, '#4a3a2e'));
+  // cooking cart with steam
+  const cx = 300;
+  s.add(rect(cx, 470, 230, 110, '#5a6470'), rect(cx, 470, 230, 8, '#8a949e'), rect(cx + 10, 486, 210, 76, '#46505a'));
+  s.add(rect(cx + 10, 400, 210, 72, '#cfd6d8', { opacity: 0.35 }), rect(cx + 10, 400, 210, 72, 'none', { stroke: '#9aa4aa', strokeWidth: 3 }));
+  for (let i = 0; i < 4; i++) s.add(ell(cx + 60 + i * 38, 455 - i * 2, 24, 7, '#d9b27a'), ell(cx + 60 + i * 38, 448 - i * 2, 24, 7, '#e3c28a'));
+  s.add(circ(cx + 30, 596, 16, '#1c1820'), circ(cx + 200, 596, 16, '#1c1820'));
+  s.add(rect(cx + 238, 500, 70, 50, '#2a2428'), glow(s, cx + 273, 500, 60, 22, '#ff8a3a', 0.8), rect(cx + 232, 452, 82, 52, '#a9b0b4', { rx: 6 }), ell(cx + 273, 452, 41, 8, '#c9d0d4'));
+  let steam = '';
+  for (let i = 0; i < 4; i++) {
+    const x = cx + 250 + i * 14;
+    steam += d`M${x} 446C${x - 20} 410 ${x + 20} 380 ${x} 340C${x - 16} 310 ${x + 10} 290 ${x - 4} 262`;
+  }
+  s.add(pth(steam, 'none', { stroke: '#f4e8e4', strokeWidth: 10, opacity: 0.16, strokeLinecap: 'round' }), pth(steam, 'none', { stroke: '#ffffff', strokeWidth: 3, opacity: 0.25, strokeLinecap: 'round' }));
+  // string of bulbs
+  const strings = [[120, 300, 646, 300, 22], [646, 300, 1110, 330, 26], [1110, 330, 1420, 262, 18]];
+  for (const [x1, y1, x2, y2, sag] of strings) {
+    s.add(pth(wire(x1, y1, x2, y2, sag), 'none', { stroke: '#1a1418', strokeWidth: 1.4 }));
+    const n = Math.floor((x2 - x1) / 34);
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const x = lerp(x1, x2, t);
+      const y = lerp(y1, y2, t) + 4 * sag * t * (1 - t) + 6;
+      s.add(glow(s, x, y, 26, 26, '#ffc880', 0.55), circ(x, y, 4, '#fff0c8'));
+    }
+  }
+  s.add(rect(1104, 330, 6, 290, '#3a2e30'));
+  // warm pools of light on the ground
+  s.add(glow(s, 520, 610, 520, 70, '#ffb070', 0.3), glow(s, 900, 616, 360, 50, '#ffb070', 0.22));
+  // low plastic tables and red stools
+  const table = (x, y, w, c) =>
+    g([
+      rect(x - w / 2 + 4, y - 26, 5, 26, darken(c, 0.25)),
+      rect(x + w / 2 - 9, y - 26, 5, 26, darken(c, 0.25)),
+      rect(x - w / 2, y - 32, w, 8, c, { rx: 2 }),
+      rect(x - w / 2 + 6, y - 24, w - 12, 4, darken(c, 0.3), { opacity: 0.6 }),
+    ]);
+  const tables = [[740, 606, 92, '#3a6a9a'], [900, 612, 92, '#b03a40'], [1040, 600, 84, '#3a7a5a']];
+  for (const [x, y, w, c] of tables) {
+    s.add(stool(x - w / 2 - 14, y + 4, 24, '#b8323a'), stool(x + w / 2 + 14, y + 4, 24, '#b8323a'));
+    s.add(table(x, y, w, c));
+    s.add(rect(x - 20, y - 46, 8, 14, '#c0262f', { rx: 2 }), rect(x - 8, y - 42, 14, 10, '#e8e4da', { rx: 2 }), ell(x + 18, y - 34, 12, 3, '#ece6d8'));
+  }
+  s.add(stool(820, 640, 28, '#b8323a'), stool(985, 646, 28, '#b8323a'));
+  s.add(motorbike(1160, 604, 0.55, '#1e1822'));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#20183a', 0.15], [0.6, '#20183a', 0], [1, '#0d0a14', 0.4]])));
+  s.add(calmBottom(s, 0.3, 640), vignette(s, 0.5));
+};
+
+// ---------------------------------------------------------------- deo-nui
+
+BUILD['deo-nui'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#9fb3bd'], [0.55, '#ccd6d4'], [1, '#e2e4da']], 0, 600);
+  s.add(glow(s, 1200, 120, 600, 300, '#f6f0dc', 0.5));
+  // layered peaks, far to near, with low cloud between
+  const peaks = [
+    ['dn-1', 300, 70, 3, '#b8c7ca'],
+    ['dn-2', 350, 80, 4, '#a2b6b6'],
+    ['dn-3', 400, 70, 3, '#87a39d'],
+  ];
+  peaks.forEach(([seed, y, a, wv, c], i) => {
+    s.add(pth(ridge(seed, y, a, wv, 700, -20, W + 20, 30), c));
+    s.add(cloud(rng(seed + 'c'), 300 + i * 420, y + 30, 700, 40, '#f1f2ec', 0.55), mist(s, y - 30, y + 60, '#e8ebe4', 0.45));
+  });
+  // right-hand peak behind the saddle
+  s.add(pth(smooth([[900, 620], [1180, 380], [1320, 250], [1450, 210], [1560, 260], [1640, 330], [1640, 620]]) + 'Z', '#6f8f86'));
+  // the mountain that carries the road
+  s.add(pth(smooth([[-40, 640], [140, 470], [380, 330], [560, 280], [700, 310], [880, 360], [1060, 390], [1180, 386], [1320, 420], [1500, 520], [1640, 600], [1640, 900], [-40, 900]]) + 'Z', s.lin([[0, '#5b7e72'], [1, '#41625a']])));
+  // forest texture
+  const trees = rng('dn-trees');
+  let tdd = '';
+  for (let i = 0; i < 160; i++) {
+    const x = trees.range(0, W);
+    const y = trees.range(330, 640);
+    const r = trees.range(4, 9) * (0.5 + (y - 300) / 500);
+    tdd += d`M${x - r} ${y}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  }
+  s.add(pth(tdd, '#3f5f55', { opacity: 0.6 }));
+  // switchback road climbing to the saddle
+  const road = [[-30, 690], [380, 640], [720, 608], [758, 588], [720, 572], [420, 552], [392, 536], [420, 522], [780, 488], [806, 474], [784, 462], [560, 438], [544, 426], [566, 416], [820, 400], [1040, 384], [1180, 378], [1300, 366]];
+  const segW = (y) => clamp((y - 360) / 18, 3, 18);
+  for (let i = 0; i < road.length - 1; i++) {
+    const [a, b] = [road[i], road[i + 1]];
+    s.add(line(a[0], a[1] + segW(a[1]) * 0.6, b[0], b[1] + segW(b[1]) * 0.6, '#4d6458', segW((a[1] + b[1]) / 2) + 4, { strokeLinecap: 'round' }));
+  }
+  s.add(pth(smooth(road, false, 0.8), 'none', { stroke: '#cfcabb', strokeWidth: 9, strokeLinecap: 'round', strokeLinejoin: 'round' }));
+  s.add(pth(smooth(road.slice(0, 4), false, 0.8), 'none', { stroke: '#cfcabb', strokeWidth: 16, strokeLinecap: 'round' }));
+  s.add(pth(smooth(road.slice(12), false, 0.8), 'none', { stroke: '#d6d2c4', strokeWidth: 5, strokeLinecap: 'round' }));
+  let posts = '';
+  for (let i = 0; i < road.length - 1; i++) {
+    const [a, b] = [road[i], road[i + 1]];
+    for (let t = 0.1; t < 1; t += 0.2) posts += d`M${lerp(a[0], b[0], t)} ${lerp(a[1], b[1], t) + 4}v-4`;
+  }
+  s.add(pth(posts, 'none', { stroke: '#f2f0e8', strokeWidth: 2 }));
+  // the small coach bus on a bend
+  const p1 = road[8];
+  const bx = lerp(road[7][0], p1[0], 0.62);
+  const by = lerp(road[7][1], p1[1], 0.62);
+  const ang = (Math.atan2(p1[1] - road[7][1], p1[0] - road[7][0]) * 180) / Math.PI;
+  s.add(
+    g(
+      [
+        rect(-26, -15, 52, 14, '#ece8dc', { rx: 3 }),
+        rect(-24, -13, 48, 5, '#2a3238'),
+        rect(-26, -6, 52, 3, '#c4142a'),
+        circ(-15, -1, 3.2, '#1a1a1a'),
+        circ(15, -1, 3.2, '#1a1a1a'),
+      ],
+      { transform: `translate(${num(bx)} ${num(by - 2)}) rotate(${num(ang)})` },
+    ),
+  );
+  // low cloud drifting across the pass
+  s.add(cloud(rng('dn-low'), 1080, 330, 620, 50, '#f4f5f0', 0.7), cloud(rng('dn-low2'), 160, 420, 500, 46, '#f4f5f0', 0.55));
+  // near slope, calm
+  s.add(pth(ridge('dn-near', 700, 30, 2, 910), s.lin([[0, '#3b5a50'], [1, '#22372f']])));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#ffffff', 0.08], [0.5, '#ffffff', 0], [1, '#0a1410', 0.25]])));
+  s.add(calmBottom(s, 0.25, 640), vignette(s, 0.4));
+};
+
+// ---------------------------------------------------------------- ban-lang
+
+/** Stilt house with a thatched hip roof. */
+function stiltHouse(x, base, w, sc) {
+  const floor = base - 60 * sc;
+  const wallTop = floor - 52 * sc;
+  const eave = wallTop + 8 * sc;
+  const ridgeY = wallTop - 96 * sc;
+  const out = [];
+  let stilts = '';
+  for (let i = 0; i <= 5; i++) stilts += d`M${x + (w * i) / 5 - 3 * sc} ${base}V${floor}h${6 * sc}V${base}Z`;
+  out.push(pth(stilts, '#3e2c1e'), rect(x - 6 * sc, floor - 6 * sc, w + 12 * sc, 8 * sc, '#5a4030'));
+  out.push(rect(x + 4 * sc, wallTop, w - 8 * sc, floor - wallTop - 6 * sc, '#b39565'));
+  let weave = '';
+  for (let y = wallTop + 6 * sc; y < floor - 6 * sc; y += 6 * sc) weave += d`M${x + 4 * sc} ${y}H${x + w - 4 * sc}`;
+  out.push(pth(weave, 'none', { stroke: '#8f7448', strokeWidth: 1, opacity: 0.7 }), rect(x + w * 0.42, wallTop + 10 * sc, w * 0.16, floor - wallTop - 16 * sc, '#3a2a1c'));
+  out.push(pth(d`M${x + w * 0.58} ${floor}L${x + w * 0.72} ${base}`, 'none', { stroke: '#5a4030', strokeWidth: 3 * sc }));
+  const ov = 26 * sc;
+  out.push(poly([[x - ov, eave], [x + w * 0.24, ridgeY], [x + w * 0.76, ridgeY], [x + w + ov, eave]], '#9a7a46'));
+  out.push(poly([[x - ov, eave], [x + w * 0.24, ridgeY], [x + w * 0.3, ridgeY + 4], [x - ov + 10, eave]], '#b8975a'));
+  let thatch = '';
+  for (let i = 1; i < 8; i++) {
+    const t = i / 8;
+    thatch += d`M${lerp(x - ov, x + w * 0.24, t)} ${lerp(eave, ridgeY, t)}H${lerp(x + w + ov, x + w * 0.76, t)}`;
+  }
+  out.push(pth(thatch, 'none', { stroke: '#7d6236', strokeWidth: 1.2, opacity: 0.7 }), rect(x + w * 0.24 - 4, ridgeY - 5, w * 0.52 + 8, 6, '#6a522e'));
+  out.push(pth(d`M${x + w * 0.24} ${ridgeY - 4}l-8 -12M${x + w * 0.76} ${ridgeY - 4}l8 -12`, 'none', { stroke: '#6a522e', strokeWidth: 3 }));
+  return g(out);
+}
+
+BUILD['ban-lang'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#93afbe'], [0.5, '#c9d2c8'], [1, '#ead9b4']], 0, 600);
+  s.add(glow(s, 1320, 110, 520, 320, '#fff0c8', 0.6), glow(s, 1320, 110, 90, 90, '#fffaf0', 0.9, 0.3));
+  s.add(pth(ridge('bl-far', 300, 70, 3, 620), '#a3b5b9'), mist(s, 230, 420, '#dfe2d6', 0.5));
+  s.add(pth(ridge('bl-mid', 370, 80, 2.5, 620), '#7f9c90'), mist(s, 320, 480, '#e3e0cc', 0.4));
+  // terraced hill on the right
+  const hill = smooth([[760, 560], [880, 430], [1040, 330], [1220, 290], [1400, 300], [1560, 340], [1640, 380], [1640, 560]]) + 'Z';
+  s.add(pth(hill, '#8a9a5a'));
+  const clip = s.clip(pth(hill, '#000'));
+  const ter = [];
+  for (let i = 0; i < 14; i++) {
+    const y = 300 + i * 19;
+    const pts = [];
+    for (let x = 740; x <= 1660; x += 40) pts.push([x, y + Math.sin(x / 120 + i * 0.6) * 10 + (x - 1200) * (x - 1200) * 0.00006]);
+    const top = smooth(pts);
+    ter.push(pth(top + d`L1660 ${y + 40}L740 ${y + 40}Z`, i % 2 ? '#b2b06a' : '#9aa65e'));
+    ter.push(pth(top, 'none', { stroke: '#6a7442', strokeWidth: 1.6, opacity: 0.7 }));
+  }
+  s.add(g(ter, { clipPath: clip }));
+  s.add(mist(s, 450, 560, '#e9dcb4', 0.35));
+  // tree line and bamboo along the far edge of the field
+  s.add(treeLine(rng('bl-trees'), -20, 1640, 548, 10, 26, '#5f7048', 22));
+  s.add(bambooClump(R, 120, 548, 90, '#5a6a40', 2.4), bambooClump(R, 760, 548, 80, '#5a6a40', 2.2), bambooClump(R, 1500, 548, 70, '#5a6a40', 2));
+  // the field
+  s.add(rect(-5, 544, W + 10, H - 540, s.lin([[0, '#a9a06c'], [0.4, '#9a8f5e'], [1, '#6f6a46']])));
+  s.add(pth(blob(R, 600, 610, 220, 22) + blob(R, 300, 700, 180, 26) + blob(R, 980, 650, 140, 16), '#b59a6a', { opacity: 0.5 }));
+  // stream running out toward the right
+  const stream = d`M960 548C1040 560 1100 580 1180 600C1300 630 1440 650 1610 660V720C1440 712 1300 690 1170 650C1080 620 1010 590 940 560Z`;
+  s.add(pth(stream, '#86a0a4'), pth(d`M1010 566C1100 590 1220 622 1400 650`, 'none', { stroke: '#e6eef0', strokeWidth: 2, opacity: 0.7 }), pth(d`M1200 640C1320 664 1460 680 1600 690`, 'none', { stroke: '#e6eef0', strokeWidth: 1.6, opacity: 0.55 }));
+  s.add(g([[1060, 584, 18, 7], [1240, 642, 24, 8], [1420, 690, 30, 9], [1120, 610, 12, 5]].map(([x, y, rx, ry]) => ell(x, y, rx, ry, '#7c7a70'))));
+  // stilt houses
+  s.add(stiltHouse(170, 552, 250, 1), stiltHouse(480, 548, 170, 0.75));
+  s.add(pth(d`M300 336C290 300 320 280 306 250C296 228 318 206 310 186`, 'none', { stroke: '#e8e6e0', strokeWidth: 9, opacity: 0.25, strokeLinecap: 'round' }));
+  // banana plants
+  const leaf = (x, y, a, l) => {
+    const t = (a * Math.PI) / 180;
+    const ex = x + Math.cos(t) * l;
+    const ey = y + Math.sin(t) * l;
+    return pth(d`M${x} ${y}Q${(x + ex) / 2 - Math.sin(t) * 16} ${(y + ey) / 2 + Math.cos(t) * 16} ${ex} ${ey}Q${(x + ex) / 2 + Math.sin(t) * 6} ${(y + ey) / 2 - Math.cos(t) * 6} ${x} ${y}Z`, '#5f7a3e');
+  };
+  for (const bx of [110, 455, 700]) s.add(rect(bx - 4, 480, 8, 70, '#6a7a44'), leaf(bx, 482, -150, 60), leaf(bx, 480, -40, 64), leaf(bx, 476, -100, 54), leaf(bx, 486, -10, 50));
+  // festival poles with long banners and bunting
+  const poles = [[880, 170], [1080, 210], [1270, 240]];
+  const cols = ['#b8323a', '#d4ae3a', '#3a64a0', '#e6e2d6', '#4a8a5a'];
+  poles.forEach(([x, top], i) => {
+    s.add(rect(x - 3, top, 6, 560 - top, '#b9a46a'), line(x - 26, top + 6, x + 26, top + 6, '#9a8650', 3));
+    s.add(banner(x - 22, top + 8, 14, 150 - i * 20, cols[i % 5], 5), banner(x + 8, top + 8, 14, 170 - i * 20, cols[(i + 2) % 5], 5));
+    let nodes = '';
+    for (let y = top + 30; y < 560; y += 34) nodes += d`M${x - 3} ${y}h6`;
+    s.add(pth(nodes, 'none', { stroke: '#8a7644', strokeWidth: 2 }));
+  });
+  s.add(bunting(R, 880, 200, 1080, 236, 18, cols), bunting(R, 1080, 236, 1270, 264, 16, cols));
+  // bamboo goalposts, a little crooked, with long afternoon shadows
+  const gx0 = 470;
+  const gx1 = 700;
+  const gb = 604;
+  s.add(poly([[gx0, gb], [gx0 + 6, gb], [gx0 - 130, gb + 26], [gx0 - 136, gb + 26]], '#4a4028', { opacity: 0.35 }), poly([[gx1, gb], [gx1 + 6, gb], [gx1 - 130, gb + 26], [gx1 - 136, gb + 26]], '#4a4028', { opacity: 0.35 }));
+  s.add(line(gx0, gb, gx0 - 3, gb - 78, '#c9b77a', 7, { strokeLinecap: 'round' }), line(gx1, gb, gx1 + 4, gb - 80, '#c9b77a', 7, { strokeLinecap: 'round' }));
+  s.add(pth(d`M${gx0 - 10} ${gb - 74}Q${(gx0 + gx1) / 2} ${gb - 68} ${gx1 + 12} ${gb - 78}`, 'none', { stroke: '#c2ad6e', strokeWidth: 6, strokeLinecap: 'round' }));
+  let gnodes = '';
+  for (const k of [0.3, 0.62]) gnodes += d`M${gx0 - 6} ${gb - 78 * k}h8M${gx1 - 2} ${gb - 80 * k}h8`;
+  s.add(pth(gnodes, 'none', { stroke: '#8a7644', strokeWidth: 2 }), pth(d`M${gx0 - 6} ${gb - 70}l8 -8M${gx1 - 2} ${gb - 72}l8 -8`, 'none', { stroke: '#6a5a34', strokeWidth: 2 }));
+  // warm afternoon wash
+  s.add(rect(0, 0, W, H, s.lin([[0, '#ffd49a', 0.12], [0.6, '#ffd49a', 0.04], [1, '#3a2a14', 0.25]], 1, 0, 0, 1)));
+  s.add(calmBottom(s, 0.28, 640), vignette(s, 0.42));
+};
+
 // ---------------------------------------------------------------- main
 
 function main() {
