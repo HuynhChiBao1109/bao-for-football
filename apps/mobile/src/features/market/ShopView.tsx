@@ -32,7 +32,7 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
         <Txt variant="title" numberOfLines={2} style={styles.itemName}>
           {item.name}
         </Txt>
-        <Txt variant="figure">+{item.exp} EXP</Txt>
+        <Txt variant="figure">+{formatMoney(item.exp)} EXP</Txt>
       </View>
       {item.description ? (
         <Txt variant="small" tone="ash">
@@ -206,7 +206,7 @@ export function ShopView() {
                     {item.name}
                   </Txt>
                   <Txt variant="small" tone="ash">
-                    Có {item.owned} thẻ, mỗi thẻ +{item.exp} EXP
+                    Có {item.owned} thẻ, mỗi thẻ +{formatMoney(item.exp)} EXP
                   </Txt>
                 </View>
                 <Button

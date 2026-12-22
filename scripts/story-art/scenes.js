@@ -17,6 +17,13 @@
  * the bottom third stays calm. No text, letters or numbers anywhere; only
  * plain shapes and gradients (no filters, masks, rasters or external refs) so
  * the files render the same in browsers, react-native-svg and Android.
+ *
+ * Shared parts: the Da Bac karst skyline (daBacKarst) and the whole town
+ * stadium (stadiumHills / stadiumMeadow / stadiumPitch / woodenStand /
+ * loudspeakerPole / rustyGoal) are reused by san-da-bac, san-mua, san-dem and
+ * san-noi-bo with only the STADIUM palette changing; thi-tran and quan-banh-da
+ * reuse the karst rows. bai-bien and san-hai-dong share the Hai Dong headland,
+ * lighthouse and port cranes (haiDongHeadland / gantryCrane).
  */
 
 const fs = require('fs');
@@ -874,13 +881,6 @@ function rustyGoal(s, P, mode) {
   s.add(g(out));
 }
 
-/** The whole Da Bac stadium for one mode. Returns anchor points for extras. */
-function daBacStadium(s, mode) {
-  const P = STADIUM[mode];
-  stadiumBackdrop(s, P, mode);
-  return { P };
-}
-
 // ---------------------------------------------------------------- stadium scenes
 
 const BUILD = {};
@@ -1593,7 +1593,9 @@ BUILD['phong-dem'] = (s) => {
   s.add(pth(stripes, 'none', { stroke: '#6e88aa', strokeWidth: 3, opacity: 0.5 }));
   // mosquito net tied up above the bed
   const nt = rm.P(250, 0, 0.75);
-  s.add(pth(d`M${nt[0] - 10} ${nt[1]}C${nt[0] - 60} ${nt[1] + 80} ${nt[0] - 40} ${nt[1] + 160} ${nt[0] - 10} ${nt[1] + 210}C${nt[0] + 30} ${nt[1] + 170} ${nt[0] + 50} ${nt[1] + 80} ${nt[0] + 10} ${nt[1]}Z`, '#9aa6be', { opacity: 0.22 }), line(nt[0] - 30, nt[1] + 110, nt[0] + 26, nt[1] + 110, '#9aa6be', 2, { opacity: 0.4 }));
+  s.add(line(nt[0], nt[1], nt[0], nt[1] + 30, '#4a5266', 1.5));
+  s.add(pth(d`M${nt[0] - 4} ${nt[1] + 30}C${nt[0] - 34} ${nt[1] + 70} ${nt[0] - 26} ${nt[1] + 130} ${nt[0] - 40} ${nt[1] + 190}L${nt[0] + 30} ${nt[1] + 190}C${nt[0] + 22} ${nt[1] + 130} ${nt[0] + 30} ${nt[1] + 70} ${nt[0] + 4} ${nt[1] + 30}Z`, '#6e7a94', { opacity: 0.55 }));
+  s.add(pth(d`M${nt[0] - 24} ${nt[1] + 100}h44M${nt[0] - 10} ${nt[1] + 60}v120M${nt[0] + 8} ${nt[1] + 60}v120`, 'none', { stroke: '#4a5470', strokeWidth: 1.4, opacity: 0.7 }));
   // desk with the glowing laptop
   const dq = 0.67;
   const deskTop = rm.flat(980, 1460, 650, dq, rm.deeper(dq, 0.1));
@@ -1658,13 +1660,13 @@ BUILD['van-phong-clb'] = (s) => {
   const purl = [];
   for (const z of [1.08, 1.4, 1.75]) purl.push(poly(rm.flat(-200, 1800, 0, 1 / z, 1 / (z + 0.05)), '#3a2a20'), poly([rm.P(-200, 0, 1 / (z + 0.05)), rm.P(1800, 0, 1 / (z + 0.05)), rm.P(1800, 40, 1 / (z + 0.05)), rm.P(-200, 40, 1 / (z + 0.05))], '#2a1e17'));
   s.add(g(purl));
-  s.add(pth(blob(R, 620, 60, 140, 26) + blob(R, 1050, 105, 90, 16), '#7a4a32', { opacity: 0.45 }));
+  s.add(pth(blob(R, 620, 60, 120, 14) + blob(R, 1050, 105, 80, 10), '#6a4430', { opacity: 0.3 }));
   // pinholes of daylight in the tin
   s.add(g([[540, 40], [980, 70], [1180, 30], [700, 110]].map(([x, y]) => circ(x, y, 1.8, '#e9eef0', { opacity: 0.9 }))));
   // peeling paint and a water stain under the leak
   const [bx, by, bw, bh] = back;
-  s.add(peel(R, bx + 90, by + 60, 34, 20, '#86a09a', '#b9bba8', '#8a5a48'), peel(R, bx + bw - 70, by + 250, 22, 30, '#86a09a', '#b9bba8'), peel(R, bx + 250, by + bh - 60, 40, 14, '#86a09a', '#b4b5a2', '#7a5040'));
-  s.add(pth(d`M${bx + 330} ${by}C${bx + 300} ${by + 80} ${bx + 380} ${by + 140} ${bx + 340} ${by + 230}L${bx + 380} ${by + 230}C${bx + 410} ${by + 140} ${bx + 360} ${by + 80} ${bx + 400} ${by}Z`, '#5f7570', { opacity: 0.5 }));
+  s.add(peel(R, bx + 70, by + 50, 26, 15, '#86a09a', '#a2ae9f', '#8a5a48'), peel(R, bx + bw - 40, by + 300, 16, 22, '#86a09a', '#9eab9c'), peel(R, bx + 200, by + bh - 50, 30, 10, '#86a09a', '#9ba796'));
+  s.add(pth(d`M${bx + 310} ${by}C${bx + 290} ${by + 60} ${bx + 350} ${by + 110} ${bx + 320} ${by + 170}C${bx + 340} ${by + 200} ${bx + 372} ${by + 180} ${bx + 368} ${by + 130}C${bx + 390} ${by + 80} ${bx + 360} ${by + 40} ${bx + 400} ${by}Z`, '#6a8580', { opacity: 0.35 }));
   // shelf of dusty trophies
   const shelf = rm.face(120, 330, 640, 345, q);
   s.add(rect(shelf[0], shelf[1], shelf[2], 6, '#6b5040'), rect(shelf[0] + 8, shelf[1] + 6, 4, 10, '#4a3628'), rect(shelf[0] + shelf[2] - 12, shelf[1] + 6, 4, 10, '#4a3628'));
@@ -1698,14 +1700,14 @@ BUILD['van-phong-clb'] = (s) => {
   // plastic table with the ledger, thermos and cups
   const tq = 0.6;
   const tTop = rm.flat(900, 1420, 640, rm.deeper(tq, -0.12), tq);
-  for (const [fx, qq] of [[930, rm.deeper(tq, -0.11)], [1390, rm.deeper(tq, -0.11)], [930, tq], [1390, tq]]) {
-    const a = rm.P(fx, 650, qq);
-    s.add(rect(a[0] - 4, a[1], 8, rm.P(fx, H, qq)[1] - a[1], '#8f9da3'));
-  }
   const chairsBack = [[1000, 0.56], [1300, 0.56]];
   for (const [fx, qq] of chairsBack) {
     const p = rm.P(fx, H, qq);
     s.add(plasticChair(p[0], p[1], 285 * qq, '#a8323a'));
+  }
+  for (const [fx, qq] of [[930, tq], [1390, tq], [930, rm.deeper(tq, -0.11)], [1390, rm.deeper(tq, -0.11)]]) {
+    const a = rm.P(fx, 650, qq);
+    s.add(rect(a[0] - 4, a[1], 8, rm.P(fx, H, qq)[1] - a[1], '#8f9da3'));
   }
   s.add(poly(tTop, '#c6d0d2'), poly([tTop[0], tTop[1], [tTop[1][0], tTop[1][1] + 10], [tTop[0][0], tTop[0][1] + 10]], '#9aa8ad'));
   const T = (u, v) => [lerp(lerp(tTop[0][0], tTop[1][0], u), lerp(tTop[3][0], tTop[2][0], u), v), lerp(lerp(tTop[0][1], tTop[1][1], u), lerp(tTop[3][1], tTop[2][1], u), v)];
@@ -2208,7 +2210,8 @@ BUILD['quan-banh-da'] = (s) => {
   s.add(glow(s, 1180, 500, 700, 250, '#ffb06a', 0.5), glow(s, 1180, 500, 160, 70, '#ffe0b0', 0.8, 0.3));
   s.add(cloud(R, 360, 200, 520, 24, '#a05a78', 0.45), cloud(R, 1060, 140, 420, 20, '#6e4a6e', 0.5), cloud(R, 1350, 330, 300, 16, '#e38f78', 0.5));
   // far Da Bac karst dissolving in the dusk, then rolling ridges
-  s.add(g(karstRow(s, DA_BAC_FAR.map(([x, w, h, l]) => [x, w * 0.8, h * 0.62, l]), 470, '#c08aa0', { seed: 'dabac-far' }), { opacity: 0.55 }));
+  s.add(karstRow(s, DA_BAC_FAR.map(([x, w, h, l]) => [x, w * 0.8, h * 0.55, l]), 470, '#b57d96', { seed: 'dabac-far', lit: '#c48c9c', shade: '#a97290' }));
+  s.add(mist(s, 360, 470, '#dc9688', 0.7));
   const layers = [['#b07a96', 450, 22, 3], ['#8f6283', 478, 26, 4], ['#6d4c6e', 505, 24, 5], ['#4f3a58', 532, 20, 3]];
   layers.forEach(([c, y, a, wv], i) => {
     s.add(pth(ridge('qbd-r' + i, y, a, wv, 600), c));
@@ -2257,19 +2260,19 @@ BUILD['quan-banh-da'] = (s) => {
   // low plastic tables and red stools
   const table = (x, y, w, c) =>
     g([
-      rect(x - w / 2 + 4, y - 26, 5, 26, darken(c, 0.25)),
-      rect(x + w / 2 - 9, y - 26, 5, 26, darken(c, 0.25)),
-      rect(x - w / 2, y - 32, w, 8, c, { rx: 2 }),
-      rect(x - w / 2 + 6, y - 24, w - 12, 4, darken(c, 0.3), { opacity: 0.6 }),
+      rect(x - w / 2 + 4, y - 34, 6, 34, darken(c, 0.25)),
+      rect(x + w / 2 - 10, y - 34, 6, 34, darken(c, 0.25)),
+      rect(x - w / 2, y - 42, w, 10, c, { rx: 2 }),
+      rect(x - w / 2 + 6, y - 32, w - 12, 5, darken(c, 0.3), { opacity: 0.6 }),
     ]);
-  const tables = [[740, 606, 92, '#3a6a9a'], [900, 612, 92, '#b03a40'], [1040, 600, 84, '#3a7a5a']];
+  const tables = [[750, 610, 120, '#3a6a9a'], [940, 618, 120, '#b03a40'], [1110, 604, 104, '#3a7a5a']];
   for (const [x, y, w, c] of tables) {
-    s.add(stool(x - w / 2 - 14, y + 4, 24, '#b8323a'), stool(x + w / 2 + 14, y + 4, 24, '#b8323a'));
+    s.add(stool(x - w / 2 - 18, y + 2, 30, '#b8323a'), stool(x + w / 2 + 18, y + 2, 30, '#b8323a'));
     s.add(table(x, y, w, c));
-    s.add(rect(x - 20, y - 46, 8, 14, '#c0262f', { rx: 2 }), rect(x - 8, y - 42, 14, 10, '#e8e4da', { rx: 2 }), ell(x + 18, y - 34, 12, 3, '#ece6d8'));
+    s.add(rect(x - 24, y - 58, 9, 16, '#c0262f', { rx: 2 }), rect(x - 10, y - 54, 16, 12, '#e8e4da', { rx: 2 }), ell(x + 22, y - 44, 15, 4, '#ece6d8'));
   }
-  s.add(stool(820, 640, 28, '#b8323a'), stool(985, 646, 28, '#b8323a'));
-  s.add(motorbike(1160, 604, 0.55, '#1e1822'));
+  s.add(stool(845, 646, 34, '#b8323a'), stool(1030, 650, 34, '#b8323a'));
+  s.add(motorbike(1210, 600, 0.6, '#1e1822'));
   s.add(rect(0, 0, W, H, s.lin([[0, '#20183a', 0.15], [0.6, '#20183a', 0], [1, '#0d0a14', 0.4]])));
   s.add(calmBottom(s, 0.3, 640), vignette(s, 0.5));
 };
@@ -2334,7 +2337,7 @@ BUILD['deo-nui'] = (s) => {
         circ(-15, -1, 3.2, '#1a1a1a'),
         circ(15, -1, 3.2, '#1a1a1a'),
       ],
-      { transform: `translate(${num(bx)} ${num(by - 2)}) rotate(${num(ang)})` },
+      { transform: `translate(${num(bx)} ${num(by - 2)}) rotate(${num(ang)}) scale(1.35)` },
     ),
   );
   // low cloud drifting across the pass
@@ -2441,6 +2444,450 @@ BUILD['ban-lang'] = (s) => {
   // warm afternoon wash
   s.add(rect(0, 0, W, H, s.lin([[0, '#ffd49a', 0.12], [0.6, '#ffd49a', 0.04], [1, '#3a2a14', 0.25]], 1, 0, 0, 1)));
   s.add(calmBottom(s, 0.28, 640), vignette(s, 0.42));
+};
+
+// ================================================================ the Hai Dong coast
+//
+// bai-bien and san-hai-dong share one coastline: a low headland with a small
+// lighthouse, and the container port with its gantry cranes at its foot.
+
+/** Ship-to-shore gantry crane, feet at (x, y), ~h px tall. */
+function gantryCrane(x, y, h, fill, boomUp = false) {
+  const k = h / 120;
+  const P = (u, v) => [x + u * k, y - v * k];
+  const legs = [poly([P(-2, 0), P(2, 0), P(4, 78), P(0, 78)], fill), poly([P(34, 0), P(38, 0), P(36, 78), P(32, 78)], fill)];
+  const frame = pline([P(2, 40), P(34, 40)], fill, 2.5 * k);
+  const top = poly([P(-6, 78), P(44, 78), P(44, 86), P(-6, 86)], fill);
+  const house = poly([P(10, 86), P(30, 86), P(30, 98), P(10, 98)], lighten(fill, 0.12));
+  const apex = P(18, 120);
+  const boomEnd = boomUp ? P(-50, 140) : P(-62, 84);
+  const back = P(64, 84);
+  return g([
+    ...legs,
+    frame,
+    top,
+    house,
+    pline([P(2, 86), apex, P(36, 86)], fill, 2.4 * k),
+    pline([apex, boomEnd], fill, 1.2 * k),
+    pline([apex, back], fill, 1.2 * k),
+    pline([P(-6, 82), boomEnd], fill, 4 * k, { strokeLinecap: 'round' }),
+    pline([P(44, 82), back], fill, 4 * k),
+  ]);
+}
+
+/** Stacks of containers between x0 and x1 standing on y. */
+function containerStacks(R, x0, x1, y, cw, ch, cols, maxRows) {
+  const byColor = new Map();
+  for (let x = x0; x < x1 - cw; x += cw + R.range(2, cw * 0.6)) {
+    const rows = R.int(1, maxRows);
+    for (let r = 0; r < rows; r++) {
+      const c = R.pick(cols);
+      byColor.set(c, (byColor.get(c) || '') + d`M${x} ${y - (r + 1) * ch}h${cw - 1}v${ch - 1}h${1 - cw}Z`);
+    }
+  }
+  return g([...byColor].map(([c, dd]) => pth(dd, c)));
+}
+
+/** Headland with the lighthouse; anchor = its left foot. */
+function haiDongHeadland(x, y, sc, fill, tower, band) {
+  const P = (u, v) => [x + u * sc, y - v * sc];
+  const hill = smooth([P(0, 0), P(60, 24), P(150, 56), P(250, 74), P(320, 70), P(410, 50), P(510, 22), P(600, 0)]) + 'Z';
+  const t0 = P(262, 74);
+  return g([
+    pth(hill, fill),
+    rect(t0[0] - 4 * sc, t0[1] - 30 * sc, 8 * sc, 30 * sc, tower),
+    rect(t0[0] - 4 * sc, t0[1] - 22 * sc, 8 * sc, 5 * sc, band),
+    rect(t0[0] - 5 * sc, t0[1] - 36 * sc, 10 * sc, 6 * sc, band),
+    poly([[t0[0] - 6 * sc, t0[1] - 36 * sc], [t0[0] + 6 * sc, t0[1] - 36 * sc], [t0[0], t0[1] - 42 * sc]], tower),
+  ]);
+}
+
+function haiDongPort(s, x, y, sc, P) {
+  const R = rng('haidong-port');
+  s.add(haiDongHeadland(x, y, sc, P.land, P.tower, P.band));
+  const portX = x + 420 * sc;
+  s.add(containerStacks(R, portX - 40 * sc, portX + 360 * sc, y, 13 * sc, 6 * sc, P.boxes, 3));
+  for (const [u, h, up] of [[0, 120, false], [95, 130, true], [190, 120, false], [290, 125, false]]) s.add(gantryCrane(portX + u * sc, y, h * sc, P.crane, up));
+}
+
+/** Small Vietnamese fishing boat, waterline at (x, y), ~120 px long at sc = 1. */
+function fishingBoat(x, y, sc, hull, trim, cabin, flip = false) {
+  const f = flip ? -1 : 1;
+  return g(
+    [
+      pth('M-60 -8C-40 6 30 8 56 -4L64 -20C40 -12 -30 -12 -64 -18Z', hull),
+      pth('M-62 -16C-30 -10 40 -10 63 -18L62 -14C40 -6 -30 -6 -61 -12Z', trim),
+      rect(-10, -40, 34, 24, cabin),
+      rect(-4, -34, 8, 8, darken(cabin, 0.45)),
+      rect(10, -34, 8, 8, darken(cabin, 0.45)),
+      rect(-30, -72, 3, 56, darken(hull, 0.2)),
+      poly([[-27, -72], [-12, -68], [-27, -63]], '#c4142a'),
+    ],
+    { transform: `translate(${num(x)} ${num(y)}) scale(${num(sc * f)} ${num(sc)})` },
+  );
+}
+
+// ---------------------------------------------------------------- bai-bien
+
+/** Clear plastic water bottle standing at (x, y), h px tall. */
+function waterBottle(x, y, h) {
+  const w = h * 0.34;
+  return g([
+    pth(d`M${x - w / 2} ${y}V${y - h * 0.62}Q${x - w / 2} ${y - h * 0.78} ${x - w * 0.2} ${y - h * 0.84}V${y - h * 0.92}H${x + w * 0.2}V${y - h * 0.84}Q${x + w / 2} ${y - h * 0.78} ${x + w / 2} ${y - h * 0.62}V${y}Z`, '#d7e6ea', { opacity: 0.78 }),
+    rect(x - w / 2, y - h * 0.5, w, h * 0.18, '#f0f3f2', { opacity: 0.9 }),
+    rect(x - w / 2, y - h * 0.44, w, h * 0.05, '#4a7ab8', { opacity: 0.8 }),
+    rect(x - w * 0.22, y - h, w * 0.44, h * 0.1, '#3a72c0'),
+    line(x - w * 0.28, y - h * 0.08, x - w * 0.28, y - h * 0.6, '#ffffff', 1.4, { opacity: 0.8 }),
+  ]);
+}
+
+BUILD['bai-bien'] = (s) => {
+  const R = s.R;
+  const hz = 330;
+  sky(s, [[0, '#34406e'], [0.3, '#6a5f8e'], [0.56, '#c88aa0'], [0.78, '#f0a88a'], [0.92, '#f8c08a'], [1, '#fbd4a0']], 0, hz);
+  s.add(glow(s, 1070, hz, 760, 260, '#ffc890', 0.6), glow(s, 1070, hz, 150, 70, '#fff0cf', 0.9, 0.3));
+  s.add(pth(d`M1036 ${hz}A34 34 0 0 1 1104 ${hz}Z`, '#fff3d8'));
+  // thin lit cloud streaks
+  for (const [x, y, w, c] of [[300, 120, 420, '#9a789c'], [760, 190, 520, '#d9909a'], [1300, 150, 360, '#c68296'], [1180, 260, 300, '#f4b48e'], [520, 270, 260, '#e8a294']]) s.add(ell(x, y, w / 2, 7, c, { opacity: 0.6 }), ell(x + w * 0.1, y - 4, w * 0.3, 4, lighten(c, 0.25), { opacity: 0.5 }));
+  // the far coast: headland, lighthouse, port cranes
+  haiDongPort(s, -40, hz + 1, 0.62, { land: '#7a5f80', tower: '#d9cdd6', band: '#a3485a', crane: '#6e5570', boxes: ['#86607a', '#7a6a86', '#8f6a78', '#6f6080'] });
+  // the sea
+  s.add(rect(0, hz, W, 160, s.lin([[0, '#e9b6a2'], [0.35, '#b49aae'], [1, '#6f7ea0']])));
+  let swell = '';
+  const RS = rng('bb-swell');
+  for (let i = 0; i < 70; i++) {
+    const y = hz + 4 + Math.pow(RS.next(), 1.4) * 150;
+    const x = RS.range(-40, W);
+    const l = RS.range(30, 140) * (0.4 + (y - hz) / 150);
+    swell += d`M${x} ${y}h${l}`;
+  }
+  s.add(pth(swell, 'none', { stroke: '#f4d2c4', strokeWidth: 1.2, opacity: 0.45 }));
+  let glit = '';
+  for (let i = 0; i < 40; i++) {
+    const y = hz + 4 + RS.next() * 150;
+    const spread = 12 + (y - hz) * 0.5;
+    const x = 1070 + RS.range(-spread, spread);
+    glit += d`M${x} ${y}h${RS.range(8, 30)}`;
+  }
+  s.add(pth(glit, 'none', { stroke: '#ffe6b8', strokeWidth: 2, opacity: 0.8, strokeLinecap: 'round' }));
+  // boats
+  s.add(fishingBoat(640, hz + 10, 0.22, '#3a3550', '#8a3a4a', '#c9bcc4'), fishingBoat(1400, hz + 14, 0.28, '#3a3550', '#8a3a4a', '#c9bcc4', true));
+  s.add(fishingBoat(1260, hz + 78, 0.62, '#2c3a5c', '#a3343e', '#d8d2d6'), fishingBoat(420, hz + 54, 0.42, '#33405e', '#8a3a4a', '#cfc8cc', true));
+  // shore: wet sand mirror, foam, dry sand
+  const shore = hz + 160;
+  s.add(rect(0, shore - 4, W, 50, s.lin([[0, '#c9a3a8'], [1, '#c4a08e']])));
+  s.add(pth(d`M-10 ${shore - 2}C200 ${shore - 10} 420 ${shore + 6} 700 ${shore - 4}C980 ${shore - 12} 1260 ${shore + 4} 1610 ${shore - 6}`, 'none', { stroke: '#fbeee6', strokeWidth: 3, opacity: 0.85 }));
+  s.add(pth(d`M-10 ${shore + 10}C260 ${shore + 4} 520 ${shore + 18} 820 ${shore + 8}C1100 ${shore} 1340 ${shore + 14} 1610 ${shore + 6}`, 'none', { stroke: '#fbeee6', strokeWidth: 1.5, opacity: 0.5 }));
+  s.add(glow(s, 1070, shore + 20, 70, 26, '#ffe0b0', 0.5));
+  s.add(rect(0, shore + 44, W, H - shore - 44, s.lin([[0, '#c7a68a'], [0.5, '#b29178'], [1, '#8e7262']])));
+  // basket boats pulled up on the sand
+  for (const [x, y, r] of [[250, shore + 52, 34], [330, shore + 64, 30]]) s.add(pth(d`M${x - r} ${y}Q${x - r} ${y + r * 0.7} ${x} ${y + r * 0.72}Q${x + r} ${y + r * 0.7} ${x + r} ${y}Z`, '#3a2e30'), ell(x, y, r, r * 0.22, '#5a4440'), ell(x, y, r * 0.86, r * 0.16, '#2a2224'));
+  // footprints toward the drill
+  let feet = '';
+  for (let i = 0; i < 9; i++) {
+    const t = i / 8;
+    const x = lerp(560, 860, t) + (i % 2 ? 10 : -10);
+    const y = lerp(760, 590, t);
+    feet += d`M${x - 5 + t * 2} ${y}a${6 - t * 2} ${2.6 - t} 0 1 0 ${10 - t * 4} 0a${6 - t * 2} ${2.6 - t} 0 1 0 ${-10 + t * 4} 0`;
+  }
+  s.add(pth(feet, '#8a6c5c', { opacity: 0.55 }));
+  // twelve bottles in two rows, long shadows toward us
+  const rows = [
+    [[870, 590], [1240, 560]],
+    [[930, 566], [1280, 541]],
+  ];
+  const shadows = [];
+  const bottles = [];
+  for (const [[x0, y0], [x1, y1]] of rows.slice().reverse()) {
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const x = lerp(x0, x1, t);
+      const y = lerp(y0, y1, t);
+      const h = lerp(50, 36, t) * (y0 > 580 ? 1 : 0.92);
+      shadows.push(poly([[x - 4, y], [x + 4, y], [x - h * 1.4 + 4, y + h * 0.55], [x - h * 1.4 - 6, y + h * 0.5]], '#6e5448', { opacity: 0.4 }));
+      bottles.push(waterBottle(x, y, h));
+    }
+  }
+  s.add(g(shadows), g(bottles));
+  // the football
+  const [fx, fy] = [808, 598];
+  s.add(ell(fx - 18, fy + 6, 22, 5, '#6e5448', { opacity: 0.4 }), circ(fx, fy - 12, 13, '#efebe4'), pth(d`M${fx - 4} ${fy - 17}l4 -3 4 3 -1.5 5h-5z`, '#2e2e2e'), pth(d`M${fx - 12} ${fy - 9}l3 -4M${fx + 12} ${fy - 9}l-3 -4M${fx} ${fy - 1}v-4`, 'none', { stroke: '#2e2e2e', strokeWidth: 2 }));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#2a2050', 0.12], [0.5, '#ffb080', 0.04], [1, '#3a2430', 0.25]])));
+  s.add(calmBottom(s, 0.28, 640), vignette(s, 0.42));
+};
+
+// ---------------------------------------------------------------- san-hai-dong
+
+/** Flag blown flat by the wind, attached at (x, y). */
+function windFlag(x, y, w, h, fill, R) {
+  const p = [];
+  const n = 4;
+  for (let i = 0; i <= n; i++) p.push([x + (w * i) / n, y + Math.sin(i * 1.7 + R.range(0, 1)) * h * 0.18]);
+  const bottom = p.map(([px, py], i) => [px - i * 2, py + h - (i * h * 0.08)]).reverse();
+  return pth(smooth(p) + d`L${bottom[0][0]} ${bottom[0][1]}` + smooth(bottom).replace(/^M[^C]*/, '') + 'Z', fill);
+}
+
+BUILD['san-hai-dong'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#6f8297'], [0.55, '#9fadb9'], [1, '#bcc6cc']], 0, 480);
+  // wind-sheared clouds
+  for (const [x, y, w, h, op] of [[300, 110, 520, 26, 0.6], [900, 70, 640, 22, 0.55], [1350, 160, 420, 20, 0.6], [640, 210, 460, 16, 0.45], [1150, 260, 380, 14, 0.4]]) s.add(g(cloud(rng('shd-c' + x), x, y, w, h, '#dde3e6', op), { transform: `skewX(-25) translate(${num(y * 0.47)} 0)` }));
+  // sea band and the same headland, now close, on the right
+  s.add(rect(0, 420, W, 60, s.lin([[0, '#7c90a2'], [1, '#5f7488']])));
+  let caps = '';
+  const RC = rng('shd-caps');
+  for (let i = 0; i < 40; i++) caps += d`M${RC.range(0, W)} ${RC.range(426, 474)}h${RC.range(6, 18)}`;
+  s.add(pth(caps, 'none', { stroke: '#e8eef2', strokeWidth: 1.4, opacity: 0.6 }));
+  s.add(haiDongHeadland(1120, 472, 1.15, '#5d6e74', '#e8e6e0', '#b03a40'));
+  // the port behind the stand
+  s.add(containerStacks(rng('shd-boxes'), 100, 1180, 482, 34, 15, ['#8a4a3a', '#3e6a7a', '#c08a3a', '#4a5a6e', '#7a7f84', '#6a3a40', '#3a5a4a'], 4));
+  for (const [x, h, up] of [[250, 300, false], [520, 330, true], [800, 300, false], [1040, 320, false]]) s.add(gantryCrane(x, 482, h, '#8a5048', up));
+  s.add(mist(s, 300, 482, '#b4bec4', 0.35));
+  s.add(rect(-5, 478, W + 10, 84, s.lin([[0, '#8d9496'], [1, '#6f7678']])), rect(-5, 478, W + 10, 5, '#a9afb0'));
+  let joints = '';
+  for (let x = 40; x < W; x += 120) joints += d`M${x} 483V560`;
+  s.add(pth(joints, 'none', { stroke: '#61686a', strokeWidth: 2, opacity: 0.6 }));
+  let mesh = '';
+  for (let x = -5; x < W + 10; x += 12) mesh += d`M${x} 446L${x + 30} 478M${x + 30} 446L${x} 478`;
+  s.add(pth(mesh, 'none', { stroke: '#4f585c', strokeWidth: 0.8, opacity: 0.45 }), rect(-5, 444, W + 10, 3, '#4f585c'));
+  // pitch, windswept
+  const base = 560;
+  s.add(rect(-5, base - 4, W + 10, H - base + 8, s.lin([[0, '#6a8256'], [0.4, '#587045'], [1, '#3a4e30']])));
+  let streak = '';
+  const RW = rng('shd-grass');
+  for (let i = 0; i < 90; i++) {
+    const y = RW.range(base + 6, H);
+    const x = RW.range(-50, W);
+    const l = 20 + (y - base) * 0.4;
+    streak += d`M${x} ${y}l${l} ${-l * 0.05}`;
+  }
+  s.add(pth(streak, 'none', { stroke: '#93a87a', strokeWidth: 1.6, opacity: 0.35 }));
+  s.add(g([rect(-5, base + 2, W + 10, 3, '#e8eae4'), poly([[1180, base + 2], [1186, base + 2], [1600, base + 150], [1600, base + 158]], '#e8eae4')], { opacity: 0.6 }));
+  // low concrete stand
+  const x0 = 130;
+  const x1 = 1060;
+  const tier = 16;
+  s.add(rect(x0, base - tier * 4 - 14, x1 - x0, 14, '#7f8584'));
+  for (let i = 0; i < 4; i++) {
+    const y = base - tier * (i + 1);
+    s.add(rect(x0, y, x1 - x0, tier, mix('#9aa09e', '#7a807e', i / 4)), rect(x0, y, x1 - x0, 3, '#b7bcb9'));
+  }
+  let stains = '';
+  for (let i = 0; i < 26; i++) {
+    const x = R.range(x0, x1);
+    stains += d`M${x} ${base - tier * 4}v${R.range(10, 50)}h${R.range(3, 8)}V${base - tier * 4}Z`;
+  }
+  s.add(pth(stains, '#5f6664', { opacity: 0.3 }));
+  for (const sx of [380, 720]) s.add(rect(sx - 14, base - tier * 4, 28, tier * 4, '#acb1ae'));
+  // a scatter of spectators braving the wind
+  const crowd = [];
+  for (let i = 0; i < 4; i++) {
+    for (let x = x0 + 30; x < x1 - 20; x += R.range(24, 70)) {
+      if (R.chance(0.28)) crowd.push(figure(x, base - tier * i - 4, R.range(16, 19), R.pick(['#2a2e34', '#3a3f48', '#b3262f', '#2a2e34', '#4a4038'])));
+    }
+  }
+  s.add(g(crowd));
+  // flags whipping sideways
+  const fc = ['#c4142a', '#e8e6e0', '#c4142a', '#3a5a8a', '#c4142a'];
+  [200, 400, 600, 800, 1000].forEach((px, i) => {
+    const top = 330 + (i % 2) * 14;
+    s.add(rect(px - 2, top, 4, base - tier * 4 - 14 - top, '#5a5f62'));
+    s.add(windFlag(px + 2, top + 2, 92, 34, fc[i], rng('shd-flag' + i)));
+  });
+  // corner flag bent by the wind, a plastic bag and gulls
+  s.add(line(1300, base + 70, 1312, base + 4, '#e8e6e0', 3), windFlag(1312, base + 4, 30, 14, '#c4142a', rng('corner')));
+  s.add(pth(d`M1180 230q8 -10 18 -2q8 -8 14 4q-6 10 -16 6q-10 6 -16 -8Z`, '#eef0ee', { opacity: 0.85 }));
+  s.add(pth(d`M620 140q12 -10 22 0q10 -10 22 0M720 170q9 -8 16 0q8 -8 16 0M1420 110q10 -9 18 0q9 -9 18 0`, 'none', { stroke: '#f2f4f4', strokeWidth: 2.4, strokeLinecap: 'round' }));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#203040', 0.15], [0.6, '#203040', 0], [1, '#0a1218', 0.3]])));
+  s.add(calmBottom(s, 0.28, 640), vignette(s, 0.45));
+};
+
+// ---------------------------------------------------------------- san-dong-son
+
+BUILD['san-dong-son'] = (s) => {
+  const R = s.R;
+  sky(s, [[0, '#6a90b6'], [0.6, '#a9c0d2'], [1, '#c9d6dc']], 0, 520);
+  // new towers and tower cranes in the haze
+  s.add(skyline(rng('sds-towers'), -20, 1620, 470, 120, 260, 60, 120, '#a7b8c6', { gx: 10, gy: 12, w: 5, h: 6, p: 0.5, color: '#bccbd6', op: 0.8 }));
+  s.add(mist(s, 250, 470, '#c9d6dc', 0.6));
+  for (const [x, h] of [[1120, 300], [300, 260]]) s.add(rect(x - 3, 470 - h, 6, h, '#8a9aaa'), rect(x - 80, 470 - h, 220, 5, '#8a9aaa'), rect(x - 80, 470 - h + 5, 24, 14, '#8a9aaa'), line(x, 470 - h - 26, x - 70, 470 - h, '#8a9aaa', 1.4), line(x, 470 - h - 26, x + 130, 470 - h, '#8a9aaa', 1.4), rect(x - 3, 470 - h - 26, 6, 26, '#8a9aaa'));
+  // the real-estate billboard across the road, seen from behind
+  const bbx = 150;
+  s.add(rect(bbx + 150, 220, 22, 270, '#3c4756'), rect(bbx, 110, 340, 150, '#3c4756'));
+  let struts = '';
+  for (let x = bbx + 20; x < bbx + 340; x += 40) struts += d`M${x} 110V260`;
+  struts += d`M${bbx} 185H${bbx + 340}M${bbx + 40} 260L${bbx + 161} 330M${bbx + 300} 260L${bbx + 161} 330`;
+  s.add(pth(struts, 'none', { stroke: '#2c3542', strokeWidth: 3 }), rect(bbx, 104, 340, 6, '#2c3542'));
+  // main stand: fresh concrete, cantilever roof, navy and gold seats
+  const sx0 = 330;
+  const sx1 = 1350;
+  const sBase = 548;
+  const rowsN = 9;
+  const rowH = 22;
+  const sTop = sBase - rowsN * rowH;
+  s.add(rect(sx0, sTop - 60, sx1 - sx0, 60 + rowsN * rowH, '#c9cecf'));
+  s.add(rect(sx0 + 10, sTop - 50, sx1 - sx0 - 20, 46, '#8e989c'));
+  for (let x = sx0 + 60; x < sx1; x += 180) s.add(rect(x, sTop - 120, 10, 120, '#aeb6b9'));
+  s.add(poly([[sx0 - 40, sTop - 130], [sx1 + 40, sTop - 130], [sx1 + 40, sTop - 116], [sx0 - 40, sTop - 116]], '#eef0ef'), poly([[sx0 - 40, sTop - 116], [sx1 + 40, sTop - 116], [sx1 + 30, sTop - 104], [sx0 - 30, sTop - 104]], '#b9c0c3'));
+  let truss = '';
+  for (let x = sx0 - 30; x < sx1 + 30; x += 30) truss += d`M${x} ${sTop - 104}L${x + 15} ${sTop - 116}L${x + 30} ${sTop - 104}`;
+  s.add(pth(truss, 'none', { stroke: '#d9dedd', strokeWidth: 1.5 }));
+  s.add(rect(sx0, sTop - 104, sx1 - sx0, 50, s.lin([[0, '#5a666c', 0.5], [1, '#5a666c', 0]])));
+  let navy = '';
+  let gold = '';
+  const aisles = [560, 800, 1080];
+  for (let r = 0; r < rowsN; r++) {
+    const y = sTop + r * rowH;
+    s.add(rect(sx0, y + rowH - 6, sx1 - sx0, 6, '#dfe3e2'));
+    for (let x = sx0 + 8; x < sx1 - 14; x += 15) {
+      if (aisles.some((a) => Math.abs(x + 6 - a) < 16)) continue;
+      const dd = d`M${x} ${y + 4}h12v12h-12Z`;
+      const isGold = (r === 3 || r === 4) && x > 600 && x < 1020;
+      if (isGold) gold += dd;
+      else navy += dd;
+    }
+  }
+  s.add(pth(navy, '#2e416e'), pth(gold, '#c9a240'));
+  for (const a of aisles) s.add(rect(a - 14, sTop, 28, rowsN * rowH, '#e6e9e8'));
+  s.add(rect(sx0 - 6, sBase - 4, sx1 - sx0 + 12, 4, '#9aa4a8'), rect(sx0 - 6, sBase - 26, sx1 - sx0 + 12, 2.5, '#d9e2e6', { opacity: 0.8 }));
+  // electronic scoreboard (blank panels, a crest shape)
+  const sbx = 1380;
+  s.add(rect(sbx + 30, 300, 10, 240, '#4a5258'), rect(sbx + 160, 300, 10, 240, '#4a5258'));
+  s.add(rect(sbx - 10, 150, 220, 160, '#1a1d22', { rx: 4 }), rect(sbx, 160, 200, 140, '#0c0e12'));
+  let led = '';
+  for (let y = 166; y < 296; y += 7) led += d`M${sbx + 4} ${y}H${sbx + 196}`;
+  s.add(pth(led, 'none', { stroke: '#1e2430', strokeWidth: 1 }));
+  s.add(pth(d`M${sbx + 100} 176l26 8v22c0 16 -12 26 -26 32c-14 -6 -26 -16 -26 -32v-22Z`, '#c9a240'), pth(d`M${sbx + 100} 186l16 5v14c0 10 -8 16 -16 20c-8 -4 -16 -10 -16 -20v-14Z`, '#2e416e'));
+  s.add(rect(sbx + 14, 252, 72, 34, '#1d2a44'), rect(sbx + 114, 252, 72, 34, '#3a1a1e'), rect(sbx + 92, 262, 16, 14, '#c9a240', { opacity: 0.6 }));
+  // modern floodlight masts
+  for (const [x, top] of [[110, 60], [1300, 40]]) {
+    s.add(poly([[x - 9, 560], [x - 4, top], [x + 4, top], [x + 9, 560]], '#8d989e'));
+    s.add(rect(x - 60, top - 46, 120, 50, '#3a4248', { rx: 3 }));
+    let cells = '';
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 3; j++) cells += d`M${x - 54 + i * 18} ${top - 40 + j * 15}h14v11h-14Z`;
+    s.add(pth(cells, '#e9eef0'), glow(s, x, top - 20, 160, 80, '#ffffff', 0.25));
+  }
+  // advertising boards and the pitch
+  s.add(rect(-5, 548, W + 10, 352, s.lin([[0, '#4f8a58'], [1, '#2f5e3a']])));
+  let mow = '';
+  for (let i = 0; i < 12; i++) {
+    const xa = -800 + i * 260;
+    mow += d`M${xa} 900L${800 + (xa - 800) * 0.12} 560L${800 + (xa + 130 - 800) * 0.12} 560L${xa + 130} 900Z`;
+  }
+  s.add(pth(mow, '#ffffff', { opacity: 0.06 }));
+  s.add(rect(0, 548, W, 18, '#22305a'), rect(0, 554, W, 5, '#c9a240', { opacity: 0.85 }));
+  for (let x = 120; x < W; x += 260) s.add(rect(x, 551, 120, 12, '#eef0ef', { opacity: 0.25 }));
+  s.add(g([rect(-5, 580, W + 10, 3, '#f4f6f4'), poly([[1100, 580], [1106, 580], [1440, 905], [1426, 905]], '#f4f6f4'), ell(1262, 700, 250, 50, 'none', { stroke: '#f4f6f4', strokeWidth: 3, transform: 'rotate(4 1262 700)' })], { opacity: 0.85 }));
+  s.add(rect(0, 0, W, H, s.lin([[0, '#ffffff', 0.06], [0.6, '#ffffff', 0], [1, '#0a1a10', 0.25]])));
+  s.add(calmBottom(s, 0.28, 640), vignette(s, 0.38));
+};
+
+// ---------------------------------------------------------------- thi-tran
+
+BUILD['thi-tran'] = (s) => {
+  const R = s.R;
+  const rm = new Room([800, 460], 0.1);
+  const G = 760;
+  const P = { karstFarthest: '#c7c6b8', karstFar: '#b4b6a8', karstFarLit: '#c2c2b2', karstNear: '#98a092', karstNearLit: '#a9ae9e', karstShade: '#878f82', cliff: '#d6d4c6', mist: '#e2dccb' };
+  sky(s, [[0, '#b9c0bf'], [0.5, '#d9d6c8'], [1, '#e8e0cc']], 0, 520);
+  s.add(glow(s, 520, 140, 700, 340, '#fbf2dc', 0.55));
+  daBacKarst(s, P, 'day', 0, -10);
+  // the closed cement factory: silos, sheds and the tall chimney
+  const fac = '#a9a79a';
+  s.add(rect(880, 380, 60, 110, fac), rect(946, 360, 50, 130, fac), ell(910, 380, 30, 8, lighten(fac, 0.1)), ell(971, 360, 25, 7, lighten(fac, 0.1)));
+  s.add(poly([[990, 470], [1180, 470], [1180, 420], [1085, 396], [990, 420]], '#a3a194'), line(940, 400, 1080, 330, fac, 6), rect(1060, 320, 40, 36, fac));
+  s.add(poly([[1012, 500], [1022, 70], [1046, 70], [1058, 500]], '#b8b4a6'), poly([[1036, 500], [1040, 70], [1046, 70], [1058, 500]], '#a29f92'));
+  s.add(poly([[1021, 104], [1047, 104], [1047.6, 128], [1020.4, 128]], '#b0645a', { opacity: 0.7 }), poly([[1020, 152], [1048, 152], [1048.6, 172], [1019.4, 172]], '#b0645a', { opacity: 0.6 }));
+  s.add(rect(1018, 64, 32, 8, '#8f8b80'), pth(d`M1060 110l14 -6 4 6M1072 96l10 -4 3 4`, 'none', { stroke: '#6a675e', strokeWidth: 1.4 }));
+  s.add(mist(s, 300, 520, '#e6dfcc', 0.5));
+  // street and pavements
+  s.add(poly([rm.P(-400, G, 1.6), rm.P(2000, G, 1.6), rm.P(2000, G, 0.1), rm.P(-400, G, 0.1)], s.lin([[0, '#b8b0a0'], [1, '#8f877a']], 0, 470, 0, 900, true)));
+  for (const fx of [0, W]) {
+    const curb = fx === 0 ? 230 : W - 230;
+    s.add(poly([rm.P(fx, G, 1.6), rm.P(curb, G, 1.6), rm.P(curb, G, 0.1), rm.P(fx, G, 0.1)], '#a59d8e'));
+    s.add(pth(d`M${rm.P(curb, G, 1.6)[0]} ${rm.P(curb, G, 1.6)[1]}L${rm.P(curb, G, 0.1)[0]} ${rm.P(curb, G, 0.1)[1]}`, 'none', { stroke: '#7a7368', strokeWidth: 3 }));
+  }
+  s.add(pth(blob(R, 820, 640, 180, 18) + blob(R, 640, 560, 90, 8), '#c9bea8', { opacity: 0.4 }));
+  // tube houses, far to near, on both sides
+  const pal = ['#d9cfae', '#bcd0c2', '#e0c0b0', '#c9c6b8', '#e2d6a8', '#b8c4cc', '#d6b9a0', '#cfd2bc'];
+  const Ds = [];
+  for (let D = 9.8; D < 90; D += 4.4) Ds.push(D);
+  const D0 = 9.8;
+  const houses = [];
+  for (const side of [0, 1]) {
+    const RH = rng('tt-houses' + side);
+    for (let i = Ds.length - 2; i >= 0; i--) {
+      const qa = D0 / Ds[i];
+      const qf = D0 / Ds[i + 1];
+      houses.push({ side, qa, qf, c: pal[(i * 3 + side * 5) % pal.length], RH, tall: RH.chance(0.3) });
+    }
+  }
+  houses.sort((a, b) => a.qa - b.qa);
+  for (const h of houses) {
+    const fx = h.side ? W : 0;
+    const sign = h.side ? -1 : 1;
+    const roof = h.tall ? -560 : -220;
+    const out = [];
+    const zq = (t) => 1 / lerp(1 / h.qa, 1 / h.qf, t);
+    out.push(poly(rm.side(fx, roof, G, h.qa, h.qf), h.c));
+    out.push(poly(rm.side(fx, roof, roof + 50, h.qa, h.qf), darken(h.c, 0.12)));
+    // shop front: dark interior or a pulled shutter
+    out.push(poly(rm.side(fx, 330, G, zq(0.08), zq(0.92)), h.RH.chance(0.35) ? '#6a6e70' : '#3a332e'));
+    // upper floor: door/window and balcony
+    out.push(poly(rm.side(fx, -10, 240, zq(0.26), zq(0.74)), darken(h.c, 0.3)));
+    out.push(poly(rm.side(fx, 10, 240, zq(0.32), zq(0.68)), mix(h.c, '#3a4048', 0.7)));
+    if (h.tall) out.push(poly(rm.side(fx, -420, -200, zq(0.3), zq(0.7)), mix(h.c, '#3a4048', 0.6)));
+    const bal = [rm.P(fx, 280, zq(0.02)), rm.P(fx, 280, zq(0.98)), rm.P(fx + sign * 120, 280, zq(0.98)), rm.P(fx + sign * 120, 280, zq(0.02))];
+    out.push(poly(bal, darken(h.c, 0.25)));
+    out.push(poly([rm.P(fx + sign * 120, 280, zq(0.02)), rm.P(fx + sign * 120, 280, zq(0.98)), rm.P(fx + sign * 120, 200, zq(0.98)), rm.P(fx + sign * 120, 200, zq(0.02))], lighten(h.c, 0.08)));
+    out.push(poly([rm.P(fx + sign * 120, 280, zq(0.02)), rm.P(fx + sign * 120, 280, zq(0.98)), rm.P(fx + sign * 120, 268, zq(0.98)), rm.P(fx + sign * 120, 268, zq(0.02))], darken(h.c, 0.18)));
+    // tin awning over the shop
+    const aw = [rm.P(fx, 340, zq(0)), rm.P(fx, 340, zq(1)), rm.P(fx + sign * 300, 420, zq(1)), rm.P(fx + sign * 300, 420, zq(0))];
+    const awC = h.RH.pick(['#8f9aa0', '#a8826a', '#7d8a94', '#9a9a90']);
+    out.push(poly(aw, awC));
+    let rib = '';
+    for (let t = 0.1; t < 1; t += 0.12) {
+      const a = rm.P(fx, 340, zq(t));
+      const b = rm.P(fx + sign * 300, 420, zq(t));
+      rib += d`M${a[0]} ${a[1]}L${b[0]} ${b[1]}`;
+    }
+    out.push(pth(rib, 'none', { stroke: darken(awC, 0.25), strokeWidth: Math.max(0.6, 2 * h.qa), opacity: 0.7 }));
+    // blank shop sign facing the street
+    if (h.RH.chance(0.45)) {
+      const sq = zq(0.5);
+      const a = rm.P(fx + sign * 150, 300, sq);
+      const b = rm.P(fx + sign * 230, 360, sq);
+      const wall = rm.P(fx + sign * 120, 296, sq);
+      out.push(line(wall[0], wall[1], (a[0] + b[0]) / 2, wall[1], '#3a3834', Math.max(1, 3 * sq)));
+      out.push(rect(Math.min(a[0], b[0]), a[1], Math.abs(b[0] - a[0]), b[1] - a[1], h.RH.pick(['#9a4a4a', '#4e6a88', '#bfa060', '#d8d2c2'])));
+    }
+    s.add(g(out));
+  }
+  // electric poles and the tangle of wires
+  const poleTops = [];
+  for (const D of [13, 26, 44, 70]) {
+    const q = D0 / D;
+    const b = rm.P(260, G, q);
+    const t = rm.P(260, -420, q);
+    s.add(rect(b[0] - 7 * q, t[1], 14 * q, b[1] - t[1], '#8a867c'), rect(b[0] - 40 * q, t[1] + 30 * q, 80 * q, 6 * q, '#6d6a62'));
+    poleTops.push(t);
+  }
+  let wires = '';
+  for (let i = 0; i < poleTops.length - 1; i++) {
+    const [a, b] = [poleTops[i], poleTops[i + 1]];
+    for (let k = 0; k < 5; k++) wires += wire(a[0] - 20 + k * 8, a[1] + 34, b[0] - 4 + k * 3, b[1] + 8, 10 + k * 4);
+  }
+  for (const [i, tx, ty] of [[0, 1620, 120], [1, 1620, 260], [2, 1180, 300], [0, 1400, 30]]) wires += wire(poleTops[i][0], poleTops[i][1] + 34, tx, ty, 30);
+  s.add(pth(wires, 'none', { stroke: '#2e2c2a', strokeWidth: 1.4, opacity: 0.8 }));
+  // parked scooters
+  for (const [fx, D, c, f] of [[80, 18, '#3a3a40', false], [120, 30, '#5a3a3a', false], [1500, 22, '#3a4048', true]]) {
+    const q = D0 / D;
+    const p = rm.P(fx, G, q);
+    s.add(motorbike(p[0], p[1], 1.3 * q, c, f));
+  }
+  // dusty pale light
+  s.add(rect(0, 0, W, H, s.lin([[0, '#f6eedc', 0.18], [0.6, '#f6eedc', 0.08], [1, '#3a3020', 0.2]])));
+  s.add(calmBottom(s, 0.28, 640), vignette(s, 0.4));
 };
 
 // ---------------------------------------------------------------- main

@@ -92,7 +92,7 @@ export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: Scre
           {title}
         </Txt>
         {hint ? (
-          <Txt variant="small" tone="ash" numberOfLines={2}>
+          <Txt variant="small" tone="ash" numberOfLines={2} style={styles.headerHint}>
             {hint}
           </Txt>
         ) : null}
@@ -123,5 +123,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   headerRoot: { paddingLeft: space.xl },
+  // Room for the marks under Vietnamese letters in the title (ợ, ụ, ạ).
+  headerHint: { marginTop: space.xs },
   headerText: { flex: 1 },
 });

@@ -238,7 +238,7 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
               ) : null}
             </View>
             <Txt variant="figureSm" tone={levelled ? 'chalk' : 'ash'}>
-              +{award.expGained} EXP
+              +{formatMoney(award.expGained)} EXP
             </Txt>
           </View>
         );

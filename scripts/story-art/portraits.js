@@ -94,7 +94,8 @@ const symLoop = (right) => [...right, ...right.slice(1, -1).reverse().map(mx)];
 // ---------------------------------------------------------------- colour
 
 function rgb(h) {
-  const s = h.replace('#', '');
+  let s = h.replace('#', '');
+  if (s.length === 3) s = s.replace(/./g, (c) => c + c);
   return [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
 }
 function hex(c) {
@@ -567,7 +568,7 @@ function hairStyle(name, F, C) {
       const top = [[214, 254, 1], [204, 218], [198, 182, 1], [226, 190], [232, 146, 1], [262, 170], [280, 124, 1], [302, 160], [330, 118, 1], [344, 160], [374, 134, 1], [380, 176], [408, 166, 1], [398, 208], [392, 248, 1], [372, 238], [350, 234], [326, 240, 1], [306, 230], [284, 238, 1], [264, 230], [240, 242]];
       return {
         front: [
-          { d: cap(outer, inner), fill: mix(C.hair, C.skin, 0.42), outlineOnly: 0 },
+          { d: cap(outer, inner), fill: mix(C.hair, C.skin, 0.42) },
           {
             d: spline(X(top)),
             inner: strands([[[236, 236], [234, 200], [240, 160]], [[280, 230], [284, 180], [284, 140]], [[326, 236], [330, 180], [332, 136]], [[372, 236], [374, 196], [376, 150]]], 2.5, C.hairSh) +
@@ -729,7 +730,7 @@ function hairStyle(name, F, C) {
         back: [{ d: spline(bun), inner: strands([[[300, 150], [316, 134], [338, 144]], [[296, 168], [320, 160], [344, 168]]]) }],
         front: [
           { d: cap(outer, inner), inner: hiArc(3, 205, 262, 10, 0.55) + strands([[[252, 224], [262, 196], [292, 178]], [[300, 222], [306, 196], [318, 176]], [[348, 224], [344, 196], [334, 178]], [[226, 236], [232, 206], [258, 186]]]) },
-          { d: spline(lock), inner: '' },
+          { d: spline(lock) },
         ],
       };
     }
@@ -1310,7 +1311,7 @@ function portrait(ch, emo, ci, ei) {
   };
   const front = hair.front || [];
   const frontIds = [];
-  const hairFront = front.map((p, i) => hairPart({ ...p, ids: i === 0 || !hair.castFirst ? frontIds : null })).join('');
+  const hairFront = front.map((p) => hairPart({ ...p, ids: frontIds })).join('');
 
   // ---- body
   const fit = outfit(ctx, G, C, cast.outfit, extras);
@@ -1353,13 +1354,15 @@ function portrait(ch, emo, ci, ei) {
       path_(`M${CX - 80} 696h20v22h-20z`, { fill: L.outfit.accent }) + line(`M${CX - 80} 730h34M${CX - 80} 740h24`, '#a3999a', 3);
   }
   if (extras.includes('chain')) {
-    acc += line(`M${CX - G.N - 4} 528Q${CX} 640 ${CX + G.N + 4} 528`, '#e8b04b', 4, { 'stroke-dasharray': '5 2.5' }) + line(`M${CX - G.N - 4} 528Q${CX} 640 ${CX + G.N + 4} 528`, '#8a5a1a', 1.2, { opacity: 0.6 });
+    const ch = `M${CX - G.N - 2} 526Q${CX} 650 ${CX + G.N + 2} 526`;
+    acc += line(ch, '#6a4210', 7, { opacity: 0.7 }) + line(ch, '#f2c45e', 4.5, { 'stroke-dasharray': '5 3' });
   }
   if (extras.includes('lapelPin')) acc += `<circle cx="${CX + G.N + 40}" cy="640" r="7" fill="#e8b04b" stroke="${INK}" stroke-width="2.5"/><circle cx="${CX + G.N + 38}" cy="638" r="2" fill="#fff"/>`;
   if (extras.includes('armband')) {
     const ax = CX + G.S;
     acc += path_(`M${ax - 52} 694Q${ax - 22} 702 ${ax + 8} 690L${ax + 9} 730Q${ax - 22} 742 ${ax - 54} 734Z`, { fill: L.outfit.accent, stroke: INK, 'stroke-width': 3.5 }) +
-      line(`M${ax - 14} 704a10 10 0 1 0 2 20`, '#e10a23', 5);
+      // Dark "C": a red crescent on white would read as the Red Crescent emblem.
+      line(`M${ax - 14} 704a10 10 0 1 0 2 20`, INK, 5);
   }
 
   // ---- head

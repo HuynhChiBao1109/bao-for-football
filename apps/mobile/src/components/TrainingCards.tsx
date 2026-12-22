@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { newShopRequestId, useShop, useUseTrainingCard } from '@/hooks/useShop';
-import { ENGINE_STAT_LABELS, MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
+import { ENGINE_STAT_LABELS, formatMoney, MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
 import { storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
 import type { ItemUseResult, ShopItem, UserPlayerCard } from '@/types';
@@ -41,7 +41,7 @@ export function TrainingResult({ result, playerName }: { result: ItemUseResult; 
   return (
     <Notice tone="ok">
       <Txt variant="smallStrong">
-        {playerName ? `${playerName}: ` : ''}+{result.expGained} EXP,{' '}
+        {playerName ? `${playerName}: ` : ''}+{formatMoney(result.expGained)} EXP,{' '}
         {levelled ? `cấp ${result.levelBefore} lên ${result.levelAfter}` : `cấp ${result.levelAfter}`}.
       </Txt>
       {gains.length > 0
@@ -273,7 +273,7 @@ export function UseCardDialog({ item, onClose }: { item: ShopItem; onClose: () =
         visible={open}
         onClose={close}
         title={item.name}
-        hint={`+${item.exp} EXP, còn ${owned} thẻ. Chọn cầu thủ để dùng.`}
+        hint={`+${formatMoney(item.exp)} EXP, còn ${owned} thẻ. Chọn cầu thủ để dùng.`}
         footer={
           <View style={styles.stack}>
             {selected && preview && !result ? (

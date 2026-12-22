@@ -425,8 +425,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: space.sm,
     top: space.sm,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.xs,
+    backgroundColor: color.scrim,
     textAlign: 'right',
-    opacity: 0.75,
     pointerEvents: 'none',
   },
 });
