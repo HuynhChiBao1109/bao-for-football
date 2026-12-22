@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { formatMoney } from '@/lib/playerProgress';
+import { formatMoney, useT } from '@/i18n';
 import { color, space, type ColorName } from '@/theme';
 import type { GachaResult } from '@/types';
 import { Txt } from '@/ui';
@@ -18,16 +18,19 @@ export function GachaResultFacts({
   bannerName?: string | null;
   onInk?: boolean;
 }) {
+  const t = useT();
   const figure: ColorName = onInk ? 'white' : 'ink';
   const money: ColorName = onInk ? 'gold' : 'goldInk';
   const rule = onInk ? styles.ruleOnInk : null;
+  const yes = t('common.yes');
+  const no = t('common.no');
   const rows: { label: string; value: string; tone?: ColorName }[] = [
-    { label: 'Loại thẻ', value: seasonLabel(result.season) },
-    { label: 'Đặc biệt', value: result.isSpecial ? 'Có' : 'Không', tone: result.isSpecial ? money : figure },
-    { label: 'Pity kích hoạt', value: result.isPityTriggered ? 'Có' : 'Chưa' },
-    { label: 'Tổng lượt quay', value: String(result.totalRolls) },
-    { label: 'Sắp đến lượt đảm bảo', value: result.nextRollGuaranteedHint ? 'Có' : 'Không' },
-    { label: 'Chi phí', value: formatMoney(Number(result.costDeducted ?? 0)), tone: money },
+    { label: t('market.factCardType'), value: seasonLabel(result.season) },
+    { label: t('market.special'), value: result.isSpecial ? yes : no, tone: result.isSpecial ? money : figure },
+    { label: t('market.factPityTriggered'), value: result.isPityTriggered ? yes : t('market.factNotYet') },
+    { label: t('market.totalSpins'), value: String(result.totalRolls) },
+    { label: t('market.factGuaranteedSoon'), value: result.nextRollGuaranteedHint ? yes : no },
+    { label: t('market.factCost'), value: formatMoney(Number(result.costDeducted ?? 0)), tone: money },
   ];
 
   return (
@@ -43,7 +46,7 @@ export function GachaResultFacts({
         </View>
       ))}
       <Txt variant="micro" tone={onInk ? 'frost' : 'smoke'} style={[styles.trace, rule]}>
-        Banner {bannerName || result.bannerCode}, mã cầu thủ {result.playerId}
+        {t('market.resultTrace', { banner: bannerName || result.bannerCode, playerId: result.playerId })}
       </Txt>
     </View>
   );

@@ -131,11 +131,19 @@ function ColourPicker({
 }
 
 function Editor({ teamId, saved, defaults }: { teamId: number; saved: TeamKits; defaults: TeamKits }) {
+  const t = useT();
   const save = useSaveTeamKit(teamId);
   const [side, setSide] = useState<KitSide>('home');
   const [draft, setDraft] = useState<TeamKits>(saved);
-  const [note, setNote] = useState('');
-  const [savedNote, setSavedNote] = useState('');
+  const [note, setNote] = useState<EditorNote>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  const sides = useMemo<{ value: KitSide; label: string }[]>(
+    () => [
+      { value: 'home', label: t('kit.sideHome') },
+      { value: 'away', label: t('kit.sideAway') },
+    ],
+    [t],
+  );
 
   // The server's answer after a save is the new starting point.
   useEffect(() => {
@@ -144,15 +152,22 @@ function Editor({ teamId, saved, defaults }: { teamId: number; saved: TeamKits; 
 
   const kit = draft[side];
   const other = draft[side === 'home' ? 'away' : 'home'];
-  const problem = useMemo(() => checkTeamKits(draft), [draft]);
+  // Worded as it is asked, so it is not memoised: it would keep the language it was first said in.
+  const problem = checkTeamKits(draft);
   const goalkeeper = useMemo(() => getGoalkeeperKit([draft.home, draft.away]), [draft]);
   const changed = !sameKit(draft.home, saved.home) || !sameKit(draft.away, saved.away);
   const isDefault = sameKit(draft.home, defaults.home) && sameKit(draft.away, defaults.away);
+  const noteText =
+    note?.kind === 'numberChanged'
+      ? t('kit.numberColourChanged', { colour: kitColourName(note.number).toLowerCase() })
+      : note?.kind === 'defaultRestored'
+        ? t('kit.defaultRestored')
+        : '';
 
-  function change(next: KitDesign, message = '') {
+  function change(next: KitDesign, nextNote: EditorNote = null) {
     setDraft((current) => ({ ...current, [side]: next }));
-    setNote(message);
-    setSavedNote('');
+    setNote(nextNote);
+    setJustSaved(false);
     save.reset();
   }
 
@@ -163,15 +178,12 @@ function Editor({ teamId, saved, defaults }: { teamId: number; saved: TeamKits; 
     }
     // The old number colour would vanish on the new shirt: say what was changed, never change it silently.
     const number = pickNumberColour(hex);
-    change(
-      { ...kit, primary: hex, number },
-      `Màu số đã đổi sang ${kitColourName(number).toLowerCase()} để đọc được trên màu chính mới.`,
-    );
+    change({ ...kit, primary: hex, number }, { kind: 'numberChanged', number });
   }
 
   return (
     <>
-      <Segmented options={SIDES} value={side} onChange={setSide} />
+      <Segmented options={sides} value={side} onChange={setSide} />
 
       <View style={styles.preview}>
         <KitShirt kit={kit} size={148} number={PREVIEW_NUMBER} label={KIT_LABELS[side]} />
@@ -180,80 +192,80 @@ function Editor({ teamId, saved, defaults }: { teamId: number; saved: TeamKits; 
             {KIT_LABELS[side]}
           </Txt>
           <Txt variant="small" tone="ash">
-            {describeKit(kit)}
+            {describeKit(kit, t)}
           </Txt>
           <View style={styles.others}>
             <View style={styles.other}>
               <KitShirt kit={other} size={44} label={KIT_LABELS[side === 'home' ? 'away' : 'home']} />
               <Txt variant="micro" tone="ash" numberOfLines={1}>
-                {side === 'home' ? 'Sân khách' : 'Sân nhà'}
+                {side === 'home' ? t('kit.sideAway') : t('kit.sideHome')}
               </Txt>
             </View>
             <View style={styles.other}>
-              <KitShirt kit={goalkeeper} size={44} label="Áo thủ môn" />
+              <KitShirt kit={goalkeeper} size={44} label={t('kit.goalkeeperKit')} />
               <Txt variant="micro" tone="ash" numberOfLines={1}>
-                Thủ môn
+                {t('kit.goalkeeper')}
               </Txt>
             </View>
           </View>
         </View>
       </View>
       <Txt variant="small" tone="ash">
-        Áo thủ môn tự chọn màu để khác cả hai áo. Khi áo sân nhà của hai đội trùng màu, đội khách mặc áo sân khách.
+        {t('kit.goalkeeperHint')}
       </Txt>
 
       <View style={styles.section}>
         <Txt variant="h3" accessibilityRole="header">
-          Kiểu áo
+          {t('kit.patternTitle')}
         </Txt>
         <PatternPicker kit={kit} onPick={(pattern) => change({ ...kit, pattern })} />
       </View>
 
       <ColourPicker
-        title="Màu chính"
-        hint="Màu nền của áo."
+        title={t('kit.mainColour')}
+        hint={t('kit.mainColourHint')}
         value={kit.primary}
         onPick={(hex) => pickColour('primary', hex)}
       />
       <ColourPicker
-        title="Màu phụ"
-        hint="Màu của hoa văn, cổ áo và viền tay áo."
+        title={t('kit.secondColour')}
+        hint={t('kit.secondColourHint')}
         value={kit.secondary}
         onPick={(hex) => pickColour('secondary', hex)}
       />
       <ColourPicker
-        title="Màu số"
-        hint="Màu bị làm mờ là màu khó đọc trên màu chính."
+        title={t('kit.numberColour')}
+        hint={t('kit.numberColourHint')}
         value={kit.number}
         onPick={(hex) => pickColour('number', hex)}
         isBlocked={(hex) => !numberReadsOn(hex, kit.primary)}
       />
 
       <View style={styles.footer}>
-        {note ? <Notice>{note}</Notice> : null}
+        {noteText ? <Notice>{noteText}</Notice> : null}
         {problem ? <Notice tone="error">{problem}</Notice> : null}
         {save.error ? <Notice tone="error">{save.error.message}</Notice> : null}
-        {savedNote ? <Notice tone="ok">{savedNote}</Notice> : null}
+        {justSaved ? <Notice tone="ok">{t('kit.saved')}</Notice> : null}
         <Button
-          label={save.isPending ? 'Đang lưu áo đấu…' : 'Lưu áo đấu'}
+          label={save.isPending ? t('kit.saving') : t('kit.save')}
           size="lg"
           full
           disabled={!changed || Boolean(problem) || save.isPending}
           onPress={() => {
-            setNote('');
-            save.mutate(draft, { onSuccess: () => setSavedNote('Đã lưu áo đấu.') });
+            setNote(null);
+            save.mutate(draft, { onSuccess: () => setJustSaved(true) });
           }}
         />
         <Button
-          label="Về áo mặc định"
+          label={t('kit.restoreDefault')}
           variant="quiet"
           full
           disabled={isDefault || save.isPending}
           onPress={() => {
             setDraft(defaults);
-            setSavedNote('');
+            setJustSaved(false);
             save.reset();
-            setNote('Đã đưa cả hai áo về mặc định. Bấm Lưu áo đấu để giữ thay đổi.');
+            setNote({ kind: 'defaultRestored' });
           }}
         />
       </View>
@@ -262,6 +274,7 @@ function Editor({ teamId, saved, defaults }: { teamId: number; saved: TeamKits; 
 }
 
 export function KitScreen() {
+  const t = useT();
   const team = useTeam();
   const kit = useTeamKit(team.teamId);
 
@@ -269,8 +282,8 @@ export function KitScreen() {
     <Screen
       header={
         <ScreenHeader
-          title="Áo đấu"
-          hint={team.teamName ? `Áo sân nhà và sân khách của ${team.teamName}.` : undefined}
+          title={t('kit.title')}
+          hint={team.teamName ? t('kit.titleHint', { team: team.teamName }) : undefined}
         />
       }
       contentStyle={styles.content}
@@ -279,13 +292,13 @@ export function KitScreen() {
         <Editor teamId={team.teamId} saved={kit.data.kits} defaults={kit.data.defaults} />
       ) : kit.isError ? (
         <EmptyState
-          title="Chưa tải được áo đấu"
-          hint={`${kit.error.message} Kiểm tra mạng rồi tải lại.`}
-          actionLabel={kit.isRefetching ? 'Đang tải lại…' : 'Tải lại'}
+          title={t('kit.loadFailed')}
+          hint={t('common.errorThenReload', { message: kit.error.message })}
+          actionLabel={kit.isRefetching ? t('common.reloading') : t('common.reload')}
           onAction={() => void kit.refetch()}
         />
       ) : (
-        <Loading label="Đang tải áo đấu…" />
+        <Loading label={t('kit.loading')} />
       )}
     </Screen>
   );
