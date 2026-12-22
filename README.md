@@ -1,82 +1,199 @@
 <div align="center">
 
-<img src="apps/web/public/app/logo.png" alt="REDLOCK Football Showdown" width="100%" />
+<img src="apps/web/public/app/redlock-mark.svg" alt="REDLOCK" width="96" />
 
 # REDLOCK
 
-### Survival Football Academy
+Game quản lý bóng đá trực tuyến: bạn lập câu lạc bộ, xếp đội hình, chọn chiến thuật,
+rồi xem trận đấu 11 đấu 11 diễn ra trực tiếp.
 
-**Awaken Your Ego. Dominate the Field.**
-
-[Play Now](https://football.b4f.site)
-
-</div>
-
-## About REDLOCK
-
-REDLOCK is an online football management game set in a high-stakes survival academy. Start with your own club, recruit the right players, build a powerful squad, and create the tactics needed to overcome every challenge on the pitch.
-
-Every match comes alive in real time through live events, scores, statistics, and decisive moments. Your choices—from player selection and positioning to your overall style of play—shape the final result.
-
-<div align="center">
-
-<img src="apps/web/public/app/background.png" alt="REDLOCK neon football stadium" width="100%" />
+[Chơi bản web](https://football.b4f.site)
 
 </div>
 
-## Your Journey
+## Trò chơi
 
-1. **Create Your Club** — Choose your starting team and enter the REDLOCK academy.
-2. **Build Your Squad** — Place each player in the position that best supports your game plan.
-3. **Develop Your Players** — Earn experience, level up, and improve individual attributes.
-4. **Master Your Tactics** — Control your formation, passing approach, shooting intent, and pressing intensity.
-5. **Conquer the Campaign** — Defeat increasingly powerful opponents, earn rewards, and unlock new challenges.
-6. **Experience Every Match** — Follow live events, key moments, and the outcome of your tactical decisions.
+Người chơi là huấn luyện viên. Tài khoản mới chọn logo, đặt tên câu lạc bộ và tên mình, nhận một
+đội khởi đầu 18 cầu thủ, rồi được trợ lý dẫn qua trận đầu tiên.
 
-## Highlights
+Trận đấu không được tính trước. Máy chủ mô phỏng từng nhịp (tick): mỗi nhịp sinh ra từ trạng thái
+của nhịp trước cộng với lệnh của huấn luyện viên, rồi gửi tới người xem qua Socket.IO. Đổi chiến
+thuật giữa trận có tác dụng từ nhịp kế tiếp.
 
-### Club Management
-
-Manage your squad, budget, ranking, and club progression from one central hub.
-
-### Player Collection
-
-Collect player cards, discover their unique attributes, and develop them to suit your vision for the team.
-
-### Your Tactics, Your Identity
-
-Choose a formation, arrange your lineup, and define how your team plays. There is no single winning formula—the strongest squad is the one that best reflects its manager's strategy.
-
-### A 50-Stage Campaign
-
-Face different clubs across 50 challenges. Win matches to earn rewards, strengthen your squad, and unlock the next stage of your journey.
-
-### Player Gacha
-
-Try your luck on featured banners, expand your collection, and discover the special player your squad has been waiting for.
-
-### Live Match Experience
-
-Follow the score, match statistics, goalscorers, and a real-time stream of events as the action unfolds.
-
-## Game Modes
-
-| Mode | Experience | Status |
+| Phần | Trạng thái | Nội dung |
 | --- | --- | --- |
-| Campaign | Defeat clubs, clear stages, and earn rewards | Available |
-| Squad Management | Arrange players and customize your tactics | Available |
-| Gacha | Recruit players and expand your collection | Available |
-| PvP | Compete directly against other managers | In development |
-| Shop | Discover additional content and items | In development |
+| Story | Chơi được | 5 chương, 50 màn. Mỗi màn là một trận có mục tiêu riêng, kèm hội thoại trước và sau trận |
+| Du đấu | Chơi được | Đá giao hữu qua 8 quốc gia, thắng hết một nước thì mở nước kế |
+| Đội hình và chiến thuật | Chơi được | Sơ đồ, vị trí từng cầu thủ, lối chơi của huấn luyện viên, chỉnh được cả trong trận |
+| Cầu thủ | Chơi được | Chỉ số, kỹ năng riêng, lối chơi cá nhân, lên cấp bằng EXP sau trận hoặc thẻ huấn luyện |
+| Gacha | Chơi được | Quay banner để chiêu mộ cầu thủ |
+| Shop | Chơi được | Mua thẻ huấn luyện bằng ngân sách đội |
+| Điểm danh 7 ngày | Chơi được | Quà mỗi ngày, ngày 1 và ngày 7 là cầu thủ đặc biệt |
+| PvP | Chưa làm | Mới có màn hình "đang cập nhật" |
+| Sân tập | Chưa mở | Máy chủ và web đã có mã, chưa có lối vào |
+| Giải đấu, vô địch | Chưa làm | |
 
-## Visual Style
+Luật chi tiết của từng phần nằm ở [logic.md](logic.md), mục 1.
 
-REDLOCK combines the atmosphere of a packed football stadium with vivid blue, purple, and orange neon lights. Dark interface panels, energetic effects, and high-contrast imagery create the feeling of a futuristic football academy where ambition, strategy, and ego collide.
+## Trong kho mã có gì
 
-## Enter the Arena
+```
+apps/
+  server/    API, engine mô phỏng trận đấu, Socket.IO (NestJS)
+  web/       bản web (React, Vite)
+  mobile/    bản di động (Expo, React Native)
+story/       nội dung và ảnh của chế độ Story, máy chủ đọc trực tiếp
+scripts/     sinh dữ liệu, sinh ảnh, khởi động Docker
+deployments/ docker-compose cho MySQL, Redis, API và web
+```
 
-Are you ready to build a squad of your own?
+Ba ứng dụng độc lập, mỗi thư mục có `package.json` riêng. Không có workspace ở gốc, nên cài và chạy
+lệnh trong từng thư mục.
 
-**Play at [football.b4f.site](https://football.b4f.site)**
+| Ứng dụng | Công nghệ chính |
+| --- | --- |
+| `apps/server` | NestJS 10, TypeORM, MySQL 8, Redis, Socket.IO (gói tin MessagePack), Swagger |
+| `apps/web` | React 19, Vite, Tailwind CSS, TanStack Query, React Router |
+| `apps/mobile` | Expo SDK 58, React Native, expo-router, TanStack Query |
 
-> Awaken Your Ego. Dominate the Field.
+Web và mobile là hai giao diện của cùng một máy chủ. Web là bản gốc về tính năng và luật chơi;
+mobile dùng lại kiểu dữ liệu, hook và lời gọi API của web, chỉ khác phần hiển thị.
+
+## Chạy trên máy
+
+Cần Node.js 22 trở lên, MySQL 8 và Redis 7. Hai dịch vụ sau có sẵn trong docker-compose.
+
+**1. Biến môi trường.** Chép `.env.example` ở gốc thành `.env` rồi sửa cho máy của bạn. Máy chủ và
+web cùng đọc tệp này; web đọc `apps/web/.env` trước nếu có.
+
+```bash
+cp .env.example .env
+```
+
+Tệp mẫu trỏ web về máy chủ chính thức. Để chạy với máy chủ trên máy mình, đặt
+`VITE_API_BASE_URL` và `VITE_SOCKET_BASE_URL` thành `http://localhost:<HOST_PORT>`.
+
+**2. MySQL và Redis.**
+
+```bash
+docker compose --env-file .env -f deployments/docker/docker-compose.yml up -d mysql redis
+```
+
+**3. Máy chủ.** Lần chạy đầu tự tạo cơ sở dữ liệu và các bảng.
+
+```bash
+cd apps/server
+npm install
+npm run dev
+```
+
+API ở `http://localhost:3001` (đổi bằng `HOST_PORT`), tài liệu Swagger ở `/api`.
+
+**4. Dữ liệu.** Chạy một lần sau khi máy chủ đã tạo bảng, và chạy lại mỗi khi kéo mã có migration mới.
+
+```bash
+cd apps/server
+npm run migration:run   # các thay đổi cấu trúc và dữ liệu (TypeORM)
+npm run migrate         # nạp quốc gia, giải đấu, câu lạc bộ, cầu thủ, kỹ năng, banner, đội BOT
+```
+
+`npm run migrate` cũng tạo một tài khoản quản trị mặc định (xem `migrateAdminUser` trong
+`apps/server/src/database/migrations/migrate.js`). Đổi mật khẩu của nó trước khi đưa lên môi trường thật.
+
+**5. Web.**
+
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+
+Vite in địa chỉ ra cửa sổ lệnh, mặc định là `http://localhost:5173`.
+
+**6. Mobile.** Đặt `EXPO_PUBLIC_API_BASE_URL` trong `apps/mobile/.env.local` trỏ về máy chủ, rồi:
+
+```bash
+cd apps/mobile
+npm install
+npx expo start
+```
+
+Chi tiết ở [apps/mobile/README.md](apps/mobile/README.md).
+
+## Lệnh thường dùng
+
+| Ở đâu | Lệnh | Việc |
+| --- | --- | --- |
+| `apps/server` | `npm run dev` | Chạy máy chủ, tự nạp lại khi sửa mã |
+| | `npm run build` rồi `npm run start:prod` | Bản chạy thật |
+| | `npm run test:match` | Các bài kiểm tra engine trận đấu |
+| | `node --test test/*.test.js` | Mọi bài kiểm tra, gồm cả Story và Du đấu |
+| | `npm run sim:batch` | Mô phỏng 200 trận rồi so với số liệu gốc |
+| | `npm run sim:baseline` | Ghi lại số liệu gốc sau một thay đổi có chủ đích |
+| `apps/web` | `npm run dev` | Chạy web ở chế độ phát triển |
+| | `npm run build` | Kiểm tra kiểu rồi đóng gói |
+| | `npm run lint` | Soát lỗi mã |
+| `apps/mobile` | `npx expo start` | Chạy ứng dụng |
+| | `npm run typecheck`, `npm run lint` | Kiểm tra kiểu, soát lỗi mã |
+| | `npm run sync-assets` | Chép lại ảnh từ `apps/web/public` sau khi web đổi ảnh |
+
+## Sửa engine trận đấu
+
+Engine nằm trong `apps/server/src/modules/match`. Mọi thay đổi đều qua hai bước kiểm tra:
+
+1. `npm run sim:batch`: cùng một hạt giống luôn cho cùng một trận, nên một thay đổi chỉ sắp xếp lại
+   mã phải cho ra đúng những trận như trước. Thay đổi về cách chơi thì xem bảng số liệu lệch bao nhiêu.
+2. `node --test test/*.test.js`.
+
+Khi thay đổi cách chơi là có chủ đích, ghi lại số liệu gốc bằng `npm run sim:baseline`.
+
+## Viết nội dung Story
+
+Chữ, hồ sơ cốt truyện và ảnh đều ở thư mục `story/`. Máy chủ đọc thẳng `story/story.md` và đọc lại
+khi tệp đổi, nên sửa truyện không cần đóng gói lại. Cách viết và cách thêm ảnh ở
+[story/README.md](story/README.md).
+
+## Tài liệu
+
+| Tệp | Nội dung |
+| --- | --- |
+| [logic.md](logic.md) | Mã đang làm gì: chế độ chơi, sân, bóng, cầu thủ, chiến thuật, kỹ năng, AI di chuyển, máy chủ, hiển thị. Có mục "Vấn đề đã biết" |
+| [plan.md](plan.md) | Kế hoạch phát triển engine theo từng giai đoạn |
+| [scenarios.md](scenarios.md) | Danh mục tình huống trên sân và quyết định mong đợi, dùng làm đề bài cho bài kiểm tra |
+| [ui.md](ui.md) | Hệ thống giao diện của bản web |
+| [issue.md](issue.md) | Ghi chú các vấn đề gặp khi chơi thử |
+| [story/README.md](story/README.md) | Cách viết chương, màn, hội thoại và thêm ảnh cho Story |
+| [apps/mobile/README.md](apps/mobile/README.md) | Cách chạy bản di động và điểm khác với web |
+| [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md) | Cấu trúc mã và quy ước thiết kế của bản di động |
+
+## Biến môi trường
+
+| Biến | Dùng ở | Ý nghĩa |
+| --- | --- | --- |
+| `HOST_PORT` | Máy chủ | Cổng API, mặc định 3001 |
+| `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD` | Máy chủ | Kết nối MySQL |
+| `REDIS_HOST`, `REDIS_PORT` | Máy chủ | Kết nối Redis |
+| `JWT_SECRET` | Máy chủ | Khoá ký phiên đăng nhập. Phải đặt giá trị riêng khi chạy thật |
+| `SOCKET_WIRE_FORMAT` | Máy chủ | Định dạng gói tin Socket.IO: `msgpack` (mặc định) hoặc `json` |
+| `MATCH_SNAPSHOT_DEBUG` | Máy chủ | `true` thì gửi cả dữ liệu gỡ lỗi của AI trong mỗi khung hình trận đấu |
+| `DB_DROP_UNMAPPED_TABLES` | Máy chủ | `true` thì khi khởi động sẽ xoá mọi bảng không còn entity. Để `false` trừ khi cố ý dọn bảng |
+| `STORY_FILE`, `STORY_ART_DIR` | Máy chủ | Đổi nơi đọc truyện và ảnh Story. Bỏ trống thì dùng thư mục `story/` |
+| `VITE_API_BASE_URL`, `VITE_SOCKET_BASE_URL`, `VITE_SOCKET_PATH` | Web | Địa chỉ API và Socket.IO |
+| `VITE_SOCKET_WIRE_FORMAT` | Web | Phải giống `SOCKET_WIRE_FORMAT` của máy chủ |
+| `EXPO_PUBLIC_API_BASE_URL` | Mobile | Địa chỉ API. Bỏ trống thì dùng máy chủ chính thức |
+| `EXPO_PUBLIC_SOCKET_WIRE_FORMAT` | Mobile | Phải giống `SOCKET_WIRE_FORMAT` của máy chủ |
+
+## Triển khai
+
+Bản chạy thật gồm bốn dịch vụ trong [deployments/docker/docker-compose.yml](deployments/docker/docker-compose.yml):
+MySQL, Redis, API (cổng 3001) và web (cổng 3000). Thư mục `story/` được gắn vào API ở chế độ chỉ
+đọc, nên sửa truyện hay ảnh không cần đóng gói lại image.
+
+```bash
+sh scripts/start-docker.sh
+```
+
+Script này khởi động MySQL, chờ nó sẵn sàng, tạo cơ sở dữ liệu nếu chưa có, rồi đóng gói và chạy cả
+bốn dịch vụ. Nó đọc `.env` ở gốc nếu có. [Jenkinsfile](Jenkinsfile) kéo nhánh `master` rồi chạy đúng script này.
+
+Bản web chính thức ở [football.b4f.site](https://football.b4f.site), API ở `apifootball.b4f.site`.
