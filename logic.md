@@ -230,7 +230,7 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 | OB4 | **Hiệu ứng mới (chỉ có ở phần mở đầu):** *Cánh tay Iron Grip*: hai cánh tay lớn mọc từ vai thủ môn, bàn tay xoè che hai cột và cả miệng khung thành, viền trắng lõi sáng, quầng đỏ; hiện ra (phóng từ người thủ môn) ngay sau nhịp tụ lực của Iron Grip, sáng nhẹ lên xuống trong lúc chờ. *Vỡ*: khi bóng của Thunder Shot đi qua vạch `GRIP_IMPACT_Y` (7,6), vết nứt chạy dọc hai cánh tay từ điểm va chạm, cánh tay vỡ tan, khoảng 24 mảnh văng ra xa điểm va chạm, chớp sáng và vòng sóng xung kích, cả sân giật nhẹ một nhịp. Vẽ bằng SVG cho sân dọc; sân ngang (≥ 981px) xoay cùng hình. `prefers-reduced-motion`: không có chuyển động, cánh tay chỉ hiện ra rồi biến mất |
 | OB5 | **Nơi sửa nội dung:** lời thoại, tên đội, tên cầu thủ, chú thích từng nhịp: `apps/web/src/onboarding/onboardingScript.ts` (cùng cú pháp với `story.md`: `[Cảnh: …]`, `**Tên:** …`, dòng khác là lời kể). Vị trí cầu thủ, đường bóng, thời lượng từng nhịp: `onboardingTimeline.ts` (đơn vị sân như engine: x 0–100 ngang, y 0–100 dọc, REDLOCK tấn công về y = 4) |
 | OB6 | **Tên CLB:** luật (web `lib/teamName.ts` và server `team/team-name.util.ts` giống nhau): sau khi bỏ khoảng trắng thừa còn 3–30 ký tự; chỉ chữ (có dấu tiếng Việt), số, khoảng trắng và `. ' - &`; có ít nhất một chữ cái. Server chuẩn hoá (NFC, gộp khoảng trắng) rồi lưu vào `teams.team_name` (VARCHAR 191, không cần migration). Tên sai luật bị từ chối (400, câu báo lỗi tiếng Việt), không tạo đội. Đường cũ `POST /api/v1/teams/club/:clubId` (chọn CLB có sẵn) vẫn chạy: body tuỳ chọn `{ name }`, không gửi thì tên đội là tên CLB |
-| OB7 | **Lập CLB 3 bước** (`/team-setup`, `TeamSetupPage`): (1) chọn **logo** trong 12 huy hiệu (`public/crests/<slug>.svg`, vẽ theo bảng màu "Đêm thẻ đỏ"; danh sách web `onboarding/crests.ts` và server `STARTER_CRESTS` phải giống nhau); (2) **tên CLB** (OB6); (3) **tên HLV** = tên người chơi: 2–24 ký tự sau khi bỏ khoảng trắng thừa, chỉ chữ (có dấu), khoảng trắng và `. ' -`, có ít nhất một chữ cái, không có số. Bên cạnh là ô xem trước (logo, tên CLB, "HLV …"). "Tạo đội" gọi `POST /api/v1/teams` với `{ logo, name, managerName }`; server kiểm tra cả ba trước khi ghi gì, lưu logo vào `teams.img_url` (`/crests/<slug>.svg`) và tên HLV vào `teams.manager_name` (VARCHAR 64, NULL được; migration `1788182400000-AddTeamManagerName`). **{hlv}** trong `story.md`, lời dẫn truyện và mọi hội thoại (cả tên người nói, ví dụ `**{hlv}:** …`) được thay bằng tên HLV; chưa có thì là "Huy". Sảnh CLB hiện "HLV <tên HLV>" (tài khoản cũ: tên đăng nhập) |
+| OB7 | **Lập CLB 3 bước** (`/team-setup`, `TeamSetupPage`): (1) chọn **logo** trong 12 huy hiệu (`public/crests/<slug>.svg`, vẽ theo bảng màu "Đêm thẻ đỏ"; danh sách web `onboarding/crests.ts` và server `STARTER_CRESTS` phải giống nhau); (2) **tên CLB** (OB6); (3) **tên HLV** = tên người chơi: 2–24 ký tự sau khi bỏ khoảng trắng thừa, chỉ chữ (có dấu), khoảng trắng và `. ' -`, có ít nhất một chữ cái, không có số. Bên cạnh là ô xem trước (logo, tên CLB, "HLV …"). "Tạo đội" gọi `POST /api/v1/teams` với `{ logo, name, managerName }`; server kiểm tra cả ba trước khi ghi gì, lưu logo vào `teams.img_url` (`/crests/<slug>.svg`) và tên HLV vào `teams.manager_name` (VARCHAR 64, NULL được; migration `1788182400000-AddTeamManagerName`). **{hlv}** trong `story.md`, lời dẫn truyện và mọi hội thoại (cả tên người nói, ví dụ `**{hlv}:** …`) được thay bằng tên HLV. **Không có tên mặc định** (từ 2026-12-22; trước đó là "Huy"). Thứ tự lấy tên: (1) tên HLV của đội (`teams.manager_name`), tức tên người chơi đặt khi lập CLB; (2) đội chưa có tên HLV (tạo trước khi có bước đặt tên, hoặc qua đường cũ chọn CLB có sẵn) thì dùng **tên tài khoản** đặt lúc đăng ký (`users.userName`), viết đúng như đã đăng ký; (3) không có cả hai thì dùng từ chung **"HLV"** (tiếng Việt) / **"Coach"** (tiếng Anh) theo ngôn ngữ của đoạn chữ, không bao giờ là một tên người tự đặt ra. Mỗi phía quyết định ở đúng một chỗ: server `resolveManagerName` (`team/team-name.util.ts`; `GameModesService.getStory` đưa thêm tên tài khoản của người gọi; truyện hiện chỉ có bản tiếng Việt nên từ chung phía server là "HLV"), app `resolveManagerName` (`lib/story.ts`, từ chung ở từ điển `modes.coachNameFallback`), màn hình đọc qua hook `useManagerName()` (`hooks/useTeam.ts`) chứ không tự lấy từ session. Đoạn "Thắng" / "Thua" server gửi kèm kết quả trận còn nguyên `{hlv}` và `{doi_nha}`, app điền. Migration `1788614400000-BackfillTeamManagerName` điền `manager_name` đang trống bằng tên tài khoản cho đội của người chơi (type USER, chủ là một tài khoản có thật; không đụng đội tự sinh và đội bot) khi tên đó đúng luật tên HLV; tên tài khoản không đúng luật (có số, có `_`) thì để NULL và hiện qua bước (2); `down` không xoá tên. Sảnh CLB hiện "HLV <tên>" theo cùng thứ tự (không có tên nào thì chỉ hiện "HLV") |
 | OB8 | **Đội khởi đầu chung:** không còn chọn CLB có sẵn, mọi đội mới nhận cùng một đội hình cân bằng 18 người: 2 GK, 4 CB, LB, RB, CDM, 3 CM, CAM, LW, RW, 3 ST (`team/starter-squad.config.ts`, sửa được). Lấy từ cầu thủ mẫu của các CLB đã seed (có `club_id`, mùa `normal` / `CURRENT`; không lấy icon / legend / cầu thủ đặc biệt). Mỗi vị trí lấy người có OVR vị trí chính (5.8) gần 66 nhất, ưu tiên trong khoảng 60–71, rồi id nhỏ hơn; mỗi cầu thủ thật chỉ một bản (6.5); thiếu người ở một vị trí thì lấy vị trí thay thế trong cấu hình (ví dụ LB ← LM, CB). Cùng một bảng `players` luôn cho cùng một đội. Dưới 11 người thì báo lỗi và không tạo đội. Kèm theo là đội hình 4-3-3 đã lưu (`STARTER_LINEUP`, cùng ô và toạ độ với bảng đội hình trên web), nên trận đầu tiên bắt đầu được ngay. Loki đến từ điểm danh ngày 1 (TU2) |
 | OB9 | **Lời dẫn truyện** (ngay sau khi tạo đội, trên sảnh CLB, trước hướng dẫn): `PROLOGUE_SCRIPT` trong `onboardingScript.ts`, chạy bằng `StoryDialogue`: văn phòng tầng mười hai, {hlv} hai mươi tám tuổi vẽ sơ đồ lên mặt sau tờ hoá đơn, câu hỏi của Khánh, "Tại sao lại không?", rồi câu lạc bộ ở thị trấn nhỏ ({doi_nha}). "Bỏ qua" chỉ bỏ lời dẫn, hướng dẫn vẫn chạy |
 | TU1 | **Ai thấy hướng dẫn:** chỉ tài khoản vừa tạo đội qua OB7 (lúc tạo đội, `localStorage` khoá `b4f-tutorial:<userId>` được ghi `{ status: 'prologue' }`). Tài khoản cũ và admin không có khoá này nên không bao giờ thấy. Tiến độ (`prologue` → `running` + mã bước → `done`) lưu sau mỗi bước, tải lại trang thì tiếp đúng bước. "Bỏ qua hướng dẫn" (hỏi lại trước khi bỏ; Esc cũng mở câu hỏi này) hoặc xem hết đều ghi `done`. Trong lúc lời dẫn / hướng dẫn chạy, bảng điểm danh 7 ngày không tự mở; xong thì sảnh trở lại như thường |
@@ -1497,6 +1497,278 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | Chỉ đạo của đối thủ sinh tự động | Đội trùm story / du đấu có chỉ đạo theo seed (PI12), ví dụ kèm ngôi sao của người chơi |
 | Chỉ đạo với cầu thủ đối phương cho cả đội | "Luôn áp sát anh ta", "ép sang chân không thuận" (25.38) |
 | Tự do vị trí (`roam`) | Cần cơ chế vùng hoạt động riêng (9.6), chưa có móc sẵn |
+
+### 7.9 Thay người (`snapshot.substitutions`, 2026-12-22)
+
+> Yêu cầu: "Thay người: engine chưa có, nên chỉ đạo đặt cho cầu thủ dự bị chưa có tác dụng." Luật đã chốt ở plan 2.2 (theo IFAB: 5 lượt thay trong tối đa 3 lần dừng trận, giờ nghỉ không tính lần dừng).
+>
+> Đặc tả viết trước khi code. Mã luật: TN (luật chung), GD (ghế dự bị), RV (ai ra, ai vào), KH (người vào kế thừa gì), NR (người ra giữ gì), HM (HLV máy), TH (khung hình và dữ liệu gửi app), LA (lệnh và API), GT (giao diện), TC (bảng tình huống), DT (đo). Engine **chưa có hiệp phụ**, nên lượt thay thứ 6 và lần dừng thứ 4 của plan 2.2 không nằm trong đợt này; khi có hiệp phụ chỉ cần đổi hai con số `subsAllowed`, `subWindowsAllowed`. Engine cũng chưa có chấn thương và bù giờ: không có luật nào ở đây dựa vào hai thứ đó.
+
+#### TN – Luật chung
+
+| Mã | Luật |
+|---|---|
+| TN1 | **Không thay người = đá đúng như cũ.** Trận không có ghế dự bị (đội mô phỏng 11 người, trận tạo trước bản này) không có trường `substitutions` và cho hash giống hệt baseline. Trận có ghế dự bị nhưng không ai thay và HLV máy tắt: mọi kết cục, vị trí, thể lực, sự kiện giống hệt từng khung; khác duy nhất là snapshot có thêm trường `substitutions` (nên hash của khung khác). Phe không được HLV máy điều khiển không bốc thêm số ngẫu nhiên nào |
+| TN2 | **Giới hạn:** mỗi đội 5 lượt thay (`subsAllowed`) trong tối đa 3 lần dừng trận (`subWindowsAllowed`). Thay ở giờ nghỉ giữa hiệp không tính lần dừng, vẫn tính lượt. Hai con số nằm ở `SUBSTITUTION_BALANCE.limits` |
+| TN3 | **Chỉ thay khi bóng chết.** Lần dừng mà engine nhận: bóng ra ngoài (trước ném biên, phát bóng, phạt góc), sau còi phạt lỗi (trước đá phạt), sau còi việt vị, sau bàn thắng (khung ăn mừng và khung đưa bóng về giữa sân), giờ nghỉ. **Không** phải lần dừng: bóng sống, thủ môn ôm bóng, khung đã xếp xong bóng chết (bóng sắp được đá), từ lúc thổi phạt đền tới khi quả phạt đền được đá, trước giao bóng đầu trận, sau còi mãn cuộc. Một hàm thuần `getSubstitutionStoppage(snapshot)` trả lời câu này cho cả hàng đợi lệnh lẫn HLV máy; có test so nó với engine trên mọi khung của nhiều trận |
+| TN4 | **Một lần dừng = một cửa.** Mọi lượt thay của một đội áp trong cùng một lần dừng chỉ tính 1 lần dừng, dù mấy người. Bàn thắng kéo dài hai khung liền nhau: thay ở cả hai khung vẫn là một lần dừng (luật máy: khung áp lệnh cách khung áp lệnh trước của chính đội đó không quá 1 khung). Hai đội cùng thay trong một lần dừng: mỗi đội tính lần dừng của riêng mình |
+| TN5 | **Giờ nghỉ:** lệnh được áp ở khung mở đầu hiệp hai, người mới ra sân cùng đội theo đội hình giao bóng. Không tính lần dừng |
+| TN6 | **Lệnh của HLV nằm chờ tới lần dừng kế tiếp.** Không tua lại, không dừng trận hộ: bóng sống bao lâu thì chờ bấy lâu. Hết lần dừng trong hiệp một: lệnh vẫn được nhận và chờ tới giờ nghỉ |
+| TN7 | **Trước khi được áp, lệnh huỷ được và thay được:** lệnh mới nhắc cùng người ra hoặc cùng người vào với một lệnh đang chờ sẽ thay lệnh đó. Đã áp thì không hoàn tác |
+| TN8 | **Đã ra là không vào lại.** Người đã vào sân có thể bị thay ra sau đó (tốn thêm một lượt) |
+| TN9 | **Xét hai lần:** lúc nhận (sai thì từ chối kèm lý do, bảng LA) và lúc áp (trận đã đổi: người ra vừa bị thẻ đỏ, hết lượt, trận kết thúc). Lệnh không còn hợp lệ lúc áp thì bị bỏ, không ghi replay log, HLV nhận `match:command_rejected` kèm lý do; các lệnh khác trong cùng lần dừng vẫn áp |
+| TN10 | **Tất định:** lệnh của người được ghi vào replay log với khung đã áp. Quyết định của HLV máy và việc đổi thủ môn khẩn cấp (RV7) nằm trong engine, dùng số ngẫu nhiên tất định (mục 19). Phát lại từ seed + đội hình + ghế dự bị + log lệnh ra đúng trận đó |
+| TN11 | **Không thêm khung, không cộng giờ, không đổi thời lượng khung bóng chết.** Sự kiện của khung áp lệnh vẫn là sự kiện bóng chết sẵn có (ném biên, đá phạt...), nên dòng sự kiện, thống kê và đồng hồ không lệch. Bù giờ cho thay người để dành tới khi engine có bù giờ |
+| TN12 | **Thứ tự trong một lần dừng:** (1) lệnh của HLV người, theo thứ tự nhận; (2) đổi thủ môn khẩn cấp RV7; (3) HLV máy. Xong cả ba mới xếp bóng chết, nên người đá và người đứng chắn được chọn trong số người trên sân sau khi thay |
+
+#### GD – Ghế dự bị
+
+| Mã | Luật |
+|---|---|
+| GD1 | Ghế dự bị của trận **chốt lúc tạo trận**, cùng lúc với đội hình xuất phát, lưu ở `matches.home_bench` / `matches.away_bench` (JSON, NULL được; migration `AddMatchBench`). Trận tạo trước bản này (NULL): không có thay người, đá như cũ |
+| GD2 | Tối đa **7 người** (`benchSize`); đội không đủ thì ít hơn. Đội đúng 11 người: ghế trống, mọi lệnh thay bị từ chối `no_bench` |
+| GD3 | **Đội của người chơi và CLB BOT có đội hình lưu:** lấy từ dự bị theo 6.5 S2 (ngoài 11 người đá chính, mỗi danh tính một người, không trùng danh tính với người đá chính; hàng chờ không được ngồi ghế). Đợt này server tự chọn 7 người: (1) thủ môn có OVR cao nhất trong số còn lại, nếu có; (2) mỗi tuyến hậu vệ, tiền vệ, tiền đạo một người có OVR cao nhất; (3) các chỗ còn lại theo OVR, hoà thì id nhỏ hơn. Giai đoạn sau HLV tự xếp 7 người (GT5) |
+| GD4 | **Đối thủ sinh tự động** (du đấu, story, campaign): sinh thêm 7 dự bị từ seed của đội bằng **dòng ngẫu nhiên riêng**, nên 11 người đá chính không đổi một chỉ số nào: 1 GK, 2 hậu vệ, 2 tiền vệ, 2 tiền đạo, sức mạnh thấp hơn đội hình chính `benchStrengthDrop` = 3 điểm. Id nằm trong khối 100 id của đội (`800_000_000 + generatedTeamId × 100 + 20..26`), không đụng các id của ngôi sao |
+| GD5 | **Đội mô phỏng** (`sim:batch`): mặc định không có ghế, baseline không đổi. Cờ `--subs` cho mỗi đội 7 dự bị và bật HLV máy cho cả hai phe |
+| GD6 | **Dự bị bị bán / xoá:** ghế lấy từ danh sách cầu thủ đang sở hữu lúc tạo trận, nên người đã bán trước đó không có mặt. Trận đã tạo thì ghế là bản chụp (như đội hình xuất phát hôm nay): bán sau đó không đổi trận; EXP cuối trận chỉ cộng cho cầu thủ còn thuộc đội |
+| GD7 | Người ngồi ghế không hao thể lực, không nhận thẻ, không tích charge |
+| GD8 | **Số áo:** `GET /matches/:id` (6.6) trả số áo cho cả người ngồi ghế, để người vào sân có số ngay |
+
+#### RV – Ai ra, ai vào
+
+| Mã | Luật |
+|---|---|
+| RV1 | **Người ra:** đang trên sân và chưa bị thẻ đỏ. Người vừa nhận thẻ đỏ ở chính pha dẫn tới lần dừng này không thay được: đội thiếu người |
+| RV2 | **Người vào:** đang ngồi ghế, chưa vào sân lần nào. Người đã bị thay ra hoặc bị đuổi: không |
+| RV3 | **Đội thiếu người** (thẻ đỏ) vẫn thay được, quân số không tăng: 1 ra, 1 vào. Ô đã bỏ trống vì thẻ đỏ không lấp lại được bằng thay người |
+| RV4 | **Ô thủ môn chỉ nhận thủ môn** chừng nào trên ghế còn thủ môn; ghế hết thủ môn thì cầu thủ khác mới được vào ô thủ môn. Thủ môn dự bị chỉ vào ô thủ môn (anh ta là bảo hiểm cho ô đó) |
+| RV5 | Ngoài RV4, người vào ô nào cũng được. Đá trái vị trí thì chỉ số bị trừ theo độ hợp vị trí như khi xếp đội hình; app cảnh báo, server không cấm |
+| RV6 | **Không đổi ô khi thay:** người vào nhận đúng ô của người ra. Đổi sơ đồ, hoán đổi ô là việc của plan 2.3 |
+| RV7 | **Thủ môn bị thẻ đỏ** (plan 1.1 mục 5). Ngay ở lần dừng đó, nếu đội còn lượt thay, còn lần dừng và còn thủ môn dự bị: thủ môn dự bị vào thẳng ô thủ môn, một cầu thủ khác rời sân nhường chỗ; tốn 1 lượt và 1 lần dừng; làm được cả khi lần dừng là phạt đền (ngoại lệ duy nhất của TN3). Đây là "việc dễ, ai cũng làm": **mọi đội đều làm tự động**, kể cả đội có người điều khiển và khi HLV máy tắt. Ai rời sân là xác suất, trọng số theo vị trí: W 1,0 · ST 0,9 · CAM 0,8 · CM 0,5 · CDM 0,25 · FB 0,12 · CB 0,04; nhân `(1 + 0,6 × độ mệt)` và × 1,3 nếu đang có thẻ vàng. Thiếu một trong ba điều kiện: như hôm nay (CB gần nhất vào gôn, DM / CM lấp chỗ CB) |
+| RV8 | RV7 không làm được vì hết lần dừng: tới giờ nghỉ, HLV (hoặc HLV máy) vẫn đưa được thủ môn dự bị vào thay người đang đứng trong gôn; đó là lệnh thường với người ra là người ở ô thủ môn |
+
+#### KH – Người vào kế thừa gì
+
+| Mã | Thứ | Lấy từ đâu |
+|---|---|---|
+| KH1 | Ô, vị trí hiển thị, vị trí nhà | Của người ra, đúng như đang dùng lúc đó (kể cả ô đã đổi vì thẻ đỏ) |
+| KH2 | Chiến thuật đội, lối chơi HLV | Của đội, bản đang có hiệu lực (gồm các lệnh `tactics` đã áp trong trận) |
+| KH3 | Chỉ số, chân thuận, skill | Của chính anh ta |
+| KH4 | Thể lực | **Đầy bình của chính anh ta** = chỉ số thể lực gốc (trần ở mục 18). Plan 2.2 ghi "thể lực 100": hiểu là đầy bình, không phải con số 100. Không có điểm cộng "vừa vào sân" nào khác |
+| KH5 | Charge skill | 0 (plan 2.2), tích lại từ đầu |
+| KH6 | Style cầu thủ | Của chính anh ta, xét lại theo ô mới (5.10 ST3) |
+| KH7 | Chỉ đạo cá nhân | Của chính anh ta trong `teams.player_instructions` (PI8: lưu theo cầu thủ). **Đây là lúc chỉ đạo đặt cho dự bị có tác dụng.** Lọc theo ô mới (PI7). Chỉ đạo của người ra **không** truyền sang người vào. Muốn khác thì gửi lệnh `instructions` sau khi anh ta đã vào sân |
+| KH8 | Mục tiêu kèm của anh ta | Đổi thành một cầu thủ cụ thể lúc vào sân theo MM1, trên đội hình đối phương lúc đó. Hai giới hạn PI10 xét lại: lệnh kèm thứ 5 của đội, người kèm thứ 3 của một mục tiêu không hoạt động |
+| KH9 | Đối thủ đang kèm người ra | Lệnh `man` của đối phương nhắm vào người ra được xét lại theo MM1 ngay ở khung đó: mục tiêu "theo vị trí" và "ngôi sao" chọn lại trên đội hình mới (thường chính là người vào, cùng ô); "đích danh" lùi về vị trí đã ghi; không tìm được ai thì lệnh không hoạt động. MM13 ("không chuyển sang người khác") chỉ còn áp cho thẻ đỏ |
+| KH10 | Nhiệm vụ bóng chết | Engine chọn người đá phạt, phạt đền, phạt góc ở từng quả theo chỉ số (mục 17); chưa có nhiệm vụ chỉ định (7.8 `duties`, giai đoạn 2), nên không có gì để kế thừa. Người vào được xét như mọi người từ quả kế tiếp, kể cả vai trò khi phòng ngự phạt góc |
+| KH11 | Thẻ | Sạch. Thẻ của người ra đi theo người ra |
+| KH12 | Số áo, tên | Của chính anh ta (6.6), có sẵn nhờ GD8 |
+| KH13 | Vị trí lúc vào | Điểm trên đường biên dọc gần ô nhất, ngang vị trí nhà của ô; từ đó chạy vào vị trí (TH3). Giờ nghỉ và sau bàn thắng: đứng theo đội hình giao bóng như mọi người |
+| KH14 | Trạng thái tức thời | Không bóng, vận tốc 0, không skill đang chạy, không trạng thái tắc bóng |
+
+#### NR – Người ra giữ gì
+
+| Mã | Thứ | Luật |
+|---|---|---|
+| NR1 | Thống kê | Bàn, kiến tạo, cứu thua, lỗi nằm trong dòng sự kiện của trận, không mất. Thống kê đội (mục 22) tính như cũ |
+| NR2 | Thẻ | Ghi trong hồ sơ rời sân `off[]`. Thẻ vàng của người đã ra không liên quan người vào |
+| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra. Phút đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận |
+| NR4 | Điểm trận | Engine **chưa có** điểm trận cho từng cầu thủ; khi có thì tính trên phút đã đá. Chưa làm ở đợt này |
+| NR5 | EXP (5.8) | Vào sân là "đã đá". EXP ra sân và thưởng kết quả tính theo phút: `tỉ lệ = clamp(phút / 45, 0, 1)`; EXP ra sân = EXP dự bị + (EXP ra sân − EXP dự bị) × tỉ lệ; thưởng thắng / hoà × tỉ lệ; thưởng bàn, kiến tạo, cứu thua giữ đủ; thưởng giữ sạch lưới chỉ cho người đá từ 45 phút. Người đá trọn trận nhận đúng như cũ. Lý do: không để 5 dự bị vào sân phút 89 lấy đủ EXP |
+| NR6 | Mục tiêu story theo tên người ghi bàn | Đọc tên cả ở những người đã rời sân |
+| NR7 | Rời sân | Rời mô phỏng ngay ở khung áp lệnh, như cầu thủ bị đuổi: không AI, không tranh chấp, không tính việt vị. Đoạn đi ra đường biên là hoạt cảnh của app (TH4) |
+
+#### HM – HLV máy
+
+Mọi con số nằm ở `SUBSTITUTION_BALANCE.ai`; đây là giá trị khởi điểm, cân lại khi đo (DT).
+
+| Mã | Luật |
+|---|---|
+| HM1 | **Điều khiển phe nào:** phe không có người điều khiển (đối thủ sinh tự động, CLB BOT), và phe có người điều khiển đã bật "Trợ lý thay người" (LA5). Mỗi phe mang cờ `auto` trong snapshot. Công tắc tổng `SUBSTITUTION_BALANCE.ai.enabled`: tắt thì không phe máy nào được bật `auto` lúc giao bóng. RV7 không phụ thuộc công tắc này |
+| HM2 | **Xét ở mỗi lần dừng** mà phe đó còn lượt thay và còn lần dừng (hoặc là giờ nghỉ). **Không có ngưỡng:** mỗi cầu thủ trên sân có một xác suất bị thay ở lần dừng này. Luật "thể lực dưới 35 % sau phút 60" của plan 2.2 được viết lại thành HM3–HM5 |
+| HM3 | **Nhu cầu thay** của cầu thủ: `nhu cầu = 1,0 × M^1,6 × T × (1 + 0,5 × V × U) + 0,45 × C`. **M** độ mệt = `1 − (thể lực − sàn) / (trần − sàn)` (sàn, trần ở mục 18). **T** thời điểm = `0,15 + 0,85 × smoothStep(40, 72, phút)`: phút 20 vẫn có thể thay nhưng hiếm. **C** nguy cơ thẻ = 0 nếu không có thẻ vàng; có thì `(0,35 + 0,65 × độ hăng) × smoothStep(25, 70, phút)`, × 1,25 cho CB, FB, CDM. **V × U** thế trận: U = `smoothStep(50, 80, phút)` khi tỉ số không hoà; V = 1 cho ST, W, CAM khi đang thua (cần chân mới ở tuyến trên), 1 cho CB, FB, CDM khi đang dẫn (giữ tỉ số), 0,4 cho CM ở cả hai, còn lại 0 |
+| HM4 | **Người thay thế:** trong số dự bị được phép vào ô đó (RV4), bốc theo trọng số `độ hợp ô² × (OVR / 100)³`: người hợp nhất dễ được chọn nhất, không chắc chắn. **Lợi ích** = `clamp(0,25 + 0,75 × (OVR vào × độ hợp vào) / (OVR ra × độ hợp ra), 0,3, 1,25)`: dự bị kém hơn nhiều thì xác suất thay nhỏ đi nhưng không về 0 |
+| HM5 | **Xác suất thay ở một lần dừng** = `clamp(0,11 × nhu cầu × lợi ích × cửa, 0, 0,85)`. **cửa** = 2,5 ở giờ nghỉ (không tốn lần dừng); 0,6 khi chỉ còn 1 lần dừng mà phút < 75 (giữ cửa cuối); còn lại 1 |
+| HM6 | **Thay đôi, thay ba:** khi lần dừng này đã có ít nhất một người được thay, những người còn lại được xét thêm một lượt với xác suất × 2,5 (cửa đã mở, thay thêm không tốn lần dừng). Không quá số lượt còn lại |
+| HM7 | **Thủ môn:** nhu cầu × 0,05 và phải có thủ môn dự bị; gần như không bao giờ thay thủ môn vì mệt |
+| HM8 | **Người vừa vào sân** có độ mệt gần 0 nên xác suất gần 0; không có luật cấm riêng |
+| HM9 | **Số ngẫu nhiên:** `createDeterministicSkillRandom(tick + 613, id cầu thủ)` cho từng cầu thủ, thêm dòng riêng cho việc bốc người thay thế. Phe có `auto` tắt không bốc số nào (TN1) |
+
+#### TH – Khung hình và dữ liệu gửi app
+
+```ts
+type MatchSubstitutions = { home: MatchSubstitutionSide; away: MatchSubstitutionSide };
+type MatchSubstitutionSide = {
+  auto: boolean;                 // HLV máy / trợ lý đang điều khiển việc thay người
+  subsUsed: number;
+  subsAllowed: number;           // 5
+  subWindowsUsed: number;
+  subWindowsAllowed: number;     // 3
+  lastWindowFrameId: number | null;
+  bench: MatchBenchPlayer[];     // người còn ngồi ghế
+  off: MatchDepartedPlayer[];    // người đã bị thay ra
+  made: MatchSubstitutionRecord[];
+};
+type MatchSubstitutionRecord = {
+  frameId: number; minute: number; second: number;
+  offId: number; onId: number; role: string;
+  window: number | null;         // lần dừng thứ mấy; null = giờ nghỉ
+  by: "coach" | "assistant" | "ai" | "keeper";
+  exit: { fromX: number; fromY: number; toX: number; toY: number };
+  entry: { x: number; y: number };
+};
+```
+
+| Mã | Luật |
+|---|---|
+| TH1 | Snapshot mang `substitutions` khi trận có ghế dự bị (TN1). Trạng thái đi theo snapshot từ khung này sang khung sau như đội hình, nên server khởi động lại giữa trận không mất |
+| TH2 | **Khung áp lệnh** thêm một bản ghi vào `made[]` có `frameId` của chính khung đó. Không có giá trị `EMatchEvent` mới (TN11) |
+| TH3 | **Người vào không dịch chuyển tức thời:** ở khung áp lệnh anh ta đứng ở `entry` (trên đường biên, vận tốc 0), rồi chạy về vị trí theo luật di chuyển thường; engine lấy vị trí ban đầu từ `entry`, không từ vị trí nhà. Ngoại lệ có sẵn: giờ nghỉ và giao bóng sau bàn thắng xếp lại cả hai đội |
+| TH4 | **Người ra:** app vẽ anh ta đi từ `exit.from` tới `exit.to` (điểm trên đường biên dọc gần nhất) trong khoảng 2,5 giây rồi mờ dần. Server không mô phỏng đoạn này (NR7) |
+| TH5 | **Socket `match:substitution`**, phát vào phòng trận trước snapshot của khung đó, mỗi lượt thay một tin, cho cả lệnh của người, HLV máy và RV7: `{ matchId, frameId, minute, clockLabel, side, by, window, off: { id, name }, on: { id, name }, subsUsed, subsAllowed, subWindowsUsed, subWindowsAllowed }` |
+| TH6 | **Gửi cho client** (`toClientMatchSnapshot`): giữ `auto`, bốn con số, `made`, `off` (id, tên, ô, thẻ, giây vào / ra) và `bench` rút gọn: `userPlayerId`, `playerId`, tên, `slug`, vị trí, các vị trí đá được, OVR, thể lực. **Bỏ:** chỉ số chi tiết, hồ sơ AI, skill, chỉ đạo đã lưu của người ngồi ghế. Hai đội thấy ghế của nhau, như bảng đội hình trước trận |
+| TH7 | `GET /api/v1/matches/:id` thêm `substitutions` (như TH6) và `pendingSubstitutions` của đội mình: `[{ commandId, offUserPlayerId, onUserPlayerId }]` |
+| TH8 | Tua lại: `made` nằm trong mọi snapshot về sau, nên khung nào cũng biết ai đã ra, ai đã vào |
+
+#### LA – Lệnh và API
+
+```ts
+type SubstitutionCommandPayload =
+  | { offUserPlayerId: number; onUserPlayerId: number }   // một cặp ra / vào
+  | { assistant: boolean };                              // bật / tắt trợ lý (LA5)
+```
+
+| Endpoint | Việc |
+|---|---|
+| `POST /api/v1/matches/:matchId/commands` | `{ type: "substitution", payload }`; socket `match:command` cũng nhận |
+| `POST /api/v1/matches/:matchId/substitutions` | Alias cho một cặp: body `{ offUserPlayerId, onUserPlayerId }` |
+| `DELETE /api/v1/matches/:matchId/commands/:commandId` | Huỷ một lệnh thay người đang chờ của đội mình. Đã áp hoặc không có: `command_not_found` |
+| `GET /api/v1/matches/:id` | TH7 |
+
+| Mã | Luật |
+|---|---|
+| LA1 | **Thời điểm áp:** `MATCH_COMMAND_TIMING.substitution = { applyAt: "dead_ball" }` (loại lệnh đầu tiên dùng chế độ này). Lệnh đến hạn khi `getSubstitutionStoppage` trả về một lần dừng **và** đội còn lần dừng, hoặc đó là giờ nghỉ, hoặc đội vừa áp lệnh ở khung liền trước (TN4) |
+| LA2 | **Giới hạn tần suất:** không dùng luật "1 lệnh mỗi 5 khung" (một lần dừng cần gửi được vài cặp liền nhau). Thay bằng: số lệnh đang chờ + số lượt đã dùng không quá 5; mỗi đội tối đa 20 lệnh `substitution` được nhận trong một trận, tính cả lệnh bị thay và bị huỷ (`rate_limited`) |
+| LA3 | **Thay lệnh đang chờ** (TN7): `match:command_accepted` kèm `replacedCommandIds`. **Huỷ:** `match:command_cancelled` `{ commandId }` |
+| LA4 | **Replay:** chỉ lệnh đã áp vào replay log, kèm `frameId`. Replay log có thêm `substitutions` lúc giao bóng (ghế hai đội, cờ `auto`). `replayMatch` phát lại ra cùng hash (TN10) |
+| LA5 | **Trợ lý thay người:** `{ assistant: true }` giao việc thay người của đội mình cho HLV máy từ lần dừng kế tiếp; `false` lấy lại. Mặc định tắt. Lệnh của HLV vẫn được nhận khi trợ lý bật và áp trước (TN12) |
+| LA6 | **Cùng lần dừng với `tactics` / `instructions`:** các lệnh áp theo thứ tự nhận, như hôm nay. `tactics` áp cho những người đang trên sân; người vào sau nhận chiến thuật đang có hiệu lực (KH2). `instructions` chỉ dành cho người đang trên sân: nhắc người còn ngồi ghế thì bị từ chối như hôm nay; chỉ đạo cho dự bị đặt ở trang Đội hình (theo anh ta vào sân, KH7) hoặc gửi sau khi anh ta đã vào. `instructions` nhắc người đã bị thay ra trước khi lệnh được áp: không có tác dụng |
+| LA7 | Lệnh bị bỏ lúc áp (TN9) báo qua `match:command_rejected` với `commandId` của lệnh đó; lệnh đã áp báo `match:command_applied` như các loại lệnh khác, cộng `match:substitution` (TH5) |
+
+Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_progress`, `not_your_match`, `unsupported_type`, `invalid_payload`, `rate_limited`); thông báo bằng tiếng Việt:
+
+| Lý do | Khi nào |
+|---|---|
+| `no_bench` | Trận không có ghế dự bị (GD1, GD2) |
+| `player_not_on_pitch` | Người ra không ở trên sân (đã bị thay, không thuộc đội) |
+| `player_sent_off` | Người ra đã nhận thẻ đỏ (RV1) |
+| `player_not_on_bench` | Người vào không ngồi ghế: đã vào sân, đã bị thay ra, không thuộc ghế của trận (RV2) |
+| `no_substitutions_left` | Đã dùng + đang chờ = 5 (TN2) |
+| `no_windows_left` | Hết 3 lần dừng và giờ nghỉ đã qua (TN6) |
+| `keeper_required` | Ô thủ môn cần thủ môn khi ghế còn thủ môn (RV4) |
+| `keeper_only_in_goal` | Thủ môn dự bị vào ô không phải thủ môn (RV4) |
+| `command_not_found` | Huỷ lệnh không còn chờ |
+| `match_ended` | Lệnh còn chờ khi trận kết thúc (chỉ báo lúc áp) |
+
+#### GT – Giao diện (mobile; đợt này chỉ là yêu cầu, làm ở bước 44.9)
+
+| Mã | Màn | Hiển thị |
+|---|---|---|
+| GT1 | Trong trận, ngăn "Điều chỉnh trong trận" | Thẻ "Thay người": đầu thẻ ghi "Lượt 2/5 · Lần dừng 1/3"; danh sách người trên sân (thể lực hiện tại, thẻ, số áo) và ghế dự bị (thể lực, vị trí, OVR). Chọn một người trên sân thì mỗi dự bị hiện độ hợp với ô đó, cùng màu với trang Đội hình |
+| GT2 | Xếp lệnh | Chạm người trên sân → chạm người dự bị → "Thay ở lần bóng chết tới". Xếp được nhiều cặp; app ghi rõ các cặp áp trong cùng một lần dừng chỉ tính 1 lần dừng |
+| GT3 | Trạng thái của lệnh | "Đang chờ bóng chết" kèm nút Huỷ → "Đã vào sân phút 63" hoặc "Không thực hiện: <lý do>". Nguồn: `match:command_accepted`, `match:command_applied`, `match:command_rejected`, `match:command_cancelled`, và `pendingSubstitutions` khi mở lại app |
+| GT4 | Trên sân | Bảng thông báo thay người của cả hai đội (từ `match:substitution`); người ra đi ra đường biên (TH4), người vào chạy từ biên vào; mũi tên xanh / đỏ cạnh tên trong danh sách cầu thủ |
+| GT5 | Trang Đội hình (giai đoạn sau) | 7 ô dự bị do HLV xếp; khi có thì GD3 dùng lựa chọn của HLV. Chỉ đạo cá nhân cho dự bị (đã lưu được từ 7.8) ghi chú "Có tác dụng khi vào sân" |
+| GT6 | Công tắc "Trợ lý tự thay người" | Gửi LA5; hiện rõ trạng thái đang bật |
+| GT7 | Hết lượt / hết lần dừng | Nút mờ kèm lý do. Hết lần dừng trong hiệp một: "Sẽ thay ở giờ nghỉ" |
+| GT8 | Cảnh báo trước khi xếp lệnh | Đá trái vị trí (RV5); ô thủ môn (RV4); người ra đang có thẻ vàng thì ghi chú để HLV biết |
+| GT9 | Cuối trận | Danh sách thay người kèm phút; EXP ghi rõ phần tính theo phút (NR5) |
+
+#### TC – Bảng tình huống
+
+| # | Tình huống | Kết cục | Luật |
+|---|---|---|---|
+| 1 | Lệnh gửi khi bóng đang sống | Nằm chờ; áp ở lần dừng kế tiếp | TN6 |
+| 2 | Lệnh gửi đúng lúc bóng chết (khung mới nhất là một lần dừng) | Áp ngay ở khung kế tiếp | TN3 |
+| 3 | Hai, ba lệnh đến hạn trong cùng một lần dừng | Tốn 2, 3 lượt và 1 lần dừng | TN4 |
+| 4 | Sau bàn thắng: một lệnh áp ở khung ăn mừng, lệnh gửi muộn áp ở khung đưa bóng về giữa sân | Vẫn 1 lần dừng | TN4 |
+| 5 | Hai đội cùng thay trong một lần dừng | Mỗi đội tốn lần dừng của mình | TN4 |
+| 6 | Lệnh gửi trong hiệp một khi đội đã hết 3 lần dừng | Được nhận, áp ở giờ nghỉ | TN6 |
+| 7 | Lệnh gửi trong hiệp hai khi đội đã hết 3 lần dừng | Từ chối `no_windows_left` | LA |
+| 8 | Lệnh thứ 6 (đã dùng + đang chờ = 5) | Từ chối `no_substitutions_left` | TN2 |
+| 9 | Lệnh đang chờ khi còi hết hiệp một, hoặc gửi trong giờ nghỉ | Áp ở khung mở đầu hiệp hai, không tính lần dừng | TN5 |
+| 10 | Lệnh đang chờ khi còi mãn cuộc | Bị bỏ, báo `match_ended`, không ghi log | TN9 |
+| 11 | Trọng tài thổi phạt đền khi lệnh đang chờ | Chờ qua quả phạt đền; áp ở lần dừng sau đó (ví dụ khung ăn mừng nếu thành bàn) | TN3 |
+| 12 | Người ra nhận thẻ đỏ trước khi lệnh được áp | Lệnh bị bỏ `player_sent_off`; người dự bị vẫn dùng được cho lệnh khác; đội thiếu người | RV1, TN9 |
+| 13 | Người ra nhận thẻ vàng trước khi lệnh được áp | Vẫn thay; thẻ đi theo người ra | NR2 |
+| 14 | Thủ môn bị thẻ đỏ, đội còn lượt, còn lần dừng, còn thủ môn dự bị | Thủ môn dự bị vào gôn, một cầu thủ khác rời sân theo xác suất | RV7 |
+| 15 | Như 14 nhưng lỗi trong vòng cấm | Đổi thủ môn trước quả phạt đền | RV7 |
+| 16 | Thủ môn bị thẻ đỏ, thiếu một điều kiện | CB gần nhất vào gôn như hôm nay; tới giờ nghỉ có thể thay thủ môn dự bị vào ô đó | RV7, RV8 |
+| 17 | Lệnh "thủ môn ra, thủ môn dự bị vào" đang chờ thì thủ môn bị thẻ đỏ | Lệnh bị bỏ (12); RV7 tự đưa thủ môn dự bị vào | TN12 |
+| 18 | Đưa cầu thủ thường vào ô thủ môn khi ghế còn thủ môn | Từ chối `keeper_required` | RV4 |
+| 19 | Ghế hết thủ môn, thay thủ môn bằng cầu thủ thường | Được; anh ta đá ô thủ môn với chỉ số của mình | RV4 |
+| 20 | Thủ môn dự bị vào ô ngoài khung thành | Từ chối `keeper_only_in_goal` | RV4 |
+| 21 | Người vào đã vào sân, hoặc đã bị thay ra | Từ chối `player_not_on_bench` | RV2, TN8 |
+| 22 | Người ra đã rời sân vì lệnh khác, HLV máy hoặc RV7 trước khi lệnh được áp | Lệnh bị bỏ `player_not_on_pitch` | TN9 |
+| 23 | Lệnh mới có cùng người ra với lệnh đang chờ | Thay lệnh cũ | TN7 |
+| 24 | Lệnh mới có cùng người vào với lệnh đang chờ | Thay lệnh cũ | TN7 |
+| 25 | Huỷ lệnh đang chờ | Gỡ khỏi hàng đợi; lượt đang chờ được trả lại | LA3 |
+| 26 | Huỷ lệnh đã áp | `command_not_found`; không hoàn tác | TN7 |
+| 27 | Đội 10 người thay người | Vẫn 10 người | RV3 |
+| 28 | Người vào sân rồi bị thay ra | Được, tốn thêm lượt; anh ta không vào lại | TN8 |
+| 29 | Người vào sân nhận thẻ đỏ | Đội thiếu người như mọi thẻ đỏ; lượt đã dùng không trả lại | – |
+| 30 | Trận không có ghế (đội 11 người, trận cũ) | Từ chối `no_bench` | GD2 |
+| 31 | Dự bị bị bán giữa lúc lưu đội hình và lúc tạo trận | Không có trên ghế; ghế lấy người kế tiếp | GD6 |
+| 32 | Dự bị bị bán khi trận đang đá | Vẫn dùng được trong trận; không nhận EXP | GD6 |
+| 33 | HLV mất kết nối | Lệnh đã nhận vẫn áp; không ai thay hộ, trừ khi trợ lý đã bật; RV7 vẫn chạy | HM1 |
+| 34 | Server khởi động lại giữa trận | Trạng thái thay người nằm trong snapshot; lệnh đang chờ nằm trong runtime như mọi lệnh HLV | TH1 |
+| 35 | `tactics` và `substitution` trong cùng lần dừng | Người vào nhận chiến thuật mới | LA6, KH2 |
+| 36 | `instructions` cho người còn ngồi ghế | Từ chối như hôm nay; đặt ở trang Đội hình hoặc gửi sau khi vào sân | LA6 |
+| 37 | Người vào có chỉ đạo đã lưu không hợp ô mới | Chỉ đạo đó không có tác dụng ở trận này | KH7, PI7 |
+| 38 | Người vào có lệnh kèm 1 đối 1 đã lưu | Mục tiêu được chọn lúc vào sân; vượt giới hạn thì không hoạt động | KH8 |
+| 39 | Đối thủ đang kèm 1 đối 1 người bị thay ra | Mục tiêu chọn lại, thường là người vào | KH9 |
+| 40 | Người ra là người lẽ ra đá quả bóng chết này | Thay trước, chọn người đá sau | TN12 |
+| 41 | Ghi bàn rồi bị thay ra | Bàn vẫn tính; mục tiêu story theo tên vẫn đọc được | NR1, NR6 |
+| 42 | Phát lại trận có thay người | Cùng hash từng khung | TN10 |
+| 43 | HLV máy: cầu thủ rất mệt ở phút 70 | Xác suất cao ở mỗi lần dừng, không chắc chắn | HM3–HM5 |
+| 44 | HLV máy: cầu thủ còn sung sức ở phút 20 | Xác suất rất nhỏ, công thức không cấm | HM3 |
+| 45 | HLV máy: ghế chỉ còn người kém hoặc trái vị trí | Lợi ích thấp nên ít thay; không ai được phép vào ô thì không thay | HM4 |
+| 46 | Trợ lý bật và HLV gửi lệnh trong cùng lần dừng | Lệnh của HLV áp trước; trợ lý xét trên số lượt còn lại | TN12, LA5 |
+| 47 | Gửi lệnh cho đội đối thủ | Từ chối `not_your_match` như hôm nay | – |
+| 48 | Trận kết thúc | `matches.home_lineup` lưu những người có mặt cuối trận như hôm nay; `latest_snapshot.substitutions` giữ người đã ra và phút; EXP theo NR5 | NR3, NR5 |
+| 49 | Chấn thương | Engine chưa có chấn thương: không có tình huống | – |
+| 50 | Hiệp phụ, luân lưu | Engine chưa có: không có tình huống | – |
+
+#### DT – Đo và mục tiêu
+
+| Mã | Việc |
+|---|---|
+| DT1 | `npm run sim:batch` mặc định (không ghế): **hash mọi trận giống hệt baseline** (TN1) |
+| DT2 | Trung tính khi có ghế: cùng seed, một nhánh có ghế + HLV máy tắt, một nhánh không ghế: từng khung giống nhau sau khi bỏ trường `substitutions` |
+| DT3 | Phát lại: mọi trận có thay người (lệnh của người và HLV máy) phát lại ra cùng hash |
+| DT4 | `npm run sim:batch -- --subs`, 200 trận, so với nhánh không thay cùng seed, theo bảng dưới |
+
+| Chỉ số | Mục tiêu |
+|---|---|
+| Lượt thay mỗi phe máy mỗi trận | 3,0–4,5 (bóng đá thật với luật 5 lượt: khoảng 4) |
+| Lần dừng dùng mỗi phe | 1,8–3,0; không trận nào quá 3; không trận nào quá 5 lượt |
+| Thời điểm thay | ≥ 65 % số lượt trong phút 55–85; ≤ 8 % trước giờ nghỉ; 5–20 % ở giờ nghỉ |
+| Thể lực trung bình của 10 cầu thủ ngoài thủ môn, phút 75–90 | Cao hơn nhánh không thay ≥ 4 điểm |
+| Bàn thắng mỗi trận | Trong 2,2–3,2; tỉ lệ bàn sau phút 75 không tăng quá 3 điểm phần trăm |
+| Sút, chuyền, lỗi, việt vị mỗi trận | Lệch không quá 5 % so với nhánh không thay |
+| RV7 | Mọi trận thủ môn bị đuổi mà đủ ba điều kiện đều có thủ môn dự bị vào ở chính lần dừng đó |
+
+#### Để sau (đã liệt kê, chưa làm ở đợt này)
+
+| Việc | Ghi chú |
+|---|---|
+| Ghế do HLV tự xếp | 7 ô dự bị ở trang Đội hình (GT5); đợt này server tự chọn (GD3) |
+| Hiệp phụ | Lượt thứ 6, lần dừng thứ 4 (plan 2.2), khi engine có hiệp phụ |
+| Bù giờ, thời lượng thay người | Khi engine có bù giờ (TN11) |
+| Điểm trận từng cầu thủ, bảng `match_player_stats` | NR4 |
+| Đổi ô, đổi sơ đồ khi thay | Plan 2.3 |
+| Người ra đi bộ ra biên trong mô phỏng | Đợt này là hoạt cảnh của app (TH4) |
+| Chấn thương buộc thay người | Chưa có chấn thương trong engine |
 
 ---
 

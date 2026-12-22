@@ -25,7 +25,7 @@ Cột "Tên cũ" liệt kê mọi cách gọi đã dùng trước khi đổi. Ch
 
 | Tên cũ | Tên mới (đầy đủ) | Bản tiếng Việt gọi | Bản tiếng Anh gọi | Vai | Ghi chú |
 |---|---|---|---|---|---|
-| {hlv} (mặc định "Huy") | không đổi | **{hlv}**; người khác gọi "thầy {hlv}", "cậu", "ông"; lời kể gọi "anh" | {hlv}; "Coach {hlv}"; lời kể: "he" | Nhân vật chính | Tên do người chơi đặt. Tên mặc định "Huy" chưa đổi, xem mục 11 |
+| {hlv} (trước 2026-12-22 mặc định "Huy") | không đổi | **{hlv}**; người khác gọi "thầy {hlv}", "cậu", "ông"; lời kể gọi "anh" | {hlv}; "Coach {hlv}"; lời kể: "he" | Nhân vật chính | Tên do người chơi đặt. Không còn tên mặc định: đội chưa có tên HLV thì dùng tên tài khoản, xem mục 11 |
 | Mai Thu Hà · Thu Hà · Hà · Trợ lý Thu Hà | **Hannah May** | **Hannah**; phần hướng dẫn: "Trợ lý Hannah" | Hannah; phần hướng dẫn: "Assistant Hannah" | Phân tích số liệu, sau là trợ lý | Hà → Hannah, Mai → May. Ảnh: `thu-ha` |
 | Ông Trịnh Văn Đạt · ông Đạt · chú Đạt | **Trevor Dalton** | **Ông Dalton**; {hlv} gọi "chú" | Mr. Dalton | Chủ tịch CLB | Đạt → Dalton, Trịnh → Trevor. Luôn gọi bằng họ. Ảnh: `ong-dat` |
 | Bà Liên | **Lillian Dalton** | bà Lillian | Mrs. Dalton | Vợ ông Dalton | Chỉ có trong `bible.md` |
@@ -318,7 +318,7 @@ Những từ dưới đây là từ chung hoặc chữ trên đồ vật, không
 
 | Chỗ | Hiện trạng | Vì sao, và nếu muốn đổi thì sửa ở đâu |
 |---|---|---|
-| Tên HLV mặc định "Huy" | Giữ nguyên | Đây là giá trị dự phòng khi đội chưa có tên HLV, có kiểm thử và dữ liệu đang dùng. Muốn đổi (ví dụ "Hugh"): `DEFAULT_MANAGER_NAME` trong `apps/server/src/modules/campain/story.parser.ts` và `apps/mobile/src/lib/story.ts`, cùng các kiểm thử nhắc "Huy" |
+| Tên HLV mặc định "Huy" | Đã bỏ (2026-12-22) | Không còn tên mặc định nào. `{hlv}` lấy theo thứ tự: tên HLV người chơi đặt khi lập CLB → tên tài khoản (đội tạo trước khi có bước đặt tên HLV) → từ chung "HLV" ở bản Việt, "Coach" ở bản Anh. Luật: logic.md 1.9 OB7. Muốn đổi thứ tự hay từ chung: `resolveManagerName` trong `apps/server/src/modules/team/team-name.util.ts` và `apps/mobile/src/lib/story.ts` (từ chung của app ở từ điển `modes.coachNameFallback`), cùng các kiểm thử OB7 trong `apps/server/test/team-name.test.js`. Người viết và người dịch không viết một tên riêng nào thay cho `{hlv}` |
 | Nhãn 12 huy hiệu (Thẻ đỏ, Sư tử thép, Chim ưng đêm, Vương miện, Tia sét, Sóng sông, Ngôi sao đỏ, Đèn sân, Chìa khoá đôi, Đỉnh núi, Bò tót, Phượng lửa) | Giữ tiếng Việt | Là lời mô tả hình vẽ (từ chung), thuộc phần dịch giao diện. Tiếng Anh: Red Card, Iron Lion, Night Hawk, Crown Shield, Thunder Bolt, River Waves, Red Star, Stadium Light, Twin Keys, Mountain Peak, Black Bull, Phoenix Flame (khớp với slug) |
 | Ví dụ gợi ý khi đặt tên CLB và tên HLV ("Sao Đỏ Hà Nội", "Lê Quang Huy") | Giữ tiếng Việt | Là ví dụ cho tên do người chơi tự đặt, thuộc phần dịch giao diện |
 | Cầu thủ sinh tự động của các đội trong truyện có `quoc_gia: vietnam` | Tên kiểu Việt không dấu (Nguyen Minh Khoa) | Theo EN8, tên sinh tự động đi theo nước. Vì vậy đội "Red Hill Cement" có ngôi sao tên Anh nhưng các cầu thủ còn lại tên Việt không dấu. Muốn khớp hẳn thì cần một bộ tên riêng cho đội trong truyện |

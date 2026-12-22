@@ -11,6 +11,11 @@ import {
   getKeeperStyleRushOut,
   getPlayerStyleStaminaScale,
 } from "./match-player-style.util";
+import {
+  getCarriedInstructionFields,
+  getInstructionShapeTarget,
+  getPlayerInstructionStaminaScale,
+} from "./match-player-instruction.util";
 import { EMatchEvent } from "./enums";
 import { TrajectoryPoint } from "./match-skills.util";
 import {
@@ -679,6 +684,13 @@ export function projectPlayers(input: {
           ball: input.ball,
         });
       }
+      // logic.md 7.8 IT "đội hình": the coach's instructions move him too (none
+      // without any); a push up the pitch is read against the offside line.
+      if (player.instructions) {
+        const instructed = getInstructionShapeTarget(player, target, input.ball);
+        target = instructed.target;
+        checksOnside = checksOnside || instructed.pushedUp;
+      }
     }
     // logic.md 5.10 PB6 11.3: the keeper's style moves his spot off the line
     // while his team has the ball (none without a style).
@@ -884,7 +896,15 @@ export function projectPlayers(input: {
       intensity: movementIntensity,
       elapsedSeconds: movementDeltaSeconds,
       // logic.md 5.10 PB2: Box-to-Box (and Hole Player, Dummy Runner) burn more.
-      fatigueLoad: flow.fatigueLoad * getPlayerStyleStaminaScale(getActiveStyleOf(player)),
+      // logic.md 7.8 IT "thể lực": the coach's instructions cost or save stamina
+      // in the phase they work in (× 1 without any, and at a dead ball).
+      fatigueLoad:
+        flow.fatigueLoad *
+        getPlayerStyleStaminaScale(getActiveStyleOf(player)) *
+        getPlayerInstructionStaminaScale(player, {
+          liveBall: input.matchStep === "play" && !input.restartRun,
+          outOfPossession: !onAttack,
+        }),
     });
 
     const movement = createPlayerMotion({
@@ -911,6 +931,8 @@ export function projectPlayers(input: {
       ...(player.playStyle
         ? { playStyle: player.playStyle, playStyleStrength: player.playStyleStrength }
         : {}),
+      // logic.md 7.8 IA: the coach's instructions too (no key without any).
+      ...getCarriedInstructionFields(player),
       teamTactics: player.teamTactics,
       defensiveTactics: player.defensiveTactics,
       skills: player.raw.skills,

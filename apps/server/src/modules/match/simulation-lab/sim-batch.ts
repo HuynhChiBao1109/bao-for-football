@@ -1,6 +1,13 @@
 import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../../team/team-tactics";
 import { computeMatchMetrics, SimMatchMetrics } from "./sim-metrics";
 import { computeStyleSideMetrics, type SimStyleSideMetrics } from "./sim-style-metrics";
+import {
+  buildPlanInstructions,
+  computeInstructionMetrics,
+  type SimInstructionMetrics,
+  type SimInstructionPlan,
+} from "./sim-instruction-metrics";
+import { prepareMatchKickoffLineups } from "../match-simulation.util";
 import { createSimRandom, createSimTactics, createSimTeam, SIM_FORMATIONS } from "./sim-roster";
 import { createSimReplay, replayMatch } from "./sim-runner";
 
@@ -32,6 +39,16 @@ export type SimBatchConfig = {
    * (ST4). Left out: no player style, the batch is unchanged.
    */
   playerStyles?: boolean;
+  /**
+   * logic.md 7.8 IM2: instructions by position for the home side (the
+   * `--instructions` file). Left out: no instruction, the batch is unchanged.
+   */
+  instructions?: SimInstructionPlan;
+  /**
+   * The control arm of an instruction A/B: the players the plan picks are
+   * measured, nobody gets an instruction (the matches are the plain batch's).
+   */
+  instructionsControl?: boolean;
 };
 
 export type SimMatchupSummary = {
@@ -54,6 +71,8 @@ export type SimMatchRecord = {
   metrics: SimMatchMetrics;
   /** Only when the batch plays styles (logic.md 7.7 PS11). */
   styleMetrics?: Record<"home" | "away", SimStyleSideMetrics>;
+  /** Only with an instruction plan (logic.md 7.8 IM2): the home players it picks. */
+  instructionMetrics?: SimInstructionMetrics;
 };
 
 /** The styles of matchup `index`, or null for a batch without styles. */
@@ -138,7 +157,17 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     tacticsVariety: variety,
     ...(styles ? { homeStyle: styles.home, awayStyle: styles.away } : {}),
   };
-  return { home, away, simulationSeed, summary };
+  // logic.md 7.8 IM2: the plan's instructions for the home XI, by lineup role.
+  let trackedIds: number[] | null = null;
+  if (config.instructions) {
+    const planned = buildPlanInstructions(
+      config.instructions,
+      prepareMatchKickoffLineups(home, away).homeLineup,
+    );
+    trackedIds = Object.keys(planned).map(Number);
+    if (!config.instructionsControl) home.playerInstructions = planned;
+  }
+  return { home, away, simulationSeed, summary, trackedIds };
 }
 
 export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRecord {
@@ -156,5 +185,10 @@ export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRe
     finalFrameHash: result.frameHashes.at(-1) ?? "",
     metrics: computeMatchMetrics(result.timeline),
     ...(getBatchStyles(config, index) ? { styleMetrics: computeStyleSideMetrics(result.timeline) } : {}),
+    ...(matchup.trackedIds
+      ? {
+          instructionMetrics: computeInstructionMetrics(result.timeline, "home", matchup.trackedIds),
+        }
+      : {}),
   };
 }

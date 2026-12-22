@@ -64,7 +64,11 @@ import {
   getNextFrameId,
   MatchHistoryFrame,
 } from "./match-history.util";
-import { toClientMatchLineup, toClientMatchSnapshot } from "./match-client-snapshot.util";
+import {
+  toClientMatchLineup,
+  toClientMatchSnapshot,
+  withoutCoachOrders,
+} from "./match-client-snapshot.util";
 import { generateTeamRoster, placeCustomStars } from "../campain/generated-team.util";
 import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
 import type { StoryStep } from "../campain/story.parser";
@@ -91,7 +95,6 @@ import {
   type TeamPlayerInstructions,
 } from "../team/player-instructions";
 import {
-  hasInstructionTendencies,
   readLineupInstructions,
   type ResolvedPlayerInstructions,
 } from "./match-player-instruction.util";
@@ -132,19 +135,9 @@ type MatchRuntimeState = {
    * memory. Missing in caches written before the queue existed.
    */
   commandQueue?: MatchCommandQueue;
-  /**
-   * logic.md 7.8 IA: each side's instructions as its coach reads them (a man
-   * order with the opponent it was resolved to), from kick-off and after every
-   * applied `instructions` command. Read by GET /matches/:id and by the checks
-   * of a new command; the engine never reads it. Missing in caches written
-   * before it existed: the lineups are read instead.
-   */
-  playerInstructions?: MatchInstructionView;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
-
-type MatchInstructionView = Record<MatchCommandSide, Record<string, ResolvedPlayerInstructions>>;
 
 /** A command's type and payload in engine form, before it gets its side and id. */
 type MatchCommandBody =
@@ -157,7 +150,6 @@ export const MATCH_INSTRUCTION_MESSAGES = Object.freeze({
   missingPlayer: "Lệnh chỉ đạo cá nhân thiếu mã cầu thủ (userPlayerId).",
   missingInstructions: "Lệnh chỉ đạo cá nhân thiếu instructions (gửi null để xoá chỉ đạo).",
   notOnPitch: "Cầu thủ này không có trên sân của đội bạn.",
-  baseProfileLost: "Chưa đổi lại được chỉ đạo của cầu thủ này trong trận ở phiên bản hiện tại.",
 });
 
 type MatchTickOptions = {
@@ -445,17 +437,25 @@ export class MatchService implements IMatchService {
         timeline: latestSnapshot ? [latestSnapshot] : [],
         latestSnapshot,
         instructions: coachedSide ? this.getSideInstructions(runtimeState, coachedSide) : {},
+        // The replay log holds both coaches' commands and the kick-off lineups
+        // with their orders; no client reads it.
+        replayLog: undefined,
       });
     }
 
     const storedLineup = coachedSide === "home" ? match.homeLineup : match.awayLineup;
-    return Object.assign(match, {
-      simulationRunId: persistedRunId,
-      latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
-      instructions: coachedSide
-        ? readLineupInstructions(storedLineup as unknown as MatchRenderPlayer[])
-        : {},
-    });
+    const instructions = coachedSide
+      ? readLineupInstructions(storedLineup as unknown as MatchRenderPlayer[])
+      : {};
+    // A stored match sends its lineups whole: only the coach's orders come off.
+    return withoutCoachOrders(
+      Object.assign(match, {
+        simulationRunId: persistedRunId,
+        latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
+        instructions,
+        replayLog: undefined,
+      }),
+    );
   }
 
   /** The side of the match this user coaches, if any. */
@@ -483,40 +483,16 @@ export class MatchService implements IMatchService {
     }
   }
 
-  /** logic.md 7.8 IA: one side's instructions as its coach reads them. */
+  /**
+   * logic.md 7.8 IA: one side's instructions as its coach reads them: what its
+   * players on the pitch carry now (the engine keeps them frame to frame).
+   */
   private getSideInstructions(
     state: MatchRuntimeState,
     side: MatchCommandSide,
   ): Record<string, ResolvedPlayerInstructions> {
-    if (state.playerInstructions) return state.playerInstructions[side] ?? {};
     const lineups = this.getRuntimeLineups(state);
     return readLineupInstructions(side === "home" ? lineups.homeLineup : lineups.awayLineup);
-  }
-
-  /** The view after the commands of one frame: each commanded player as the lineups now have him. */
-  private trackAppliedInstructions(
-    state: MatchRuntimeState,
-    commands: readonly MatchCommand[],
-    lineups: { homeLineup: MatchRenderPlayer[]; awayLineup: MatchRenderPlayer[] },
-  ): MatchInstructionView | undefined {
-    if (!commands.some((command) => command.type === "instructions")) {
-      return state.playerInstructions;
-    }
-    const view: MatchInstructionView = {
-      home: { ...this.getSideInstructions(state, "home") },
-      away: { ...this.getSideInstructions(state, "away") },
-    };
-    for (const command of commands) {
-      if (command.type !== "instructions") continue;
-      const key = String(command.payload.userPlayerId);
-      const lineup = command.side === "home" ? lineups.homeLineup : lineups.awayLineup;
-      const entry = readLineupInstructions(
-        lineup.filter((player) => String(player.userPlayerId) === key),
-      )[key];
-      if (entry) view[command.side][key] = entry;
-      else delete view[command.side][key];
-    }
-    return view;
   }
 
   async getNextTick(matchId: number, options: MatchTickOptions = {}) {
@@ -543,11 +519,6 @@ export class MatchService implements IMatchService {
     const lineups = appliedCommands.reduce(
       (current, command) => applyMatchCommand(current, command),
       this.getRuntimeLineups(runtimeState),
-    );
-    const playerInstructions = this.trackAppliedInstructions(
-      runtimeState,
-      appliedCommands,
-      lineups,
     );
     const nextTick = generateNextMatchTick({
       previousTicks: buildEngineHistory(runtimeState.history, runtimeState.latestSnapshot),
@@ -579,7 +550,6 @@ export class MatchService implements IMatchService {
       latestSnapshot: nextTick.snapshot,
       history: appendMatchHistory(runtimeState.history, nextTick.snapshot),
       commandQueue,
-      ...(playerInstructions ? { playerInstructions } : {}),
     };
 
     // Applied commands join the replay log (Redis, and the database as before).
@@ -1033,14 +1003,6 @@ export class MatchService implements IMatchService {
     );
     if (!player) return MATCH_INSTRUCTION_MESSAGES.notOnPitch;
 
-    // An order recomputes his profile from the one he had before any
-    // instruction (aiProfileBase). The engine does not carry that field from
-    // frame to frame yet, so once it is gone a profile that already holds
-    // instruction tendencies cannot be recomputed: refuse instead of stacking.
-    if (!player.aiProfileBase && hasInstructionTendencies(player.aiProfile)) {
-      return MATCH_INSTRUCTION_MESSAGES.baseProfileLost;
-    }
-
     const current = this.getSideInstructions(state, side);
     const orders: TeamPlayerInstructions = {};
     for (const mate of onPitch) {
@@ -1255,6 +1217,7 @@ export class MatchService implements IMatchService {
       simulationSeed: this.createSimulationSeed(matchId),
       simulationRunId,
     });
+    this.hideOtherTeamsInstructions(resetMatch, null);
     return Object.assign(resetMatch, { simulationRunId });
   }
 
@@ -1377,11 +1340,6 @@ export class MatchService implements IMatchService {
       ),
       simulationSeed,
       commandQueue: createMatchCommandQueue(),
-      // logic.md 7.8 IA: what the kick-off lineups carry.
-      playerInstructions: {
-        home: readLineupInstructions((match.homeLineup ?? []) as unknown as MatchRenderPlayer[]),
-        away: readLineupInstructions((match.awayLineup ?? []) as unknown as MatchRenderPlayer[]),
-      },
     };
     // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
     // (The database keeps latestSnapshot but not the timeline, so check both.)

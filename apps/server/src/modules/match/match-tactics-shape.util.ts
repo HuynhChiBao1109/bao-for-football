@@ -14,6 +14,11 @@
 import { BOX_ATTACK_BALANCE, getBoxRunnerCount } from "./match-attacking-runs.util";
 import { toMatchRole } from "./match-roles.util";
 import { PITCH } from "./match-pitch.util";
+import {
+  getInstructionBoxWeight,
+  orderInstructionBoxSpots,
+  type ActiveInstructions,
+} from "./match-player-instruction.util";
 
 export type ShapePoint = { x: number; y: number };
 export type ShapeSide = "home" | "away";
@@ -103,7 +108,13 @@ export function distanceToPenaltyArea(point: ShapePoint, attackingSide: ShapeSid
   return Math.hypot(lateral, depth);
 }
 
-export type DeliveryBoxPlayer = { id: number; role: string; position: ShapePoint };
+export type DeliveryBoxPlayer = {
+  id: number;
+  role: string;
+  position: ShapePoint;
+  /** logic.md 7.8: the coach's instructions working at his slot. Missing = none. */
+  instructions?: ActiveInstructions;
+};
 
 export type DeliveryBoxRun = { playerId: number; target: ShapePoint; spot: number };
 
@@ -167,7 +178,8 @@ export function assignDeliveryBoxRuns(input: {
       0,
       1,
     );
-    return base * reachShare;
+    // logic.md 7.8 IT: `into_box` / `edge` (the same weight without the instruction).
+    return getInstructionBoxWeight(player.instructions, base) * reachShare;
   };
   // Weighted draw without replacement (key = u^(1/w)).
   const chosen = input.players
@@ -181,7 +193,12 @@ export function assignDeliveryBoxRuns(input: {
 
   const runs: DeliveryBoxRun[] = [];
   chosen.forEach(({ player }) => {
-    const preference = BOX_ATTACK_BALANCE.spotPreference[toMatchRole(player.role)] ?? [3, 2];
+    // logic.md 7.8 IT: `edge` takes the edge-of-the-box spot (3) first.
+    const preference = orderInstructionBoxSpots(
+      player.instructions,
+      BOX_ATTACK_BALANCE.spotPreference[toMatchRole(player.role)] ?? [3, 2],
+      3,
+    );
     const spot = preference.find((index) => !taken.has(index));
     if (spot == null) return;
     taken.add(spot);

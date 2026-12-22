@@ -3,7 +3,7 @@ import { ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../../common/decorations/currentUser.decoration";
 import { MatchService } from "./match.service";
 import { AuthUser } from "../auth/types";
-import { toClientMatchSnapshot } from "./match-client-snapshot.util";
+import { toClientMatchSnapshot, withoutCoachOrders } from "./match-client-snapshot.util";
 
 @ApiTags("matches")
 @Controller("api/v1/matches")
@@ -16,7 +16,10 @@ export class MatchController {
     @Body("campainMatchId") campainMatchId?: number,
     @Body("campainId") legacyCampainId?: number,
   ) {
-    return this.matchService.startCampaignMatch(user, campainMatchId ?? legacyCampainId);
+    // logic.md 7.8 IA: the kick-off lineups go out without the coach's orders.
+    return withoutCoachOrders(
+      await this.matchService.startCampaignMatch(user, campainMatchId ?? legacyCampainId),
+    );
   }
 
   /** logic.md 7.8 IA: `instructions` is the asking coach's own side only. */
@@ -84,6 +87,6 @@ export class MatchController {
 
   @Post(":matchId/reset")
   async resetMatch(@Param("matchId") matchId: number) {
-    return this.matchService.resetMatch(matchId);
+    return withoutCoachOrders(await this.matchService.resetMatch(matchId));
   }
 }

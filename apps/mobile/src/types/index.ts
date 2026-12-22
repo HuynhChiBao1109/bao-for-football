@@ -627,6 +627,11 @@ export type MatchPitchPlayer = {
   move?: PlayerMotion;
   /** logic.md 25.37 LB6: presentation only: when his save dive starts (ms into the frame). */
   diveDelayMs?: number;
+  /**
+   * logic.md 25.40 GK7: presentation only: the sideways part of a keeper's own
+   * drawn movement in this frame, -1 (left) to 1 (right). His dive leans this way.
+   */
+  diveLean?: number;
 };
 
 export type MatchTeamSummary = {
@@ -658,6 +663,14 @@ export type MatchSummary = {
 
 /** logic.md 25.40 GK2: how high a shot is when it reaches the goal. */
 export type MatchShotHeight = 'low' | 'mid' | 'high' | 'over' | 'chip';
+
+/**
+ * logic.md 25.40 GK6 / GK7: how a goal beat the keeper. `high`: into the top
+ * corner; `chip`: over his head; `wide`: beyond his reach along the ground;
+ * `power`: a low or mid shot that rises past his hands; `wrong_way`: he dived
+ * to the other side.
+ */
+export type MatchGoalReason = 'high' | 'chip' | 'wide' | 'power' | 'wrong_way';
 
 export type MatchSnapshot = {
   simulationRunId?: string;
@@ -708,6 +721,13 @@ export type MatchSnapshot = {
     runUpMs?: number | null;
     /** logic.md 25.40 GK2: how high a shot goes in (unset: drawn as before). */
     shotHeight?: MatchShotHeight | null;
+    /**
+     * logic.md 25.39 OF3: in an offside frame, when the offside player touches
+     * the ball (ms into the frame). The whistle and the banner wait for it.
+     */
+    whistleAtMs?: number | null;
+    /** logic.md 25.40 GK6: why a goal went in (unset: the engine gave no reason). */
+    goalReason?: MatchGoalReason | null;
   };
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];

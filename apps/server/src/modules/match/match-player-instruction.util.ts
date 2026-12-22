@@ -282,15 +282,6 @@ export function applyInstructionTendencies(
 }
 
 /**
- * Whether a profile already holds instruction tendencies (it came out of
- * applyInstructionTendencies changed). Such a profile must not be used as the
- * base of a new order: the tendencies would stack.
- */
-export function hasInstructionTendencies(profile: PlayerAiProfile | null | undefined): boolean {
-  return String(profile?.code ?? "").endsWith(INSTRUCTION_PROFILE_SUFFIX);
-}
-
-/**
  * PI6: how much of the extra work he still does, 0–1: stamina ≥ 45 all of it,
  * ≤ 25 none. A missing stamina counts as fresh.
  */
@@ -351,6 +342,22 @@ export function getInstructionStaminaScale(
   return scale;
 }
 
+/**
+ * The engine's call (projection, 18): the drain multiplier of a lineup player
+ * for this frame. 1 without instructions and during a dead ball (PI1, PI11).
+ */
+export function getPlayerInstructionStaminaScale(
+  player: Pick<MatchRenderPlayer, "instructions" | "stamina">,
+  context: { liveBall: boolean; outOfPossession: boolean; manActive?: boolean },
+): number {
+  if (!player.instructions || !context.liveBall) return 1;
+  return getInstructionStaminaScale(player.instructions, {
+    outOfPossession: context.outOfPossession,
+    manActive: context.manActive,
+    stamina: player.stamina,
+  });
+}
+
 // ─── Pressing (11.1) ─────────────────────────────────────────────────────────
 
 /**
@@ -389,6 +396,29 @@ export function getInstructionSecondPressReach(
   return reach + PLAYER_INSTRUCTION_BALANCE.secondPressExtraReach * getInstructionEffort(stamina);
 }
 
+/**
+ * The engine's call (defensive AI, choosePrimaryPresser): what the
+ * instructions add to a defender's cost of being sent to the ball carrier, in
+ * pitch units (negative = sent sooner). 0 without instructions.
+ */
+export function getInstructionPresserCost(
+  defender: { instructions?: PlayerInstructions; stamina?: number | null },
+): number {
+  if (!defender.instructions) return 0;
+  return getInstructionPressUnits(defender.instructions, defender.stamina);
+}
+
+/** What the defensive AI reads of an instructed lineup player (no key without instructions). */
+export function getDefenderInstructionFields(
+  player: Pick<MatchRenderPlayer, "instructions" | "markTargetId">,
+): { instructions?: PlayerInstructions; markTargetId?: number | null } {
+  if (!player.instructions) return {};
+  return {
+    instructions: player.instructions,
+    ...(player.markTargetId !== undefined ? { markTargetId: player.markTargetId } : {}),
+  };
+}
+
 // ─── Tackling (16.2 / 25.22) ─────────────────────────────────────────────────
 
 /** IT: added to his riskTaking for the tackle decision only (`hard` +0.25, `careful` −0.25). */
@@ -396,6 +426,16 @@ export function getInstructionTackleRisk(active: ActiveInstructions): number {
   if (!active?.tackling) return 0;
   const risk = PLAYER_INSTRUCTION_BALANCE.tackleRisk;
   return active.tackling === "hard" ? risk : 0 - risk;
+}
+
+/**
+ * The engine's call (tackle decision): the risk he takes in this tackle.
+ * `riskTaking` is his own (0–1) and comes back unchanged without a tackling
+ * instruction (PI1); with one it moves by ± 0.25 inside 0–1.
+ */
+export function applyInstructionTackleRisk(active: ActiveInstructions, riskTaking: number): number {
+  if (!active?.tackling) return riskTaking;
+  return clamp(riskTaking + getInstructionTackleRisk(active), 0, 1);
 }
 
 /** IT: added to his aggression (`hard` +8, `careful` −8). */
@@ -475,6 +515,31 @@ export function applyInstructionShape(input: {
   return x === target.x && y === target.y ? target : { x, y };
 }
 
+/**
+ * The engine's call (projection): applyInstructionShape for a lineup player.
+ * `pushedUp` says the instruction moved him toward the opposing goal: the
+ * caller then reads the offside line for him like for any run (25.26 V2), so
+ * a poor reader strays offside more often, which is the price of `in_behind`.
+ * Without instructions the same target comes back and nothing is pushed.
+ */
+export function getInstructionShapeTarget(
+  player: Pick<MatchRenderPlayer, "instructions" | "role" | "side" | "stamina">,
+  target: InstructionPoint,
+  ball: InstructionPoint,
+): { target: InstructionPoint; pushedUp: boolean } {
+  if (!player.instructions) return { target, pushedUp: false };
+  const shaped = applyInstructionShape({
+    active: player.instructions,
+    target,
+    role: player.role,
+    side: player.side,
+    ball,
+    stamina: player.stamina,
+  });
+  const forward = player.side === "home" ? -1 : 1;
+  return { target: shaped, pushedUp: (shaped.y - target.y) * forward > 0 };
+}
+
 // ─── Runs into the box at a cross (7.6) ──────────────────────────────────────
 
 /**
@@ -496,6 +561,20 @@ export function getInstructionBoxWeight(active: ActiveInstructions, baseWeight: 
 /** IT: `edge`, when he is picked all the same, takes the edge-of-the-box spot first. */
 export function prefersBoxEdge(active: ActiveInstructions): boolean {
   return active?.boxRuns === "edge";
+}
+
+/**
+ * The engine's call (box runs at a cross): the order in which he takes the box
+ * spots. `preference` is his role's order and comes back as the same array
+ * unless he is told to stay on the edge: then `edgeSpot` goes first.
+ */
+export function orderInstructionBoxSpots(
+  active: ActiveInstructions,
+  preference: readonly number[],
+  edgeSpot: number,
+): readonly number[] {
+  if (!prefersBoxEdge(active)) return preference;
+  return [edgeSpot, ...preference.filter((spot) => spot !== edgeSpot)];
 }
 
 // ─── DS: defensive support ───────────────────────────────────────────────────
@@ -680,6 +759,23 @@ export function getLineupInstructionFields(
     instructions: active,
     aiProfileBase: profile,
     aiProfile: applyInstructionTendencies(profile, active),
+  };
+}
+
+/**
+ * IA: what the engine copies from a lineup player into the next frame, so an
+ * instructed player keeps his instructions, the profile he had before them
+ * and his resolved mark target for the whole match. An empty object without
+ * instructions: no key is added to the player (PI1).
+ */
+export function getCarriedInstructionFields(
+  player: Pick<MatchRenderPlayer, "instructions" | "aiProfileBase" | "markTargetId">,
+): Pick<MatchRenderPlayer, "instructions" | "aiProfileBase" | "markTargetId"> {
+  if (!player.instructions) return {};
+  return {
+    instructions: player.instructions,
+    ...(player.aiProfileBase ? { aiProfileBase: player.aiProfileBase } : {}),
+    ...(player.markTargetId !== undefined ? { markTargetId: player.markTargetId } : {}),
   };
 }
 

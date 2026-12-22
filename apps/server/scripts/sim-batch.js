@@ -23,6 +23,13 @@
  *   --style-matrix N   every ordered pair of the six styles plays N matches at
  *                      equal strength (36 × N matches; --matches is ignored)
  *   --player-styles    every player gets a player style from his stats (logic.md 5.10)
+ *   --instructions FILE          individual instructions for the home side
+ *                      (logic.md 7.8 IM2): a JSON object keyed by "*", a position
+ *                      group (CB, FB, CDM, CM, CAM, W, ST) or a lineup role (LB, ...),
+ *                      each value a PlayerInstructions object
+ *   --instructions-control       with --instructions: measure the same players but
+ *                      give nobody an instruction (the control arm of an A/B)
+ *   --instructions-compare FILE  the report of the other arm: prints the A/B table
  */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -40,6 +47,7 @@ const { buildStyleReport } = require(path.join(LAB, "sim-style-report.ts"));
 const { aggregateMetrics, checkTargets, compareToBaseline } = require(
   path.join(LAB, "sim-metrics.ts"),
 );
+const { compareInstructionArms } = require(path.join(LAB, "sim-instruction-metrics.ts"));
 
 const DEFAULT_BASELINE = path.join(ROOT, "test/fixtures/sim-baseline.json");
 
@@ -71,6 +79,9 @@ function parseArgs(argv) {
     else if (key === "--styles") args.styles = String(next()).split(",").map((item) => item.trim());
     else if (key === "--style-matrix") args.styleMatrix = Number(next());
     else if (key === "--player-styles") args.playerStyles = true;
+    else if (key === "--instructions") args.instructions = path.resolve(next());
+    else if (key === "--instructions-control") args.instructionsControl = true;
+    else if (key === "--instructions-compare") args.instructionsCompare = path.resolve(next());
     else if (key === "--worker") args.worker = true;
     else throw new Error(`Unknown option ${key}`);
   }
@@ -88,6 +99,8 @@ function parseArgs(argv) {
       throw new Error("--style-matrix must be >= 1");
     args.matches = 36 * args.styleMatrix;
   }
+  if ((args.instructionsControl || args.instructionsCompare) && !args.instructions)
+    throw new Error("--instructions-control and --instructions-compare need --instructions");
   return args;
 }
 
@@ -231,7 +244,12 @@ function printReport(report, diffs, baseline) {
   );
 
   if (baseline) {
+    // A control arm applies nothing: its matches are the plain batch's.
+    const appliedInstructions = (config) =>
+      config?.instructions && !config.instructionsControl ? config.instructions : null;
     const sameConfig =
+      JSON.stringify(appliedInstructions(baseline.config)) ===
+        JSON.stringify(appliedInstructions(report.config)) &&
       baseline.config?.seed === report.config.seed &&
       baseline.config?.matches === report.config.matches &&
       baseline.config?.skillRate === report.config.skillRate &&
@@ -311,6 +329,36 @@ function printStyleReport(styleReport) {
   }
 }
 
+/** logic.md 7.8 IM2: the instructed players against the same players without the instruction. */
+function printInstructionReport(report, other) {
+  const own = report.instructionReport;
+  console.log(
+    `\n-- Chỉ đạo cá nhân (logic.md 7.8): ${own.control ? "nhánh đối chứng (không áp chỉ đạo)" : "nhánh có chỉ đạo"}, ` +
+      `${JSON.stringify(own.plan)} --`,
+  );
+  const tracked = own.perMatch.reduce((sum, item) => sum + (item?.players ?? 0), 0);
+  console.log(`Cầu thủ được đo: ${(tracked / Math.max(1, own.perMatch.length)).toFixed(2)} / trận.`);
+  if (!other?.instructionReport) return;
+  if (Boolean(other.instructionReport.control) === Boolean(own.control)) {
+    console.log("Hai báo cáo cùng một nhánh: cần một nhánh đối chứng và một nhánh có chỉ đạo.");
+    return;
+  }
+  const control = own.control ? own.perMatch : other.instructionReport.perMatch;
+  const treated = own.control ? other.instructionReport.perMatch : own.perMatch;
+  console.table(
+    compareInstructionArms(control, treated)
+      .filter((row) => row.matches > 0 && (row.control !== 0 || row.treated !== 0))
+      .map((row) => ({
+        "Chỉ số": row.label,
+        n: row.matches,
+        "Đối chứng": fmt(row.control),
+        "Có chỉ đạo": fmt(row.treated),
+        "Chênh": `${row.difference >= 0 ? "+" : ""}${row.difference.toFixed(3)} ± ${row.standardError.toFixed(3)}`,
+        "Tỉ lệ": row.ratio == null ? "-" : `× ${row.ratio.toFixed(2)}`,
+      })),
+  );
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.worker) return runWorker();
@@ -320,6 +368,10 @@ async function main() {
   if (args.styles) config.styles = args.styles;
   if (args.styleMatrix) config.styleMatrix = args.styleMatrix;
   if (args.playerStyles) config.playerStyles = true;
+  if (args.instructions) {
+    config.instructions = JSON.parse(fs.readFileSync(args.instructions, "utf8"));
+    if (args.instructionsControl) config.instructionsControl = true;
+  }
   const startedAt = Date.now();
   process.stderr.write(
     `Chạy ${config.matches} trận với ${Math.min(args.workers, config.matches)} worker...\n`,
@@ -340,6 +392,15 @@ async function main() {
     targets: checkTargets(aggregate),
     finalFrameHashes: records.map((record) => record.finalFrameHash),
     ...(config.styles || config.styleMatrix ? { styleReport: buildStyleReport(records) } : {}),
+    ...(config.instructions
+      ? {
+          instructionReport: {
+            plan: config.instructions,
+            control: Boolean(config.instructionsControl),
+            perMatch: records.map((record) => record.instructionMetrics ?? null),
+          },
+        }
+      : {}),
     matches: records.map((record) => ({
       ...record.matchup,
       finished: record.finished,
@@ -363,6 +424,12 @@ async function main() {
 
   printReport(report, diffs, baseline);
   if (report.styleReport) printStyleReport(report.styleReport);
+  if (report.instructionReport) {
+    printInstructionReport(
+      report,
+      args.instructionsCompare ? JSON.parse(fs.readFileSync(args.instructionsCompare, "utf8")) : null,
+    );
+  }
   console.log(`\nBáo cáo: ${out} (${report.durationSeconds}s)`);
 
   if (args.saveBaseline) {

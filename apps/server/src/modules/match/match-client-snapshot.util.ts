@@ -12,7 +12,20 @@ import type { MatchRenderPlayer, MatchSnapshot } from "./match-simulation.util";
  * Set MATCH_SNAPSHOT_DEBUG=true to send full snapshots (debug overlays).
  */
 
+/**
+ * logic.md 7.8 IA: a coach's orders for one player (his instructions, the
+ * profile he had before them, the opponent his man order resolved to). The
+ * other side must never read them, so no response carries them on a player;
+ * the coach reads his own side from `instructions` of GET /matches/:id.
+ */
+const COACH_ONLY_PLAYER_FIELDS = [
+  "instructions",
+  "aiProfileBase",
+  "markTargetId",
+] as const satisfies readonly (keyof MatchRenderPlayer)[];
+
 const SERVER_ONLY_PLAYER_FIELDS = [
+  ...COACH_ONLY_PLAYER_FIELDS,
   "aiProfile",
   "stats",
   "teamTactics",
@@ -57,6 +70,31 @@ export function toClientMatchLineup<T extends object>(
   lineup: readonly T[] | null | undefined,
 ): T[] {
   return (lineup ?? []).map((player) => toClientMatchPlayer(player));
+}
+
+/**
+ * A response that sends its lineups whole (campaign start, reset, a stored
+ * match): the same payload with only the coach's orders taken off the
+ * players. A player without orders stays the same object.
+ */
+export function withoutCoachOrders<T extends { homeLineup?: unknown; awayLineup?: unknown }>(
+  payload: T,
+): T {
+  if (!payload || isMatchSnapshotDebugEnabled()) return payload;
+  const strip = (lineup: unknown) =>
+    Array.isArray(lineup)
+      ? lineup.map((player) =>
+          player &&
+          typeof player === "object" &&
+          COACH_ONLY_PLAYER_FIELDS.some((key) => key in player)
+            ? omit(player as object, COACH_ONLY_PLAYER_FIELDS)
+            : player,
+        )
+      : lineup;
+  return Object.assign(payload, {
+    homeLineup: strip(payload.homeLineup),
+    awayLineup: strip(payload.awayLineup),
+  });
 }
 
 /** Does not add keys that the source snapshot lacks. */

@@ -12,7 +12,7 @@
                                 lo lắng, suy tư, mệt (không ghi = bình thường)
       dòng thường               lời dẫn truyện
       {doi_nha}                 thay bằng tên đội của người chơi
-      {hlv}                     thay bằng tên manager (tên người chơi đặt khi tạo đội; mặc định Huy)
+      {hlv}                     thay bằng tên manager (tên người chơi đặt khi tạo đội; chưa có thì là tên tài khoản)
     cau_thu: <tên>              cầu thủ đặc biệt gia nhập đội lần đầu đạt mục tiêu (S13)
 
   Cốt truyện, hồ sơ nhân vật, bộ đếm liên tục và quy tắc viết: story/bible.md (đọc trước khi sửa).

@@ -60,6 +60,7 @@ import {
   getChargedSkill,
 } from "./match-player.util";
 import { pathBetween } from "./match-ball.util";
+import { applyInstructionTackleRisk } from "./match-player-instruction.util";
 
 export function resolveDebugDefensiveAction(input: {
   defender: InternalLineupPlayer;
@@ -111,7 +112,11 @@ export function resolveDebugDefensiveAction(input: {
     input.nextTick * 17 + input.actor.userPlayerId,
     input.defender.userPlayerId * 13 + input.actor.userPlayerId,
   );
-  const riskTaking = getClampedPlayerAiTendency(input.defender, "riskTaking", 0.5, 0, 1);
+  // logic.md 7.8 IT: `hard` / `careful` change the risk of the tackle only (unchanged without).
+  const riskTaking = applyInstructionTackleRisk(
+    input.defender.instructions,
+    getClampedPlayerAiTendency(input.defender, "riskTaking", 0.5, 0, 1),
+  );
   const evaluation = evaluateTackleDecision({
     tick: input.nextTick,
     defenderId: input.defender.userPlayerId,

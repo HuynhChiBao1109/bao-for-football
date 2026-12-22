@@ -1,5 +1,11 @@
 import { ownGoalCenter } from "./match-pitch.util";
+import {
+  canInstructionSecondPress,
+  getInstructionPresserCost,
+  getInstructionSecondPressReach,
+} from "./match-player-instruction.util";
 import { toCoreMatchRole, toMatchRole } from "./match-roles.util";
+import type { PlayerInstructions } from "../team/player-instructions";
 
 export type DefensiveSide = "home" | "away";
 
@@ -55,6 +61,10 @@ export type DefensiveAiPlayer = {
    * out (Destroyer > 1, Anchor Man / Build Up < 1). Missing = no style.
    */
   stylePressScale?: number;
+  /** logic.md 7.8: the coach's instructions working at his slot. Missing = none. */
+  instructions?: PlayerInstructions;
+  /** logic.md 7.8 MM1: the opponent his man-marking order points at (null = no target). */
+  markTargetId?: number | null;
 };
 
 export type DefensiveAttacker = {
@@ -921,9 +931,12 @@ function choosePrimaryPresser(situation: DefensiveSituation, defenders: Defensiv
         workRate * 0.25;
       // logic.md 5.10 PB3: a Destroyer is sent sooner (≈ 2.4 units closer at full
       // strength), an Anchor Man / Build Up later. Absent without a style.
-      return player.stylePressScale == null
-        ? base
-        : base - (player.stylePressScale - 1) * STYLE_PRESS_UNITS;
+      const styled =
+        player.stylePressScale == null
+          ? base
+          : base - (player.stylePressScale - 1) * STYLE_PRESS_UNITS;
+      // logic.md 7.8 IT: the coach's instructions move the cost too (+ 0 without any).
+      return styled + getInstructionPresserCost(player);
     };
     return score(left) - score(right) || left.id - right.id;
   });
@@ -943,14 +956,24 @@ function chooseSecondaryPresser(
   const counterPressing = isCounterPressing(situation);
   return (
     [...defenders]
-      .filter((player) => player.id !== primaryId && normalizeRole(player.role) !== "CB")
+      .filter(
+        (player) =>
+          player.id !== primaryId &&
+          normalizeRole(player.role) !== "CB" &&
+          // logic.md 7.8 IT: `hold_shape` is never the second presser.
+          canInstructionSecondPress(player.instructions),
+      )
       .map((player) => {
         const role = getMidfieldRole(player);
         const gap = distance(player.position, situation.predictedCarrier);
         // R18: the AM hunts from further away after losing the ball, the DM only when close.
-        const reach =
+        // logic.md 7.8 IT: `press_more` reaches further (unchanged without the instruction).
+        const reach = getInstructionSecondPressReach(
+          player.instructions,
           DEFENSIVE_ZONE_BALANCE.secondPresserDistance +
-          (counterPressing && role ? MIDFIELD_ROLE_DEFENDING.counterPressReach[role] : 0);
+            (counterPressing && role ? MIDFIELD_ROLE_DEFENDING.counterPressReach[role] : 0),
+          player.stamina,
+        );
         const cost = gap + getMidfieldPressCost(situation, player, counterPressing);
         return { player, gap, reach, cost };
       })

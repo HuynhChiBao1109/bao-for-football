@@ -1,8 +1,15 @@
-import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot, PlayerMoveIntent } from '../types';
+import type {
+  MatchGoalReason,
+  MatchPitchPlayer,
+  MatchShotHeight,
+  MatchSnapshot,
+  PlayerMoveIntent,
+} from '../types';
 
 type RawPlayer = Record<string, unknown>;
 
 const SHOT_HEIGHTS: ReadonlySet<string> = new Set(['low', 'mid', 'high', 'over', 'chip']);
+const GOAL_REASONS: ReadonlySet<string> = new Set(['high', 'chip', 'wide', 'power', 'wrong_way']);
 
 function clampPercent(value: unknown, fallback: number) {
   const numeric = Number(value);
@@ -147,6 +154,10 @@ export function normalizeSnapshot(
       runUpMs: Number(snapshot?.highlight?.runUpMs ?? 0) || null,
       shotHeight: SHOT_HEIGHTS.has(String(snapshot?.highlight?.shotHeight))
         ? (snapshot?.highlight?.shotHeight as MatchShotHeight)
+        : null,
+      whistleAtMs: Number(snapshot?.highlight?.whistleAtMs ?? 0) || null,
+      goalReason: GOAL_REASONS.has(String(snapshot?.highlight?.goalReason))
+        ? (snapshot?.highlight?.goalReason as MatchGoalReason)
         : null,
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>

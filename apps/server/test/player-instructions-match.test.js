@@ -42,7 +42,10 @@ const { createSimReplay, hashMatchSnapshot, replayMatch } = src(
 const { generateNextMatchTick, prepareMatchKickoffLineups } = src(
   "modules/match/match-simulation.util.ts",
 );
-const { toClientMatchLineup } = src("modules/match/match-client-snapshot.util.ts");
+const { toClientMatchLineup, toClientMatchSnapshot, withoutCoachOrders } = src(
+  "modules/match/match-client-snapshot.util.ts",
+);
+const { MatchController } = src("modules/match/match.controller.ts");
 
 const BATCH = { matches: 1, seed: 20261216 };
 const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -677,46 +680,103 @@ test("PI8: instructions from kick-off shape the whole match, and it replays", ()
 });
 
 // The engine builds every frame's players from a fixed list of fields
-// (match-projection.util.ts), which does not have the three instruction fields
-// yet: after the first frame only the profile is left. The engine hooks of
-// plan.md 40.3–40.5 need the fields in every frame; this test passes once they
-// are carried, and the `todo` flag can go.
-test(
-  "IA: the engine carries instructions, aiProfileBase and markTargetId from frame to frame",
-  { todo: "match-projection.util.ts does not copy the three fields into the next frame yet" },
-  () => {
-    const built = kickoff({ homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } } });
-    const tick = generateNextMatchTick({
-      previousTicks: [],
-      homeLineup: built.homeLineup,
-      awayLineup: built.awayLineup,
-      homeTeamId: built.home.id,
-      simulationSeed: built.simulationSeed,
-    });
-    const before = playerOf(built.homeLineup, HOME.LCB);
-    const after = playerOf(tick.snapshot.homePlayers, HOME.LCB);
-    assert.deepStrictEqual(after.instructions, before.instructions);
-    assert.deepStrictEqual(after.aiProfileBase, before.aiProfileBase);
-    assert.equal(after.markTargetId, before.markTargetId);
-  },
-);
+// (match-projection.util.ts); the three instruction fields are in it.
+test("IA: the engine carries instructions, aiProfileBase and markTargetId through a whole match", () => {
+  const homeInstructions = {
+    [HOME.LCB]: { ...onPosition("ST"), shooting: "more" },
+    [HOME.ST]: { defensiveSupport: "stay_forward" },
+    // A man order without a target keeps its null.
+    [HOME.CM]: man({ by: "player", playerId: 777777 }),
+  };
+  const awayInstructions = { [AWAY.RM]: { width: "cut_inside" } };
+  const built = kickoff({ homeInstructions, awayInstructions });
+  const carried = (player) => ({
+    instructions: player.instructions,
+    aiProfileBase: player.aiProfileBase,
+    ...("markTargetId" in player ? { markTargetId: player.markTargetId } : {}),
+  });
+  const instructed = new Map(
+    [...built.homeLineup, ...built.awayLineup]
+      .filter(hasAnyInstructionField)
+      .map((player) => [player.userPlayerId, clone(carried(player))]),
+  );
+  assert.deepEqual([...instructed.keys()].sort(), [HOME.LCB, HOME.CM, HOME.ST, AWAY.RM].sort());
+  assert.equal(instructed.get(HOME.CM).markTargetId, null);
 
-// The list of server-only player fields (match-client-snapshot.util.ts) has
-// `aiProfile` but none of the three new fields, so a lineup sent to a client
-// (GET /matches/:id before the first frame; every frame once the engine
-// carries the fields) shows both sides' instructions and the base profile. A
-// coach reads his own side in `instructions` of GET /matches/:id instead. This
-// test passes once the three fields are in that list, and the `todo` flag can go.
-test(
-  "IA: a lineup sent to a client carries none of the instruction fields",
-  { todo: "match-client-snapshot.util.ts does not list the three fields as server only yet" },
-  () => {
-    const built = kickoff({ homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } } });
-    const sent = playerOf(toClientMatchLineup(built.homeLineup), HOME.LCB);
-    assert.equal("aiProfile" in sent, false);
-    assert.deepEqual(INSTRUCTION_FIELDS.filter((field) => field in sent), []);
-  },
-);
+  // Kick-offs, restarts, half time and full time included.
+  const result = replayMatch(
+    createSimReplay({
+      home: { ...built.home, playerInstructions: homeInstructions },
+      away: { ...built.away, playerInstructions: awayInstructions },
+      simulationSeed: built.simulationSeed,
+    }),
+  );
+  assert.equal(result.finished, true);
+  let checked = 0;
+  result.timeline.forEach((snapshot, frameId) => {
+    for (const player of [...snapshot.homePlayers, ...snapshot.awayPlayers]) {
+      const expected = instructed.get(player.userPlayerId);
+      if (!expected) {
+        assert.equal(hasAnyInstructionField(player), false, `frame ${frameId}, player ${player.userPlayerId}`);
+        continue;
+      }
+      assert.deepEqual(clone(carried(player)), expected, `frame ${frameId}, player ${player.userPlayerId}`);
+      assert.equal("markTargetId" in player, "markTargetId" in expected);
+      checked += 1;
+    }
+  });
+  assert.ok(checked >= result.timeline.length * 3, "the instructed players are in the frames");
+});
+
+test("IA: nothing sent to a client carries a coach's orders on a player", () => {
+  const built = kickoff({
+    homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } },
+    awayInstructions: { [AWAY.RM]: { width: "cut_inside" } },
+  });
+  const noOrders = (players) => assert.deepEqual(players.filter(hasAnyInstructionField), []);
+
+  // A lineup and a frame as clients get them.
+  const sent = playerOf(toClientMatchLineup(built.homeLineup), HOME.LCB);
+  assert.equal("aiProfile" in sent, false);
+  noOrders(toClientMatchLineup(built.homeLineup));
+  const frame = generateNextMatchTick({
+    previousTicks: [],
+    homeLineup: built.homeLineup,
+    awayLineup: built.awayLineup,
+    homeTeamId: built.home.id,
+    simulationSeed: built.simulationSeed,
+  }).snapshot;
+  assert.equal(hasAnyInstructionField(playerOf(frame.homePlayers, HOME.LCB)), true, "the engine keeps them");
+  const sentFrame = toClientMatchSnapshot(frame);
+  noOrders([...sentFrame.homePlayers, ...sentFrame.awayPlayers]);
+  assert.equal(hasAnyInstructionField(playerOf(frame.homePlayers, HOME.LCB)), true, "the engine's frame is untouched");
+
+  // A response that sends its lineups whole: only the orders come off.
+  const payload = { matchId: "42", homeLineup: [...built.homeLineup], awayLineup: [...built.awayLineup] };
+  const stripped = withoutCoachOrders(payload);
+  assert.equal(stripped, payload);
+  noOrders([...stripped.homeLineup, ...stripped.awayLineup]);
+  const { instructions: _i, aiProfileBase: _b, markTargetId: _t, ...rest } = playerOf(built.homeLineup, HOME.LCB);
+  assert.deepStrictEqual(playerOf(stripped.homeLineup, HOME.LCB), rest, "everything else is still there");
+  assert.equal(playerOf(stripped.homeLineup, HOME.ST), playerOf(built.homeLineup, HOME.ST), "a player without orders is not copied");
+  assert.equal(hasAnyInstructionField(playerOf(built.homeLineup, HOME.LCB)), true, "the source lineup is untouched");
+  assert.deepEqual(withoutCoachOrders({ homeLineup: null, awayLineup: undefined }), { homeLineup: null, awayLineup: undefined });
+  assert.equal(withoutCoachOrders(null), null);
+});
+
+test("IA: the campaign start and reset responses send their lineups without the orders", async () => {
+  const built = kickoff({ homeInstructions: { [HOME.LCB]: { ...onPosition("ST"), shooting: "more" } } });
+  const answer = () => ({ matchId: "42", homeLineup: [...built.homeLineup], awayLineup: [...built.awayLineup] });
+  const controller = new MatchController({
+    startCampaignMatch: async () => answer(),
+    resetMatch: async () => ({ id: 42, ...answer() }),
+  });
+  for (const response of [await controller.start({ id: 1 }, 7), await controller.resetMatch(42)]) {
+    assert.equal(response.homeLineup.length, 11);
+    assert.deepEqual([...response.homeLineup, ...response.awayLineup].filter(hasAnyInstructionField), []);
+    assert.ok(playerOf(response.homeLineup, HOME.LCB).aiProfile, "the rest of the player is still sent");
+  }
+});
 
 // ─── MatchService ────────────────────────────────────────────────────────────
 
@@ -858,13 +918,46 @@ test("IA GET /matches/:id: a coach reads the instructions of his own side, with 
   assert.deepEqual(homeTeam.playerInstructions, homeInstructions);
   assert.deepEqual(awayTeam.playerInstructions, awayInstructions);
 
-  // The same answer once the match runs: the frames no longer carry the fields, the runtime does.
+  // No player in the answer carries the orders, and the replay log (both coaches' commands) stays on the server.
+  const noOrders = (answer) =>
+    assert.deepEqual([...answer.homeLineup, ...answer.awayLineup].filter(hasAnyInstructionField), []);
+  noOrders(forHome);
+  noOrders(forAway);
+  assert.equal(forHome.homeLineup.length, 11);
+  assert.equal(forHome.replayLog, undefined);
+
+  // The same answer once the match runs: the engine carries the fields from frame to frame.
   await tick(service);
   await tick(service);
-  assert.deepEqual((await service.getById(MATCH_ID, HOME_COACH)).instructions, expectedHome);
+  const running = await service.getById(MATCH_ID, HOME_COACH);
+  assert.deepEqual(running.instructions, expectedHome);
+  noOrders(running);
+  noOrders({ homeLineup: running.latestSnapshot.homePlayers, awayLineup: running.latestSnapshot.awayPlayers });
+  assert.equal(running.replayLog, undefined);
   assert.deepEqual((await service.getById(MATCH_ID, AWAY_COACH)).instructions, {
     [AWAY.LST]: { runType: "in_behind" },
   });
+});
+
+test("IA GET /matches/:id: a stored match (no runtime) answers the same way", async () => {
+  const homeInstructions = { [HOME.ST]: { shooting: "more" }, [HOME.LCB]: onPosition("ST") };
+  const { service, redis, match } = createHarness({ homeInstructions });
+  await service.resetMatch(MATCH_ID);
+  match.replayLog = { simulationSeed: 1, homeLineup: match.homeLineup, awayLineup: match.awayLineup, commands: [] };
+  await redis.del(RUNTIME_KEY);
+
+  const stored = await service.getById(MATCH_ID, HOME_COACH);
+  assert.deepEqual(stored.instructions, {
+    [HOME.LCB]: { marking: "man", markTarget: { by: "position", position: "ST" }, markTargetId: AWAY.LST },
+    [HOME.ST]: { shooting: "more" },
+  });
+  assert.equal(stored.homeLineup.length, 11);
+  assert.deepEqual([...stored.homeLineup, ...stored.awayLineup].filter(hasAnyInstructionField), []);
+  assert.ok(playerOf(stored.homeLineup, HOME.ST).aiProfile, "a stored lineup is still sent whole otherwise");
+  assert.equal(stored.replayLog, undefined);
+  // The row the repository holds keeps the orders: the next kick-off needs them.
+  assert.equal(hasAnyInstructionField(playerOf(match.homeLineup, HOME.LCB)), true);
+  assert.deepEqual((await service.getById(MATCH_ID, AWAY_COACH)).instructions, {});
 });
 
 test("PI9: an accepted command is queued, applied at the next tick and written to the replay log, not to the team", async () => {
@@ -1072,43 +1165,42 @@ test("PI9: who may command", async () => {
   });
 });
 
-test("PI9 today: a profile that already holds instruction tendencies is refused once its base is gone", async () => {
-  // Until the engine carries aiProfileBase from frame to frame (the todo test above), an
-  // order for such a player after the first frame would stack on the old tendencies.
+test("PI9: an order deep into a match is recomputed from the profile he had before any instruction", async () => {
   const homeInstructions = {
     [HOME.ST]: { shooting: "more" },
-    // No tendency in these: his profile is still his base.
     [HOME.LCB]: { ...onPosition("ST"), tackling: "hard" },
   };
-  const before = createHarness({ homeInstructions });
-  await before.service.resetMatch(MATCH_ID);
-  // Before the first frame the kick-off lineups still have the base: accepted.
-  await before.service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.ST, { shooting: "less" }));
-  const first = await tick(before.service);
+  const { service } = createHarness({ homeInstructions });
+  await service.resetMatch(MATCH_ID);
   const base = playerOf(BASE.homeLineup, HOME.ST).aiProfile;
-  assert.equal(
-    playerOf(first.snapshot.homePlayers, HOME.ST).aiProfile.tendencies.shootBias,
-    base.tendencies.shootBias * 0.75,
-    "recomputed from the base, not stacked on × 1.25",
-  );
+  const striker = async () => playerOf((await tick(service)).snapshot.homePlayers, HOME.ST);
+  for (let index = 0; index < 12; index += 1) await tick(service);
+  const before = await striker();
+  assert.equal(before.aiProfile.tendencies.shootBias, base.tendencies.shootBias * 1.25);
+  assert.deepStrictEqual(clone(before.aiProfileBase), clone(base), "the base is still with him after 13 frames");
 
-  const after = createHarness({ homeInstructions });
-  await after.service.resetMatch(MATCH_ID);
-  const frame = await tick(after.service);
-  const carried = "aiProfileBase" in playerOf(frame.snapshot.homePlayers, HOME.ST);
-  const sending = after.service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.ST, { shooting: "less" }));
-  if (carried) {
-    // The engine carries the base now: the order is accepted like any other.
-    assert.equal((await sending).type, "instructions");
-  } else {
-    await refusedCommand(sending, { message: MATCH_INSTRUCTION_MESSAGES.baseProfileLost });
-  }
-  // A player whose profile holds no instruction tendency can always be commanded.
-  for (let index = 0; index < 5; index += 1) await tick(after.service);
-  const receipt = await after.service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.LCB, { tackling: "careful" }));
-  assert.equal(receipt.type, "instructions");
-  await tick(after.service);
-  assert.deepEqual((await after.service.getById(MATCH_ID, HOME_COACH)).instructions[HOME.LCB], { tackling: "careful" });
+  // × 0.75 of the base, not of the × 1.25 he has been playing with.
+  assert.equal((await service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.ST, { shooting: "less" }))).type, "instructions");
+  const changed = await striker();
+  assert.equal(changed.aiProfile.tendencies.shootBias, base.tendencies.shootBias * 0.75);
+  assert.deepEqual(changed.instructions, { shooting: "less" });
+  assert.deepStrictEqual(clone(changed.aiProfileBase), clone(base));
+
+  // Cleared later on: the player he was before any instruction, with none of the three fields.
+  for (let index = 0; index < 5; index += 1) await tick(service);
+  await service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.ST, null));
+  const cleared = await striker();
+  assert.equal(hasAnyInstructionField(cleared), false);
+  assert.deepStrictEqual(clone(cleared.aiProfile), clone(base));
+  assert.deepEqual(Object.keys((await service.getById(MATCH_ID, HOME_COACH)).instructions), [String(HOME.LCB)]);
+
+  // A man order given during the match: resolved, counted against the team-mates' targets, and kept.
+  for (let index = 0; index < 5; index += 1) await tick(service);
+  await service.submitCommand(MATCH_ID, HOME_COACH, order(HOME.CM, man({ by: "player", playerId: AWAY.LST })));
+  for (let index = 0; index < 3; index += 1) await tick(service);
+  const view = (await service.getById(MATCH_ID, HOME_COACH)).instructions;
+  assert.equal(view[HOME.LCB].markTargetId, AWAY.LST);
+  assert.equal(view[HOME.CM].markTargetId, AWAY.LST, "the second marker of the same striker");
 });
 
 test("PI9: a live match with instructions and two commands replays exactly from its log", async () => {

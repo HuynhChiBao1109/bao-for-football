@@ -175,7 +175,7 @@
   - Mất hậu vệ: DM/CM gần nhất lùi vào lấp chỗ.
   - Match flow nhận `playerDeficit`: đội thiếu người pressing ít hơn và đá chặt hơn.
   - Test: `match-send-off.test.js`.
-  - Chưa làm: thay thủ môn dự bị (cần thay người, Phase 2.2) và hiển thị danh sách bị đuổi trên UI.
+  - Chưa làm: thay thủ môn dự bị (cần thay người, Phase 2.2; đã đặc tả ở logic.md 7.9 RV7, làm ở bước 44.3) và hiển thị danh sách bị đuổi trên UI.
 
 ### 1.2 Hợp nhất điều kiện kích hoạt skill (L24.1-2, L24.1-3) — ✅ Đã xong
 - **Hiện trạng:** hàm `tryActivateSkill` trong `match-skills.util.ts:64` không được gọi. Mỗi skill lại tự kiểm tra rải rác bằng `isSkillReady`. Ở `match-simulation.util.ts:5079`, nhánh Eagle Eye bị chặn khi có `forcedSelection`.
@@ -368,7 +368,8 @@
 - Cầu thủ đã bị thay ra không được vào sân lại.
 - Dự bị lấy từ đội hình của user (cần lưu `bench` vào trận khi tạo trận).
 - Người vào sân kế thừa slot của người ra, xuất hiện ở đường biên gần slot đó, với thể lực 100 và charge 0.
-- AI đội máy: tự thay khi thể lực dưới 35 % sau phút 60, hoặc khi có thẻ vàng và nguy cơ thẻ thứ hai cao.
+- AI đội máy: **không có ngưỡng cứng.** Ở mỗi lần bóng chết, mỗi cầu thủ có một xác suất bị thay, tăng theo độ mệt, số phút đã đá, thẻ vàng (nguy cơ thẻ thứ hai), thế trận theo tỉ số và chất lượng người dự bị hợp ô đó (logic.md 7.9 HM2–HM6). Cách viết cũ "thể lực dưới 35 % sau phút 60" được thay bằng công thức xác suất này.
+- Đặc tả đầy đủ: logic.md 7.9. Kế hoạch làm: Phase 44. Engine chưa có hiệp phụ, nên dòng "Hiệp phụ" ở trên chưa được làm.
 - **Test:** thay người ở tick T thì cầu thủ mới có mặt ở lần bóng chết kế tiếp, thống kê ghi đúng phút vào và ra, và không thay được quá 5 lượt.
 
 ### 2.3 Đổi sơ đồ trong trận
@@ -1209,7 +1210,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 
 ## Phase 39 – Áo đấu và số áo cầu thủ (2026-12-22)
 
-> Yêu cầu: "thêm chức năng áo đấu và số áo cầu thủ". Đặc tả: logic.md 6.6 (KT1–KT9, SN1–SN8, UI1–UI5). Không đụng thư mục `apps/server/src/modules/match` và không thêm gì vào khung mô phỏng: áo và số áo đi qua một lần gọi riêng mỗi trận, client ghép theo id cầu thủ.
+> Yêu cầu: "thêm chức năng áo đấu và số áo cầu thủ". Đặc tả: logic.md 6.6 (KT1–KT9, SN1–SN8, UI1–UI6). Không đụng thư mục `apps/server/src/modules/match` và không thêm gì vào khung mô phỏng: áo và số áo đi qua một lần gọi riêng mỗi trận, client ghép theo id cầu thủ.
 
 - ✅ Luật thuần, không phụ thuộc DB: `team/team-kit.util.ts` (5 kiểu áo, bảng 16 màu, 7 màu thủ môn, áo mặc định theo logo cho 12 logo khởi đầu và 6 CLB seed, 24 bộ dự phòng chọn theo hash tên đội, ΔE CIE76, độ tương phản WCAG, `validateTeamKits`, `resolveMatchKits`, `getGoalkeeperKit`); `player/shirt-number.util.ts` (số ưa thích theo vị trí, số trống kế tiếp, `resolveShirtNumbers`, `planShirtNumberChange`, `numberMatchLineup`); `team/match-appearance.util.ts` (`buildMatchAppearance`).
 - ✅ Dữ liệu: `teams.kits` (JSON, NULL được), `user_players.shirt_number` (TINYINT UNSIGNED, NULL được), chỉ mục duy nhất `UQ_user_players_shirt_number (shirt_number, user_id)`. Migration `1788441600000-AddTeamKitsAndShirtNumbers` chỉ thêm cột, thêm chỉ mục và điền giá trị cho cột mới; `down` gỡ đúng ba thứ đó. Entity và migration vào cùng một lần.
@@ -1221,6 +1222,7 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - ✅ Mobile, số áo: `src/features/players/ShirtNumberSheet.tsx` (lưới 1–99, nút ghi "Nhận số x" hoặc "Đổi số với <tên>", sau khi lưu báo rõ ai mặc số nào), dòng "Số áo" trong hồ sơ cầu thủ, `src/components/ShirtNumber.tsx` (`NumberedName`) ở danh sách cầu thủ, bảng xếp đội hình và màn trước trận.
 - ✅ Mobile, trận đấu: `useMatchAppearance(matchId)` hỏi một lần mỗi trận; `PlayerToken` vẽ màu áo, hoa văn và số áo, thủ môn mặc áo thủ môn; `Scoreboard` thêm áo nhỏ cạnh tên hai đội; khi chưa có dữ liệu thì vẽ như cũ (cyan / ink, số từ khung trận).
 - ✅ `apps/mobile/AGENTS.md`: thêm route `/kit` và ngoại lệ về màu (màu áo là dữ liệu đội, chỉ tô lên hình áo).
+- ✅ 2026-12-22 (bổ sung, logic.md 6.6 UI6) Mobile, số áo trên sơ đồ đội hình: `src/components/LineupPitch.tsx` viết số áo **trong hình tròn** của cầu thủ (dải mực ở chân hình tròn, số trắng cỡ 12, cùng kiểu số với trận đấu; mã vị trí dời lên phần cyan, cỡ chữ giữ nguyên); chưa có số thì hiện "–"; ô trống và cầu thủ đã lưu nhưng chưa tải được thẻ không hiện số. `LineupPitch` chỉ dùng ở bảng xếp đội hình (`SquadScreen`) và màn trước trận (`PreMatchScreen`), cả hai vẽ đội của người chơi nên số lấy từ thẻ (`shirtNumber`); không màn nào vẽ đội hình đối thủ bằng sơ đồ này. Trình đọc màn hình đọc thêm "số áo x" (`squad.tokenNumberedA11y`, `squad.slotNumberedA11y`). Ô giữ nguyên kích thước 68 × 51 nên không che thêm gì ở các sơ đồ đứng sát nhau; phương án huy hiệu ở góc hình tròn bị loại vì huy hiệu của thủ môn che bảng tên trung vệ đứng ngay phía trước (3-5-2, 3-4-3, 5-4-1 trên máy rộng 360). Đo bằng số đo thật của phông: mã vị trí rộng nhất (CDM, 20,5 điểm) cách vành trong 1,5 điểm; số rộng nhất (44, 11,0 điểm) cách vành trong 1,1 điểm. `npx tsc --noEmit`, `npx expo lint`, `node scripts/check-i18n.js --strict` đều đạt. Chưa nhìn trên app thật: mới xem qua một bản dựng tĩnh HTML dùng đúng hai phông của app.
 
 Test:
 
@@ -1239,7 +1241,6 @@ Còn để ngỏ:
 
 - Đưa `appearance` vào thẳng chi tiết trận (`GET /matches/:id`) để bớt một lần gọi: cần một dòng trong `match.controller.getById`, làm khi thư mục match rảnh.
 - Cầu thủ đá chính nhưng trái vị trí lấy số trống nhỏ nhất (ví dụ thẻ CAM đá ô CM có thể nhận số 7 thay vì 10); có thể thử số ưa thích của chính thẻ trước.
-- Huy hiệu số áo trên sơ đồ đội hình (`LineupPitch`) chưa thêm; số hiện ở danh sách bên dưới và thanh ô đang chọn.
 - Ngưỡng đang dùng: trùng màu ΔE < 40, hoa văn cần hai màu cách nhau ≥ 15, số áo cần tương phản ≥ 3. Server nhận mọi màu `#RRGGBB`, mobile chỉ đưa 16 màu.
 - Đội có hơn 99 cầu thủ: người thứ 100 trở đi không có số (hiện "–").
 
@@ -1277,7 +1278,7 @@ Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 
 | 41.5 | Test: truyện đọc không lỗi, luật tên đội, khoá chương / màn không đổi; không còn tên riêng có dấu tiếng Việt trong dữ liệu | `apps/server/test/` | ✅ `story-names` 10/10, `team-name` 17/17, `game-modes` 31/31 (chạy lại độc lập: 58/58) |
 
 Kết quả và việc còn lại (2026-12-22):
-- Tên HLV mặc định "Huy" giữ nguyên (giá trị dự phòng, có test và dữ liệu đang dùng); muốn đổi thì xem `story/names.md` mục 11.
+- Tên HLV mặc định "Huy" giữ nguyên (giá trị dự phòng, có test và dữ liệu đang dùng); muốn đổi thì xem `story/names.md` mục 11. → Đã bỏ ở Phase 45: không còn tên mặc định.
 - Tiến độ Story không mất: khoá chương và 50 khoá màn không đổi (có test).
 - EN10 chưa đúng với code: tên đã lưu của đội sinh tự động chỉ được cập nhật khi có người bắt đầu một màn của nước / chương đó. Đã thêm cập nhật tên khi spec không đổi; phần đồng bộ lúc server khởi động làm ở Phase 43.
 - Đội trong truyện có `quoc_gia: vietnam` vẫn sinh cầu thủ tên Việt không dấu (EN8), nên "Red Hill Cement" có ngôi sao tên Anh giữa các đồng đội tên "Nguyen Minh Khoa". Muốn khớp hẳn cần một bộ tên riêng cho đội trong truyện; chưa làm.
@@ -1316,6 +1317,52 @@ Kết quả 42.1–42.2 (2026-12-22):
 | 43.3 | Truyện hai bản: parser nhận tiêu đề tiếng Anh, ghép bản Anh vào thiết lập trận của bản Việt, màn thiếu bản Anh thì dùng bản Việt; từ khoá ảnh nền tiếng Anh | `campain/story.parser.ts`, `story.catalogue.ts`, `story.paths.ts`, `story/art/manifest.json` | ⏸ Dừng cùng 43.4 (không dịch truyện thì chưa cần parser hai bản) |
 | 43.4 | Dịch 5 chương (mỗi chương một agent, dùng chung bảng tên 41.1 và bảng thuật ngữ) | `story/story.en.md` | ⏸ **Dừng theo yêu cầu người dùng (2026-12-22: "dừng tất cả translate english story").** Năm agent dịch đã bị dừng khi mới đọc tài liệu, chưa viết dòng nào; repo không có `story.en.md`. Truyện hiện tiếng Việt ở cả hai chế độ ngôn ngữ |
 | 43.5 | Test: mọi màn của bản Việt có bản Anh; cùng số bước hội thoại hoặc lệch có chủ ý; API trả đúng bản theo header | `apps/server/test/` | ⬜ |
+
+## Phase 44 – Thay người (2026-12-22)
+
+> Yêu cầu: "Thay người: engine chưa có, nên chỉ đạo đặt cho cầu thủ dự bị chưa có tác dụng." Luật đã chốt ở mục 2.2 (5 lượt, 3 lần dừng, giờ nghỉ không tính). Đặc tả: logic.md 7.9 (TN, GD, RV, KH, NR, HM, TH, LA, GT, TC, DT).
+
+Nguyên tắc làm: không thay người thì trận đá đúng như cũ (TN1: đội không có ghế cho hash giống hệt baseline; có ghế mà không ai thay thì chỉ thêm trường `substitutions`); mọi quyết định của HLV máy là xác suất, không có ngưỡng (HM2); HLV máy nằm sau một công tắc và chỉ bật sau khi đo. Engine chưa có hiệp phụ, chấn thương, bù giờ: ba thứ đó không nằm trong phase này.
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 44.0 | Đặc tả: luật và cửa thay người, ghế dự bị, ai ra ai vào, thủ môn, người vào kế thừa gì, người ra giữ gì, HLV máy theo xác suất, dữ liệu khung hình, lệnh và API, yêu cầu giao diện, 50 tình huống, mục tiêu đo | logic.md 7.9 | ✅ |
+| 44.1 | Dữ liệu ghế dự bị: chọn 7 người cho đội có đội hình lưu (GD3), sinh 7 dự bị cho đối thủ tự động bằng dòng ngẫu nhiên riêng (GD4), cột `matches.home_bench` / `matches.away_bench` (migration thêm cột, chạy sau khi sao lưu), ghế đi theo snapshot từng khung, cờ `--subs` cho `sim:batch` (GD5) | `match-substitution.util.ts` (mới), `match-lineup.util.ts`, `match-types.ts`, `match.entity.ts`, `match.service.ts`, `campain/generated-team.util.ts`, `simulation-lab/`, `database/migrations/` | ⬜ |
+| 44.2 | Lệnh `substitution` và giới hạn: payload, kiểm tra lúc nhận và lúc áp (bảng LA, TN9), 5 lượt / 3 lần dừng (TN2, TN4), chế độ `dead_ball` với `getSubstitutionStoppage` (TN3), thay và huỷ lệnh đang chờ (TN7), giới hạn tần suất riêng (LA2), replay log (LA4), alias REST và `DELETE` | `match-commands.util.ts`, `match-substitution.util.ts`, `match.service.ts`, `match.controller.ts`, `match.gateway.ts` | ⬜ |
+| 44.3 | Engine áp lệnh ở bóng chết: đổi người trong đội hình trước khi xếp bóng chết (TN12), người vào đứng ở đường biên rồi chạy vào (KH13, TH3), giờ nghỉ (TN5), đổi thủ môn khẩn cấp khi thủ môn bị thẻ đỏ (RV7, việc "chưa làm" của mục 1.1) | `match-tick.ts`, `match-tick-context.ts`, `match-substitution.util.ts` | ⬜ |
+| 44.4 | Kế thừa và chỉ đạo: ô, chiến thuật đang có hiệu lực, thể lực đầy bình, charge 0, style xét theo ô mới (KH1–KH6); chỉ đạo cá nhân đã lưu của người vào (KH7); mục tiêu kèm của anh ta và của đối thủ đang kèm người ra (KH8, KH9); số áo cho người ngồi ghế (GD8) | `match-substitution.util.ts`, `match-lineup.util.ts`, `match-player-instruction.util.ts`, `match.service.ts`, `team/team.repository.ts`, `team/match-appearance.util.ts` | ⬜ |
+| 44.5 | Người ra: phút thi đấu (NR3), EXP theo phút (NR5), tên người ghi bàn cho mục tiêu story (NR6) | `player/player-progress.util.ts`, `match.service.ts` | ⬜ |
+| 44.6 | HLV máy (HM1–HM9): nhu cầu thay theo độ mệt, phút, thẻ, tỉ số; bốc người thay thế theo độ hợp ô và OVR; thay đôi, thay ba; mọi con số ở `SUBSTITUTION_BALANCE.ai`, công tắc `enabled` mặc định tắt. Trợ lý thay người cho đội có người điều khiển (LA5) | `match-substitution-ai.util.ts` (mới), `match-substitution.util.ts` | ⬜ |
+| 44.7 | Dữ liệu cho app: cắt gọn ghế khi gửi client (TH6), socket `match:substitution` (TH5), `match:command_cancelled`, `GET /matches/:id` thêm `substitutions` và `pendingSubstitutions` (TH7) | `match-client-snapshot.util.ts`, `match.gateway.ts`, `match.service.ts` | ⬜ |
+| 44.8 | Test: từng tình huống của bảng TC có test hoặc ghi rõ lý do chưa có; `getSubstitutionStoppage` khớp engine trên mọi khung của nhiều trận; trung tính (DT1, DT2); phát lại ra cùng hash (DT3); test cũ nào lệch mẫu thì ghi lại | `apps/server/test/match-substitution*.test.js` | ⬜ |
+| 44.9 | Đo: `sim:batch -- --subs` 200 trận theo bảng DT4 (lượt thay mỗi phe, thời điểm, thể lực cuối trận, bàn thắng 2,2–3,2); cân `SUBSTITUTION_BALANCE.ai` rồi mới bật `enabled`; ghi kết quả vào logic.md 7.9 | `simulation-lab/`, logic.md | ⬜ |
+| 44.10 | Mobile: thẻ "Thay người" trong trận, xếp và huỷ lệnh, trạng thái lệnh, thông báo và hoạt cảnh ra / vào sân, công tắc trợ lý, danh sách cuối trận (GT1–GT4, GT6–GT9) | `apps/mobile/src/features/match/`, `components/TacticsControls.tsx`, `hooks/useSocketSession.tsx`, `i18n/` | ⬜ |
+| 44.11 | Để sau: ghế do HLV tự xếp (GT5), hiệp phụ (lượt thứ 6, lần dừng thứ 4), bù giờ, điểm trận từng cầu thủ, người ra đi bộ ra biên trong mô phỏng | – | ⬜ |
+
+Thứ tự và phụ thuộc: 44.1 → 44.2 → 44.3 → 44.4 → 44.5 → 44.6 nối tiếp (cùng đụng engine và hàng đợi lệnh). 44.7 chốt hợp đồng dữ liệu cho 44.10, nên mobile bắt đầu được ngay khi 44.7 xong. 44.9 cần một tiến trình đo riêng và làm sau cùng của phần server. Phần server (44.1–44.8) được dựng trên bản sao ngoài repo, đặt trên nền Phase 36, và giao dưới dạng một patch, vì engine đang được sửa bởi các việc khác; đưa patch vào repo và chạy migration là một bước riêng.
+
+## Phase 45 – Tên HLV thật thay cho "Huy" (2026-12-22)
+
+> Yêu cầu: "Tên HLV mặc định vẫn là "Huy" => lấy tên hlv người dùng đặt khi mới tạo acc". Đặc tả: logic.md 1.9 (OB7).
+
+Nguyên nhân: tên HLV người chơi đặt khi lập CLB không bị mất ở đường nào. "Huy" hiện ra ở những CLB có `teams.manager_name` trống (tài khoản lập trước khi có màn đặt tên), vì server và app mỗi bên có một hằng số dự phòng "Huy".
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 45.1 | Rà mọi đường điền `{hlv}` hoặc hiện tên HLV: truyện (lời dẫn, hội thoại trước và sau trận, giới thiệu ngôi sao), kết quả màn, phần mở đầu, hướng dẫn, dòng HLV ở Sảnh | server `campain/`, `auth/`, `team/`; app `components/StoryDialogue.tsx`, `tutorial/`, `features/hub/`, `match/` | ✅ tên đã lưu đến đủ mọi đường; "Huy" hiện ở 4 đường khi đội chưa có tên (truyện do server điền, hội thoại trong app, hướng dẫn, Sảnh); 1 đường hiện nguyên `{hlv}` (lời kết màn dạng chữ thường, chỉ dùng khi màn không có hội thoại kết) |
+| 45.2 | Bỏ tên mặc định; mỗi bên một nơi quyết định: tên HLV của đội → tên tài khoản → từ chung "HLV" / "Coach" | server `team/team-name.util.ts` (`resolveManagerName`), `campain/story.parser.ts`, `campain/game-modes.service.ts`; app `lib/story.ts`, `hooks/useTeam.ts` (`useManagerName`), `i18n/locales/modes.ts` | ✅ |
+| 45.3 | App: hội thoại truyện, hướng dẫn và Sảnh đọc tên qua `useManagerName()`; lời kết màn dạng chữ thường được điền `{hlv}` và `{doi_nha}` | `components/StoryDialogue.tsx`, `tutorial/TutorialProvider.tsx`, `features/hub/HubScreen.tsx`, `match/StageResultExtras.tsx` | ✅ `tsc` 0 lỗi, `expo lint` 0 cảnh báo, `check-i18n --strict` qua (1.153 khoá); chưa xem trên máy thật |
+| 45.4 | Migration điền `teams.manager_name` bằng tên tài khoản cho CLB của người chơi còn trống tên; tên tài khoản không qua luật tên HLV thì để trống; `down` không làm gì (không phân biệt được tên vừa điền với tên người chơi tự đặt, khôi phục thì dùng bản sao lưu) | `database/migrations/1788614400000-BackfillTeamManagerName.ts` | ✅ đã chạy trên `fifam_dev`, điền 1 dòng |
+| 45.5 | Test: đội có tên HLV; thiếu tên nhưng có tên tài khoản; thiếu cả hai; migration; bản sao ở app theo ngôn ngữ; hội thoại kết quả trận gửi đi còn nguyên `{hlv}` cho app điền | `apps/server/test/team-name.test.js`, `game-modes.test.js` | ✅ `team-name` 22/22, `game-modes` 32/32, `story-names` 10/10; `tsc` server 0 lỗi |
+| 45.6 | Tài liệu | logic.md 1.9 (OB7), `story/names.md` (bảng nhân vật, mục 11), `story/story.md` (hướng dẫn đầu tệp), `story/bible.md` | ✅ |
+
+Kết quả và việc còn lại (2026-12-22):
+- Người chơi đã đặt tên HLV luôn thấy tên đó. Tài khoản cũ chưa có tên HLV thấy tên tài khoản. Từ chung chỉ hiện khi không có cả hai.
+- Sảnh: có tên thì hiện "HLV <tên>"; chỉ còn từ chung thì hiện một chữ "HLV" / "Coach", không lặp hai lần.
+- Từ chung phía server luôn là "HLV": server chưa đọc `Accept-Language` (43.1 dừng) và truyện chỉ có bản tiếng Việt. Hàm đã nhận tham số ngôn ngữ, khi có truyện tiếng Anh chỉ cần truyền vào. App chọn từ theo ngôn ngữ đang dùng.
+- Migration trên `fifam_dev` (chỉ có 1 migration chờ chạy, đã đọc trước; bảng `teams` được sao lưu ra ngoài repo trước khi chạy): trước 27 đội, 25 trống tên, 2 có tên; sau 27 đội, 24 trống tên, 3 có tên. Trong 5 CLB của người chơi có 3 CLB trống tên: 1 được điền, 2 để trống vì tên tài khoản có chữ số hoặc dấu gạch dưới (không qua luật tên HLV); hai CLB này vẫn hiện tên tài khoản lúc hiển thị. 22 đội còn lại (16 đội sinh tự động không có tài khoản, 6 đội loại BOT) không bị đụng tới.
+- Route cũ `POST /teams/club/:clubId` vẫn tạo đội không có tên HLV; app không gọi route này, và đội như vậy hiện tên tài khoản.
+- Chưa kiểm: chưa xem trên app thật hay trình giả lập; server không chạy lúc làm nên chưa gọi thử API nào; việc đổi ngôn ngữ làm đổi từ chung trong app mới qua test trên Node, kiểm kiểu và lint.
 
 ## 8. Lộ trình đề xuất
 

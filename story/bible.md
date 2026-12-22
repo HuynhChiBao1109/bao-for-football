@@ -65,7 +65,7 @@ Tên riêng: mọi nhân vật, đội bóng và địa danh hư cấu dùng **m
 
 ## 3. Những thứ đã có trong game (không được mâu thuẫn)
 
-- **{hlv}** là tên người chơi đặt (mặc định "Huy"). Lời kể gọi là "anh". **{doi_nha}** là tên CLB người chơi đặt, và là đội bóng của thị trấn Silver Rock.
+- **{hlv}** là tên người chơi đặt (không có tên mặc định; đội chưa có tên HLV thì dùng tên tài khoản, logic.md 1.9 OB7). Lời kể gọi là "anh". **{doi_nha}** là tên CLB người chơi đặt, và là đội bóng của thị trấn Silver Rock.
 - **Cảnh mở đầu** (`apps/web/src/onboarding/onboardingScript.ts`, OPENING): chung kết Siêu cúp B4F. Đây là cảnh giới thiệu đỉnh cao, không phải một trận của {doi_nha}. Truyện chỉ cần đi tới tấm vé dự giải đó.
 - **Lời dẫn** (PROLOGUE, logic.md OB9): văn phòng tầng mười hai, {hlv} hai mươi tám tuổi, vẽ sơ đồ lên mặt sau tờ hoá đơn. Kenny hỏi "Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?". "Tại sao lại không?". Vài tháng sau, một CLB ở thị trấn nhỏ. C1 M1 nối tiếp ngay sau đó: những tờ hoá đơn là sơ đồ cho đội bóng phong trào của công ty.
 - **Hướng dẫn** (`tutorialSteps.ts`): "Trợ lý Hannah", gọi "thầy {hlv}", xưng "em", là "trợ lý kiêm phân tích". Sảnh CLB và phần hướng dẫn là **hiện tại** của câu chuyện ({hlv} đã là HLV). Chương 1 kể lại anh đã đến đó thế nào.

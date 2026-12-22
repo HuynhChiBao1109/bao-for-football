@@ -9,6 +9,10 @@ import {
 } from "src/modules/player/player-stats.util";
 import { getKickedClearanceSpeed } from "./match-ball-flight.util";
 import { getPlayerStylePressScale } from "./match-player-style.util";
+import {
+  getDefenderInstructionFields,
+  getInstructionAggression,
+} from "./match-player-instruction.util";
 import { EMatchEvent } from "./enums";
 import type { MatchHistoryFrame } from "./match-history.util";
 import { TrajectoryPoint } from "./match-skills.util";
@@ -419,6 +423,8 @@ export function resolveDefensiveUtilityPlan(input: {
       homePosition: player.anchors,
       stamina: player.stamina,
       ...(stylePressScale != null && stylePressScale !== 1 ? { stylePressScale } : {}),
+      // logic.md 7.8: the coach's instructions (no key without any).
+      ...getDefenderInstructionFields(player),
       currentState: toDefensiveState(
         input.positionState.players.get(player.userPlayerId)?.aiState ?? null,
       ),
@@ -432,7 +438,9 @@ export function resolveDefensiveUtilityPlan(input: {
         aggression:
           tackle * 0.48 +
           workRate * 0.32 +
-          getClampedPlayerAiTendency(player, "riskTaking", 0.5, 0, 1) * 20,
+          getClampedPlayerAiTendency(player, "riskTaking", 0.5, 0, 1) * 20 +
+          // logic.md 7.8 IT: `hard` + 8, `careful` − 8 (+ 0 without the instruction).
+          getInstructionAggression(player.instructions),
         stamina,
         teamwork: vision * 0.34 + player.raw.stats.lowPass * 0.24 + stamina * 0.2 + workRate * 0.22,
         speed: player.raw.stats.speed,
@@ -649,6 +657,8 @@ export function getDeliveryBoxRunTargets(input: {
         id: player.userPlayerId,
         role: player.role,
         position: getPlayerPosition(input.positionState, player),
+        // logic.md 7.8 IT: `into_box` / `edge` (undefined without instructions).
+        instructions: player.instructions,
       })),
     passerId: input.actor.userPlayerId,
     receiverId: input.receiver.userPlayerId,
