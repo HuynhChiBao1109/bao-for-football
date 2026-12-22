@@ -216,7 +216,7 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 | S11 | **Hội thoại (kiểu visual novel):** trong `### Mở đầu`, `### Thắng`, `### Thua`, mỗi dòng không trống là một bước (một lần bấm): `[Cảnh: …]` là thẻ cảnh; `**Tên:** lời thoại` (hoặc `**Tên**: …`; phải có dấu hai chấm) là lời thoại; dòng khác là lời kể (cả dòng bọc `*…*` thì bỏ dấu nghiêng). `{doi_nha}` được thay bằng tên đội của người chơi. Văn bản cũ không có cú pháp này vẫn chạy (mỗi dòng là một đoạn lời kể). Màn hình: hộp thoại ở dưới với tên người nói và huy hiệu chữ cái đầu (một màu cố định cho mỗi tên), chữ hiện dần (bấm lần đầu hiện hết, bấm lần nữa sang bước sau), lời kể in nghiêng không có tên, thẻ cảnh chiếm cả bề ngang; nút "Bỏ qua", số bước "n/N"; Space / Enter cũng chuyển bước, Esc đóng. "Mở đầu" chạy khi bấm "Bắt đầu trận" / "Đá lại"; bước cuối ("Vào trận") mở bảng chiến thuật trước trận như cũ. "Thắng" / "Thua" chạy khi hết trận, trên bảng kết quả (xem lại được) |
 | S12 | **Giới thiệu ngôi sao lúc giao bóng:** trận Story còn ở phút 0 thì trước khung hình đầu tiên hiện một thẻ cho mỗi ngôi sao của đối thủ (tên, vị trí, chỉ số, tên và biểu tượng skill, `gioi_thieu`; ngôi sao lấy từ `ngoi_sao` thì chỉ số là OVR ở vị trí chính). Bấm để sang thẻ sau; thẻ cuối ("Vào trận") mới cho trận chạy. Chỉ hiện một lần mỗi lần mở trận; "Đặt lại trận" không hiện lại |
 | S13 | **Thưởng cầu thủ đặc biệt (2026-12-21):** khoá `cau_thu: <tên>` trong khối ` ```man ` (tên trong bảng `players`). Lần đầu đạt mục tiêu của màn, người chơi nhận **một bản của cầu thủ đó như một lượt gacha** (`user_players` mới, EXP 0, vị trí và skill của bản gốc), trong cùng giao dịch trả tiền / thẻ nên chỉ một lần. Đã có một phiên bản của cầu thủ đó (cùng danh tính, 6.5) thì bản mới vẫn được thêm, luật một phiên bản đưa nó vào danh sách chờ; không bao giờ chặn. Tên không có trong dữ liệu: cảnh báo ở Story popup, màn vẫn chơi và trả thưởng khác, không có cầu thủ. Màn hiện "Phần thưởng: cầu thủ đặc biệt" (tên, vị trí, skill, OVR); danh sách màn có dòng "+ tên"; bảng kết quả hiện "Cầu thủ mới gia nhập". `story.md` (5 chương × 10 màn) đặt `cau_thu` ở màn 10 mỗi chương: Tiago Marlen → Dario Brask → Oren Kastell → Caio Venturim → Isagi Yoichi |
-| S14 | **Chân dung và ảnh nền (2026-12-22):** `story/art/manifest.json` liệt kê nhân vật (`names`: tên người nói viết trong truyện, ví dụ `Thu Hà`, `{hlv}`), 9 cảm xúc (`binh-thuong` mặc định, `vui`, `cuoi`, `buon`, `gian`, `ngac-nhien`, `lo-lang`, `suy-tu`, `met`; có tên tiếng Việt và tên gọi khác) và bối cảnh (`keywords`). Câu thoại ghi cảm xúc trong ngoặc sau tên: `**Thu Hà (vui):** …` (viết có dấu được: `(ngạc nhiên)`); người nói là `Thu Hà`, không ghi là bình thường; cảm xúc lạ chỉ bị cảnh báo. Server gắn vào mỗi bước: câu thoại có `emotion` (khi có ghi) và `portrait` = `/story-art/characters/<nhân vật>/<cảm xúc>.<webp|png|svg>` (thiếu file cảm xúc đó thì dùng file bình thường; không có nhân vật thì `null`); thẻ cảnh có `background` = `/story-art/scenes/<bối cảnh>.<…>`, chọn bối cảnh đầu tiên trong manifest có từ khoá xuất hiện trên thẻ cảnh (so theo nguyên từ, không dấu; `a+b` là phải có cả hai). Cùng một tên mà có `.webp` / `.png` thì dùng trước `.svg` (ảnh vẽ tay thay ảnh sinh tự động mà không cần sửa gì). Ảnh phục vụ ở `/story-art` (`app.module.ts`, `STORY_ART_DIR` đổi được thư mục). Ảnh sinh bằng `node scripts/generate-story-art.js` (đọc manifest; chân dung 600 × 800 vẽ nửa người từ đầu tới giữa đùi, mắt ở y ≈ 170, mỗi cảm xúc kèm một cử chỉ tay; ảnh nền 1600 × 900). Màn hình (web `StoryDialogue`, mobile `components/StoryDialogue`): ảnh nền phủ kín phía sau, tối ở trên (thanh trên cùng) và ở dưới (hộp thoại), thẻ cảnh cho thấy ảnh rõ hơn; chân dung người đang nói đứng bên trái cột chữ (giữa màn hình khi màn hẹp), hộp thoại che từ khoảng hông trở xuống; người nói mới thì chân dung trượt vào, cùng người đổi cảm xúc thì chỉ đổi ảnh; huy hiệu tên dùng mặt của chân dung (không có chân dung thì vẫn là chữ cái đầu). Ảnh được tải trước khi bắt đầu hội thoại. Phần mở đầu cho tài khoản mới (1.9) đọc được cú pháp cảm xúc nhưng chưa có ảnh |
+| S14 | **Chân dung và ảnh nền (2026-12-22):** `story/art/manifest.json` liệt kê nhân vật (`names`: tên người nói viết trong truyện, ví dụ `Thu Hà`, `{hlv}`), 9 cảm xúc (`binh-thuong` mặc định, `vui`, `cuoi`, `buon`, `gian`, `ngac-nhien`, `lo-lang`, `suy-tu`, `met`; có tên tiếng Việt và tên gọi khác) và bối cảnh (`keywords`). Câu thoại ghi cảm xúc trong ngoặc sau tên: `**Thu Hà (vui):** …` (viết có dấu được: `(ngạc nhiên)`); người nói là `Thu Hà`, không ghi là bình thường; cảm xúc lạ chỉ bị cảnh báo. Server gắn vào mỗi bước: câu thoại có `emotion` (khi có ghi) và `portrait` = `/story-art/characters/<nhân vật>/<cảm xúc>.<webp|png|svg>` (thiếu file cảm xúc đó thì dùng file bình thường; không có nhân vật thì `null`); thẻ cảnh có `background` = `/story-art/scenes/<bối cảnh>.<…>`, chọn bối cảnh đầu tiên trong manifest có từ khoá xuất hiện trên thẻ cảnh (so theo nguyên từ, không dấu; `a+b` là phải có cả hai). Cùng một tên mà có `.webp` / `.png` thì dùng trước `.svg` (ảnh vẽ tay thay ảnh sinh tự động mà không cần sửa gì). Ảnh phục vụ ở `/story-art` (`app.module.ts`, `STORY_ART_DIR` đổi được thư mục). Ảnh sinh bằng `node scripts/generate-story-art.js` (đọc manifest; chân dung 600 × 800 vẽ nửa người từ đầu tới giữa đùi, mắt ở y ≈ 170, mỗi cảm xúc kèm một cử chỉ tay; ảnh nền 1600 × 900). Màn hình (web `StoryDialogue`, mobile `components/StoryDialogue`): ảnh nền phủ kín phía sau, tối ở trên (thanh trên cùng) và ở dưới (hộp thoại), thẻ cảnh cho thấy ảnh rõ hơn; chân dung người đang nói đứng bên trái cột chữ (giữa màn hình khi màn hẹp), hộp thoại che từ khoảng hông trở xuống; người nói mới thì chân dung trượt vào, cùng người đổi cảm xúc thì chỉ đổi ảnh; huy hiệu tên dùng mặt của chân dung (không có chân dung thì vẫn là chữ cái đầu). Ảnh được tải trước khi bắt đầu hội thoại. Phần mở đầu cho tài khoản mới (1.9) đọc được cú pháp cảm xúc nhưng chưa có ảnh. Cầu thủ đặc biệt (`players` trong manifest) có 9 cảm xúc trong áo đấu đặc biệt ở `story/art/players/<id>/` và một ảnh thẻ vuông `apps/mobile/assets/game/player/<identity key>.svg`; mobile dùng ảnh thẻ khi cầu thủ không có ảnh tải lên (danh sách, trang cầu thủ) và ưu tiên nó khi quay gacha (ảnh của lượt quay là ảnh banner) |
 
 ### 1.9 Phần mở đầu cho tài khoản mới: "Tiến đến đỉnh cao"
 
@@ -1211,6 +1211,205 @@ Batch thường (200 trận, seed 20261216, sức mạnh lệch nhau, nửa số
 | `npm run sim:batch -- --styles mix,mix` | 2,090 | 4,80 | 0,820 | 0,320 | 0,075 | Không thấp hơn hôm nay; lệch > 15 %: thẻ đỏ 0,04 → 0,075 (8 → 15 thẻ / 200 trận, đội pressing cao), khoảng cách sút FB 20,8 → 14,7 m (ít cú sút) |
 
 Trong batch thường Overload thấp nhất (0,425 điểm, 67 trận; ma trận cùng sức mạnh 0,504). Chưa tìm nguyên nhân, cần theo dõi khi có nhiều trận hơn.
+
+### 7.8 Chỉ đạo cá nhân (`teams.player_instructions`, 2026-12-22)
+
+> Yêu cầu: "thêm chỉnh chiến thuật hóa cá nhân => như chỉ định ai kèm 1vs1 ai, tiền đạo không cần lùi về thủ ... hãy lên kế hoạch liệt kê ra mọi cases có thể rồi tiến hành".
+>
+> Đặc tả viết trước khi code. Chỉ đạo cá nhân là **lớp thứ tư** của chiến thuật: chiến thuật đội (7.1) → lối chơi HLV (7.7) → style cầu thủ (5.10) → chỉ đạo của HLV cho **từng cầu thủ trong đội hình xuất phát**. Mã luật: PI (luật chung), DS (hỗ trợ phòng ngự), MM (kèm 1 đối 1), IT (bảng hiệu ứng), IA (API), IU (giao diện), IM (đo).
+
+#### Luật chung
+
+| Mã | Luật |
+|---|---|
+| PI1 | **Không chỉ đạo = đá đúng như cũ.** Cầu thủ không có chỉ đạo không bị đụng tới: không hàm nào đổi giá trị, không bốc thêm số ngẫu nhiên. Trận không có chỉ đạo cho ra hash giống hệt baseline |
+| PI2 | **Mọi chỉ đạo là xu hướng, không phải luật cứng** (luật chung của dự án). Chỉ đạo cộng / nhân vào trọng số và chi phí của cơ chế có sẵn (xu hướng 5.6, chi phí chọn người áp sát 11.1, vị trí đội hình 7.6); không phương án nào bị cấm hay bị ép. Việc thành hay hỏng vẫn do chỉ số và tình huống |
+| PI3 | **Việc dễ thì ai cũng làm được; chỉ số làm cho chuẩn hơn.** Ở lại phía trên, lùi về, bám biên, sút nhiều hơn: ai cũng làm đủ. Việc cần kỹ năng thì chỉ số quyết định độ chuẩn: kèm người sát tới đâu và có bị cắt đuôi không (MM4, MM5), còn sức để áp sát / lùi về không (PI6) |
+| PI4 | **Chỉ đạo nào cũng có giá.** Mỗi lựa chọn có cột "Giá phải trả" ở bảng IT (thể lực, khoảng trống bỏ lại, lỗi và thẻ, bớt người ở đầu kia sân). Mục tiêu cân bằng IM3: không chỉ đạo nào tự nó làm đội thắng nhiều hơn rõ rệt |
+| PI5 | **Xếp chồng với style cầu thủ:** style (5.10) áp trước, chỉ đạo nhân / cộng tiếp lên kết quả. Hai thứ cùng chiều thì cộng dồn, ngược chiều thì bù trừ; giá trị cuối vẫn bị kẹp trong khoảng của từng xu hướng (ví dụ `shootBias` 0,65–1,8) |
+| PI6 | **Mệt thì hết sức làm thêm.** Phần "làm thêm" của các chỉ đạo tốn sức (`press_more`, `come_back`, `get_forward`, `man`, `tight`) nhân với `f = clamp((thể lực − 25) / 20, 0, 1)`: thể lực ≥ 45 làm đủ, ≤ 25 không còn làm thêm |
+| PI7 | **Chỉ hoạt động đúng vị trí** (như ST3 của style): mỗi nhóm chỉ đạo chỉ có ở một số vị trí (bảng IG). Vị trí xét theo ô trong đội hình. Chỉ đạo của nhóm không có ở vị trí đang đá được giữ nguyên trong dữ liệu nhưng không có tác dụng; giao diện hiện mờ "Không áp dụng ở vị trí X" |
+| PI8 | **Lưu theo cầu thủ, không theo ô:** `teams.player_instructions` (JSON, NULL được, migration `1788528000000-AddTeamPlayerInstructions`), dạng `{ "<userPlayerId>": { ... } }`. Đổi sơ đồ, đổi ô, cho ra ghế dự bị rồi đưa vào lại: chỉ đạo vẫn còn. Chỉ cầu thủ đang ở đội hình xuất phát mới mang chỉ đạo vào trận. Khoá của cầu thủ không còn thuộc đội bị xoá khi lưu |
+| PI9 | **Đổi trong trận:** lệnh HLV mới `instructions` (7.4), áp từ nhịp mô phỏng kế tiếp, ghi vào replay log. Vị trí, thể lực, charge giữ nguyên |
+| PI10 | **Kiểm tra khi lưu, sai thì từ chối kèm lý do bằng tiếng Việt, không tự sửa âm thầm:** nhóm / lựa chọn lạ; `man` thiếu mục tiêu; mục tiêu là thủ môn; quá **4** lệnh kèm 1 đối 1 trong một đội (khối phòng ngự cần đủ người giữ hàng); quá **2** người kèm cùng một mục tiêu; cặp trái nhau: `forwardRuns: stay_back` cùng `boxRuns: into_box` |
+| PI11 | **Bóng chết không đổi:** phạt góc, đá phạt, ném biên, phát bóng vẫn xếp người theo mục 17. Chỉ đạo chỉ tác dụng trong bóng sống (riêng nhóm `duties` là chọn người đá, giai đoạn 2) |
+| PI12 | **Đối thủ sinh tự động** (du đấu, story, campaign) chưa có chỉ đạo ở giai đoạn 1. Engine không phân biệt hai đội, nên giai đoạn 2 chỉ cần sinh chỉ đạo theo seed cho đội trùm |
+
+#### IG – Các nhóm chỉ đạo và vị trí áp dụng
+
+Mỗi nhóm chọn một trong: lựa chọn trái / **Mặc định** (không gửi khoá) / lựa chọn phải. W = LW, RW, LM, RM; ST = ST, CF, SS; FB = LB, RB, LWB, RWB.
+
+| Nhóm (`khoá`) | Nhãn UI | Lựa chọn | GK | CB | FB | CDM | CM | CAM | W | ST |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `defensiveSupport` | Hỗ trợ phòng ngự | `stay_forward` Ở lại phía trên · `come_back` Lùi về phòng ngự | – | – | – | – | – | ✓ | ✓ | ✓ |
+| `marking` | Kèm người | `tight` Kèm sát trong khu vực · `man` Kèm 1 đối 1 (kèm `markTarget`) | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `pressing` | Áp sát | `press_more` Áp sát quyết liệt · `hold_shape` Giữ vị trí | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `tackling` | Tắc bóng | `hard` Vào bóng quyết liệt · `careful` Giữ chân | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `forwardRuns` | Dâng lên khi tấn công | `stay_back` Ở lại · `get_forward` Dâng cao | – | – | ✓ | ✓ | ✓ | ✓ | – | – |
+| `boxRuns` | Vào vòng cấm khi tạt | `into_box` Xâm nhập vòng cấm · `edge` Đứng rìa vòng cấm | – | – | ✓ | ✓ | ✓ | ✓ | ✓ | – |
+| `runType` | Kiểu chạy chỗ | `in_behind` Chạy sau lưng hàng thủ · `come_short` Lùi nhận bóng | – | – | – | – | – | – | ✓ | ✓ |
+| `width` | Bám biên / bó vào | `stay_wide` Bám biên · `cut_inside` Bó vào trong | – | – | ✓ | – | – | – | ✓ | – |
+| `shooting` | Dứt điểm | `more` Sút nhiều hơn · `less` Hạn chế sút | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `dribbling` | Rê dắt | `more` Rê nhiều hơn · `less` Hạn chế rê | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `passing` | Chuyền bóng | `safe` Chuyền an toàn · `risky` Chuyền mạo hiểm | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `crossing` | Tạt bóng | `more` Tạt nhiều hơn · `less` Hạn chế tạt | – | – | ✓ | – | – | – | ✓ | – |
+| `keeper` (giai đoạn 2) | Thủ môn | `sweeper` Dâng cao bọc lót · `on_line` Giữ khung thành | ✓ | – | – | – | – | – | – | – |
+| `duties` (giai đoạn 2) | Nhiệm vụ bóng chết | `penalty` · `free_kick` · `corner` (nhiều lựa chọn; mỗi nhiệm vụ một người trong đội) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+CB không có `forwardRuns` (trung vệ vốn ở lại, mục 10 M5); ST không có `boxRuns` (tiền đạo vốn vào vòng cấm).
+
+#### IT – Hiệu ứng và giá phải trả (giá trị khởi điểm, cân chỉnh lại khi đo)
+
+"×" nhân vào xu hướng 5.6, "+" cộng. "Đội hình" = dời đích của người không bóng đang giữ đội hình khi đội có bóng, cùng điều kiện với độ rộng tấn công 7.6 (không áp cho người đang chạy chỗ, người nhận, người vào vòng cấm, bóng chết). "Thể lực" = hệ số hao thể lực (mục 18), chỉ tính ở pha chỉ đạo đang tác dụng.
+
+| Lựa chọn | Cơ chế | Giá phải trả |
+|---|---|---|
+| `stay_forward` | DS1–DS5. `defensiveWorkRate` × 0,45, `stayForwardBias` + 0,6. Thể lực × 0,94 khi đội mất bóng | Khối phòng ngự thiếu một người: tuyến đầu không ai che đường chuyền vào tiền vệ trụ đối phương |
+| `come_back` | DS6–DS8. `defensiveWorkRate` × 1,35, `stayForwardBias` về 0. Thể lực × 1,08 khi đội mất bóng | Đoạt được bóng thì anh ta đang ở sâu: phản công thiếu điểm nhận phía trên; mau mệt |
+| `tight` | Kèm theo khu vực như cũ nhưng sát hơn: mức bám (`tightness`) + 0,25 × f, khoảng cách kèm 2,6 → 2,6 − 0,8 × Qm đv, chi phí được chọn làm người kèm − 1,5. Thể lực × 1,03 | Dễ bị kéo khỏi vị trí; bị vượt qua thì hở sau lưng |
+| `man` | MM1–MM16. Thể lực × 1,08 khi đội mất bóng và lệnh đang hoạt động | Ô của anh ta trong hàng bị bỏ trống khi mục tiêu kéo anh ta đi; mau mệt |
+| `press_more` | Chi phí được chọn làm người áp sát − 2,4 đv × f (như Máy quét, 5.10 PB3); được làm người áp sát thứ hai trong 14 đv (thường 11); `defensiveWorkRate` × 1,15. Thể lực × 1,06 khi đội mất bóng | Rời vị trí nhiều hơn, khoảng trống sau lưng; mau mệt |
+| `hold_shape` | Chi phí làm người áp sát + 2,4 đv; không làm người áp sát thứ hai. Thể lực × 0,97 | Người cầm bóng ở khu vực anh ta có nhiều thời gian hơn |
+| `hard` | Độ liều khi tắc (`riskTaking` riêng cho pha tắc, 16.2 / 25.22) + 0,25; độ hăng (`aggression`) + 8 | Phạm lỗi và thẻ nhiều hơn; lao vào hụt thì bị qua người |
+| `careful` | Độ liều khi tắc − 0,25; độ hăng − 8 | Ít đoạt bóng hơn, đối thủ dẫn bóng lâu hơn |
+| `stay_back` | `offBallRunBias` × 0,6; `boxInfiltrationBias` về 0; đội hình: lùi 5 đv về phía khung thành nhà khi bóng đã qua 1/3 sân nhà; `defensiveWorkRate` × 1,1. Thể lực × 0,96 | Tấn công thiếu một người hỗ trợ / chồng biên |
+| `get_forward` | `offBallRunBias` × 1,35; `boxInfiltrationBias` + 0,2; đội hình: lên 4 đv khi bóng đã qua 1/3 sân nhà; `defensiveWorkRate` × 0,9. Thể lực × 1,05 | Mất bóng thì vị trí của anh ta trống; về chậm hơn |
+| `into_box` | `boxInfiltrationBias` + 0,5; trọng số được chọn vào vòng cấm khi tạt (7.6) × 1,6 | Ít người ở tuyến hai đón bóng bật ra; hở khi bị phản công |
+| `edge` | `boxInfiltrationBias` về 0; trọng số vào vòng cấm × 0,4; nếu được chọn thì ưu tiên vị trí "rìa vòng cấm" | Trong vòng cấm ít người đón quả tạt |
+| `in_behind` | `offBallRunBias` × 1,35; `comboBias` × 0,9; đội hình: lên 3 đv (ngoài pha triển khai ở sân nhà) | Ít lùi về làm tường; dễ việt vị hơn nếu đọc tuyến kém (25.26 V2) |
+| `come_short` | `offBallRunBias` × 0,8; `comboBias` × 1,25; `passBias` × 1,1; đội hình: lùi 7 đv (ngoài pha triển khai ở sân nhà) | Ít người đe doạ sau lưng hàng thủ; ít cú sút hơn |
+| `stay_wide` | `cutInsideBias` × 0,5; `crossBias` × 1,2; đội hình: W đứng cách trục giữa ít nhất 42 đv, FB ra biên thêm 3 đv | Trung lộ thiếu người; ít cú sút của chính anh ta |
+| `cut_inside` | `cutInsideBias` × 1,4; `crossBias` × 0,8; `shootBias` × 1,08; đội hình: vào trong 6 đv, không vào quá 14 đv tính từ trục giữa | Biên thiếu chiều rộng, hậu vệ biên phải dâng thay |
+| `shooting: more` / `less` | `shootBias` × 1,25 / × 0,75 | Sút từ vị trí kém hơn / bỏ lỡ thời điểm sút |
+| `dribbling: more` / `less` | `dribbleBias` × 1,25 / × 0,75 | Mất bóng nhiều hơn / ít qua người |
+| `passing: safe` | `passBias` × 1,12; `riskTaking` − 0,15 | Ít đường chuyền xuyên tuyến, ít cơ hội |
+| `passing: risky` | `riskTaking` + 0,15; `assistBias` × 1,15; `passBias` × 0,95 | Chuyền hỏng nhiều hơn |
+| `crossing: more` / `less` | `crossBias` × 1,4 / × 0,6 | Tạt khi vòng cấm chưa đủ người / ít bóng vào vòng cấm |
+
+#### DS – Hỗ trợ phòng ngự: "tiền đạo không cần lùi về thủ"
+
+Hôm nay (11.1, 25.10 M14): khi đội mất bóng, tiền đạo đứng theo vị trí nhà cộng 14–24 % độ lệch dọc của bóng, có thể được chọn làm người áp sát, người cắt bóng; tiền đạo cánh phía bóng lùi về ngang hàng tiền vệ khi bóng vào sâu.
+
+| Mã | Tình huống | `stay_forward` |
+|---|---|---|
+| DS1 | Đối thủ cầm bóng, bóng sống | Đứng cao chờ phản công: ngang hậu vệ áp chót của đối phương (không việt vị), không thấp hơn vạch giữa sân. Chiều ngang: giữ làn của mình, lệch 12 % về phía bóng. Không lùi theo bóng |
+| DS2 | Bóng ở gần anh ta (≤ 9 đv) | Vẫn áp sát như mọi người (việc dễ, ai cũng làm): chi phí áp sát bình thường. Xa hơn: chi phí được chọn làm người áp sát, bọc lót, cắt bóng + 8 đv, nên gần như luôn là người khác |
+| DS3 | Vừa mất bóng (phản pressing) | Chỉ tham gia khi bóng trong 9 đv; không chạy về |
+| DS4 | Đội đoạt lại bóng | Anh ta là điểm nhận cao nhất: các luật chuyền dài / phản công có sẵn (7.7 QC1, LC1, LB1, mục 26) tự chấm điểm cao cho người đứng cao và trống; không thêm luật mới |
+| DS5 | Đội thiếu người, đang giữ tỉ số, bóng trong vòng cấm nhà | Vẫn ở lại: đó là lệnh của HLV. Muốn anh ta về thì đổi lệnh trong trận (PI9) |
+
+| Mã | Tình huống | `come_back` |
+|---|---|---|
+| DS6 | Đối thủ cầm bóng, bóng sống | ST: lùi về đứng trước hàng tiền vệ 6 đv, che đường chuyền vào tiền vệ trụ đối phương. W: lùi vào ngang hàng tiền vệ ở cánh của mình, **cả khi bóng ở cánh kia**. CAM: nhập hẳn vào hàng tiền vệ |
+| DS7 | Đối thủ vào khu vực của anh ta | Được chọn làm người kèm theo khu vực như một tiền vệ (bỏ ngoại lệ "tiền đạo không kèm" M14 cho riêng anh ta) |
+| DS8 | Mệt (PI6) | Lùi về ít dần: vị trí nội suy giữa vị trí thường và vị trí lùi theo f |
+
+#### MM – Kèm 1 đối 1: "chỉ định ai kèm ai"
+
+**Mục tiêu (`markTarget`)** viết theo một trong ba cách:
+
+| Cách | Dữ liệu | Dùng khi |
+|---|---|---|
+| Theo vị trí | `{ by: "position", position: "ST" }` | Lưu sẵn ở trang Đội hình, chưa biết đối thủ: "kèm tiền đạo của họ" |
+| Ngôi sao | `{ by: "star" }` | "Kèm cầu thủ nguy hiểm nhất của họ" |
+| Đích danh | `{ by: "player", playerId, position }` | Màn trước trận (đã thấy đội hình đối thủ) và trong trận |
+
+| Mã | Luật |
+|---|---|
+| MM1 | **Đổi mục tiêu thành một cầu thủ cụ thể lúc giao bóng** (và lúc lệnh trong trận được áp), ghi `markTargetId` vào cầu thủ trong đội hình trận, nên trận tất định và replay đúng. Theo vị trí: cầu thủ đối phương đá đúng mã vị trí đó; không có thì cùng nhóm (ST ↔ SS ↔ CF; LW ↔ LM; RW ↔ RM; CAM; CM; CDM; LB ↔ LWB; RB ↔ RWB; CB); có nhiều người thì lấy người có vị trí nhà **gần ô của người kèm nhất**. Ngôi sao: thẻ special trước, rồi OVR cao nhất, hoà thì id nhỏ hơn; không tính thủ môn. Đích danh: đúng `playerId`; không có trong đội hình thì lùi về cách "theo vị trí" với `position` đã ghi. Không tìm được ai: lệnh **không hoạt động** trong trận đó, giao diện báo "Không có mục tiêu" |
+| MM2 | **Ai kèm được:** mọi cầu thủ không phải thủ môn, kể cả tiền đạo (ví dụ ST kèm tiền vệ trụ của họ). Không kèm thủ môn. Tối đa 2 người kèm một mục tiêu, tối đa 4 lệnh mỗi đội (PI10) |
+| MM3 | **Lệnh hoạt động khi:** đối thủ cầm bóng hoặc bóng lỏng, bóng sống, mục tiêu còn trên sân, và mục tiêu ở **trong tầm bám** của người kèm (MM7). Đội mình có bóng: người kèm đá vai trò tấn công bình thường. Vừa mất bóng: tìm lại mục tiêu ngay, không đợi hết cửa sổ phản pressing |
+| MM4 | **Đứng ở đâu:** phía khung thành nhà so với mục tiêu, cách `2,6 − 1,0 × Qm` đv (Qm = Q của chỉ số kèm người: tắc 0,42 + nhận thức phòng ngự 0,30 + thăng bằng 0,16 + chăm chỉ 0,12; người kèm giỏi đứng sát 1,6 đv, người kèm kém 2,6 đv). Mệt (PI6) thì nới thêm tới 1,5 đv |
+| MM5 | **Đọc hướng chạy là theo chỉ số:** người kèm đoán vị trí mục tiêu trước `0,55 × (0,35 + 0,65 × nhận thức phòng ngự)` giây. Nhận thức thấp thì luôn chậm một nhịp khi mục tiêu đổi hướng. Tốc độ chạy theo là tốc độ thật của anh ta (25.36: bám mục tiêu là lý do chạy nhanh "ở pha bóng" khi mục tiêu cách bóng ≤ 25 m hoặc đang chạy về khung thành, còn lại là lý do phụ). Mục tiêu nhanh và khéo hơn sẽ cắt đuôi được: không có phép bám dính |
+| MM6 | **Mục tiêu cầm bóng:** người kèm là ứng viên áp sát số một: chi phí được chọn làm người áp sát chính − 6 đv (vẫn so chi phí, nên nếu đồng đội khác ở gần hơn hẳn thì người đó áp sát, người kèm bọc phía khung thành). Tắc hay không vẫn theo mô hình tắc bóng và chỉ số |
+| MM7 | **Tầm bám** (tính theo độ sâu của mục tiêu, đo từ khung thành nhà của người kèm): CB / FB bám tới **58 đv** (qua vạch giữa sân một chút: trung vệ không theo "số 9 ảo" về tận sân bên kia); CDM / CM / CAM tới **78 đv**; W / ST tới **90 đv**. Mục tiêu ra ngoài tầm: người kèm trở lại việc theo khu vực như không có lệnh; mục tiêu quay vào trong tầm 4 đv thì bám lại (khoảng trễ chống giật) |
+| MM8 | **Vạch việt vị:** mục tiêu đứng dưới hàng thủ (vị trí việt vị, không phải người đang được chuyền tới) thì người kèm **đọc bẫy việt vị với xác suất** `0,55 + 0,40 × nhận thức phòng ngự` mỗi nhịp quyết định (như 25.27 DA3): đọc đúng thì dừng ngang hàng thủ, đọc sai thì chạy theo và phá bẫy việt vị của đội mình |
+| MM9 | **Bóng vào khu vực của chính người kèm** (anh ta là người gần người cầm bóng nhất theo luật thường): vẫn có thể bỏ mục tiêu để áp sát, nhưng chi phí + 2 đv khi mục tiêu đang ở chỗ khác. Bóng bổng vượt tuyến (11.1 X6) và bóng lỏng ngay cạnh: luật thường thắng lệnh kèm |
+| MM10 | **Mục tiêu không còn ai khác kèm:** luật kèm theo khu vực bỏ qua mục tiêu đã có người kèm theo lệnh (mỗi đối thủ tối đa 1 người kèm, 2 nếu có lệnh kèm đôi). Người kèm theo lệnh không được chọn làm người bọc lót, người lấp hàng hay người che chắn |
+| MM11 | **Ô bị bỏ trống là có thật:** ô của người kèm trong hàng hậu vệ / tiền vệ vẫn giữ chỗ, không ai dồn sang. Trung vệ bị kéo ra thì luật lấp hàng có sẵn (11.1 R20) cho tiền vệ trụ lùi vào. Đây là giá của lệnh: đối thủ có thể dùng mục tiêu làm mồi kéo người kèm để mở khoảng trống |
+| MM12 | **Kèm đôi** (2 lệnh cùng một mục tiêu): người thứ nhất (xếp theo thứ tự trong đội hình) đứng phía khung thành (MM4); người thứ hai đứng **phía bóng**, cách mục tiêu 2,2 đv trên đường chuyền tới anh ta |
+| MM13 | **Mục tiêu rời sân** (thẻ đỏ) hoặc người kèm rời sân: lệnh hết tác dụng, không chuyển sang người khác |
+| MM14 | **Bóng chết:** xếp người theo mục 17; cặp kèm nối lại khi bóng sống (PI11) |
+| MM15 | **Kết hợp với `stay_forward`:** lệnh kèm thắng khi đang hoạt động (mục tiêu trong tầm bám); mục tiêu ngoài tầm thì `stay_forward` quyết định |
+| MM16 | **Hệ quả tự nhiên, không viết thêm luật:** mục tiêu bị kèm sát nên các mô hình có sẵn tự giảm đường chuyền tới anh ta (khả năng tới, "người nhận bị kèm sát", 13.2) và tăng cắt bóng; đổi lại khoảng trống người kèm bỏ lại được đồng đội của mục tiêu dùng |
+
+#### IA – Dữ liệu và API
+
+```ts
+type PlayerInstructions = {
+  defensiveSupport?: "stay_forward" | "come_back";
+  marking?: "tight" | "man";
+  markTarget?:
+    | { by: "position"; position: string }
+    | { by: "star" }
+    | { by: "player"; playerId: number; position?: string };
+  pressing?: "press_more" | "hold_shape";
+  tackling?: "hard" | "careful";
+  forwardRuns?: "stay_back" | "get_forward";
+  boxRuns?: "into_box" | "edge";
+  runType?: "in_behind" | "come_short";
+  width?: "stay_wide" | "cut_inside";
+  shooting?: "more" | "less";
+  dribbling?: "more" | "less";
+  passing?: "safe" | "risky";
+  crossing?: "more" | "less";
+};
+```
+
+| Endpoint | Việc |
+|---|---|
+| `GET /api/v1/tactics/:teamId` | Thêm `instructions: { [userPlayerId]: PlayerInstructions }` (đội chưa có: `{}`) |
+| `POST /api/v1/tactics` | Nhận thêm `instructions`. Không gửi trường: giữ nguyên. Gửi thì từng khoá cầu thủ có trong body **thay** chỉ đạo của cầu thủ đó (`null` hoặc `{}` = xoá); cầu thủ không nhắc tới giữ nguyên. Kiểm tra PI10 trên kết quả sau khi gộp |
+| `GET /api/v1/matches/:id` | Thêm `instructions` của đội mình, đã đổi mục tiêu thành cầu thủ cụ thể: `{ [userPlayerId]: PlayerInstructions & { markTargetId?: number \| null } }` (`null` = không có mục tiêu, MM1) |
+| `PATCH /api/v1/matches/:matchId/instructions` | Body `{ userPlayerId, instructions }`: alias của lệnh HLV `{ type: "instructions", payload }` (hàng đợi lệnh 7.4, giới hạn tần suất riêng cho loại lệnh này). Thay toàn bộ chỉ đạo của một cầu thủ đang trên sân; mục tiêu kèm được đổi lại theo MM1. Chỉ đổi trong trận, không ghi vào `teams` |
+
+Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `instructions` (đã bỏ nhóm không áp dụng ở vị trí, PI7) và `markTargetId`; hồ sơ AI (`aiProfile`) đã nhân các xu hướng của bảng IT, hồ sơ trước chỉ đạo giữ ở `aiProfileBase` để lệnh trong trận tính lại từ gốc. Cầu thủ không có chỉ đạo không có ba trường này (PI1). Hàm thuần ở `match-player-instruction.util.ts`; danh mục, chuẩn hoá và kiểm tra ở `team/player-instructions.ts`; bản sao danh mục cho client ở `apps/mobile/src/lib/playerInstructions.ts`, có test so hai bản.
+
+#### IU – Giao diện (mobile)
+
+| Mã | Màn | Hiển thị |
+|---|---|---|
+| IU1 | Đội hình (bảng xếp đội hình) | Chạm cầu thủ → bảng ô (`SlotSheet`) có dòng "Chỉ đạo cá nhân" kèm số chỉ đạo đang bật → mở bảng chỉ đạo: chỉ các nhóm của vị trí ô đó (IG), mỗi nhóm một thanh ba nấc (trái / Mặc định / phải), dưới thanh là một dòng tác dụng và một dòng giá phải trả (IT). Nhóm đã lưu nhưng không áp dụng ở vị trí: hiện mờ (PI7) |
+| IU2 | Chọn mục tiêu kèm | Chọn "Kèm 1 đối 1" → chọn mục tiêu: "Ngôi sao của họ", hoặc một vị trí của đối phương (ST, SS, CAM, LW, RW, LM, RM, CM, CDM, LB, RB, CB). Lỗi PI10 hiện ngay tại chỗ |
+| IU3 | Cầu thủ trên sân đội hình | Chấm nhỏ trên thẻ cầu thủ khi có chỉ đạo; biểu tượng riêng cho kèm 1 đối 1 và ở lại phía trên |
+| IU4 | Trước trận (đã biết đội hình đối thủ) | Danh sách các cặp kèm: "<người kèm> → <tên mục tiêu đã đổi theo MM1>", chạm để chọn đích danh một cầu thủ đối phương; lệnh không có mục tiêu ghi rõ |
+| IU5 | Trong trận (ngăn "Điều chỉnh trong trận") | Thẻ "Cá nhân": 11 cầu thủ của mình kèm các chỉ đạo đang bật; chạm → bảng chỉ đạo như IU1, mục tiêu kèm chọn từ 10 cầu thủ đối phương trên sân; "Áp dụng ngay" gửi lệnh (PI9), báo "Đã áp dụng từ nhịp mô phỏng kế tiếp" hoặc lý do bị từ chối |
+| IU6 | Trong trận (sân) | Khi đội mình mất bóng: một nét đứt mảnh nối người kèm với mục tiêu của anh ta, để HLV thấy lệnh đang chạy |
+
+#### IM – Đo và mục tiêu
+
+| Mã | Việc |
+|---|---|
+| IM1 | `npm run sim:batch` không chỉ đạo: **hash mọi trận giống hệt baseline** (PI1) |
+| IM2 | `npm run sim:batch -- --instructions <tệp>`: gắn chỉ đạo cho đội nhà. Đo A/B cùng seed, 24 trận mỗi nhánh, một lựa chọn mỗi lần, theo bảng dưới. Mỗi lựa chọn phải thấy được ở chỉ số của chính nó |
+| IM3 | **Không chỉ đạo nào là lựa chọn luôn đúng:** điểm số (thắng 1, hoà 0,5) của đội có chỉ đạo lệch không quá ± 0,08 so với nhánh không chỉ đạo (trừ khi chỉ đạo đánh đúng điểm mạnh đối thủ, ví dụ kèm ngôi sao). Batch 200 trận có rải chỉ đạo ngẫu nhiên: bàn thắng trong 2,2–3,2 |
+
+| Lựa chọn | Chỉ số của cầu thủ mang chỉ đạo | Mục tiêu |
+|---|---|---|
+| `stay_forward` (ST) | Độ sâu trung bình (đv từ khung thành nhà) khi đối thủ cầm bóng ở nửa sân nhà; quãng chạy khi đội mất bóng; thể lực cuối trận | Cao hơn ≥ 8 đv; quãng chạy − ≥ 10 %; thể lực + ≥ 2 |
+| `come_back` (ST, W) | Như trên | Thấp hơn ≥ 6 đv; thể lực thấp hơn |
+| `man` | Khoảng cách trung vị tới mục tiêu khi đối thủ cầm bóng và mục tiêu trong tầm bám; số lần mục tiêu nhận bóng | ≤ 4 đv (không lệnh: > 10 đv); nhận bóng − ≥ 15 % |
+| `tight` | Khoảng cách tới đối thủ đang kèm | Giảm ≥ 0,5 đv |
+| `press_more` / `hold_shape` | Tỉ lệ khung là người áp sát | × ≥ 1,3 / × ≤ 0,75 |
+| `hard` / `careful` | Số pha tắc và số lỗi | Tắc + ≥ 15 %, lỗi tăng / lỗi − ≥ 20 % |
+| `get_forward` / `stay_back` (FB) | Độ cao trung bình khi đội cầm bóng ở 1/3 cuối | + ≥ 3 đv / − ≥ 3 đv |
+| `into_box` / `edge` (CM) | Số lần được chọn vào vòng cấm khi tạt | × ≥ 1,3 / × ≤ 0,6 |
+| `in_behind` / `come_short` (ST) | Độ cao trung bình khi đội cầm bóng | + ≥ 2 đv / − ≥ 4 đv |
+| `stay_wide` / `cut_inside` (W) | Độ lệch trục giữa trung bình khi đội cầm bóng | + ≥ 3 đv / − ≥ 3 đv |
+| `shooting` | Cú sút mỗi lần chạm bóng | + ≥ 12 % / − ≥ 12 % |
+| `dribbling` | Pha rê mỗi lần chạm bóng | + ≥ 12 % / − ≥ 12 % |
+| `passing` | Tỉ lệ chuyền tới; tỉ lệ đường chuyền tiến ≥ 8 m | `safe`: tới cao hơn; `risky`: chuyền tiến nhiều hơn |
+| `crossing` | Số quả tạt | + ≥ 20 % / − ≥ 20 % |
+
+#### Giai đoạn 2 (đã liệt kê, chưa làm ở đợt này)
+
+| Việc | Ghi chú |
+|---|---|
+| `keeper` | Dùng lại các móc của style thủ môn (5.10 PB6): `sweeper` như Thủ môn dâng cao, `on_line` như Thủ môn giữ khung |
+| `duties` | Người đá phạt đền / đá phạt / phạt góc theo chỉ định (`choosePenaltyTaker`, `chooseFreeKickTaker`, phạt góc) |
+| Chỉ đạo của đối thủ sinh tự động | Đội trùm story / du đấu có chỉ đạo theo seed (PI12), ví dụ kèm ngôi sao của người chơi |
+| Chỉ đạo với cầu thủ đối phương cho cả đội | "Luôn áp sát anh ta", "ép sang chân không thuận" (25.38) |
+| Tự do vị trí (`roam`) | Cần cơ chế vùng hoạt động riêng (9.6), chưa có móc sẵn |
 
 ---
 
@@ -4309,3 +4508,195 @@ Batch sim phải có đủ DM / CM / AM: mỗi đội ngẫu nhiên một kiểu
 | Đường chuyền dẫn tới cú sút trong 3 nhịp | AM nhiều nhất |
 | Tiền đạo / cánh có bóng mà có tiền vệ trong 17 m | ≥ 85 % |
 | Chỉ số chung (26.8: cú sút, bàn thắng, chuyền về hậu vệ xa…) | Không xấu đi |
+
+## 28. Phễu tịnh tiến bóng tuyến giữa và vai trò phân phối bóng của CM
+
+> Đặc tả viết trước khi code (2026-12-22). Người dùng: "thêm phễu tịnh tiến bóng tuyến giữa cho đa dạng và vai trò quan trọng phân phối bóng của CM". Mã luật: **MF**. Triển khai theo bước ở 28.8 (plan.md Phase 38); mỗi luật ghi rõ đã vào code hay chưa.
+
+### 28.1 Đo trước khi sửa (bước 0)
+
+Đo 30 trận bằng `midfield-funnel-probe.js` trên bản mã sau 25.41 (trận 4 phút: 362 khung, 39 lượt cầm bóng, 124 đường chuyền mỗi trận, hai đội cộng lại).
+
+**Phễu của lượt cầm bóng bắt đầu ở sân nhà** (29,0 lượt / trận): tới Z2 81 % → có tiền vệ (DM / CM / CAM) chạm bóng ở Z2 47 % → vào 1/3 cuối 38 % → có người cầm bóng trong vòng cấm 12 % → có cú sút 21 %.
+
+**Lần đầu vào 1/3 cuối đi tuyến nào** (10,9 lần / trận):
+
+| Tuyến | Tỉ trọng | Sau đó vào vòng cấm | Sau đó có cú sút |
+|---|---|---|---|
+| Dẫn bóng | 39 % | 29 % | 43 % |
+| Chọc khe / bổng ra sau lưng | 33 % | 41 % | 63 % |
+| Bật tường / một chạm | 9 % | 18 % | 39 % |
+| Đổi cánh | 8 % | 42 % | 58 % |
+| Xuyên tuyến vào chân | 4 % | 31 % | 46 % |
+| Chuyền ngắn khác | 4 % | 8 % | 46 % |
+| Phất dài | 3 % | 22 % | 56 % |
+| Phối hợp biên | 1 % | 50 % | 50 % |
+
+Hai tuyến đầu chiếm 72 %; entropy 2,23 bit. Theo người chạm bóng cuối ở Z2: **không qua tiền vệ nào 46 %**, qua CM 36 %, CAM 9 %, DM 8 %. Lượt đi qua CM không kém lượt bỏ qua tuyến giữa (có cú sút 54 % so với 49 %).
+
+**Tiền vệ chuyền ở Z2** (27,6 đường / trận): chọc khe 27 %, chuyền về 24 %, chuyền ngắn 24 %, bật tường 12 %, đổi cánh 6,5 %, dài 4,6 %, bổng qua tuyến 1,9 %, một chạm 1,3 % (entropy 2,51 bit). Cả trận tiền vệ đổi cánh 2,9 lần, chuyền xuyên tuyến vào chân 1,9 lần.
+
+**Ai chạm bóng** (mỗi cầu thủ mỗi trận): CM 8,9 lần chạm và 8,1 đường chuyền; DM 8,7 và **8,4**; CAM 8,2 và 7,0; W 6,3 và 4,7; FB 5,7 và 5,1; ST 5,7 và 4,1; CB 3,9 và 3,7. CM chiếm 23 % số đường chuyền và 25 % số đường chuyền lên của cầu thủ ngoài sân; mục tiêu 27.4 "CM chuyền nhiều nhất" **chưa đạt** (DM nhỉnh hơn).
+
+**Hậu vệ có bóng thì tiền vệ có mặt không:**
+
+| Người có bóng | Tiền vệ gần nhất (p50) | Có phương án ngắn (8–18 m, trống ≥ 4 m, hành lang thoáng) | Có tiền vệ trống giữa hai tuyến đối phương | Hai tiền vệ đứng trùng tầng |
+|---|---|---|---|---|
+| CB ở Z1 | 13,0 m | 34 % số khung | 19 % | 33 % |
+| CB ở Z2 | 11,6 m | 35 % | 17 % | 31 % |
+| FB ở Z1 | 17,0 m | 28 % | 21 % | 32 % |
+| FB ở Z2 | 16,3 m | 29 % | 18 % | 23 % |
+
+**Hậu vệ chuyền lên cho ai:** CB 71 % cho tiền vệ (riêng CAM chỉ 1 %), 12 % vượt tuyến giữa tới W / ST; FB chỉ 36 % cho tiền vệ, **63 % vượt tuyến giữa tới W / ST**. Cổng "chuyền thẳng" loại 64 phương án mỗi trận của CB ở Z1 (88 % số quyết định của CB có ít nhất một phương án bị loại).
+
+**Những điều phép đo bác bỏ** (đã nghĩ khi đọc code, nay bỏ):
+
+- "CM có khoảng trống thì dẫn bóng thay vì phân phối": sai. CM ở Z2 chuyền 74 % số quyết định, dẫn bóng 14 %, rê 11 %; điểm chuyền tốt nhất cao hơn điểm dẫn bóng trung bình 32 điểm. Người dẫn bóng là W (52 %). Vì vậy **không cần nới cổng "chuyền hơn dẫn bóng" cho tiền vệ**.
+- "Luật ổn định sau khi nhận chặn đường chuyền ngay": sai. CM chuyền ngay ở quyết định đầu tiên 74 % số lần nhận bóng (CB 81 %, DM 89 %); một lần giữ bóng của CM dài 1,26 khung.
+- "CM ít chuyền lên": sai. 64 % đường chuyền của CM ở Z2 đi lên, 16 % ngang, 20 % về.
+- Nhãn "dan bong vao hanh lang trong de keo doi hinh len" (83 % số khung giữ bóng) là nhãn cố định của **mọi** quyết định dẫn bóng (`toPossessionTempoDecision`), không nói gì về hành lang; khung chuyền không tính là khung giữ bóng.
+
+**Kết luận:** CM không thiếu bóng và không thiếu ý chí chuyền lên. Thiếu ba thứ:
+
+1. **Tiền vệ chưa tự tạo phương án.** Hậu vệ có bóng mà chỉ 28–35 % số khung có một tiền vệ nhận được đường chuyền ngắn; tiền vệ đứng theo độ lệch cố định với bóng (`getMidfieldBasePoint`), không so le (33 % trùng tầng), không lùi xin bóng, không dùng tuyến tiền vệ đối phương. Hệ quả: 46 % lần vào 1/3 cuối không qua tiền vệ nào, FB chuyền lên chủ yếu cho W.
+2. **Định giá tuyến lệch.** `lineBreakValue` chỉ là quãng tiến bóng và kiểu chuyền, không đếm đối thủ bị vượt qua, nên chọc khe được điểm "xuyên tuyến" còn đường chuyền sệt vào chân người đứng giữa hai tuyến thì không. CB / FB chuyền cho CAM / W bị coi là "chuyền thẳng" (phạt ~22 điểm, hay bị loại). CB → FB và CB → CM, FB → W và FB → CM được cùng 21 điểm kết nối. Đổi cánh ở Z1 / Z2 chịu phạt U8 (~−29) và không có luật "cánh bóng đông" ngoài lối chơi Overload.
+3. **Chọn tuyến là "điểm cao nhất + nhiễu ±2,2"** (`selectAttackingAction`): giữa hai tuyến gần bằng điểm, cùng một tuyến thắng mãi.
+
+### 28.2 Tầng phễu và các tuyến
+
+Tầng (để đo): G0 lượt bắt đầu ở sân nhà (độ sâu < 46) → G1 bóng được kiểm soát ở Z2 → G2 một tiền vệ chạm bóng ở Z2 → G3 chọn tuyến rời Z2 → G4 vào 1/3 cuối → G5 vào vòng cấm → G6 cú sút.
+
+| Mã | Tuyến | Nhận diện (`classifyMidfieldRoute`) |
+|---|---|---|
+| T1 | Đổi cánh | kiểu `switch`, hoặc bóng bổng lệch ngang ≥ 30 đv mà tiến < 16 m |
+| T2 | Xuyên tuyến vào chân | chuyền sệt ≤ 30 m, tiến ≥ 6 m, vượt ≥ 2 đối thủ hoặc vượt tuyến tiền vệ đối phương |
+| T3 | Chọc khe / bổng ra sau lưng | kiểu `through` / `lob` |
+| T4 | Phối hợp biên | chuyền ngắn (≤ 22 m) cho FB / W ở cánh hoặc nách |
+| T5 | Dẫn bóng | `carry_ball` / `dribble` |
+| T6 | Bật tường / một chạm | `one_two`, `one_touch`, đang trong pha phối hợp |
+| T7 | Xoay bóng | chuyền về hoặc ngang (tiến < 3 m) cho GK / CB / FB / DM / CM |
+| T8 | Phất dài | bóng bổng ≥ 28 m hoặc sệt ≥ 33 m lên phía trước, không thuộc T1 / T3 |
+
+### 28.3 Luật
+
+Nguyên tắc cho mọi mã MF: **mọi lựa chọn là một xác suất**, không có "luôn luôn" hay chuỗi động tác cố định; **việc dễ ai cũng làm được** (chuyền ngắn, xoay bóng, lùi xin bóng), chỉ số làm việc khó (thấy tuyến, đổi cánh, xuyên tuyến) **xảy ra thường hơn và chính xác hơn**. Q(chỉ số) = kẹp((chỉ số − 55) / 40; 0; 1) như 7.7. Luật chỉ đổi điểm, xác suất hoặc điểm đứng; mô hình thực hiện (độ chính xác, cắt bóng, việt vị, tranh chấp) giữ nguyên. Lần rút ngẫu nhiên nào cũng dùng hash tất định riêng, không lấy thêm số từ dòng ngẫu nhiên của quyết định.
+
+**Nhóm A – tiền vệ tự tạo phương án (không bóng)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| MF1 | **Xin bóng.** Người cầm bóng là GK / CB / FB / DM ở Z1–Z2: tiền vệ N8 có thể lùi về xin bóng, cách bóng 8–14 m, lệch 25°–60° so với trục tấn công về phía hành lang thoáng hơn. Xác suất mỗi cửa sổ 6 nhịp = 0,30 + 0,30 × [không tiền vệ nào trong 14 m có hành lang ≥ 0,6] + 0,20 × áp lực lên người cầm bóng + 0,20 × Q(nhận thức tấn công), kẹp 0,12–0,92. CM làm N10 xin bóng với 45 % xác suất ấy; **CAM không lùi** (giữ N50) | chưa code |
+| MF2 | **So le theo tuyến đối phương.** Người đứng "giữa hai tuyến" (CAM, CM làm N10) đứng sau tuyến tiền vệ đối phương 4 đv thay cho độ lệch cố định với bóng; N8 đứng trước tuyến ấy. Hai tiền vệ cách nhau < 7 đv dọc và < 10 đv ngang thì người xa bóng hơn dời 7 đv theo chiều dọc. Sai số đọc tuyến ± 4 đv × (1 − Q(nhận thức tấn công)) | chưa code |
+| MF3 | **Góc nhận.** `findSupportPocket` cộng điểm "mở người" × 0,35 (điểm nhận lệch 20°–70° so với trục tấn công: 1; thẳng trước mặt người chuyền: 0,3; sau bóng: 0,6) và rút có trọng số giữa các điểm cách điểm tốt nhất ≤ 0,12; người đọc trận tốt chọn đúng túi thường hơn | chưa code |
+| MF4 | Người xin bóng chạy gấp tới điểm (N20) | **không làm**, trừ khi đo thấy tiền vệ tới chậm (25.41 đã cho mọi người chạy nhanh) |
+| MF5 | N6 lùi giữa hai trung vệ khi bị pressing cao (U12), xác suất 0,25 + 0,35 × Q(nhận thức tấn công) | chưa code (tuỳ chọn) |
+
+**Nhóm B – định giá lại các tuyến (có bóng)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| MF6 | **Tìm tiền vệ rảnh trước.** Mở rộng U2: (a) N10 / CAM đứng giữa hai tuyến, trống ≥ 5 m, chuyền sệt có xác suất hoàn thành ≥ 0,68: +7 × kẹp(khoảng trống / 9; 0,5; 1); (b) người nhận đang mở người: +4; (c) người chuyền là CB / FB và người nhận là DM / CM trống ≥ 5 m: +3 (phá thế hoà giữa tiền vệ và đường biên). Nhân (0,6 + 0,4 × Q(tầm nhìn người chuyền)) | chưa code |
+| MF7 | **Xuyên tuyến thật.** Đếm đối thủ (trừ thủ môn) có độ sâu nằm giữa người chuyền và người nhận, cách đường chuyền ≤ 14 đv ngang. Chuyền sệt ≤ 30 m có xác suất hoàn thành ≥ 0,60: giá trị xuyên tuyến = lớn hơn trong (hôm nay; số người bị vượt × 0,14 + 0,22 nếu vượt tuyến tiền vệ đối phương); thưởng +9 × giá trị ấy × (0,5 + 0,5 × Q(tầm nhìn)). Chuyền sệt ≤ 30 m vào chân người trống ≥ 6 m, hoàn thành ≥ 0,64: phạt "chuyền thẳng" × 0,35 và không bị loại (U7) | chưa code |
+| MF8 | **Đổi cánh khi cánh bóng đông** (N32 cho mọi đội). ≥ 5 đối thủ trong 22 đv ngang và 18 đv dọc quanh bóng, cánh xa có FB / W / CM trống ≥ 12 m: đổi cánh +8 × (0,5 + 0,5 × Q(chuyền bổng)), phạt U8 × 0,3. Không cộng nếu OV2 đã cộng | chưa code |
+| MF9 | **Phối hợp biên.** Người cầm bóng là DM / CM ở Z2, FB / W phía bóng trong 18 m đang chồng biên / luồn trong: chuyền vào hướng chạy +5 × (0,5 + 0,5 × Q(chuyền sệt)) | chưa code |
+
+**Nhóm C – chọn tuyến**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| MF10 | **Rút tuyến có trọng số.** Cầu thủ vừa nhận bóng ở Z1–Z2, không bị áp sát mạnh: lấy phương án tốt nhất của mỗi tuyến T1–T8. Tuyến tốt nhất luôn có mặt; mỗi tuyến khác được **nhìn thấy** với xác suất 0,45 + 0,50 × Q(tầm nhìn) và phải cách tuyến tốt nhất ≤ 9 điểm. Rút một tuyến theo trọng số exp(chênh lệch / nhiệt độ), nhiệt độ 3,5 + 2,5 × áp lực × (1 − Q(thăng bằng)). Tuyến rút được là **ý định** giữ 5 nhịp: phương án thuộc tuyến ấy +6 điểm. Ý định chỉ làm nghiêng, điểm vẫn quyết định. Tuyến đội vừa dùng 3 lần liền bị −3 khi rút | chưa code |
+| MF11 | **Người thứ ba qua tiền vệ.** Tiền đạo / CAM quay lưng nhận bóng, có tiền vệ quay mặt lên trong 17 m: xác suất nhả một chạm + 0,18 × Q; tiền vệ nhận đường nhả chuyền lên cho người khác: +8 × (0,5 + 0,5 × Q(tầm nhìn)); người thứ ba chạy theo tín hiệu đường chuyền lên | chưa code |
+| MF12 | **Xoay bóng có mục đích.** Sau một đường chuyền về / ngang, chuyền sang phía bên kia hoặc lên hành lang khác +5; từ lần xoay thứ ba liên tiếp không bị áp sát: −3 mỗi lần | chưa code |
+
+**Nhóm D – vai trò, chỉ số, lối chơi, bất biến**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| MF13 | **CM là trạm phân phối.** Mức áp dụng MF10 theo vị trí: CM 1,0; CAM 0,9; DM 0,85; FB 0,45; W 0,4; CB 0,35; ST 0,3. Điểm dẫn bóng **không bị trừ**, không thêm trạng thái giữ / chờ (25.41). Phép đo 28.1 cho thấy không cần nới cổng "chuyền hơn dẫn bóng" | chưa code |
+| MF14 | **Chỉ số theo tuyến** (28.4) | theo từng luật |
+| MF15 | **Lối chơi HLV làm nghiêng tỉ lệ tuyến** (28.5): cộng vào bước rút MF10 (tối đa ± 4), không cộng vào điểm phương án nên không đếm trùng PS7. Không lối chơi: 0 | chưa code |
+| MF16 | **Phong cách cầu thủ làm nghiêng tỉ lệ tuyến** (28.5), nhân độ mạnh e (ST5) và Q. Không phong cách: 0 | chưa code |
+| MF17 | **Bất biến** (28.6) | – |
+
+### 28.4 Chỉ số theo tuyến (MF14)
+
+| Tuyến | Chỉ số làm tuyến *được chọn* thường hơn | Thực hiện (không đổi) |
+|---|---|---|
+| T1 Đổi cánh | tầm nhìn, chuyền bổng | 25.21–25.23 |
+| T2 Xuyên tuyến vào chân | tầm nhìn, chuyền sệt | cắt bóng 13.x, cú chạm đầu 25.25 |
+| T3 Chọc khe / bổng | tầm nhìn; nhận thức tấn công của người chạy (FN2) | 25.30, 25.31, việt vị |
+| T4 Phối hợp biên | chuyền sệt | sẵn có |
+| T5 Dẫn bóng | rê bóng, thăng bằng, tăng tốc, tốc độ | DR1–DR6, 25.41 |
+| T6 Bật tường / một chạm | chuyền sệt, nhận thức tấn công | 25.25 |
+| T7 Xoay bóng | không cần chỉ số | chuyền sệt (dễ) |
+| T8 Phất dài | chuyền bổng | L1–L4, 25.21 |
+
+### 28.5 Lối chơi HLV (7.7) và phong cách cầu thủ (5.10)
+
+MF15, điểm nghiêng khi rút tuyến (đội không có lối chơi: 0):
+
+| Lối chơi | T1 | T2 | T3 | T4 | T5 | T6 | T7 | T8 |
+|---|---|---|---|---|---|---|---|---|
+| Possession Game | +1 | +2 | 0 | +1 | −1 | +3 | +3 | −3 |
+| Quick Counter | 0 | +3 | +3 | 0 | +2 | +1 | −3 | 0 |
+| Long Ball Counter | +1 | +1 | +3 | 0 | +1 | 0 | −2 | +3 |
+| Out Wide | +3 | −1 | 0 | +4 | 0 | 0 | 0 | 0 |
+| Long Ball | +1 | −2 | +1 | 0 | −1 | −1 | −2 | +4 |
+| Overload | +2 | +1 | 0 | +3 | 0 | +3 | +1 | −2 |
+
+MF16 (nhân e; không phong cách: 0): Orchestrator T1 +3 × Q(chuyền bổng), T2 +2 × Q(chuyền sệt), T7 +1, T5 −1, xin bóng MF1 × 1,3; Creative Playmaker T3 +3 × Q(tầm nhìn), T2 +2 × Q(tầm nhìn), T7 −1, thấy tuyến phụ +0,10; Box-to-Box T6 +2, T5 +1 × Q(rê bóng), xin bóng × 0,9; Anchor Man T7 +2, T1 +1 × Q(chuyền bổng), T3 −2, T5 −2; Destroyer T7 +2, T2 −1, T3 −2, thấy tuyến phụ −0,10, xin bóng × 0,8; Hole Player T6 +2, T3 +1; Build Up (CB) T2 +2 × Q(chuyền sệt). Các điểm PS7 / PB5 sẵn có giữ nguyên.
+
+### 28.6 Những gì không đổi (MF17)
+
+- Z3, tình huống cố định, thủ môn có bóng trong tay, phá bóng, phản công ngay sau khi giành bóng: không áp MF10–MF13. Phễu vòng cấm 25.30, 25.31, K1–K12 giữ nguyên.
+- Skill đã nạp vẫn dùng ngay khi đúng tình huống (SK1), trước bước rút tuyến.
+- Không đổi tốc độ, gia tốc, thể lực (25.36, 25.41): nhóm A chỉ đổi điểm đứng. Không trừ điểm dẫn bóng, không thêm giữ / chờ.
+- Đội `playStyle = null` và cầu thủ không phong cách vẫn đá với MF1–MF14; MF15 / MF16 bằng 0 với họ, nên batch `--styles none` và batch không `--player-styles` cho cùng hash với batch thường.
+- Tiền vệ tấn công viết **CAM**; dữ liệu lưu "AM" ánh xạ sang CAM.
+
+### 28.7 Mục tiêu và kết quả
+
+Probe 30 trận (hai đội cộng lại, trừ khi ghi khác). Cột "Trước" là bước 0.
+
+| Chỉ số | Trước | Hướng | Sau |
+|---|---|---|---|
+| Entropy tuyến vào 1/3 cuối (bit) | 2,23 | tăng; không tuyến nào > 45 % | |
+| Vào 1/3 cuối có tiền vệ chạm bóng ở Z2 | 54 % | tăng | |
+| Entropy kiểu chuyền của tiền vệ ở Z2 (bit) | 2,51 | tăng | |
+| Tiền vệ đổi cánh / trận | 2,87 | tăng | |
+| Tiền vệ chuyền xuyên tuyến vào chân / trận | 1,90 | tăng | |
+| Đường chuyền mỗi cầu thủ: CM / DM / CAM | 8,09 / 8,35 / 7,04 | CM nhiều nhất | |
+| Tỉ trọng CM trong số đường chuyền lên | 25,4 % | tăng | |
+| CB ở Z1 có phương án ngắn | 34 % | tăng | |
+| FB chuyền lên vượt tuyến giữa | 63 % | giảm, vẫn > 0 | |
+| CB chuyền lên cho CAM | 1 % | tăng | |
+| Lượt sân nhà vào 1/3 cuối | 38 % | không giảm | |
+| Quyết định giữ / chờ mỗi trận | 0,70 | không tăng | |
+
+Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
+
+| Chỉ số | Baseline | Giới hạn | Sau |
+|---|---|---|---|
+| Bàn / trận | 2,60 | 2,2–3,2 và không giảm quá 5 % | |
+| Cú sút / trận | 11,25 | không giảm | |
+| Tỉ lệ chuyền thành công | 0,825 | 0,78–0,86 | |
+| Bị cắt bóng / trận | 23,1 | tăng không quá 10 % | |
+| Việt vị / trận | 1,24 | 1–5 | |
+| Tỉ lệ hoà | 0,285 | không tăng | |
+
+### 28.8 Thứ tự triển khai
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 0 | Đo baseline bằng probe | ✅ 28.1 |
+| 1 | File thuần `match-midfield-routes.util.ts` (phân loại tuyến, đếm người bị vượt, tuyến tiền vệ đối phương) + test; hash batch giữ nguyên | |
+| 2a | MF6 | |
+| 2b | MF7 | |
+| 2c | MF8 + MF9 | |
+| 3 | MF1–MF3 | |
+| 4 | MF10 + MF13 | |
+| 5 | MF11 + MF12 (MF5 tuỳ chọn) | |
+| 6 | MF15 + MF16 | |
+| 7 | Baseline mới, điền bảng 28.7 | |
+
+Bước nào làm xấu một chỉ số bảo vệ thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây.

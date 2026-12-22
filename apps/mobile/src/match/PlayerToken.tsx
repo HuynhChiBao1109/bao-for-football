@@ -46,11 +46,11 @@ const ReadyAura = memo(function ReadyAura({ size, tone }: { size: number; tone: 
   const box = size * 1.68;
   const radius = box / 2 - 2;
   const around = 2 * Math.PI * radius;
-  const ink = tone === 'white' ? color.white : color.cyan;
+  const tint = color[tone];
 
   return (
     <View style={[styles.centered, { width: box, height: box, left: (size - box) / 2, top: (size - box) / 2 }]}>
-      <View style={[styles.auraGlow, { borderRadius: box / 2, backgroundColor: ink }]} />
+      <View style={[styles.auraGlow, { borderRadius: box / 2, backgroundColor: tint }]} />
       <Animated.View style={{ transform: [{ rotate: turn(spin) }] }}>
         <Svg width={box} height={box}>
           <Circle
@@ -58,7 +58,7 @@ const ReadyAura = memo(function ReadyAura({ size, tone }: { size: number; tone: 
             cy={box / 2}
             r={radius}
             fill="none"
-            stroke={ink}
+            stroke={tint}
             strokeWidth={2}
             strokeLinecap="round"
             strokeDasharray={[around * 0.28, around * 0.22]}

@@ -1179,11 +1179,49 @@ Batch 200 trận sau khi gộp (baseline mới): 2,33 bàn / trận (đạt 2,2�
 - ✅ `match-movement.util.ts`: `InvolvedPace = "fast"`; MOVEMENT `fastRunShare`, `fastRunArrivalRadius` (thay `involvedDriveShare`, `involvedArrivalRadius`, `involvedArrivalMomentum`, `involvedDriveArrivalRadius`), `carryStartBase`, `carryStartStats`, `carryTurnDribbling`, `carryArrivalRadius`, `carryArrivalMomentum`; `getPlayerMaxSpeed` (MS2, MS2c, CB1, CB5), `updatePlayerMovement` (MS3, CB2–CB4), `getCarryStartShare`.
 - ✅ `match-types.ts`, `match-snapshot.util.ts`, `match-simulation.util.ts`: trạng thái `sprintBurst` (kiểu `SprintBurst`) thay bằng cờ `fastRun` mang qua nhịp.
 - ✅ Test `match-involved-pace` viết lại: 16 ca (MS1, MS2 ×5, MS2b, MS2c, MS3, MS5, MS7, CB1–CB4).
+- ✅ Test khác: `match-restart` T1 lấy mẫu ném biên trên 12 trận (6 trận dùng chung nay chỉ có 3 quả ném biên; đo 40 trận: 1,68 → 1,52 quả / trận, tức tần suất gần như không đổi); `player-style` đọc bản của mobile (`apps/mobile/src/lib/playerStyle.ts`, vì `apps/web` đã xoá); `team-name` đọc `story/story.md` (file đã dời). Hai lỗi đường dẫn này có từ trước Phase 37.
 - ✅ Đo 12 trận (không bóng) và 8 trận (người cầm bóng): bảng ở logic.md 25.36 bản 3 và 25.41. Tóm tắt: tốc độ cao nhất 16,3 → 14,0 m/s, người nhanh nhất so với trung vị của khung p99 8,00 → 7,01 m/s, tiền vệ ≥ 7 m/s 6,4 → 4,1 %; khung giữ bóng ở 1–3,5 m/s 25 → 8 %, chuỗi khựng 7 / 198 → 0 / 251.
 - ✅ Batch 200 trận: bàn 2,04 → 2,60 (vào khoảng mục tiêu 2,2–3,2), cú sút 9,48 → 11,25, tắc bóng 8,22 → 7,45, phạm lỗi 4,45 → 4,01; hash đổi (đổi luật), baseline mới đã lưu.
 - Còn lệch: khung có ≥ 3 người một đội cùng chạy ≥ 5,5 m/s 22,5 → 23,7 % (người dẫn bóng nhanh hơn kéo đồng đội chạy theo); khung qua người vẫn 47 % ở 1–3,5 m/s (đổi hướng sát đối thủ).
 
+## Phase 38 – Phễu tịnh tiến bóng tuyến giữa và vai trò phân phối bóng của CM (2026-12-22)
+
+> Yêu cầu: "thêm phễu tịnh tiến bóng tuyến giữa cho đa dạng và vai trò quan trọng phân phối bóng của CM". Đặc tả: logic.md 28 (MF1–MF17). Mỗi bước đo riêng: probe 30 trận trước / sau và batch 200 trận.
+
+- ✅ Bước 0: đo baseline (logic.md 28.1). Dẫn bóng + chọc khe chiếm 72 % số lần vào 1/3 cuối, 46 % không qua tiền vệ nào; hậu vệ có bóng chỉ 28–35 % số khung có phương án ngắn cho tiền vệ; CM 8,1 đường chuyền / người, DM 8,4.
+- ⬜ Bước 1: `match-midfield-routes.util.ts` (phân loại tuyến T1–T8, đếm đối thủ bị vượt qua, tuyến tiền vệ đối phương) + `test/match-midfield-funnel.test.js`; batch phải giữ nguyên hash.
+- ⬜ Bước 2a: MF6 (tìm tiền vệ rảnh trước, cả CAM giữa hai tuyến).
+- ⬜ Bước 2b: MF7 (xuyên tuyến thật, nới cổng chuyền thẳng cho đường chuyền sệt vào chân).
+- ⬜ Bước 2c: MF8 + MF9 (đổi cánh khi cánh bóng đông, phối hợp biên).
+- ⬜ Bước 3: MF1–MF3 (xin bóng, so le theo tuyến đối phương, góc nhận).
+- ⬜ Bước 4: MF10 + MF13 (rút tuyến có trọng số, CM là trạm phân phối).
+- ⬜ Bước 5: MF11 + MF12 (người thứ ba, xoay bóng có mục đích); MF5 tuỳ chọn.
+- ⬜ Bước 6: MF15 + MF16 (lối chơi HLV, phong cách cầu thủ) với `--styles none`, `--style-matrix`, `--player-styles`.
+- ⬜ Bước 7: baseline mới, điền bảng logic.md 28.7.
+- Test: `node --test test/match-midfield-funnel.test.js`.
+
 ---
+
+## Phase 40 – Chỉ đạo cá nhân: kèm 1 đối 1, tiền đạo ở lại phía trên và 10 nhóm khác (2026-12-22)
+
+> Yêu cầu: "thêm chỉnh chiến thuật hóa cá nhân => như chỉ định ai kèm 1vs1 ai, tiền đạo không cần lùi về thủ ... hãy lên kế hoạch liệt kê ra mọi cases có thể rồi tiến hành". Đặc tả: logic.md 7.8 (PI, IG, IT, DS, MM, IA, IU, IM).
+
+Nguyên tắc làm: không chỉ đạo thì hash trận không đổi (PI1); mỗi bước engine đo A/B riêng rồi mới sang bước sau; mọi con số ở bảng IT là giá trị khởi điểm.
+
+| Bước | Việc | Tệp chính | Trạng thái |
+|---|---|---|---|
+| 40.0 | Đặc tả: 12 nhóm chỉ đạo, bảng vị trí áp dụng, hiệu ứng và giá phải trả, các case của "ở lại phía trên" (DS1–DS8) và "kèm 1 đối 1" (MM1–MM16), API, giao diện, cách đo | logic.md 7.8 | ✅ |
+| 40.1 | Danh mục, chuẩn hoá, kiểm tra PI10, đổi mục tiêu kèm MM1 (hàm thuần + test) | `team/player-instructions.ts`, `test/player-instructions.test.js` | ⬜ |
+| 40.2 | Lưu và API: cột `teams.player_instructions` (migration thêm cột, chạy sau khi sao lưu), `GET / POST /api/v1/tactics`, đưa chỉ đạo vào đội hình trận, `GET /api/v1/matches/:id` | `team.entity.ts`, `team.service.ts`, `team.repository.ts`, `match.service.ts`, `match-lineup.util.ts`, `match-types.ts` | ⬜ |
+| 40.3 | Engine lớp A – xu hướng: bảng IT vào hồ sơ AI (`aiProfileBase`), trọng số áp sát, độ liều khi tắc, hao thể lực, dời đội hình khi có bóng, trọng số vào vòng cấm. `sim:batch --instructions`. Đo IM1 + A/B từng lựa chọn | `match-player-instruction.util.ts` (mới), `match-projection.util.ts`, `match-decision.util.ts`, `match-duel.util.ts`, `match-tactics-shape.util.ts`, `simulation-lab/` | ⬜ |
+| 40.4 | Engine lớp B – hỗ trợ phòng ngự: `stay_forward` (DS1–DS5), `come_back` (DS6–DS8) trong AI phòng ngự. Đo A/B | `match-defensive-ai.util.ts` | ⬜ |
+| 40.5 | Engine lớp C – kèm người: `man` (MM1–MM16), `tight`. Đo A/B: khoảng cách tới mục tiêu, số lần mục tiêu nhận bóng, bàn thua | `match-defensive-ai.util.ts`, `match-projection.util.ts` | ⬜ |
+| 40.6 | Lệnh trong trận `instructions` (PI9): hàng đợi lệnh, replay log, REST alias, socket | `match-commands.util.ts`, `match.service.ts`, `match.controller.ts` | ⬜ |
+| 40.7 | Mobile: bảng chỉ đạo ở Đội hình (IU1–IU3), cặp kèm ở màn trước trận (IU4), thẻ "Cá nhân" trong trận (IU5), nét nối người kèm – mục tiêu (IU6); bản sao danh mục + test so hai bản | `apps/mobile/src/lib/playerInstructions.ts`, `features/squad/`, `components/TacticsControls.tsx`, `match/` | ⬜ |
+| 40.8 | Đo tổng: batch 200 trận không chỉ đạo (hash), batch có rải chỉ đạo (bàn thắng 2,2–3,2), bảng IM3; ghi kết quả vào logic.md 7.8 | logic.md | ⬜ |
+| 40.9 | Giai đoạn 2 (sau đợt này): `keeper`, `duties`, chỉ đạo của đối thủ sinh tự động, chỉ đạo với cầu thủ đối phương cho cả đội, `roam` | – | ⬜ |
+
+Thứ tự và phụ thuộc: 40.1 → 40.2 → 40.3 → 40.4 → 40.5 → 40.6 nối tiếp (cùng đụng engine, mỗi lúc chỉ một tiến trình đo). 40.7 làm song song từ khi 40.2 chốt hợp đồng API. Phần engine bắt đầu sau khi Phase 38 (phễu tuyến giữa) ghi baseline mới, để hai thay đổi không đo lẫn vào nhau.
 
 ## 8. Lộ trình đề xuất
 

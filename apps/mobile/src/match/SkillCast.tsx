@@ -57,7 +57,7 @@ function hexagon(radius: number) {
 const TANK_SHIELD = hexagon(30);
 const SPARK = 'M0,-31 L2,-27 L6,-25 L2,-23 L0,-19 L-2,-23 L-6,-25 L-2,-27 Z';
 
-function ink(tone: SkillTone) {
+function tintOf(tone: SkillTone) {
   return tone === 'white' ? color.white : color.cyan;
 }
 
@@ -168,7 +168,7 @@ function ConvergeRing({ size, ms, delay, tint }: { size: number; ms: number; del
 function AuraGraphic({ skill, size, chargeMs, tone }: { skill: number; size: number; chargeMs: number; tone: SkillTone }) {
   /** Stroke widths are given in points; the drawing is 100 units across. */
   const pt = 100 / size;
-  const cast = ink(tone);
+  const cast = tintOf(tone);
   const glow = (radius: number) => <Circle r={radius} fill={cast} fillOpacity={0.28} />;
   const ring = (radius: number) => (
     <Spin size={size} ms={900}>
@@ -342,7 +342,7 @@ const SkillAura = memo(function SkillAura({ skill, chargeMs, size }: { skill: nu
             height: rippleBox,
             borderRadius: rippleBox / 2,
             borderWidth: 2,
-            borderColor: ink(tone),
+            borderColor: tintOf(tone),
             opacity: ripple.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0] }),
             transform: [{ scale: ripple.interpolate({ inputRange: [0, 1], outputRange: [0.6, 3.2] }) }],
           },

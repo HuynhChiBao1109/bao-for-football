@@ -9,6 +9,11 @@
  *   node scripts/story-art/portraits.js            # every character in the manifest
  *   node scripts/story-art/portraits.js luc me     # only the ids given
  *
+ * Special players (manifest `players`) are drawn the same way in the B4F
+ * special kit: 9 emotions to story/art/players/<id>/ and one square card to
+ * apps/mobile/assets/game/player/<id>.svg (the app's player image; id is the
+ * player's identity key).
+ *
  * Node built-ins only, no randomness: a re-run writes byte-identical files.
  *
  * Everything is drawn in "figure space" and scaled into the canvas by FIG
@@ -31,6 +36,9 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..', '..');
 const MANIFEST = path.join(ROOT, 'story', 'art', 'manifest.json');
 const OUT_DIR = path.join(ROOT, 'story', 'art', 'characters');
+const PLAYER_DIR = path.join(ROOT, 'story', 'art', 'players');
+const CARD_DIR = path.join(ROOT, 'apps', 'mobile', 'assets', 'game', 'player');
+const GOLD = '#ffc83d';
 
 const CX = 300;
 const EYE_Y = 330;
@@ -460,6 +468,33 @@ const CAST = {
   },
 };
 
+/*
+ * Special players. A story character in the B4F special kit keeps the face,
+ * hair and build of its CAST entry (`base`); Loki has no story character.
+ */
+const PLAYER_CAST = {
+  loki: {
+    face: face('narrow', { R: 102, hwC: 100, hwJ: 80, chinW: 20, chinY: 468 }), S: 232, N: 40,
+    eye: { w: 22, ht: 14.5, iris: '#a8711f', irisK: 1.1 }, brow: { t: 6.5, arch: 3, color: '#8a7454' }, nose: { w: 10 }, mouth: { w: 19 },
+    hair: 'spiky', hairGrad: ['#5e4a34', '#f7edd2'], outfit: 'specialKit', extras: ['bolt'],
+    build: 'slim', legs: 'shorts', stripe: GOLD,
+  },
+  'tiago-marlen': { base: 'tiago', outfit: 'specialKit', legs: 'shorts', stripe: GOLD, extras: ['studL'], gestures: {} },
+  'dario-brask': { base: 'dario', outfit: 'specialKit', legs: 'shorts', stripe: GOLD, gestures: { 'binh-thuong': 'crossed' } },
+  'oren-kastell': { base: 'oren', outfit: 'specialGk', legs: 'shorts', stripe: '#10c4ee', hands: 'glove', gestures: { 'binh-thuong': 'crossed' } },
+  'caio-venturim': { base: 'caio', outfit: 'specialKit', legs: 'shorts', stripe: GOLD, gestures: {} },
+};
+function playerCast(id) {
+  const p = PLAYER_CAST[id];
+  if (!p) throw new Error('no PLAYER_CAST entry for ' + id);
+  if (!p.base) return p;
+  const { base, ...over } = p;
+  const c = { ...CAST[base], ...over };
+  delete c.belt;
+  delete c.tuck;
+  return c;
+}
+
 // ---------------------------------------------------------------- head geometry
 
 function faceLoop(F) {
@@ -709,8 +744,8 @@ function hairStyle(name, F, C) {
       const top = [[212, 268, 1], [205, 236], [210, 204], [226, 182], [246, 168, 1], [262, 164], [280, 150, 1], [300, 152], [322, 144, 1], [342, 152], [364, 154, 1], [380, 168], [396, 186], [405, 214], [402, 264, 1], [388, 246], [376, 258, 1], [362, 238], [346, 254, 1], [330, 236], [312, 252, 1], [296, 236], [278, 250, 1], [262, 236], [246, 250, 1], [230, 240]];
       return {
         front: [
-          { d: cap(sides, sidesIn), fill: mix(C.hair, C.skin, 0.26) },
-          { d: spline(X(top)), inner: hiArc(-2, 212, 262, 9, 0.5) + strands([[[262, 238], [270, 200], [286, 168]], [[296, 240], [306, 196], [320, 160]], [[330, 240], [340, 200], [350, 168]], [[362, 242], [372, 210], [384, 190]], [[232, 244], [234, 214], [248, 186]]]) },
+          { d: cap(sides, sidesIn), fill: C.hairSide || mix(C.hair, C.skin, 0.26) },
+          { d: spline(X(top)), inner: (C.hairSide ? line(open(X([[214, 250], [250, 236], [300, 238], [350, 236], [392, 252]])), C.hairSide, 9, { opacity: 0.55 }) : '') + hiArc(-2, 212, 262, 9, 0.5) + strands([[[262, 238], [270, 200], [286, 168]], [[296, 240], [306, 196], [320, 160]], [[330, 240], [340, 200], [350, 168]], [[362, 242], [372, 210], [384, 190]], [[232, 244], [234, 214], [248, 186]]]) },
         ],
       };
     }
@@ -1313,6 +1348,30 @@ function outfit(ctx, G, C, kind, extras) {
       out.torsoSh = mix(acc, '#2a1430', 0.25);
       break;
     }
+    case 'specialKit':
+    case 'specialGk': {
+      // B4F special kit: one ink or cyan plane, gold trim for "special"
+      const gk = kind === 'specialGk';
+      const trim = gk ? '#10c4ee' : GOLD;
+      neckline = gk ? crewPts(G, 26) : veePts(592);
+      out.back += innerBack(G, mix(acc, '#000', 0.25));
+      out.inner += castSh;
+      if (gk) {
+        const yoke = (k) => `M${CX + k * (N + 16)} 532L${CX + k * (S + 30)} 600L${CX + k * (S + 30)} 690L${CX + k * (N + 70)} 610Z`;
+        out.inner += path_(yoke(1) + yoke(-1), { fill: acc }) + line(`M${CX + N + 70} 610L${CX + S + 30} 690M${CX - N - 70} 610L${CX - S - 30} 690`, trim, 5) + line(crewCurve(G, 26, 4), trim, 9);
+      } else {
+        const panel = (k) => `M${CX + k * (G.chest - 26)} 726L${CX + k * (G.waist - 18)} 950L${CX + k * (G.hemW - 22)} ${HEM + 12}L${CX + k * (S + 60)} ${HEM + 12}L${CX + k * (S + 60)} 700Z`;
+        out.inner += path_(panel(1) + panel(-1), { fill: acc }) +
+          line(`M${CX + G.chest - 26} 726L${CX + G.waist - 18} 950L${CX + G.hemW - 22} ${HEM + 12}M${CX - G.chest + 26} 726L${CX - G.waist + 18} 950L${CX - G.hemW + 22} ${HEM + 12}`, trim, 4) +
+          line(`M${CX - N - 8} 526L${CX} 594L${CX + N + 8} 526`, acc, 13) + line(`M${CX - N + 4} 534L${CX} 580L${CX + N - 4} 534`, trim, 3.5);
+      }
+      // crest (a shield in the kit's colours) with the special star above it
+      const cx = CX + 74;
+      out.inner += path_(`M${cx - 17} 650h34v20q0 18-17 26q-17-8-17-26z`, { fill: gk ? main : acc, stroke: trim, 'stroke-width': 3.5 }) +
+        path_(`M${cx - 9} 658h18v12q0 10-9 15q-9-5-9-15z`, { fill: gk ? acc : main }) +
+        path_(`M${cx} 612l5 10 11 1.5-8 7.5 2 11-10-5.5-10 5.5 2-11-8-7.5 11-1.5z`, { fill: GOLD, stroke: INK, 'stroke-width': 2.5 });
+      break;
+    }
     case 'fittedTop': {
       neckline = crewPts(G, 34);
       out.back += innerBack(G, mix(main, '#000', 0.3));
@@ -1353,7 +1412,7 @@ const BUILDS = {
 
 /** How each outfit's sleeves end. */
 const SLEEVE = {
-  officeShirt: 'rolled', workShirt: 'rolled', mechanicShirt: 'short', shortSleeve: 'short', buttonedShirt: 'long',
+  specialKit: 'short', specialGk: 'long', officeShirt: 'rolled', workShirt: 'rolled', mechanicShirt: 'short', shortSleeve: 'short', buttonedShirt: 'long',
   tieShirt: 'long', polo: 'short', floralShirt: 'short', jersey: 'short', gkJersey: 'long', trainingTop: 'long',
   blackTee: 'short', whiteTee: 'short', oliveTee: 'short', hoodie: 'long', greyHoodie: 'long', trackJacket: 'long',
   coachJacket: 'long', blazer: 'long', suit: 'long', collarless: 'long', floralBlouse: 'elbow', apron: 'short',
@@ -1361,7 +1420,7 @@ const SLEEVE = {
 };
 /** Extra half width of an untucked hem over the hip line. */
 const LOOSE = {
-  blackTee: 4, whiteTee: 10, oliveTee: 16, jersey: 10, gkJersey: 12, trainingTop: 8, hoodie: 16, greyHoodie: 16,
+  specialKit: 8, specialGk: 10, blackTee: 4, whiteTee: 10, oliveTee: 16, jersey: 10, gkJersey: 12, trainingTop: 8, hoodie: 16, greyHoodie: 16,
   trackJacket: 8, coachJacket: 10, blazer: 4, suit: 6, collarless: 8, floralBlouse: 6, floralShirt: 10, apron: 4,
 };
 const HEM_Y = { blazer: 1092, suit: 1096, trackJacket: 1088, coachJacket: 1090, hoodie: 1090, greyHoodie: 1090 };
@@ -1671,7 +1730,8 @@ function armSvg(ctx, a, G, C, opt) {
   } else if (sl === 'long') {
     s += flat(ctx, `M${P0(band[0])}L${P0(band[1])}L${P0(band[2])}L${P0(band[3])}Z`, opt.cuff || mix(opt.fill, '#000', 0.16), mix(opt.cuff || opt.fill, '#000', 0.34), { sw: 3.5 });
   } else {
-    s += line(`M${P0(V.add(b0, V.mul(n, half - 3)))}L${P0(V.sub(b0, V.mul(n, half - 3)))}`, opt.sh, 3, { opacity: 0.9 });
+    if (opt.cuff) s += flat(ctx, `M${P0(band[0])}L${P0(band[1])}L${P0(band[2])}L${P0(band[3])}Z`, opt.cuff, mix(opt.cuff, '#000', 0.3), { sw: 3.5 });
+    else s += line(`M${P0(V.add(b0, V.mul(n, half - 3)))}L${P0(V.sub(b0, V.mul(n, half - 3)))}`, opt.sh, 3, { opacity: 0.9 });
   }
   if (opt.band) {
     // the captain's armband on the upper arm
@@ -1968,13 +2028,13 @@ function palette(L, cast) {
   };
   C.hairBase = dark ? mix(hair, '#3a3440', 0.12) : hair;
   C.brow = cast.brow.color || (lum(hair) > 0.45 ? mix(hair, '#4a3a38', 0.35) : mix(hair, INK, 0.1));
+  C.hairSide = cast.hairSide;
   C.scarf = mix(L.outfit.main, '#e8b04b', 0.55);
   C.scarfDot = mix(L.outfit.accent, '#ffffff', 0.2);
   return C;
 }
 
-function portrait(ch, emo, ci, ei) {
-  const cast = CAST[ch.id];
+function portrait(ch, emo, ci, ei, cast = CAST[ch.id], gestureOverride) {
   if (!cast) throw new Error('no CAST entry for ' + ch.id);
   const L = ch.look;
   const k = cast.mute || 1;
@@ -1998,7 +2058,8 @@ function portrait(ch, emo, ci, ei) {
     let fill = p.fill || C.hairBase;
     if (fill === 'grad') {
       const id = ctx.id();
-      ctx.defs.push(`<linearGradient id="${id}" x1="0" y1="250" x2="0" y2="140" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${C.hairBase}"/><stop offset="1" stop-color="${mix(C.hair, '#c27a44', 0.75)}"/></linearGradient>`);
+      const [g0, g1] = cast.hairGrad || [C.hairBase, mix(C.hair, '#c27a44', 0.75)];
+      ctx.defs.push(`<linearGradient id="${id}" x1="0" y1="250" x2="0" y2="140" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${g0}"/>${cast.hairGrad ? `<stop offset=".42" stop-color="${g1}"/>` : ''}<stop offset="1" stop-color="${g1}"/></linearGradient>`);
       fill = `url(#${id})`;
     }
     const sh = p.sh || (p.fill && p.fill !== 'grad' ? mix(p.fill, '#000', 0.3) : C.hairSh);
@@ -2192,6 +2253,11 @@ function portrait(ch, emo, ci, ei) {
   head += hairFront;
   if (hair.browsOver) head += g(brows, { opacity: 0.9 }) + scar;
 
+  if (extras.includes('bolt')) {
+    const bx = CX + F.hwC - 6;
+    head += line(`M${bx - 4} 250L${bx + 6} 266L${bx - 2} 270L${bx + 8} 290`, mix(C.skin, C.hair, 0.25), 4.5);
+  }
+
   // pencil behind the (character's) right ear
   if (extras.includes('pencil')) {
     head += g(
@@ -2270,13 +2336,13 @@ function portrait(ch, emo, ci, ei) {
     return [300 + x * Math.cos(a) - y * Math.sin(a), 480 + x * Math.sin(a) + y * Math.cos(a) - bodyDy];
   };
   const H = { chin: headPt([CX, F.chinY]), mouth: headPt([CX + 2, my + 2]) };
-  const gestureName = (cast.gestures && cast.gestures[emo.id]) || DEFAULT_GESTURE[emo.id] || 'relaxed';
+  const gestureName = gestureOverride || (cast.gestures && cast.gestures[emo.id]) || DEFAULT_GESTURE[emo.id] || 'relaxed';
   const arms = gesturePlan(gestureName, G, H);
   const sleeveFill = { trainingTop: C.accent, apron: C.accent }[cast.outfit] || C.main;
   const sleeveOpt = {
     fill: sleeveFill,
     sh: clothSh(sleeveFill),
-    cuff: { blazer: C.accent, suit: C.accent, tieShirt: mix(C.main, '#2a1430', 0.08) }[cast.outfit],
+    cuff: { blazer: C.accent, suit: C.accent, tieShirt: mix(C.main, '#2a1430', 0.08), specialKit: C.accent, specialGk: '#10c4ee' }[cast.outfit],
     stripes: cast.outfit === 'trackJacket' ? C.accent : null,
     armband: extras.includes('armband') ? L.outfit.accent : null,
   };
@@ -2333,7 +2399,40 @@ function main() {
       bytes += Buffer.byteLength(svg);
     });
   });
+  (manifest.players || []).forEach((pl, pi) => {
+    if (only.length && !only.includes(pl.id)) return;
+    const cast = playerCast(pl.id);
+    const dir = path.join(PLAYER_DIR, pl.id);
+    fs.mkdirSync(dir, { recursive: true });
+    manifest.emotions.forEach((emo, ei) => {
+      const svg = portrait(pl, emo, 40 + pi, ei, cast);
+      fs.writeFileSync(path.join(dir, emo.id + '.svg'), svg);
+      files++;
+      bytes += Buffer.byteLength(svg);
+    });
+    const emo = manifest.emotions.find((e) => e.id === (pl.card && pl.card.emotion)) || manifest.emotions[0];
+    const card = playerCard(portrait(pl, emo, 40 + pi, 9, cast, pl.card && pl.card.gesture));
+    fs.mkdirSync(CARD_DIR, { recursive: true });
+    fs.writeFileSync(path.join(CARD_DIR, pl.id + '.svg'), card);
+    files++;
+    bytes += Buffer.byteLength(card);
+  });
   console.log(`portraits: ${files} files, ${(bytes / 1024).toFixed(1)} KB`);
+}
+
+/**
+ * The app's player image: a square crop of a portrait (head to waist) on the
+ * special card ground, an ink square with one gold slab at the lean of the mark.
+ */
+function playerCard(svg) {
+  const head = /^<svg[^>]*>/.exec(svg)[0];
+  const ground =
+    '<rect x="40" y="40" width="520" height="520" fill="#0a2533"/>' +
+    `<path d="M318 40h150L330 560H180z" fill="${GOLD}"/>` +
+    '<path d="M486 40h18L366 560h-18z" fill="#10c4ee"/>';
+  return svg
+    .replace(head, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="40 40 520 520" width="512" height="512">')
+    .replace('</defs>', '</defs>' + ground);
 }
 
 main();

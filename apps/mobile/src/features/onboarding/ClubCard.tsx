@@ -3,7 +3,7 @@ import { Animated, Easing, Platform, StyleSheet, TextInput, View } from 'react-n
 import { crestSource, DEFAULT_CLUB_SOURCE } from '@/lib/referenceImage';
 import { cleanTeamName, MANAGER_NAME_MAX_LENGTH, TEAM_NAME_MAX_LENGTH } from '@/lib/teamName';
 import { color, font, radius, space } from '@/theme';
-import { GameImage, Slab, Txt } from '@/ui';
+import { GameImage, noFocusRing, Slab, Txt } from '@/ui';
 
 export type ClubCardField = 'name' | 'manager';
 
@@ -220,8 +220,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
     color: color.ink,
     fontFamily: font.displayBold,
-    // Web only: the browser's own focus ring would box the name being written.
-    outlineWidth: 0,
+    // The browser's own focus ring would box the name being written.
+    ...noFocusRing,
   },
   // The line that is not being written waits out of sight, still there to take the keyboard:
   // a field that is hidden outright loses its focus before the other one can ask for it.

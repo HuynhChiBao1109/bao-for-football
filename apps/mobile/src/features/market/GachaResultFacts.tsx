@@ -5,8 +5,19 @@ import type { GachaResult } from '@/types';
 import { Txt } from '@/ui';
 import { seasonLabel } from './marketFormat';
 
-/** What one roll gave and cost, as plain rows. `onInk`: on the ink stage of the reveal, not on the white page. */
-export function GachaResultFacts({ result, onInk = false }: { result: GachaResult; onInk?: boolean }) {
+/**
+ * What one roll gave and cost, as plain rows. `onInk`: on the ink stage of the reveal, not on the white page.
+ * `bannerName` is what the player knows the banner as; without it the last line falls back to the banner code.
+ */
+export function GachaResultFacts({
+  result,
+  bannerName,
+  onInk = false,
+}: {
+  result: GachaResult;
+  bannerName?: string | null;
+  onInk?: boolean;
+}) {
   const figure: ColorName = onInk ? 'white' : 'ink';
   const money: ColorName = onInk ? 'gold' : 'goldInk';
   const rule = onInk ? styles.ruleOnInk : null;
@@ -32,7 +43,7 @@ export function GachaResultFacts({ result, onInk = false }: { result: GachaResul
         </View>
       ))}
       <Txt variant="micro" tone={onInk ? 'frost' : 'smoke'} style={[styles.trace, rule]}>
-        Banner {result.bannerCode}, mã cầu thủ {result.playerId}
+        Banner {bannerName || result.bannerCode}, mã cầu thủ {result.playerId}
       </Txt>
     </View>
   );

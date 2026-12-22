@@ -13,6 +13,7 @@ import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { GeneratedTeamEntity, type GeneratedTeamSpec } from "./entities/generated-team.entity";
 import type { CampainMode } from "./entities/campain.entity";
 import { buildGeneratedTeamTemplate } from "./generated-team.util";
+import { getDefaultTeamKits } from "../team/team-kit.util";
 
 /** Level given to a played stage that left story.md (far past every real stage). */
 const ORPHAN_STAGE_LEVEL = 100_000;
@@ -166,7 +167,13 @@ export class CampainRepository {
     try {
       return await this.generatedTeamRepository.manager.transaction(async (manager) => {
         const team = await manager.save(
-          manager.create(TeamEntity, { ...teamFields, type: ETeamType.BOT, userId: null as unknown as number }),
+          manager.create(TeamEntity, {
+            ...teamFields,
+            // logic.md 6.6 KT9: written once; a later spec change keeps the kits.
+            kits: getDefaultTeamKits({ teamName: input.name, imgUrl: input.imgUrl }),
+            type: ETeamType.BOT,
+            userId: null as unknown as number,
+          }),
         );
         return manager.save(
           manager.create(GeneratedTeamEntity, {

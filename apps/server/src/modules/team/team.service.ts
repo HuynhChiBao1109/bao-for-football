@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import { ITeamService } from "./interfaces/team-service.interface";
 import { TeamRepository } from "./team.repository";
 import { TeamEntity } from "./entities/team.entity";
@@ -24,6 +24,8 @@ import {
   normalizeTeamTactics,
   type TeamTacticsInput,
 } from "./team-tactics";
+import { describeTeamKits, getDefaultTeamKits, validateTeamKits } from "./team-kit.util";
+import { buildMatchAppearance, type MatchAppearance } from "./match-appearance.util";
 
 type TacticsLineupItem = {
   slotId: string;
@@ -177,6 +179,8 @@ export class TeamService implements ITeamService {
       teamName,
       managerName,
       imgUrl: crestImageUrl(logo),
+      // logic.md 6.6 KT9: the default kits of the crest, until the manager edits them.
+      kits: getDefaultTeamKits({ teamName, imgUrl: crestImageUrl(logo) }),
       type: ETeamType.USER,
     });
     // OB8: a saved 4-3-3 XI, so the first match (the tour's Story stage) can start at once.
@@ -208,10 +212,13 @@ export class TeamService implements ITeamService {
       throw new BadRequestException("Can only create one team per user");
     }
 
+    const imgUrl = club.slug ? `/clubs/${club.slug}.svg` : club.imgUrl;
     const createTeamData: Partial<TeamEntity> = {
       userId: user.id,
       teamName: teamName.name,
-      imgUrl: club.slug ? `/clubs/${club.slug}.svg` : club.imgUrl,
+      imgUrl,
+      // logic.md 6.6 KT9.
+      kits: getDefaultTeamKits({ teamName: teamName.name, imgUrl }),
       type: ETeamType.USER,
     };
 
@@ -220,6 +227,55 @@ export class TeamService implements ITeamService {
     await this.playerService.insertPlayerToUserByClubId(user, clubId);
 
     return newTeam;
+  }
+
+  /** logic.md 6.6 KT2: the kits of the manager's own team (saved, or the defaults of KT3). */
+  async getKit(teamIdValue: string | number, user: AuthUser) {
+    return describeTeamKits(await this.getOwnedTeam(teamIdValue, user));
+  }
+
+  /** logic.md 6.6 KT4: a kit that breaks a rule is refused with the reason, never fixed silently. */
+  async saveKit(user: AuthUser, teamIdValue: string | number, input: unknown) {
+    const team = await this.getOwnedTeam(teamIdValue, user);
+    const checked = validateTeamKits(input);
+    // `=== false`, not `!checked.ok`: this project compiles without strictNullChecks, where only that narrows.
+    if (checked.ok === false) {
+      throw new BadRequestException(checked.message);
+    }
+    await this.repository.saveKits(team.id, checked.kits);
+    return describeTeamKits({
+      id: team.id,
+      teamName: team.teamName,
+      imgUrl: team.imgUrl,
+      kits: checked.kits,
+    });
+  }
+
+  /**
+   * logic.md 6.6 KT6–KT7, SN7: the kits and the shirt numbers of one match.
+   * Asked once per match by the client; nothing of it is in the snapshots.
+   */
+  async getMatchAppearance(matchIdValue: string | number): Promise<MatchAppearance> {
+    const matchId = Number(matchIdValue);
+    if (!Number.isInteger(matchId) || matchId <= 0) {
+      throw new BadRequestException("Mã trận đấu không hợp lệ.");
+    }
+    const sides = await this.repository.getMatchSides(matchId);
+    if (!sides) {
+      throw new NotFoundException("Không tìm thấy trận đấu.");
+    }
+    return buildMatchAppearance(matchId, sides.home, sides.away);
+  }
+
+  private async getOwnedTeam(teamIdValue: string | number, user: AuthUser): Promise<TeamEntity> {
+    const team = await this.repository.getById(parseTeamId(teamIdValue));
+    if (!team) {
+      throw new BadRequestException("Team not found");
+    }
+    if (String(team.userId || "") !== String(user.id)) {
+      throw new BadRequestException("You do not own this team");
+    }
+    return team;
   }
 
   async getTactics(teamIdValue: string | number, user: AuthUser) {

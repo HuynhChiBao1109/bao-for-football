@@ -14,7 +14,8 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
-import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage } from '@/lib/referenceImage';
+import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
+import { deriveIdentityKey } from '@/lib/squadIdentity';
 import { color, radius, space } from '@/theme';
 import type { GachaResult } from '@/types';
 import { Button, GameImage, hapticImpact, hapticSuccess, Notice, Portal, Txt } from '@/ui';
@@ -37,7 +38,7 @@ function CardFront({ result }: { result: GachaResult }) {
   return (
     <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.cyan }]}>
       <GameImage
-        source={resolvePlayerImage(result.playerImageUrl)}
+        source={specialPlayerArt(deriveIdentityKey(result.playerName)) ?? resolvePlayerImage(result.playerImageUrl)}
         fallback={DEFAULT_PLAYER_SOURCE}
         size={CARD_WIDTH - 24}
         label={`Ảnh ${result.playerName}`}
@@ -59,6 +60,8 @@ function CardFront({ result }: { result: GachaResult }) {
 
 type RevealProps = {
   result: GachaResult;
+  /** The banner as the player knows it. */
+  bannerName?: string;
   /** A failed "Quay tiếp" is explained here, where the button is. */
   error: string;
   rolling: boolean;
@@ -70,7 +73,7 @@ type RevealProps = {
  * The one staged moment of the market: the cyan card comes up face down,
  * turns over, and the player it holds is named.
  */
-function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealProps) {
+function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose }: RevealProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [faceUp, setFaceUp] = useState(false);
@@ -204,7 +207,7 @@ function RevealStage({ result, error, rolling, onRollAgain, onClose }: RevealPro
             <PlayerStyleBadge style={result.playStyle} />
           </View>
 
-          <GachaResultFacts result={result} onInk />
+          <GachaResultFacts result={result} bannerName={bannerName} onInk />
 
           {error ? <Notice tone="error">{error}</Notice> : null}
 

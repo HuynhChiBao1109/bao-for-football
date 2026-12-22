@@ -250,8 +250,8 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   shrink: { flexShrink: 1 },
-  // Nearly solid: on white the match behind would smudge the page and thin the contrast of small text.
-  veil: { backgroundColor: color.paper, opacity: 0.97 },
+  // Solid: on white, anything of the match showing through reads as a smudge.
+  veil: { backgroundColor: color.paper },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   content: { paddingHorizontal: space.xl, paddingTop: space.xxl, paddingBottom: space.xl, gap: space.lg },
 

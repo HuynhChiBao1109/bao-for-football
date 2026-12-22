@@ -1139,5 +1139,208 @@
       "description": "Small room at night: a narrow bed, a desk with a laptop glowing, an old wall calendar, a window with a streetlight outside, a standing fan."
     }
   ],
-  "sceneMatching": "Từ khoá viết không dấu, so theo nguyên từ trên thẻ [Cảnh: …] đã bỏ dấu. \"a+b\" nghĩa là phải có cả a và b. Bối cảnh đứng trước trong danh sách được chọn trước."
+  "sceneMatching": "Từ khoá viết không dấu, so theo nguyên từ trên thẻ [Cảnh: …] đã bỏ dấu. \"a+b\" nghĩa là phải có cả a và b. Bối cảnh đứng trước trong danh sách được chọn trước.",
+  "players": [
+    {
+      "id": "loki",
+      "names": [
+        "Loki"
+      ],
+      "character": null,
+      "tone": "#10c4ee",
+      "about": "Special: France, CF/ST/LW/RW, goal poacher, skills shoot-thunder + lightning-dribble",
+      "card": {
+        "emotion": "vui",
+        "gesture": "fists"
+      },
+      "look": {
+        "gender": "male",
+        "age": 18,
+        "build": "lean, quick",
+        "face": "narrow, young, sharp chin",
+        "skin": "#dfae84",
+        "hair": {
+          "style": "short platinum fade, longer textured top, a lightning bolt shaved into the left side",
+          "color": "#e9d9ae"
+        },
+        "brows": "thin, dark blond",
+        "facialHair": null,
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "B4F special kit: cyan shirt, ink V-collar and side panels, gold trim and a gold star on the chest",
+          "main": "#10c4ee",
+          "accent": "#0a2533"
+        },
+        "bottom": {
+          "type": "ink shorts with a gold side stripe",
+          "color": "#0a2533"
+        },
+        "extras": [
+          "amber eyes",
+          "lightning bolt shaved into the hair"
+        ],
+        "note": "Tiền đạo người Pháp, 18 tuổi, nhanh nhất đội. Tự tin, hay cười nửa miệng. Kỹ năng: sấm sét, rê bóng tia chớp."
+      }
+    },
+    {
+      "id": "tiago-marlen",
+      "names": [
+        "Tiago Marlen"
+      ],
+      "character": "tiago",
+      "tone": "#10c4ee",
+      "about": "Special: Portugal, RB/RM/RW, offensive full-back, skill arc-cross",
+      "card": {
+        "emotion": "vui",
+        "gesture": "thumbUp"
+      },
+      "look": {
+        "gender": "male",
+        "age": 26,
+        "build": "athletic",
+        "face": "oval, strong cheekbones",
+        "skin": "#8d5a3b",
+        "hair": {
+          "style": "short tight black curls",
+          "color": "#120d0b"
+        },
+        "brows": "thick",
+        "facialHair": "short trimmed beard",
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "B4F special kit: cyan shirt, ink V-collar and side panels, gold trim and a gold star on the chest",
+          "main": "#10c4ee",
+          "accent": "#0a2533"
+        },
+        "bottom": {
+          "type": "ink shorts with a gold side stripe",
+          "color": "#0a2533"
+        },
+        "extras": [
+          "small gold stud earring in the left ear"
+        ],
+        "note": "Cười to khi đang giấu chuyện, mặt nghiêm khi một mình."
+      }
+    },
+    {
+      "id": "dario-brask",
+      "names": [
+        "Dario Brask"
+      ],
+      "character": "dario",
+      "tone": "#10c4ee",
+      "about": "Special: Croatia, CB/CDM, destroyer, skill tank-tackle",
+      "card": {
+        "emotion": "binh-thuong",
+        "gesture": "crossed"
+      },
+      "look": {
+        "gender": "male",
+        "age": 29,
+        "build": "very tall, broad",
+        "face": "long, square jaw",
+        "skin": "#efcfb5",
+        "hair": {
+          "style": "short blond hair",
+          "color": "#c9a86a"
+        },
+        "brows": "light, heavy brow ridge",
+        "facialHair": "short blond beard",
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "B4F special kit: cyan shirt, ink V-collar and side panels, gold trim and a gold star on the chest",
+          "main": "#10c4ee",
+          "accent": "#0a2533"
+        },
+        "bottom": {
+          "type": "ink shorts with a gold side stripe",
+          "color": "#0a2533"
+        },
+        "extras": [],
+        "note": "Người khổng lồ trầm lặng."
+      }
+    },
+    {
+      "id": "oren-kastell",
+      "names": [
+        "Oren Kastell"
+      ],
+      "character": "oren",
+      "tone": "#ffc83d",
+      "about": "Special: Germany, GK, defensive goalkeeper, skill iron-grip",
+      "card": {
+        "emotion": "binh-thuong",
+        "gesture": "handsUp"
+      },
+      "look": {
+        "gender": "male",
+        "age": 33,
+        "build": "tall, lean",
+        "face": "long",
+        "skin": "#e9c7a8",
+        "hair": {
+          "style": "dark brown hair tied in a small bun",
+          "color": "#3b2a20"
+        },
+        "brows": "dark",
+        "facialHair": "neat stubble",
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "B4F special goalkeeper kit: ink long-sleeved shirt, gold shoulders, cyan trim, white gloves",
+          "main": "#0a2533",
+          "accent": "#ffc83d"
+        },
+        "bottom": {
+          "type": "ink goalkeeper shorts",
+          "color": "#0a2533"
+        },
+        "extras": [],
+        "note": "Bình thản."
+      }
+    },
+    {
+      "id": "caio-venturim",
+      "names": [
+        "Caio Venturim"
+      ],
+      "character": "caio",
+      "tone": "#10c4ee",
+      "about": "Special: Brazil, LW/LM/ST, prolific winger, skill crescent-shot",
+      "card": {
+        "emotion": "vui",
+        "gesture": "wave"
+      },
+      "look": {
+        "gender": "male",
+        "age": 22,
+        "build": "slim, athletic",
+        "face": "oval, youthful",
+        "skin": "#a8714c",
+        "hair": {
+          "style": "short twists",
+          "color": "#140f0c"
+        },
+        "brows": "thin",
+        "facialHair": null,
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "B4F special kit: cyan shirt, ink V-collar and side panels, gold trim and a gold star on the chest",
+          "main": "#10c4ee",
+          "accent": "#0a2533"
+        },
+        "bottom": {
+          "type": "ink shorts with a gold side stripe",
+          "color": "#0a2533"
+        },
+        "extras": [],
+        "note": "Tươi, nhanh nhảu."
+      }
+    }
+  ],
+  "playersAbout": "Cầu thủ đặc biệt (special player) trong áo đấu đặc biệt của B4F. Mỗi người có 9 cảm xúc ở story/art/players/<id>/ và một ảnh thẻ vuông ở apps/mobile/assets/game/player/<id>.svg (id = identity key của cầu thủ). `character` trỏ tới nhân vật Story cùng người (mặc thường phục). Isagi Yoichi không có ảnh: đó là nhân vật của một bộ truyện khác."
 }

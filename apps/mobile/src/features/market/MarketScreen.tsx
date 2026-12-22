@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/playerProgress';
 import { DOCK_HEIGHT, space } from '@/theme';
 import { Screen, ScreenHeader, Segmented, Txt } from '@/ui';
 import { GachaReveal } from './GachaReveal';
-import { GachaRollBar, GachaView } from './GachaView';
+import { bannerNameOf, GachaRollBar, GachaView } from './GachaView';
 import { ShopView } from './ShopView';
 import { useGachaSession } from './useGachaSession';
 
@@ -112,6 +112,7 @@ export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null 
       <GachaReveal
         visible={gacha.revealOpen}
         result={gacha.result}
+        bannerName={gacha.result ? bannerNameOf(gacha.banners, gacha.result.bannerCode) : undefined}
         error={gacha.rollError}
         rolling={gacha.rolling}
         onRollAgain={() => void gacha.rollOnce()}

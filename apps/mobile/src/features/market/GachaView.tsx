@@ -1,13 +1,19 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { formatMoney } from '@/lib/playerProgress';
-import { BRAND_MARK_SOURCE, DEFAULT_PLAYER_SOURCE, resolveMedia, resolvePlayerImage } from '@/lib/referenceImage';
+import { BRAND_MARK_SOURCE, DEFAULT_PLAYER_SOURCE, resolveMedia, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
+import { deriveIdentityKey } from '@/lib/squadIdentity';
 import { color, radius, space } from '@/theme';
 import type { GachaBanner, GachaResult } from '@/types';
 import { Button, EmptyState, GameImage, hapticTap, Loading, Notice, Txt } from '@/ui';
 import { GachaResultFacts } from './GachaResultFacts';
 import { bannerIsOpen, expiryLine } from './marketFormat';
 import type { GachaSession } from './useGachaSession';
+
+/** The name the player sees for a banner; the code only when the banner is no longer listed. */
+export function bannerNameOf(banners: GachaBanner[], code: string) {
+  return banners.find((banner) => banner.bannerCode === code)?.bannerName || code;
+}
 
 type BannerTileProps = {
   banner: GachaBanner;
@@ -61,7 +67,7 @@ function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
   );
 }
 
-function LastResult({ result }: { result: GachaResult }) {
+function LastResult({ result, bannerName }: { result: GachaResult; bannerName: string }) {
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
@@ -69,7 +75,7 @@ function LastResult({ result }: { result: GachaResult }) {
       </Txt>
       <View style={styles.resultHead}>
         <GameImage
-          source={resolvePlayerImage(result.playerImageUrl)}
+          source={specialPlayerArt(deriveIdentityKey(result.playerName)) ?? resolvePlayerImage(result.playerImageUrl)}
           fallback={DEFAULT_PLAYER_SOURCE}
           size={64}
           style={styles.resultArt}
@@ -84,12 +90,12 @@ function LastResult({ result }: { result: GachaResult }) {
           {result.rarity}
         </Txt>
       </View>
-      <GachaResultFacts result={result} />
+      <GachaResultFacts result={result} bannerName={bannerName} />
     </View>
   );
 }
 
-function History({ rolls }: { rolls: GachaResult[] }) {
+function History({ rolls, banners }: { rolls: GachaResult[]; banners: GachaBanner[] }) {
   return (
     <View style={styles.section}>
       <Txt variant="h2" accessibilityRole="header">
@@ -118,7 +124,7 @@ function History({ rolls }: { rolls: GachaResult[] }) {
                   {roll.playerName}
                 </Txt>
                 <Txt variant="small" tone="ash" numberOfLines={1}>
-                  Banner {roll.bannerCode}, lượt thứ {roll.totalRolls}
+                  {bannerNameOf(banners, roll.bannerCode)}, lượt thứ {roll.totalRolls}
                 </Txt>
               </View>
               {roll.isSpecial ? (
@@ -192,13 +198,15 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
             </View>
           </View>
           <Txt variant="small" tone="smoke">
-            Pity đếm số lượt quay kể từ cầu thủ đặc biệt gần nhất ở banner {activeBanner.bannerCode}.
+            Pity đếm số lượt quay kể từ cầu thủ đặc biệt gần nhất ở banner {activeBanner.bannerName || activeBanner.bannerCode}.
           </Txt>
         </View>
       ) : null}
 
-      {session.result ? <LastResult result={session.result} /> : null}
-      <History rolls={session.history} />
+      {session.result ? (
+        <LastResult result={session.result} bannerName={bannerNameOf(banners, session.result.bannerCode)} />
+      ) : null}
+      <History rolls={session.history} banners={banners} />
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { IPlayerService } from "./interfaces/player-service.interface";
 import { PlayerRepository } from "./player.repository";
 import { AuthUser } from "../auth/types";
@@ -20,9 +20,31 @@ import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
 import { resolveIdentityKey } from "./player-identity.util";
 import { getTemplatePlayStyleFields } from "./player-template-style";
 import type { PlayerStyleKey } from "./player-style.util";
-import { pickStarterSquad, type StarterCandidate, type StarterPick } from "../team/starter-squad";
+import {
+  assignStarterLineup,
+  pickStarterSquad,
+  type StarterCandidate,
+  type StarterPick,
+} from "../team/starter-squad";
 import { STARTER_SQUAD_CONFIG } from "../team/starter-squad.config";
 import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
+import {
+  assignMissingShirtNumbers,
+  normalizeShirtNumber,
+  planShirtNumberChange,
+  resolveShirtNumbers,
+  SHIRT_NUMBER_RULE_MESSAGE,
+  toShirtNumberPlayer,
+  type ShirtNumberPlayer,
+} from "./shirt-number.util";
+
+/** logic.md 6.6 SN6: what a change of shirt number answers. */
+export type ShirtNumberChangeResponse = {
+  userPlayerId: number;
+  shirtNumber: number | null;
+  /** The player who held the number and got another one (null: the number was free). */
+  swappedWith: { userPlayerId: number; name: string; shirtNumber: number | null } | null;
+};
 
 /** Card stats from engine stats (logic.md 5.3), used to show the level growth. */
 function toCardStats(stats: Record<GrowthStatKey, number>): Record<string, number> {
@@ -72,6 +94,8 @@ export type UserPlayerCardResponse = {
    */
   playStyle: PlayerStyleKey | null;
   playStyleName: string | null;
+  /** logic.md 6.6 SN1: shirt number 1–99, unique in the squad; null only past 99 players. */
+  shirtNumber: number | null;
   level: number;
   maxLevel: number;
   /** EXP inside the current level (logic.md 5.8). */
@@ -91,15 +115,18 @@ export type UserPlayerCardResponse = {
 
 @Injectable()
 export class PlayerService implements IPlayerService {
+  private readonly logger = new Logger(PlayerService.name);
+
   constructor(private readonly repository: PlayerRepository) {}
 
   async getMyPlayers(user: AuthUser): Promise<UserPlayerCardResponse[]> {
     const userPlayers = await this.repository.getUserPlayersByUserId(Number(user.id));
     const playerIds = userPlayers.map((item) => item.playerId);
     const userPlayerIds = userPlayers.map((item) => item.id);
-    const [players, skills] = await Promise.all([
+    const [players, skills, shirtNumbers] = await Promise.all([
       this.repository.getPlayersByIds(playerIds),
       this.repository.getUserPlayerSkills(userPlayerIds),
+      this.fillShirtNumbers(Number(user.id), userPlayers),
     ]);
 
     const playerMap = new Map(players.map((item) => [String(item.id), item]));
@@ -115,9 +142,103 @@ export class PlayerService implements IPlayerService {
       .map((item) => {
         const player = playerMap.get(String(item.playerId));
         if (!player) return null;
-        return this.toUserPlayerCard(item, player, skillMap.get(String(item.id)) ?? []);
+        return this.toUserPlayerCard(
+          item,
+          player,
+          skillMap.get(String(item.id)) ?? [],
+          shirtNumbers.get(Number(item.id)) ?? null,
+        );
       })
       .filter((item): item is UserPlayerCardResponse => Boolean(item));
+  }
+
+  /**
+   * logic.md 6.6 SN5: everyone's shirt number. Players who have none (the
+   * number could not be written when they joined, or they joined past a
+   * route that does not number) get one now, the saved lineup first. A
+   * number that cannot be stored never fails the squad list: it is shown
+   * and written at the next read.
+   */
+  private async fillShirtNumbers(
+    userId: number,
+    userPlayers: Array<Pick<UserPlayerEntity, "id" | "positions" | "shirtNumber">>,
+  ): Promise<Map<number, number>> {
+    const players = userPlayers.map(toShirtNumberPlayer);
+    if (players.every((player) => player.number !== null)) {
+      return resolveShirtNumbers(players);
+    }
+    try {
+      const slots = await this.repository.getSavedLineupSlots(userId);
+      const byId = new Map(players.map((player) => [player.id, player]));
+      slots.forEach((slot, order) => {
+        const player = byId.get(slot.userPlayerId);
+        if (!player || (player.lineupOrder !== null && player.lineupOrder !== undefined)) return;
+        player.lineupOrder = order;
+        player.lineupPosition = slot.position;
+      });
+      await this.repository.saveShirtNumbers(userId, assignMissingShirtNumbers(players));
+    } catch (error) {
+      this.logger.warn(`Shirt numbers of user ${userId} were not stored: ${(error as Error)?.message}`);
+    }
+    return resolveShirtNumbers(players);
+  }
+
+  /**
+   * logic.md 6.6 SN6: the manager gives one of his players a number 1–99. A
+   * number that is taken is traded with its holder, and the answer says so.
+   */
+  async changeShirtNumber(
+    user: AuthUser,
+    userPlayerIdValue: unknown,
+    numberValue: unknown,
+  ): Promise<ShirtNumberChangeResponse> {
+    const userPlayerId = Number(userPlayerIdValue);
+    if (!Number.isInteger(userPlayerId) || userPlayerId <= 0) {
+      throw new BadRequestException("Mã cầu thủ không hợp lệ.");
+    }
+    if (normalizeShirtNumber(numberValue) === null) {
+      throw new BadRequestException(SHIRT_NUMBER_RULE_MESSAGE);
+    }
+
+    const changed = await this.repository.changeShirtNumbers(Number(user.id), (owned) => {
+      const plan = planShirtNumberChange(owned.map(toShirtNumberPlayer), userPlayerId, numberValue);
+      if (plan.ok === false) {
+        throw plan.reason === "not_owned"
+          ? new NotFoundException(plan.message)
+          : new BadRequestException(plan.message);
+      }
+      const numberOf = (id: number) => {
+        const update = plan.updates.find((item) => item.id === id);
+        return update
+          ? update.number
+          : normalizeShirtNumber(owned.find((item) => Number(item.id) === id)?.shirtNumber);
+      };
+      const holder = owned.find((item) => Number(item.id) === plan.swappedWithId);
+      return {
+        updates: plan.updates,
+        result: {
+          shirtNumber: numberOf(userPlayerId),
+          holder: holder
+            ? { userPlayerId: Number(holder.id), playerId: Number(holder.playerId), shirtNumber: numberOf(Number(holder.id)) }
+            : null,
+        },
+      };
+    });
+
+    const holderName = changed.holder
+      ? (await this.repository.getPlayerNames([changed.holder.playerId])).get(changed.holder.playerId)
+      : undefined;
+    return {
+      userPlayerId,
+      shirtNumber: changed.shirtNumber,
+      swappedWith: changed.holder
+        ? {
+            userPlayerId: changed.holder.userPlayerId,
+            name: holderName ?? `#${changed.holder.userPlayerId}`,
+            shirtNumber: changed.holder.shirtNumber,
+          }
+        : null,
+    };
   }
 
   /**
@@ -149,7 +270,48 @@ export class PlayerService implements IPlayerService {
       const userPlayer = await this.repository.createPlayerUser(user.id, pick.id);
       owned.push({ ...pick, userPlayerId: Number(userPlayer.id) });
     }
+    await this.numberStarterSquad(Number(user.id), owned);
     return owned;
+  }
+
+  /**
+   * logic.md 6.6 SN4: a new club's first XI wears 1–11 and its bench starts
+   * at 12. The squad was numbered one by one as it was created; here the
+   * XI is known, so the whole new squad is numbered again in one go. Numbers
+   * of players the manager already owned are left alone.
+   */
+  private async numberStarterSquad(
+    userId: number,
+    squad: Array<StarterPick & { userPlayerId: number }>,
+  ): Promise<void> {
+    try {
+      const lineup = assignStarterLineup(squad);
+      const fresh = new Map<number, ShirtNumberPlayer>(
+        squad.map((pick): [number, ShirtNumberPlayer] => {
+          const order = lineup.findIndex((slot) => slot.userPlayerId === pick.userPlayerId);
+          return [
+            pick.userPlayerId,
+            {
+              id: pick.userPlayerId,
+              position: pick.position,
+              number: null,
+              lineupOrder: order >= 0 ? order : null,
+              lineupPosition: order >= 0 ? lineup[order].position : null,
+            },
+          ];
+        }),
+      );
+      const others = (await this.repository.getUserPlayersByUserId(userId))
+        .map(toShirtNumberPlayer)
+        .filter((player) => !fresh.has(player.id));
+      const numbers = resolveShirtNumbers([...others, ...fresh.values()]);
+      await this.repository.saveShirtNumbers(
+        userId,
+        [...fresh.keys()].map((id) => ({ id, number: numbers.get(id) ?? null })),
+      );
+    } catch (error) {
+      this.logger.warn(`Starter squad of user ${userId} keeps its first numbers: ${(error as Error)?.message}`);
+    }
   }
 
   async insertPlayerToUserByClubId(user: AuthUser, clubId: number): Promise<void> {
@@ -170,6 +332,7 @@ export class PlayerService implements IPlayerService {
     userPlayer: UserPlayerEntity,
     player: PlayerEntity,
     skills: Array<{ skill: number }>,
+    shirtNumber: number | null = null,
   ): UserPlayerCardResponse {
     const baseStats = {
       finish: player.finish,
@@ -257,6 +420,8 @@ export class PlayerService implements IPlayerService {
       age: resolveAge(player),
       // logic.md 5.10 ST1/ST4: stored on the template, or derived while NULL.
       ...getTemplatePlayStyleFields(player),
+      // logic.md 6.6 SN1.
+      shirtNumber,
       // The applied level (growth given), never below what the EXP reached.
       level: Math.max(1, Number(userPlayer.level ?? 1)),
       maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,

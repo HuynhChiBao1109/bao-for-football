@@ -412,8 +412,8 @@ const SETUP_EVENTS = new Set([
 const everybody = (snapshot) => [...snapshot.homePlayers, ...snapshot.awayPlayers];
 
 /** Calls back with every restart set-up frame, the one before and those after. */
-function eachSetup(events, callback) {
-  matches.forEach((timeline, match) =>
+function eachSetup(events, callback, timelines = matches) {
+  timelines.forEach((timeline, match) =>
     timeline.forEach((snapshot, index) => {
       if (index === 0 || snapshot.matchStep !== "play" || timeline[index - 1].matchStep !== "play") {
         return;
@@ -450,6 +450,10 @@ test("nobody teleports to a restart, and the taker is on the ball", () => {
 test("T1 in a match: nobody crowds the thrower, and the ball goes to a near option", () => {
   const gaps = [];
   const throws = [];
+  // logic.md 25.36 (third version) / 25.41: with the carrier running on, the
+  // six shared matches happen to hold only three throw-ins (1.5 a match over
+  // forty, as before), so this check reads six more.
+  const sample = [...matches, ...[6, 7, 8, 9, 10, 11].map((index) => replay(index).timeline)];
   eachSetup(new Set([EMatchEvent.THROW_IN]), ({ snapshot, timeline, index, match }) => {
     const spot = { x: snapshot.ball.x, y: snapshot.ball.y };
     const execution = timeline[index + 1];
@@ -471,10 +475,10 @@ test("T1 in a match: nobody crowds the thrower, and the ball goes to a near opti
       }),
     );
     assert.ok(distance(execution.ball, spot) <= 60);
-  });
+  }, sample);
   // logic.md 25.21 AD17: receivers now meet a dropping lofted ball, so fewer
-  // run out for a throw; six matches still give enough of them to check.
-  assert.ok(throws.length >= 6, `${throws.length} throw-ins in six matches`);
+  // run out for a throw; twelve matches give enough of them to check.
+  assert.ok(throws.length >= 6, `${throws.length} throw-ins in twelve matches`);
   assert.ok(share(gaps, (gap) => gap < TEAM_GAP) < 0.1, "team-mates keep their distance");
   assert.ok(share(throws, (frame) => frame.highlight.outcome === "T1") > 0.7);
 });

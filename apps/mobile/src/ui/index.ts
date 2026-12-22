@@ -1,5 +1,5 @@
 export { Button, IconButton, type ButtonSize, type ButtonVariant } from './Button';
-export { Field } from './Field';
+export { Field, noFocusRing } from './Field';
 export { GameImage } from './GameImage';
 export { hapticImpact, hapticSuccess, hapticTap, hapticWarning } from './haptics';
 export { Icon, type IconName } from './Icon';

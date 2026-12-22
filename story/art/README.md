@@ -44,6 +44,15 @@ Mỗi cảm xúc có một cử chỉ tay mặc định (bảng `DEFAULT_GESTURE
 
 Nhân vật có thể đổi cử chỉ riêng (trường `gestures` trong bảng `CAST`). Ví dụ: HLV cầm bảng chiến thuật, Thu Hà chống hông và cầm máy tính bảng, thầy Cường và Lực khoanh tay, ông Bính ôm sổ cái, Bố chắp tay sau lưng, Chị Hoa chống hông. Dáng người (vai, ngực, eo, hông) chọn theo `build`; nhân vật nữ dùng `female`, `woman` hoặc `matron`. Màu quần/váy lấy từ `look.bottom` trong manifest.
 
+## Cầu thủ đặc biệt
+
+Các special player (`players` trong manifest) mặc áo đấu đặc biệt của B4F: áo cyan, cổ và hai sườn màu mực, viền vàng, ngôi sao vàng trên huy hiệu. Thủ môn mặc áo mực tay dài, vai vàng, đeo găng. Mỗi người có:
+
+- 9 cảm xúc ở `players/<id>/<cảm xúc>.svg`, cùng khung với chân dung nhân vật, để dùng khi họ xuất hiện trong truyện với áo đấu.
+- Một ảnh thẻ vuông ở `apps/mobile/assets/game/player/<id>.svg`: nền mực, một vệt vàng nghiêng, cắt từ đầu tới eo theo cảm xúc và cử chỉ ghi ở `card`. App dùng ảnh này ở danh sách cầu thủ, trang cầu thủ và lúc quay gacha. Sau khi thêm hay bớt ảnh, chạy `npm run sync-assets` trong `apps/mobile`.
+
+`id` là identity key của cầu thủ (tên viết thường, không dấu, nối bằng `-`, ví dụ `tiago-marlen`). `character` trỏ tới nhân vật Story cùng người: ảnh dùng lại khuôn mặt, tóc và dáng của nhân vật đó (bảng `PLAYER_CAST` trong `scripts/story-art/portraits.js`). Loki chưa có trong truyện nên có mục riêng. Isagi Yoichi không có ảnh vì đó là nhân vật của một bộ truyện khác.
+
 ## Thêm nhân vật
 
 1. Thêm một mục vào `characters` trong `manifest.json`: `id` (chữ thường, không dấu, nối bằng `-`), `names` (mọi cách tên đó được viết trước dấu `:` trong truyện), `tone` (màu nhấn) và `look` (ngoại hình, cùng các trường như những nhân vật khác, kể cả `bottom` là quần hoặc váy).

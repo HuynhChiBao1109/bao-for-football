@@ -1,8 +1,8 @@
 /**
  * logic.md 5.10: player styles ("style cầu thủ").
  *
- * The rules (player-style.util.ts), the seed's copy (migrate.js), the web's
- * copy (apps/web/src/lib/playerStyle.ts), the special players' explicit
+ * The rules (player-style.util.ts), the seed's copy (migrate.js), the client's
+ * copy (apps/mobile/src/lib/playerStyle.ts), the special players' explicit
  * styles and the API card fields. No database.
  * Run: node --test test/player-style.test.js
  */
@@ -28,10 +28,10 @@ const { PlayerService } = src("modules/player/player.service.ts");
 const { ReferenceService } = src("modules/reference/reference.service.ts");
 const { grantStoryPlayer } = src("modules/match/match.repository.ts");
 const seed = require(path.join(root, "src/database/migrations/migrate.js"));
-/** The web package is an ES module: transpile its (import-free) copy to CommonJS here. */
+/** The mobile package is an ES module: transpile its (import-free) copy to CommonJS here. */
 function loadWebPlayerStyle() {
   const ts = require(path.join(root, "node_modules/typescript"));
-  const file = path.join(root, "../web/src/lib/playerStyle.ts");
+  const file = path.join(root, "../mobile/src/lib/playerStyle.ts");
   const output = ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
   }).outputText;
@@ -295,7 +295,7 @@ test("ST6: the special players' explicit styles, each working at his main positi
   }
 });
 
-test("web copy (apps/web/src/lib/playerStyle.ts) matches the server table and labels", () => {
+test("client copy (apps/mobile/src/lib/playerStyle.ts) matches the server table and labels", () => {
   assert.deepEqual([...web.PLAYER_STYLE_KEYS], [...style.PLAYER_STYLE_KEYS]);
   assert.deepEqual(web.PLAYER_STYLES_BY_GROUP, style.PLAYER_STYLES_BY_GROUP);
   for (const code of [...ALL_POSITIONS, "LCB", "RWB", "LDM", "RCM", "RAM", "LST", "FW", "XYZ"]) {

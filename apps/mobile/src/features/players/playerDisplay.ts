@@ -3,7 +3,8 @@
  * player sheet (apps/web/src/pages/PlayerDetailPage.tsx).
  */
 import type { StatKey } from '@/lib/constants';
-import { resolvePlayerImage, type ImageSource } from '@/lib/referenceImage';
+import { DEFAULT_PLAYER_SOURCE, resolveMedia, specialPlayerArt, type ImageSource } from '@/lib/referenceImage';
+import { identityOf } from '@/lib/squadIdentity';
 import { storyPositionLabel } from '@/lib/story';
 import type { UserPlayerCard } from '@/types';
 
@@ -121,8 +122,9 @@ export function positionLabels(card: Pick<UserPlayerCard, 'positions'>): string[
   return [...seen];
 }
 
-export function playerImage(card: Pick<UserPlayerCard, 'imageUrl' | 'avatarUrl'>): ImageSource {
-  return resolvePlayerImage(card.imageUrl || card.avatarUrl);
+/** An uploaded image first, then the special player's bundled art, then the default avatar. */
+export function playerImage(card: Pick<UserPlayerCard, 'imageUrl' | 'avatarUrl' | 'identityKey' | 'name'>): ImageSource {
+  return resolveMedia(card.imageUrl || card.avatarUrl) ?? specialPlayerArt(identityOf(card)) ?? DEFAULT_PLAYER_SOURCE;
 }
 
 /** logic.md 5.8: level and EXP inside the level; full at the top level. */

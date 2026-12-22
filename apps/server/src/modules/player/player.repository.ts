@@ -1,8 +1,29 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { In, IsNull, Not, Repository } from "typeorm";
+import { EntityManager, In, IsNull, Not, Repository } from "typeorm";
 import { InjectRepository } from "@nestjs/typeorm";
 import { PlayerEntity } from "./entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "./entities/player-user.entity";
+import { TeamEntity } from "../team/entities/team.entity";
+import { TeamFormationEntity } from "../team/entities/team-formatition.entity";
+import type { ShirtNumberUpdate } from "./shirt-number.util";
+
+/** A number that is being traded is cleared first: (owner, number) is unique. */
+async function writeShirtNumbers(
+  manager: Pick<EntityManager, "update">,
+  userId: number,
+  updates: readonly ShirtNumberUpdate[],
+): Promise<void> {
+  if (!updates.length) return;
+  await manager.update(
+    UserPlayerEntity,
+    { id: In(updates.map((update) => update.id)), userId },
+    { shirtNumber: null },
+  );
+  for (const update of updates) {
+    if (update.number === null) continue;
+    await manager.update(UserPlayerEntity, { id: update.id, userId }, { shirtNumber: update.number });
+  }
+}
 
 @Injectable()
 export class PlayerRepository {
@@ -68,6 +89,65 @@ export class PlayerRepository {
       .createQueryBuilder("skill")
       .where("skill.user_player_id IN (:...userPlayerIds)", { userPlayerIds })
       .getMany();
+  }
+
+  /** logic.md 6.6 SN5: the owner's saved lineup slots, in slot order (the first team first). */
+  async getSavedLineupSlots(
+    userId: number,
+  ): Promise<Array<{ userPlayerId: number; position: string | null }>> {
+    const manager = this.userPlayerRepository.manager;
+    const teams = await manager.find(TeamEntity, { where: { userId }, select: { id: true } });
+    if (!teams.length) {
+      return [];
+    }
+    const slots = await manager.find(TeamFormationEntity, {
+      where: { teamId: In(teams.map((team) => team.id)) },
+      order: { teamId: "ASC", id: "ASC" },
+    });
+    return slots.map((slot) => ({
+      userPlayerId: Number(slot.userPlayerId),
+      position: slot.position?.position ? String(slot.position.position) : null,
+    }));
+  }
+
+  /** logic.md 6.6 SN5: numbers for players who had none. */
+  async saveShirtNumbers(userId: number, updates: readonly ShirtNumberUpdate[]): Promise<void> {
+    if (!updates.length) return;
+    await this.userPlayerRepository.manager.transaction((manager) =>
+      writeShirtNumbers(manager, userId, updates),
+    );
+  }
+
+  /**
+   * logic.md 6.6 SN6: one change of number. The owner's squad is locked while
+   * `plan` decides, so two changes at once cannot hand out the same number.
+   * `plan` may throw: nothing is written then.
+   */
+  async changeShirtNumbers<T>(
+    userId: number,
+    plan: (players: UserPlayerEntity[]) => { updates: ShirtNumberUpdate[]; result: T },
+  ): Promise<T> {
+    return this.userPlayerRepository.manager.transaction(async (manager) => {
+      const players = await manager.find(UserPlayerEntity, {
+        where: { userId },
+        order: { id: "ASC" },
+        lock: { mode: "pessimistic_write" },
+      });
+      const { updates, result } = plan(players);
+      await writeShirtNumbers(manager, userId, updates);
+      return result;
+    });
+  }
+
+  async getPlayerNames(playerIds: number[]): Promise<Map<number, string>> {
+    if (!playerIds.length) {
+      return new Map();
+    }
+    const players = await this.playerRepository.find({
+      where: { id: In(playerIds) },
+      select: { id: true, name: true },
+    });
+    return new Map(players.map((player) => [Number(player.id), player.name]));
   }
 
   async createPlayerUser(userId: number, playerId: number): Promise<UserPlayerEntity> {

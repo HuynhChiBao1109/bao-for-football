@@ -10,6 +10,7 @@ import { ClubEntity } from "../reference/entities/club.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "./entities/player-user.entity";
 import { PlayerSlugService } from "./player-slug.service";
 import { PlayerAiService } from "./player-ai.service";
+import { ShirtNumberSubscriber } from "./shirt-number.subscriber";
 
 @Module({
   imports: [
@@ -24,7 +25,7 @@ import { PlayerAiService } from "./player-ai.service";
     ]),
   ],
   controllers: [PlayerController],
-  providers: [PlayerRepository, PlayerService, PlayerSlugService, PlayerAiService],
+  providers: [PlayerRepository, PlayerService, PlayerSlugService, PlayerAiService, ShirtNumberSubscriber],
   exports: [PlayerService, PlayerAiService],
 })
 export class PlayerModule {}

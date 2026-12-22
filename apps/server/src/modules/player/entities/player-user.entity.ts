@@ -2,6 +2,7 @@ import { AbstractEntity } from "src/database/database.abjact";
 import {
   Column,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   OneToMany,
@@ -12,6 +13,8 @@ import { EPlayerSkill } from "../enum/player-skill.enum";
 import { UserEntity } from "src/modules/user/entities/user.entity";
 import { PlayerPositionFormat } from "../types/player-position-format.type";
 
+// logic.md 6.6 SN1: one number per owner. shirt_number first, so MySQL keeps its own user_id index.
+@Index("UQ_user_players_shirt_number", ["shirtNumber", "userId"], { unique: true })
 @Entity("user_players")
 export class UserPlayerEntity extends AbstractEntity {
   @PrimaryGeneratedColumn({ type: "int", unsigned: true })
@@ -56,6 +59,14 @@ export class UserPlayerEntity extends AbstractEntity {
 
   @Column({ name: "positions", type: "json" })
   positions: PlayerPositionFormat[];
+
+  /**
+   * logic.md 6.6 SN1: shirt number 1–99, unique among the owner's players.
+   * NULL = none yet (only left when the owner has more than 99 players).
+   * Migration 1788441600000.
+   */
+  @Column({ name: "shirt_number", type: "tinyint", unsigned: true, nullable: true })
+  shirtNumber: number | null;
 
   @OneToMany(() => UserPlayerSkillEntity, (skill) => skill.userPlayer)
   skills: UserPlayerSkillEntity[];

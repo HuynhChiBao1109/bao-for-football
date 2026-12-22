@@ -50,24 +50,6 @@ export const color = {
   grassDark: '#1A7341',
   /** Scrims over content. */
   scrim: 'rgba(10,37,51,0.6)',
-
-  // Names of the red-and-black theme, kept only until every screen has moved to the names above.
-  /** @deprecated use paper (background) or ink (figures on a plane) */
-  black: '#FFFFFF',
-  /** @deprecated use mist */
-  coal: '#EEF5F8',
-  /** @deprecated use fog */
-  slate: '#DDE9EE',
-  /** @deprecated use cyan, cyanInk or danger */
-  red: '#10C4EE',
-  /** @deprecated use cyanDown */
-  redDown: '#0BA6CC',
-  /** @deprecated use cyanWash */
-  redDeep: '#D7F4FC',
-  /** @deprecated use cyanInk or danger */
-  redInk: '#007A99',
-  /** @deprecated use ink (on white) or white (on a plane) */
-  chalk: '#0A2533',
 } as const;
 
 export type ColorName = keyof typeof color;

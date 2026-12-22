@@ -8,6 +8,19 @@ import { UserPlayerEntity } from "../player/entities/player-user.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { In } from "typeorm";
 import type { TeamTactics } from "./team-tactics";
+import type { TeamKits } from "./team-kit.util";
+import type { MatchAppearanceSide } from "./match-appearance.util";
+import { toShirtNumberPlayer } from "../player/shirt-number.util";
+
+/** A JSON column arrives parsed or as text, depending on the driver. */
+function readJsonColumn(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
 
 @Injectable()
 export class TeamRepository {
@@ -113,6 +126,46 @@ export class TeamRepository {
       );
       await manager.save(TeamFormationEntity, rows);
     });
+  }
+
+  /** logic.md 6.6 KT4: the checked kits of a team. */
+  /**
+   * logic.md 6.6 KT6, SN7: both sides of one match, to dress them. Only the
+   * two team ids and the two stored lineups are read from the match row
+   * (never the snapshot, the timeline or the replay log). null: no such match.
+   */
+  async getMatchSides(
+    matchId: number,
+  ): Promise<{ home: MatchAppearanceSide; away: MatchAppearanceSide } | null> {
+    const rows: Array<Record<string, unknown>> = await this.repository.manager.query(
+      "SELECT home_team_id AS homeTeamId, away_team_id AS awayTeamId, home_lineup AS homeLineup, away_lineup AS awayLineup FROM matches WHERE id = ? LIMIT 1",
+      [matchId],
+    );
+    const match = rows?.[0];
+    if (!match) {
+      return null;
+    }
+    const readSide = async (teamIdValue: unknown, lineup: unknown): Promise<MatchAppearanceSide> => {
+      const teamId = Number(teamIdValue);
+      const team = Number.isInteger(teamId) && teamId > 0 ? await this.getById(teamId) : null;
+      // A generated opponent has no owner and no stored players: its lineup is numbered on the fly.
+      const squad = team?.userId
+        ? await this.userPlayerRepository.find({
+            where: { userId: team.userId },
+            select: { id: true, positions: true, shirtNumber: true },
+            order: { id: "ASC" },
+          })
+        : [];
+      return { team, lineup: readJsonColumn(lineup), squad: squad.map(toShirtNumberPlayer) };
+    };
+    return {
+      home: await readSide(match.homeTeamId, match.homeLineup),
+      away: await readSide(match.awayTeamId, match.awayLineup),
+    };
+  }
+
+  async saveKits(teamId: number, kits: TeamKits): Promise<void> {
+    await this.repository.update({ id: teamId }, { kits });
   }
 
   async updateTeamTactics(

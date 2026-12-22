@@ -306,7 +306,7 @@ test("OB7: {hlv} is the manager's name in text and speakers, Huy when unset", ()
 });
 
 test("story.md still parses (5 chapters × 10 stages, no errors) and {hlv} speakers resolve", () => {
-  const storyPath = path.resolve(root, "../../story.md");
+  const storyPath = path.resolve(root, "../../story/story.md");
   const { chapters, issues } = parseStory(fs.readFileSync(storyPath, "utf8"));
   const stages = chapters.flatMap((chapter) => chapter.stages);
   assert.equal(chapters.length, 5);

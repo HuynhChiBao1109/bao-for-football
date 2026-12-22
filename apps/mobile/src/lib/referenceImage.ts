@@ -77,6 +77,17 @@ export function resolvePlayerImage(value?: string | null): ImageSource {
   return resolveMedia(value) ?? DEFAULT_PLAYER_SOURCE;
 }
 
+/**
+ * The bundled art of a special player, assets/game/player/<identity>.svg
+ * (drawn by scripts/story-art/portraits.js from story/art/manifest.json),
+ * or null when the player has none.
+ */
+export function specialPlayerArt(identity?: string | null): ImageSource | null {
+  const key = String(identity ?? '').trim();
+  if (!key || key === 'default-avatar') return null;
+  return PLAYER_IMAGES[key] ?? null;
+}
+
 export function crestSource(slug: string): ImageSource {
   return CREST_IMAGES[slug] ?? DEFAULT_CLUB_SOURCE;
 }
