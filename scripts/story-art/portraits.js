@@ -120,8 +120,11 @@ function attrs(a) {
   return s;
 }
 const path_ = (d, a = {}) => `<path d="${d}"${attrs(a)}/>`;
-const line = (d, stroke, w, a = {}) => path_(d, { fill: 'none', stroke, 'stroke-width': w, ...a });
+/** Stroked path; the root group already sets fill="none" and stroke-width="4". */
+const line = (d, stroke, w, a = {}) => path_(d, { stroke, 'stroke-width': w === 4 ? undefined : w, ...a });
 const g = (inner, a = {}) => (inner ? `<g${attrs(a)}>${inner}</g>` : '');
+/** Reference to a clip path's own geometry; only used for decoration (rim glow, cast shadow). */
+const use = (id) => `<use href="#${id}" xlink:href="#${id}"/>`;
 
 class Ctx {
   constructor(prefix) {
@@ -136,7 +139,7 @@ class Ctx {
   }
   clip(d, rule) {
     const id = this.id();
-    this.defs.push(`<clipPath id="${id}"><path d="${d}"${rule ? ` clip-rule="${rule}"` : ''}/></clipPath>`);
+    this.defs.push(`<clipPath id="${id}"><path id="${id}p" d="${d}"${rule ? ` clip-rule="${rule}"` : ''}/></clipPath>`);
     return id;
   }
 }
@@ -149,7 +152,8 @@ class Ctx {
 function cel(ctx, d, fill, shadow, o = {}) {
   const off = o.off || [-12, -8];
   const id = ctx.clip(d, o.rule);
-  if (o.glow) o.glow.push(d);
+  if (o.glow) o.glow.push(id + 'p');
+  if (o.ids) o.ids.push(id + 'p');
   let s = `<g clip-path="url(#${id})"><rect width="600" height="850" fill="${shadow}"/>`;
   s += path_(d, { fill, transform: `translate(${off[0]} ${off[1]})`, 'fill-rule': o.rule });
   s += (o.inner || '') + '</g>';
@@ -454,7 +458,7 @@ function hairStyle(name, F, C) {
       return { front: [{ d: cap(outer, inner), inner: hiArc(3, 205, 255, 8, 0.5) + strands([[[264, 236], [292, 210], [330, 200]], [[344, 240], [360, 216], [384, 210]]]) }], forehead: 244 };
     }
     case 'receding': {
-      const outer = arc(F, 6, 168, 372, 15);
+      const outer = arc(F, 6, 168, 372, 11);
       const inner = [[402, 306, 1], [401, 276], [394, 248], [380, 218], [364, 204, 1], [344, 214], [322, 214], [300, 218], [278, 214], [256, 214], [236, 204, 1], [220, 218], [206, 248], [199, 276], [198, 306, 1]];
       return {
         front: [{
@@ -481,24 +485,22 @@ function hairStyle(name, F, C) {
       };
     }
     case 'buzz': {
-      const outer = arc(F, 5, 168, 372, 15);
+      const outer = arc(F, 5, 168, 372, 11);
       const inner = [[401, 300, 1], [400, 270], [392, 246], [372, 228], [340, 220], [300, 218], [260, 220], [228, 228], [208, 246], [200, 270], [199, 300, 1]];
       const dots = [];
-      for (let y = 196; y < 300; y += 13) {
-        for (let x = 206 + ((y / 13) % 2) * 6; x < 396; x += 14) dots.push(`M${r0(CX + (x - CX) * sx)} ${y}h2`);
-      }
+      for (let y = 196, row = 0; y < 300; y += 13, row++) dots.push(`M${r0(CX - 96 * sx + (row % 2) * 6)} ${y}H${r0(CX + 96 * sx)}`);
       const dust = ['M262 206h3', 'M318 196h3', 'M352 214h3', 'M236 232h3', 'M296 228h3', 'M384 246h3', 'M226 262h2'].join('');
       return {
         front: [{
           d: cap(outer, inner),
           fill: mix(C.hair, C.skin, 0.28),
-          inner: line(dots.join(''), C.hair, 3, { opacity: 0.55 }) + line(dust, '#b9b3ad', 4, { 'stroke-linecap': 'round' }) + hiArc(0, 212, 258, 8, 0.35),
+          inner: line(dots.join(''), C.hair, 3, { opacity: 0.55, 'stroke-dasharray': '2 12' }) + line(dust, '#b9b3ad', 4, { 'stroke-linecap': 'round' }) + hiArc(0, 212, 258, 8, 0.35),
         }],
         forehead: 222,
       };
     }
     case 'undercut': {
-      const outer = arc(F, 4, 168, 372, 15);
+      const outer = arc(F, 4, 168, 372, 11);
       const inner = [[401, 304, 1], [400, 272], [394, 252], [214, 252], [204, 272], [199, 304, 1]];
       const top = [[214, 254, 1], [204, 218], [198, 182, 1], [226, 190], [232, 146, 1], [262, 170], [280, 124, 1], [302, 160], [330, 118, 1], [344, 160], [374, 134, 1], [380, 176], [408, 166, 1], [398, 208], [392, 248, 1], [372, 238], [350, 234], [326, 240, 1], [306, 230], [284, 238, 1], [264, 230], [240, 242]];
       return {
@@ -541,7 +543,7 @@ function hairStyle(name, F, C) {
       };
     }
     case 'thinShort': {
-      const outer = arc(F, 3, 170, 370, 15);
+      const outer = arc(F, 3, 170, 370, 11);
       const inner = [[400, 296, 1], [399, 264], [390, 236], [370, 214], [340, 204], [300, 202], [260, 204], [230, 214], [210, 236], [201, 264], [200, 296, 1]];
       return {
         front: [{ d: cap(outer, inner), opacity: 0.92, inner: strands([[[262, 206], [258, 192]], [[300, 204], [300, 188]], [[338, 206], [342, 192]], [[228, 220], [220, 206]], [[372, 220], [380, 206]]], 2, C.hairSh, 0.6) }],
@@ -604,7 +606,7 @@ function hairStyle(name, F, C) {
       return { front: [{ d: cap(outer, inner), inner: line(tw.join(''), C.hairHi, 2.5, { opacity: 0.6 }) }] };
     }
     case 'fade': {
-      const sides = arc(F, 4, 168, 372, 15);
+      const sides = arc(F, 4, 168, 372, 11);
       const sidesIn = [[401, 304, 1], [400, 272], [394, 256], [214, 256], [204, 272], [199, 304, 1]];
       const top = [[212, 268, 1], [205, 236], [210, 204], [226, 182], [246, 168, 1], [262, 164], [280, 150, 1], [300, 152], [322, 144, 1], [342, 152], [364, 154, 1], [380, 168], [396, 186], [405, 214], [402, 264, 1], [388, 246], [376, 258, 1], [362, 238], [346, 254, 1], [330, 236], [312, 252, 1], [296, 236], [278, 250, 1], [262, 236], [246, 250, 1], [230, 240]];
       return {
@@ -632,18 +634,16 @@ function hairStyle(name, F, C) {
       };
     }
     case 'scarf': {
-      const hair = arc(F, 6, 168, 372, 15);
+      const hair = arc(F, 6, 168, 372, 11);
       const hairIn = [[402, 316, 1], [400, 290], [392, 264], [376, 246], [350, 240], [326, 244], [300, 240], [274, 244], [250, 240], [224, 246], [208, 264], [200, 290], [198, 316, 1]];
-      const scarf = [...arc(F, 16, 172, 368, 15), ...X([[410, 318, 1], [402, 288], [388, 260], [366, 242], [336, 232], [300, 230], [264, 232], [234, 242], [212, 260], [198, 288], [190, 318, 1]])];
+      const scarf = [...arc(F, 16, 172, 368, 11), ...X([[410, 318, 1], [402, 288], [388, 260], [366, 242], [336, 232], [300, 230], [264, 232], [234, 242], [212, 260], [198, 288], [190, 318, 1]])];
       const dots = [];
-      for (let y = 176; y < 330; y += 22) {
-        for (let x = 196 + ((y / 22) % 2) * 11; x < 410; x += 22) dots.push(`M${r0(CX + (x - CX) * sx)} ${y}h.1`);
-      }
+      for (let y = 176, row = 0; y < 330; y += 22, row++) dots.push(`M${r0(CX - 106 * sx + (row % 2) * 11)} ${y}H${r0(CX + 112 * sx)}`);
       const knot = X([[338, 176, 1], [350, 140], [372, 120], [390, 128], [384, 156], [366, 180, 1]]);
       const knot2 = X([[360, 180, 1], [392, 160], [418, 160], [420, 178], [398, 190], [368, 192, 1]]);
       const knotC = X([[344, 176], [362, 164], [378, 172], [376, 192], [356, 198], [342, 190]]);
       const sc = C.scarf;
-      const pat = line(dots.join(''), C.scarfDot, 7, { 'stroke-linecap': 'round', opacity: 0.85 });
+      const pat = line(dots.join(''), C.scarfDot, 7, { 'stroke-dasharray': '0.1 21.9', opacity: 0.85 });
       return {
         front: [
           { d: cap(hair, hairIn), inner: strands([[[230, 246], [226, 262]], [[372, 248], [378, 264]]]) },
@@ -661,7 +661,7 @@ function hairStyle(name, F, C) {
     }
     case 'manBun': {
       const bun = X([[288, 176], [288, 146], [310, 124], [338, 128], [350, 152], [342, 178], [314, 188]]);
-      const outer = arc(F, 8, 166, 374, 15);
+      const outer = arc(F, 8, 166, 374, 11);
       const inner = [[403, 314, 1], [401, 284], [392, 256], [374, 234], [348, 222], [320, 218], [300, 220], [280, 218], [252, 222], [226, 234], [208, 256], [199, 284], [197, 314, 1]];
       const lock = X([[386, 240, 1], [400, 270], [408, 312], [404, 350, 1], [398, 316], [392, 280]]);
       return {
@@ -675,7 +675,7 @@ function hairStyle(name, F, C) {
     case 'lowBun': {
       const backH = [[300, 176], [380, 188], [414, 236], [420, 300], [414, 370], [398, 424], [360, 462], [300, 474], [240, 462], [202, 424], [186, 370], [180, 300], [186, 236], [220, 188]];
       const bun = [[350, 446], [380, 432], [410, 444], [418, 470], [404, 494], [372, 498], [350, 480]];
-      const outer = arc(F, 12, 160, 380, 17);
+      const outer = arc(F, 12, 160, 380, 13);
       const inner = [[414, 350, 1], [404, 318], [398, 286], [390, 258], [372, 234], [346, 220], [320, 214], [300, 218, 1], [280, 214], [254, 220], [228, 234], [210, 258], [202, 286], [196, 318], [186, 350, 1]];
       const grey = mix(C.hair, '#cfc9c2', 0.7);
       return {
@@ -1163,8 +1163,9 @@ function outfit(ctx, G, C, kind, extras) {
       neckline = crewPts(G, 38);
       out.back += innerBack(G, mix(main, '#000', 0.3));
       let dots = '';
-      for (let y = 560, row = 0; y < 840; y += 34, row++) dots += `M${60 + (row % 2) * 17} ${y}h0` + 'm34 0h0'.repeat(14);
-      out.inner += castSh + armFolds + line(dots, acc, 9, { opacity: 0.75 }) + line(dots, mix(main, '#ffffff', 0.5), 3) +
+      for (let y = 560, row = 0; y < 840; y += 34, row++) dots += `M${60 + (row % 2) * 17} ${y}H560`;
+      const dash = { 'stroke-dasharray': '0.1 33.9' };
+      out.inner += castSh + armFolds + line(dots, acc, 9, { opacity: 0.75, ...dash }) + line(dots, mix(main, '#ffffff', 0.5), 3, dash) +
         line(crewCurve(G, 38, 4), mix(acc, main, 0.3), 6);
       break;
     }
@@ -1244,8 +1245,11 @@ function portrait(ch, emo, ci, ei) {
       fill = `url(#${id})`;
     }
     const sh = p.sh || (p.fill && p.fill !== 'grad' ? mix(p.fill, '#000', 0.3) : C.hairSh);
-    return cel(ctx, p.d, fill, sh, { off: p.off || [-10, -9], inner: p.inner, glow: ctx.glowHead, opacity: p.opacity });
+    return cel(ctx, p.d, fill, sh, { off: p.off || [-10, -9], inner: p.inner, glow: ctx.glowHead, opacity: p.opacity, ids: p.ids });
   };
+  const front = hair.front || [];
+  const frontIds = [];
+  const hairFront = front.map((p, i) => hairPart({ ...p, ids: i === 0 || !hair.castFirst ? frontIds : null })).join('');
 
   // ---- body
   const fit = outfit(ctx, G, C, cast.outfit, extras);
@@ -1309,8 +1313,7 @@ function portrait(ch, emo, ci, ei) {
 
   // face base + clipped details (hair cast shadow, cheeks, stubble)
   let faceIn = '';
-  const front = hair.front || [];
-  if (front.length && !hair.noCast) faceIn += g(front.map((p) => path_(p.d)).join(''), { fill: C.skinSh, transform: 'translate(8 10)' });
+  if (frontIds.length && !hair.noCast) faceIn += g(frontIds.map(use).join(''), { fill: C.skinSh, transform: 'translate(8 10)' });
   if (hair.noCast) faceIn += path_(`M180 230Q300 214 420 230L420 262Q300 244 180 262Z`, { fill: C.skinSh, opacity: 0.8 });
   if (hair.shine) faceIn += `<ellipse cx="262" cy="214" rx="36" ry="14" fill="${C.skinHi}" opacity=".75" transform="rotate(-24 262 214)"/>`;
   faceIn += `<ellipse cx="${CX - 60}" cy="362" rx="22" ry="12" fill="${C.skinHi}" opacity=".22"/>`;
@@ -1425,7 +1428,7 @@ function portrait(ch, emo, ci, ei) {
   if (mustache) head += cel(ctx, mustache, C.hairBase, C.hairSh, { off: [-4, -4], sw: 3 });
 
   // hair over the face
-  head += front.map(hairPart).join('');
+  head += hairFront;
   if (hair.browsOver) head += g(brows, { opacity: 0.9 }) + scar;
 
   // pencil behind the (character's) right ear
@@ -1501,7 +1504,7 @@ function portrait(ch, emo, ci, ei) {
   // ---- assemble
   const tone = ch.tone || '#f4f4f2';
   const glowC = lum(tone) < 0.3 ? mix(tone, '#f4f4f2', 0.4) : tone;
-  const glowPaths = (list) => list.map((d) => `<path d="${d}"/>`).join('');
+  const glowPaths = (list) => list.map(use).join('');
   const glow = `<g fill="none" stroke="${glowC}" stroke-width="10" opacity=".42"><g transform="${bodyT}">${glowPaths(ctx.glowBody)}</g><g transform="${headT}">${glowPaths(ctx.glowHead)}</g></g>`;
 
   const hairBack = (hair.back || []).map(hairPart).join('');
@@ -1510,9 +1513,9 @@ function portrait(ch, emo, ci, ei) {
   const body1 = g(fit.back, { transform: bodyT });
   const body2 = g(neck + (fit.under || '') + torso + fit.front + acc, { transform: bodyT });
 
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800">`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 600 800" width="600" height="800">`;
   svg += `<defs>${ctx.defs.join('')}</defs>`;
-  svg += `<g stroke-linejoin="round" stroke-linecap="round">`;
+  svg += `<g fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">`;
   svg += glow;
   svg += g(hairBack, { transform: headT });
   svg += body1;
