@@ -1,9 +1,9 @@
 import { useIsFocused, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
 import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
-import { Tut, TutFocusContext } from '@/tutorial/targets';
+import { Tut, TutFocusContext, TutScrollContext } from '@/tutorial/targets';
 import { IconButton } from './Button';
 import { Txt } from './Txt';
 
@@ -26,6 +26,7 @@ type ScreenProps = {
 export function Screen({ children, header, footer, scroll = true, dock, bleed, contentStyle, background }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const bottomPad = (dock ? DOCK_HEIGHT : 0) + insets.bottom + space.xl;
   const side = bleed ? 0 : space.xl;
 
@@ -36,12 +37,13 @@ export function Screen({ children, header, footer, scroll = true, dock, bleed, c
           {header}
           {scroll ? (
             <ScrollView
+              ref={scrollRef}
               style={styles.fill}
               contentContainerStyle={[{ paddingHorizontal: side, paddingBottom: footer ? space.xl : bottomPad }, contentStyle]}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {children}
+              <TutScrollContext.Provider value={scrollRef}>{children}</TutScrollContext.Provider>
             </ScrollView>
           ) : (
             <View style={[styles.fill, { paddingHorizontal: side, paddingBottom: footer ? 0 : bottomPad }, contentStyle]}>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentRef, type Ref } from 'react';
 import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 import { color, font, radius, space } from '@/theme';
 import { Txt } from './Txt';
@@ -7,9 +7,10 @@ type FieldProps = TextInputProps & {
   label: string;
   error?: string | null;
   hint?: string;
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-export function Field({ label, error, hint, style, onFocus, onBlur, ...rest }: FieldProps) {
+export function Field({ label, error, hint, style, onFocus, onBlur, ref, ...rest }: FieldProps) {
   const [focused, setFocused] = useState(false);
 
   return (
@@ -18,6 +19,7 @@ export function Field({ label, error, hint, style, onFocus, onBlur, ...rest }: F
         {label}
       </Txt>
       <TextInput
+        ref={ref}
         accessibilityLabel={label}
         placeholderTextColor={color.smoke}
         selectionColor={color.red}

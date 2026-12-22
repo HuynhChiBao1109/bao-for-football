@@ -13,19 +13,21 @@
       {hlv}               thay bằng tên manager (tên người chơi đặt khi tạo đội; mặc định Huy)
     cau_thu: <tên>        cầu thủ đặc biệt gia nhập đội lần đầu đạt mục tiêu (S13)
 
-  Cốt truyện: {hlv}, nhân viên văn phòng hai mươi tám tuổi, bỏ việc để làm huấn luyện viên.
-  Anh là HLV trưởng và người tuyển trạch của {doi_nha}, một câu lạc bộ nhỏ ở thị trấn Đá Bạc,
-  tỉnh Lam Giang. Anh không đá bóng: mọi trận đấu được kể từ đường biên, phòng thay đồ và
-  những chuyến đi tìm cầu thủ.
+  Cốt truyện, hồ sơ nhân vật, bộ đếm liên tục và quy tắc viết: story/bible.md (đọc trước khi sửa).
+  {hlv}, nhân viên điều phối kho vận hai mươi tám tuổi, bỏ việc để làm huấn luyện viên cho {doi_nha},
+  đội Hạng Ba ở thị trấn mỏ đá Đá Bạc, tỉnh Lam Giang. Anh không đá bóng: mọi trận đấu được kể từ
+  đường biên, phòng thay đồ và những chuyến đi.
   5 chương × 10 màn. Màn 10 mỗi chương thưởng một cầu thủ đặc biệt:
     Chương 1 Tiago Marlen · Chương 2 Dario Brask · Chương 3 Oren Kastell
     Chương 4 Caio Venturim · Chương 5 Isagi Yoichi
   Chương 1, Màn 1 là trận của phần hướng dẫn: giữ dễ (suc_manh 40, chỉ cần thắng).
+  Lời "Thua" chỉ là một khoảnh khắc trước khi đá lại: không tạo sự kiện mới, không đổi sự thật của truyện.
+  Trạng thái: Chương 1 đã viết lại theo story/bible.md. Chương 2–5 là bản cũ, chờ viết lại.
 -->
 
-# Chương 1: Từ bàn giấy đến đường biên
+# Chương 1: Ngày thứ Hai đầu tiên
 
-## Màn 1: Lá đơn nghỉ việc
+## Màn 1: Ngày làm việc cuối cùng
 
 ```man
 doi_thu: tu_sinh
@@ -43,32 +45,68 @@ ten: Nguyễn Văn Tí
 vi_tri: ST
 suc_manh: 46
 skill: dribble-magic
-gioi_thieu: "Tí Lém", cậu nhóc mười lăm tuổi của phường Bến Ngự, rê bóng như con sóc. Cả xóm gọi là thần đồng.
+gioi_thieu: "Tí Lém", mười lăm tuổi, rê bóng như con sóc. Cả phường Bến Ngự gọi nó là thần đồng, trừ mẹ nó.
 ```
 
 ### Mở đầu
-[Cảnh: Văn phòng công ty vận tải Hưng Thịnh – sáu giờ chiều thứ Sáu]
-Bàn làm việc đã dọn trống. Trong thùng các-tông chỉ còn cuốn sổ chiến thuật dày cộm và tờ giấy báo trúng tuyển khoá đào tạo huấn luyện viên.
-**Chị Ngân:** Em chắc chưa, {hlv}? Tháng sau công ty định đưa em lên trưởng nhóm đấy.
-**{hlv}:** Em chắc rồi chị. Mười năm qua em ghi sổ hàng hoá. Giờ em muốn ghi sơ đồ chiến thuật.
-**Khánh:** Ông điên thật rồi. Nhưng mà… điên kiểu này tôi thích.
-[Cảnh: Sân cỏ thị trấn Đá Bạc – sáng Chủ nhật]
-Tối qua, ông Trịnh Văn Đạt, chủ tịch {doi_nha}, gọi điện: HLV cũ bỏ đi, trận giao hữu từ thiện với đội thiếu niên Bến Ngự không có ai cầm quân.
-**Ông Đạt:** Thằng Khánh bảo cậu mê chiến thuật lắm. Giao hữu thôi, thua cũng chẳng ai trách.
-**Thu Hà:** Em là Mai Thu Hà, phụ trách số liệu của đội. Em đã ghi lại năm trận gần nhất của Bến Ngự: họ dồn hết bóng cho Tí Lém.
-**{hlv}:** Vậy cho hai người kèm Tí, còn lại đẩy cao. Lần đầu tiên tôi đứng ở đường biên… phải làm cho đàng hoàng.
+[Cảnh: Công ty vận tải Hưng Thịnh, tầng mười hai – 17 giờ 40, thứ Sáu]
+Cái thùng các-tông vẫn còn in chữ "Hàng dễ vỡ". Trong đó có một cây xương rồng sắp chết, cái cốc in logo công ty và cuốn sổ bìa xanh đã bong gáy.
+**Chị Ngân:** Cái cốc là tài sản công ty đấy.
+**{hlv}:** Em để lại ạ?
+**Chị Ngân:** Thôi cầm đi. Sáu năm có ai kiểm kê cốc đâu.
+Chị đứng thêm một lúc bên bàn anh, tay vẫn cầm tập hồ sơ, như còn định nói gì đó.
+**Chị Ngân:** Chị xin cho em nghỉ không lương rồi. Trên không duyệt. Sáu tuần là dài quá.
+**{hlv}:** Em biết mà chị.
+**Chị Ngân:** Cái suất trưởng nhóm, chị đã định đề xuất em.
+**{hlv}:** ...Em cũng biết.
+**Chị Ngân:** Ừ. Thế thôi. Đi đường cẩn thận.
+Khánh ngồi bàn bên, mắt dán vào màn hình. Bảng tính trên máy anh ta chưa cuộn xuống dòng nào từ nãy.
+**Khánh:** Làm huấn luyện viên thì lương bao nhiêu?
+**{hlv}:** Học xong mới biết. Chắc tầm bốn triệu.
+**Khánh:** Một tuần à?
+**{hlv}:** Một tháng.
+Khánh cười to hơn mức cần thiết. Mấy người dãy bàn đối diện ngẩng lên, rồi lại cúi xuống.
+**Khánh:** Thôi được. Chủ nhật này về Đá Bạc với tôi. Cậu ruột tôi làm chủ tịch đội bóng, đang thiếu người cầm quân đá từ thiện. Không có lương. Có cơm.
+[Cảnh: Sân vận động thị trấn Đá Bạc – 8 giờ sáng Chủ nhật]
+Khán đài gỗ một bên, bên kia là bãi cỏ cho bò. Cái loa nén trên cột điện đang phát nhạc, rè ở đoạn cao.
+**Ông Đạt:** Cậu là bạn thằng Khánh? Trông trẻ nhỉ.
+**{hlv}:** Cháu chào chú. Cháu hai mươi tám rồi ạ.
+**Ông Đạt:** Ông huấn luyện viên cũ đi Hàn Quốc tuần trước, xuất khẩu lao động. Hôm nay đá gây quỹ sửa trường mầm non. Thua cũng không ai chết.
+**Ông Đạt:** Nhưng đừng thua đậm. Phụ huynh xem đông lắm.
+Ở bậc khán đài trên cùng, một cô gái lấy túi ni lông che cái laptop cho đỡ nắng. Màn hình nứt một đường chéo.
+**Thu Hà:** Thầy là thầy mới ạ?
+**{hlv}:** Anh chỉ giúp hôm nay thôi. Gọi anh là được rồi.
+**Thu Hà:** Ở đây ai cầm còi cũng là thầy. Ông thầy trước bán bánh mì đấy ạ.
+**Thu Hà:** Em là Hà, ghi số liệu cho đội. Bốn trận gần nhất của Bến Ngự, bảy mươi phần trăm số bóng đi qua chân thằng Tí. Chặn được nó là chúng nó hết bài.
+**{hlv}:** Em ghi tay hết à?
+**Thu Hà:** Ghi tay xong em nhập vào máy. Máy nó chậm hơn em.
+{hlv} mở cuốn sổ bìa xanh. Trang đầu là sơ đồ anh vẽ trên xe khách sáng nay, nét bút bị xóc lệch hết.
+**{hlv}:** Hai người kèm Tí. Hai cánh dâng cao. Đá đơn giản thôi.
+Anh nói to hơn mình định. Bọn nhóc Bến Ngự bên kia sân quay sang nhìn.
 
 ### Thắng
-Tiếng còi mãn cuộc. {hlv} đứng lặng ở đường biên, tay vẫn nắm chặt cuốn sổ.
-**Ông Đạt:** Được đấy. Cậu có muốn ở lại Đá Bạc thêm một thời gian không?
-**Thu Hà:** Đội cần một người như anh, thầy {hlv} ạ.
-Lần đầu tiên có người gọi anh là "thầy". {hlv} biết mình sẽ không quay lại văn phòng nữa.
+Còi mãn cuộc. {hlv} mới nhận ra cả trận mình chưa uống ngụm nước nào. Cổ họng rát như vừa nuốt cát.
+**Thu Hà:** Thầy đứng sai chỗ suốt hiệp một đấy. Khu kỹ thuật là cái ô sơn trắng kia.
+**{hlv}:** Có ô à?
+**Thu Hà:** Có. Sơn từ năm ngoái, mờ rồi.
+**Ông Đạt:** Học xong cái khoá gì đấy thì về đây. Tôi nói chuyện lương.
+Ông nói chữ "lương" nhỏ hẳn đi, như sợ có người nghe thấy.
+[Cảnh: Xe khách về thành phố – chiều Chủ nhật]
+Nhóm chat công ty vẫn nhảy tin. Mười bảy tin chưa đọc. Anh chưa bị xoá khỏi nhóm.
+Anh bấm "Tắt thông báo". Rồi để đó.
+Mai là thứ Hai. Lần đầu tiên sau sáu năm, anh không đặt báo thức.
+Điện thoại đổ chuông. Mẹ.
+**Mẹ:** Con nói với bố chưa?
+**{hlv}:** Chưa mẹ.
+**Mẹ:** Thôi để mẹ nói. Con ăn gì chưa?
 
 ### Thua
-Bọn nhóc Bến Ngự ăn mừng như vô địch. {hlv} lật cuốn sổ, gạch đi một mũi tên vẽ sai.
-**Thu Hà:** Thua một trận giao hữu thôi, thầy. Mình đá lại, em có thêm số liệu rồi.
+Bọn nhóc Bến Ngự ăn mừng như vừa vô địch. Tí Lém lộn một vòng giữa sân, suýt trẹo cổ.
+**Ông Đạt:** Không thắng nổi trẻ con thì... thôi. Từ thiện mà.
+Ông nói thế, nhưng không nhìn {hlv}.
+**Thu Hà:** Em ghi lại hết rồi. Đá lại thì em chỉ thầy chỗ đứng.
 
-## Màn 2: Bài thi chứng chỉ
+## Màn 2: Bài thi cuối khoá
 
 ```man
 doi_thu: tu_sinh
@@ -87,29 +125,50 @@ ten: Đinh Quang Vũ
 vi_tri: CAM
 suc_manh: 50
 skill: eagle-eye
-gioi_thieu: Số 10 của U19 Lam Giang. Một đường chuyền xuyên tuyến của cậu là cả hàng thủ đứng nhìn.
+gioi_thieu: Số 10 của U19 Lam Giang. Không bao giờ giữ bóng quá hai chạm, và hiếm khi chuyền hỏng.
 ```
 
 ### Mở đầu
-[Cảnh: Trung tâm huấn luyện tỉnh Lam Giang – khoá đào tạo huấn luyện viên]
-Ba tháng học: sơ đồ, thể lực, tâm lý, cách đọc một trận đấu từ băng ghế. {hlv} là học viên lớn tuổi nhất lớp, cũng là người ghi chép nhiều nhất.
-**Thầy Sĩ:** Bài thi cuối khoá không nằm trên giấy. Mỗi học viên dẫn dắt một đội thật trong chín mươi phút.
-**Thầy Sĩ:** {hlv}, cậu dẫn {doi_nha} gặp U19 Lam Giang. Bọn trẻ chạy không biết mệt đâu.
-**{hlv}:** Thưa thầy, tiêu chí chấm là gì ạ?
-**Thầy Sĩ:** Thắng thôi chưa đủ. Tôi muốn thấy đội của cậu biết tấn công. Ghi ít nhất hai bàn.
-**Thu Hà:** Đinh Quang Vũ, số 10 của họ, thích lùi sâu nhận bóng. Chặn được cậu ta là cắt được nguồn chuyền.
-{hlv} vẽ lên bảng trắng: hai tiền vệ đá ép, hai cánh dâng cao. Tay anh hơi run, nhưng nét bút thì chắc.
+[Cảnh: Trung tâm Huấn luyện Thể thao tỉnh Lam Giang – tuần thứ sáu của khoá huấn luyện viên]
+Lớp có hai mươi hai học viên. Hai mươi mốt người từng đá chuyên nghiệp. Người còn lại ngồi bàn đầu và ghi chép nhiều nhất lớp.
+**Khiêm:** Anh kế toán hôm nay lại cho cả lớp mượn vở à?
+**{hlv}:** Điều phối kho vận.
+**Khiêm:** Thì cũng là ngồi máy tính.
+Khiêm đá chín năm ở Hạng Nhất. Anh ta ngồi cuối lớp, gần như không mở sổ, và lần nào lên bảng cũng vẽ đúng.
+**Thầy Sĩ:** Bài thi cuối khoá không làm trên giấy. Mỗi người cầm một đội thật, chín mươi phút, gặp U19 Lam Giang.
+**Thầy Sĩ:** Thắng thôi chưa đủ. Tôi muốn thấy đội các anh dám đá. Hai bàn trở lên.
+**Thầy Sĩ:** Cậu {hlv}. Cậu mượn được đội nào?
+**{hlv}:** Dạ, {doi_nha} ở Đá Bạc ạ. Chú Đạt cho mượn.
+Cuối lớp có tiếng cười khẽ. Năm ngoái {doi_nha} đứng thứ bảy trên mười đội ở Hạng Ba.
+**Thầy Sĩ:** Cậu ghi nhiều quá. Trên sân không có thời gian giở sổ đâu.
+**{hlv}:** Em ghi để khỏi phải giở ạ.
+Thầy Sĩ nhìn anh lâu hơn một chút, rít một hơi thuốc lào, rồi quay sang người khác.
+[Cảnh: Nhà nghỉ cạnh trung tâm – đêm trước trận]
+Điện thoại sáng lên. Một file gửi từ số lạ: "U19_LamGiang_5tran.xlsx".
+**Thu Hà:** Em gửi thầy. Không ai nhờ, em tự làm.
+**Thu Hà:** Số 10 của họ, Đinh Quang Vũ, hay lùi về giữa sân nhận bóng. Bị áp sát là chuyền ngay, không bao giờ quá hai chạm.
+**{hlv}:** Sao em biết anh thi với U19?
+**Thu Hà:** Chú Đạt kể cả thị trấn rồi. Chú bảo "thằng bé đi thi lấy bằng, đội mình được lên tỉnh".
+Ứng dụng ngân hàng vẫn mở ở tab bên cạnh. Số dư: 121.400.000 đồng. Sáu tuần trước là 142 triệu.
+Anh đóng tab đó lại, mở file của Hà.
 
 ### Thắng
-**Thầy Sĩ:** Đạt. Cậu nhìn trận đấu như người ngồi trên khán đài, nhưng quyết định nhanh như người đứng dưới sân. Giữ lấy cái đó.
-{hlv} nhận tấm chứng chỉ huấn luyện viên đầu tiên trong đời. Anh chụp ảnh gửi mẹ, kèm một dòng: "Con làm được rồi."
-**Ông Đạt:** Có chứng chỉ rồi thì về Đá Bạc thử việc nhé. Ban lãnh đạo muốn xem cậu thật sự.
+**Thầy Sĩ:** Đạt.
+Chỉ một chữ. Ông viết gì đó vào phiếu chấm, gập lại, không cho ai xem.
+**Khiêm:** Ăn may thôi. Bọn U19 hôm nay chân nặng.
+**{hlv}:** Ừ. Chắc thế.
+Anh không cãi. Anh còn đang bận kiểm tra xem tên mình trên tấm chứng chỉ có viết đúng dấu không.
+Anh chụp ảnh gửi mẹ. Mẹ trả lời bằng một cái sticker bông hoa, rồi thêm một dòng: "Bố hỏi bằng này làm được gì."
+Anh gõ một câu, xoá đi, gõ lại, rồi gửi: "Làm huấn luyện viên ạ."
+Mẹ thả tim. Bố không hỏi gì thêm.
 
 ### Thua
-**Thầy Sĩ:** Thắng hay thua không quan trọng bằng việc cậu chưa dám tấn công. Thi lại.
-{hlv} ghi vào sổ: "Đừng sợ mất bóng. Sợ thì không bao giờ ghi bàn."
+**Thầy Sĩ:** Chưa đạt. Từ phút sáu mươi cậu cho cả đội lùi về. Cậu sợ.
+**{hlv}:** Em sợ thủng lưới thêm ạ.
+**Thầy Sĩ:** Thì thủng. Thi lại.
+{hlv} ghi vào sổ: "Sợ mất bóng thì không ghi được bàn." Rồi gạch chân hai lần.
 
-## Màn 3: Trận thử việc
+## Màn 3: Ba người và một cái bàn nhựa
 
 ```man
 doi_thu: tu_sinh
@@ -127,30 +186,47 @@ ten: Hà Văn Tảng
 vi_tri: CB
 suc_manh: 54
 skill: tank-tackle
-gioi_thieu: Trung vệ cao một mét tám lăm của Xi Măng Núi Hồng, vào bóng như máy ủi.
+gioi_thieu: Trung vệ cao mét tám lăm của Xi Măng Núi Hồng. Vào bóng như máy ủi, quay người như xe tải lùi.
 ```
 
 ### Mở đầu
-[Cảnh: Phòng họp câu lạc bộ {doi_nha} – mái tôn dột]
-Ban lãnh đạo có ba người, ngồi quanh một cái bàn nhựa. Hai trong số đó không tin một gã nhân viên văn phòng có thể dẫn dắt đội bóng.
-**Ông Bính:** Cậu chưa từng làm bóng đá chuyên nghiệp ngày nào. Cầu thủ sẽ nghe cậu à?
-**{hlv}:** Họ không cần tôi giỏi hơn họ trên sân. Họ cần tôi nhìn ra cách để họ đá hay hơn.
-**Ông Đạt:** Vậy thì chứng minh đi. Giao hữu với Xi Măng Núi Hồng, đội mạnh nhất vùng mỏ. Thắng thì hợp đồng một năm.
-[Cảnh: Đêm trước trận]
-{hlv} và Thu Hà ngồi xem băng hình tới khuya. Hà Văn Tảng, trung vệ của đối thủ, thắng gần hết các pha tranh chấp tay đôi.
-**Thu Hà:** Anh ta mạnh nhưng xoay người chậm. Bóng bổng thì chịu, bóng sệt sau lưng thì không.
-**{hlv}:** Vậy ta chuyền sệt, nhanh, chạy chỗ liên tục. Không cho anh ta thời gian quay người.
+[Cảnh: Văn phòng CLB {doi_nha} – gian nhà cấp bốn sau khán đài]
+Mái tôn dột đúng giữa phòng. Có người đặt sẵn cái xô nhựa ở đó, như một món đồ nội thất.
+Ban lãnh đạo có ba người. Ông Đạt, chủ tịch. Ông Bính, thủ quỹ, kính lão trễ xuống mũi. Chú Thìn, phó chủ tịch, chủ quán karaoke đầu thị trấn.
+**Chú Thìn:** Tôi tài trợ nước lọc thôi nhé. Nước ngọt thì phải lên hạng.
+**Ông Bính:** Cậu từng đá ở đâu?
+**{hlv}:** Cháu không đá chuyên nghiệp ạ. Cháu đá phong trào ở công ty.
+**Ông Bính:** Tôi giữ sổ cho xã bốn mươi năm. Người làm sổ sách nhìn bóng đá chỉ thấy con số.
+**{hlv}:** Thế ông nhìn cháu thấy con số gì ạ?
+**Ông Bính:** Bốn triệu một tháng. Nhân mười hai.
+Chú Thìn cười sặc nước. Ông Bính thì không cười.
+**Ông Đạt:** Thôi, nói mãi. Thứ Bảy đá giao hữu với Xi Măng Núi Hồng. Thắng thì ký một năm.
+**Chú Thìn:** Núi Hồng à? Nhà máy bên đấy còn chạy ba ca. Cầu thủ tuần nào cũng được ăn thịt bò.
+Trên tường có tấm ảnh đội trẻ năm 2009 đã ngả vàng. Một cậu bé hàng đầu mờ hẳn khuôn mặt, như có ai hay đưa tay chạm vào đúng chỗ đó.
+**{hlv}:** Ảnh đội trẻ ạ, chú?
+**Ông Đạt:** Ừ. Năm ấy đá cũng được. Cậu uống nước đi.
+[Cảnh: Tạp hoá nhà Hà – đêm trước trận, cửa cuốn kéo xuống một nửa]
+Hai người xem băng hình trên cái laptop màn hình nứt, giữa mấy bao mì chính và thùng nước mắm. Buồng trong, mẹ Hà ho từng tràng dài.
+**Thu Hà:** Hà Văn Tảng, trung vệ, cao mét tám lăm. Thắng tám mươi phần trăm số pha tay đôi.
+**Thu Hà:** Nhưng quay người chậm. Bóng sệt chạy sau lưng là anh ta chịu.
+**{hlv}:** Vậy mình chuyền sệt, chuyền nhanh. Không cho anh ta kịp quay.
+**{hlv}:** Mẹ em ốm à?
+**Thu Hà:** Ho thôi ạ. Thầy xem đoạn này đi, chỗ này lộ rõ nhất.
 
 ### Thắng
-**Ông Đạt:** Hợp đồng một năm. Lương không cao đâu, cậu biết rồi đấy.
-**{hlv}:** Em biết. Em chỉ cần một đội bóng.
-Ông Bính không nói gì. Nhưng lúc ra về, ông bắt tay {hlv} lâu hơn bình thường.
+**Ông Đạt:** Một năm. Bốn triệu. Ở phòng 204 khu tập thể xi măng, có quạt.
+**Chú Thìn:** Từ tháng sau tôi tài trợ thêm đá lạnh.
+Ông Bính không nói gì. Đợi mọi người về hết, ông gọi {hlv} lại, đưa cho anh một cuốn sổ cái bìa nâu.
+**Ông Bính:** Cậu biết đọc sổ. Đọc đi.
+Đêm đó anh đọc hết cuốn sổ. Trang cuối có một con số khoanh bút đỏ: nợ 380 triệu.
+Anh đọc con số ấy ba lần, như thể đọc lại thì nó sẽ nhỏ đi.
 
 ### Thua
-**Ông Bính:** Tôi đã nói rồi mà.
-**Ông Đạt:** Một trận chưa nói lên gì. Cậu đá lại đi, tôi sẽ thuyết phục họ thêm một lần.
+**Ông Bính:** Tôi nói rồi mà.
+**Ông Đạt:** Ông nói nhiều thứ rồi, có cái nào đúng đâu. Đá lại.
+Chú Thìn lẳng lặng rót thêm cho mỗi người một cốc nước lọc. Tài trợ mà.
 
-## Màn 4: Mười bốn con người
+## Màn 4: Mười bốn người
 
 ```man
 doi_thu: tu_sinh
@@ -168,30 +244,46 @@ ten: Lục Văn Đá
 vi_tri: GK
 suc_manh: 55
 skill: iron-grip
-gioi_thieu: Thủ môn của Lâm Nghiệp Khe Mây, tay to như cái nia. Người ta bảo ghi bàn vào lưới anh ta khó hơn lên rừng chặt gỗ.
+gioi_thieu: Thủ môn của Lâm Nghiệp Khe Mây, bàn tay to như cái nia. Mùa trước đội anh ta chỉ thủng mười một bàn.
 ```
 
 ### Mở đầu
-[Cảnh: Sân tập {doi_nha} – ngày đầu tiên chính thức]
-Sân đất pha cỏ, khung thành gỉ sét. Phòng thay đồ có một cái quạt trần kêu cót két.
-Danh sách đội hình vỏn vẹn mười bốn cái tên. Một nửa ban ngày đi làm thợ mỏ, tối mới ra sân.
-**Lực:** Tôi là Phan Văn Lực, đội trưởng, ba mươi tư tuổi, đá trung vệ. HLV mới thì tôi gặp nhiều rồi. Thầy ở được bao lâu?
-**{hlv}:** Lâu đến khi đội này lên hạng.
-**Lực:** …Câu đó mấy ông trước cũng nói.
-**Ông Đạt:** Quỹ lương tháng này… tôi phải bán bớt mấy cây keo ở vườn mới đủ.
-**Thu Hà:** Trận đầu gặp Lâm Nghiệp Khe Mây. Họ đá năm hậu vệ, rất lì. Không thua đã là khởi đầu tốt.
-{hlv} nhìn mười bốn con người trước mặt. Không ai là ngôi sao. Nhưng ai cũng còn ở lại, dù chẳng có lý do gì để ở.
+[Cảnh: Sân tập {doi_nha} – 17 giờ 30 thứ Hai, buổi tập chính thức đầu tiên]
+Giáo án in sẵn, chín mươi phút, chia ô màu như bảng tiến độ ở công ty. {hlv} in hai bản, phòng khi mất một bản.
+Cầu thủ đến lác đác. Người còn dính bụi đá trên tóc, người đi nguyên đôi ủng bảo hộ.
+Danh sách có mười bốn cái tên. Một nửa làm ở mỏ đá Đông Lĩnh, số còn lại chạy xe, sửa xe, phụ hồ.
+**Lực:** Phan Văn Lực. Trung vệ, đội trưởng, ba mươi tư tuổi.
+**Lực:** Thầy ở được bao lâu?
+{hlv} chưa biết nên xưng gì với một người hơn mình sáu tuổi mà mình sẽ phải ra lệnh. Xưng "em" thì nhỏ quá. Xưng "tôi" thì nghe như đọc thông báo.
+**{hlv}:** Tôi không biết.
+**Lực:** Ông trước bảo hai năm. Ở được bốn tháng.
+**{hlv}:** Thế thì tôi không hứa.
+Lực nhìn anh một lúc, rồi cúi xuống buộc lại dây giày. Không gật, cũng không lắc.
+**Quý:** Thầy ơi, đèn sân hỏng từ Tết. Sáu giờ hai mươi là tối, không nhìn thấy bóng.
+Sáu giờ hai mươi. Còn năm mươi phút. {hlv} nhìn tờ giáo án chín mươi phút, gấp làm tư, nhét vào túi quần.
+**{hlv}:** Bỏ phần khởi động thang dây. Đá đối kháng luôn. Tôi xem.
+**Tùng:** Thầy cho em buộc găng đã. Em phải buộc hai lần, không thì hôm ấy thủng lưới.
+**Ông Đạt:** Quỹ lương tháng này tôi bán mấy cây keo ở vườn sau. Cuối tuần đá giao hữu với Lâm Nghiệp Khe Mây, trước khi vào mùa.
+**Thu Hà:** Khe Mây đá năm hậu vệ, lì lắm. Mùa trước họ chỉ thủng mười một bàn. Không thua là được rồi thầy.
 
 ### Thắng
-**Lực:** Không thua. Lâu lắm rồi đội này mới không thua trận ra quân.
-**{hlv}:** Đây mới là bắt đầu thôi, anh Lực.
-Tối đó, mười bốn người ngồi ăn bánh đa trộn ở quán đầu dốc. Lần đầu tiên họ cười với nhau.
+Không thua. Phòng thay đồ ồn hơn mọi lần, át cả tiếng cái quạt trần cót két.
+**Lực:** Lâu rồi đội này mới không thua trận đầu của một ông thầy mới.
+[Cảnh: Quán bánh đa trộn của chị Hoa, đầu dốc]
+Mười bốn người ngồi chật hai cái bàn nhựa. {hlv} đứng dậy, định đi trả tiền cho cả đội.
+**Lực:** Thầy ngồi xuống.
+**Lực:** Ở đây không ai bao ai. Thầy bao một lần, lần sau đứa nào cũng chờ thầy bao.
+**Chị Hoa:** Ông Lực nhà em nói thế thôi, chứ toàn ghi sổ nợ em.
+Cả bàn cười. Lực cũng cười, lần đầu tiên từ chiều.
+{hlv} ngồi xuống, trả đúng phần của mình: hai mươi lăm nghìn.
 
 ### Thua
-**Lực:** Thấy chưa. Lại như mọi năm.
-**{hlv}:** Chưa đâu anh. Cho tôi thêm một trận.
+**Lực:** Đấy. Lại như mọi năm.
+Anh ta nói không to, chỉ đủ cho {hlv} nghe.
+**{hlv}:** Cho tôi thêm một trận.
+**Lực:** Thầy không cần xin tôi. Thầy là thầy mà.
 
-## Màn 5: Chuyến đi lên bản
+## Màn 5: Đường lên Mường Lạn
 
 ```man
 doi_thu: tu_sinh
@@ -210,32 +302,47 @@ ten: Lò Văn Sơn
 vi_tri: RW
 suc_manh: 56
 skill: lightning-dribble
-gioi_thieu: Mười bảy tuổi, đá chân đất, chạy nhanh như gió núi. Chưa học bóng đá một ngày nào.
+gioi_thieu: Mười bảy tuổi, đá chân đất bên cánh phải. Người trong bản bảo nó chạy nhanh hơn xe máy xuống dốc.
 ```
 
 ### Mở đầu
 [Cảnh: Đèo Mây Trắng – xe khách chiều thứ Bảy]
-Bốn tiếng xe khách, hai tiếng xe ôm. Thu Hà nghe nói ở bản Mường Lạn có giải bóng đá mùa lúa mới, cả vùng kéo về xem.
-**Thu Hà:** Thầy đi tuyển trạch mà mang cả đội theo à?
-**{hlv}:** Ban tổ chức mời {doi_nha} đá trận giao hữu khai mạc. Vừa cho đội cọ xát, vừa có cớ ngồi xem cả giải.
-[Cảnh: Bãi đất bên suối, bản Mường Lạn]
-Cầu thủ của bản đá chân đất. Có một cậu bé gầy nhom bên cánh phải, mỗi lần chạm bóng là cả bản hò reo.
-**Ông trưởng bản:** Thằng Sơn đấy, Lò Văn Sơn. Nó chăn trâu, chạy theo trâu từ bé nên nhanh thế.
-**{hlv}:** Hà, ghi lại cho anh: tốc độ, hướng chạy, chân thuận. Anh muốn biết mọi thứ về cậu bé đó.
-**Thu Hà:** Thầy định… đưa cậu ấy về Đá Bạc?
-**{hlv}:** Nếu đội mình thắng, ít nhất cậu ấy sẽ chịu nghe mình nói.
+Bốn tiếng xe khách, thêm một tiếng xe ôm. Đến khúc cua thứ ba mươi, {hlv} phải xin bác tài dừng lại để nôn.
+**Thu Hà:** Thầy ngậm gừng đi. Em mang cả túi.
+**{hlv}:** Em biết anh say xe à?
+**Thu Hà:** Không. Em say xe. Em mang cho em.
+**Thu Hà:** Bản Mường Lạn có giải bóng mừng lúa mới, cả vùng kéo về xem. Ban tổ chức mời mình đá trận khai mạc.
+**Thu Hà:** Em hỏi người quen rồi. Có một đứa đá cánh phải, mười bảy tuổi. Người ta bảo nó chạy nhanh hơn xe máy xuống dốc.
+**{hlv}:** Xe máy tắt máy hay nổ máy?
+**Thu Hà:** ...Em không hỏi.
+[Cảnh: Bãi đất cạnh suối, bản Mường Lạn]
+Khung thành làm bằng tre. Khán giả ngồi trên đống rơm, trên sàn nhà sàn, có đứa ngồi cả trên lưng trâu.
+Cậu bé bên cánh phải đá chân đất. Đôi giày vải của cậu đặt ngay ngắn trên một hòn đá cạnh đường biên.
+**Chú Pản:** Thằng Sơn, cháu tôi. Lò Văn Sơn. Học hết lớp chín thì ở nhà chạy xe ôm cho tôi.
+**{hlv}:** Sao em ấy không đi giày ạ?
+**Chú Pản:** Giày để đi học. Nó nghỉ học rồi nhưng vẫn để dành.
+{hlv} ghi câu đó vào sổ, rồi gạch đi. Có những thứ không cần ghi.
+**{hlv}:** Hà, đo giúp anh tốc độ, chân thuận, hướng chạy. Thắng trận này thì mình mới có cớ nói chuyện.
 
 ### Thắng
-Sau trận, Sơn ngồi bên bờ suối, chân rớm máu vì đá trên đất.
-**{hlv}:** Em có muốn đá bóng thật không? Có giày, có sân, có người dạy?
-**Sơn:** Em… phải hỏi bố mẹ. Nhà em chỉ có em đi làm nương.
-Một tuần sau, Sơn xuống Đá Bạc với một cái ba lô và đôi giày {hlv} gửi lên. {doi_nha} có thành viên thứ mười lăm.
+Sau trận, Sơn ngồi bên bờ suối rửa chân. Gót chân rớm máu. Cậu không có vẻ gì là đau.
+**{hlv}:** Em có muốn xuống Đá Bạc đá không? Có sân, có giày, có người tập cùng.
+**Sơn:** Lương bao nhiêu ạ?
+{hlv} không nghĩ đó sẽ là câu hỏi đầu tiên. Rồi anh thấy hơi xấu hổ vì mình đã nghĩ thế.
+**{hlv}:** Ba triệu một tháng. Có chỗ ở.
+**Sơn:** Em gái em học lớp tám. Em gửi về hết được không ạ?
+**{hlv}:** Được.
+[Cảnh: Nhà sàn của chú Pản – đêm]
+Ông Đạt nhắn: "Quỹ chỉ trả nổi 1tr5 thôi cậu ơi."
+{hlv} nhìn tin nhắn rất lâu. Rồi anh mở ứng dụng ngân hàng, cài một lệnh chuyển tự động cho Sơn: 1.500.000 đồng, ngày mùng năm hằng tháng.
+Anh không nói với ai. Kể cả Hà.
+Một tuần sau, Sơn xuống Đá Bạc với một cái ba lô và đôi giày vải. {doi_nha} có người thứ mười lăm.
 
 ### Thua
-**Ông trưởng bản:** Đội thị trấn mà thua đội bản à? Thôi, ở lại ăn cơm rồi đá lại cho vui.
-{hlv} gật đầu. Anh còn chưa nói được câu nào với cậu bé chân đất.
+**Chú Pản:** Đội thị trấn mà không thắng nổi đội bản à? Thôi, ở lại uống rượu, mai đá lại.
+{hlv} nhìn sang đường biên. Đôi giày vải vẫn nằm trên hòn đá. Anh chưa nói được câu nào với chủ của nó.
 
-## Màn 6: Derby khai mạc
+## Màn 6: Bên kia sông
 
 ```man
 doi_thu: tu_sinh
@@ -253,29 +360,38 @@ ten: Cao Bá Hùng
 vi_tri: ST
 suc_manh: 58
 skill: shoot-thunder
-gioi_thieu: Đội trưởng Bến Thủy, sút xa như búa bổ. Năm ngoái ghi ba bàn vào lưới {doi_nha}.
+gioi_thieu: Đội trưởng Bến Thủy, sút xa như búa bổ. Cả sự nghiệp chưa chuyền về phía sau lần nào.
 ```
 
 ### Mở đầu
 [Cảnh: Sân vận động Đá Bạc – vòng 1 giải Hạng Ba]
-Khán đài gỗ có chừng ba trăm người. Phần lớn là người nhà cầu thủ, và một ông cụ năm nào cũng mang theo cái trống.
-**Khánh:** Ông {hlv}! Tôi kéo cả phòng kế toán xuống cổ vũ đây! Băng rôn tự in đấy nhé!
-**{hlv}:** Khánh? Ông xin nghỉ phép à?
-**Khánh:** Nghỉ cả ngày. Derby mà, sao bỏ được.
-**Lực:** Bến Thủy với Đá Bạc ghét nhau từ thời ông bà. Thua trận này thì cả tháng không dám ra chợ.
-**Thu Hà:** Cao Bá Hùng sút mạnh nhưng ít chuyền. Khoá anh ta lại là Bến Thủy hết bài.
-**{hlv}:** Anh Lực, anh theo Hùng. Đừng cho anh ta quay mặt về khung thành.
+Khoảng ba trăm khán giả, phần lớn là người nhà cầu thủ. Ông Cửu, tám mươi tuổi, năm nào cũng vác cái trống trường cũ ra ngồi hàng đầu.
+**Khánh:** Ông {hlv}! Tôi kéo được bốn người phòng kế toán về đây! Băng rôn tự in nhé!
+Băng rôn nền đỏ chữ vàng: "ĐÁ BẠC VÔ ĐICH". Chữ "ĐỊCH" thiếu dấu nặng.
+**{hlv}:** Thiếu dấu kìa ông.
+**Khánh:** Tiết kiệm mực. In thêm dấu là thêm tiền.
+**Khánh:** À, báo ông cái này. Tôi lên trưởng nhóm rồi. Tuần trước.
+**{hlv}:** ...Ừ. Chúc mừng ông.
+**Khánh:** Cái suất của ông đấy. Ông không lấy thì tôi lấy. Vợ tôi bầu tháng thứ tư, cần tiền.
+Khánh cười, đập vai anh, rồi quay đi giương băng rôn trước khi {hlv} kịp nói gì thêm.
+**Lực:** Bến Thủy với Đá Bạc ghét nhau từ thời ông bà tranh bãi cát dưới sông. Thua trận này thì cả tháng không dám ra chợ.
+**Thu Hà:** Cao Bá Hùng sút xa rất mạnh nhưng gần như không chuyền. Năm ngoái hắn ghi ba bàn vào lưới mình, cả ba đều từ ngoài vòng cấm.
+**{hlv}:** Anh Lực theo Hùng. Đừng để hắn quay mặt về khung thành.
+**Lực:** Thầy khỏi dặn. Tôi theo nó từ hồi nó còn đá đội thiếu niên.
 
 ### Thắng
-Ông cụ đánh trống tới mức thủng cả mặt trống. Khánh khóc như con nít.
-**Lực:** Mười năm rồi… mười năm rồi mới thắng Bến Thủy trên sân nhà.
-**Khánh:** Tôi quyết định rồi: tôi lập hội cổ động viên {doi_nha}! Hội trưởng là tôi!
+Ông Cửu đánh trống tới mức thủng mặt trống. Ông vẫn đánh tiếp vào cái vành gỗ.
+Khánh hét đến mất giọng. Bốn người phòng kế toán không hiểu luật việt vị nhưng cũng hét theo.
+**Lực:** Mười năm. Mười năm rồi mới thắng Bến Thủy trên sân nhà.
+Anh ta không ôm ai. Chỉ đi ngang qua {hlv}, vỗ vai anh một cái, mạnh đến mức anh suýt mất thăng bằng.
+**Khánh:** Tôi lập hội cổ động viên! Hội trưởng là tôi. Hội viên hiện có năm người, bốn người chưa hiểu luật.
+Tám giờ tối, Khánh chạy ra bắt chuyến xe cuối về thành phố. Vợ dặn chín rưỡi phải có mặt ở nhà.
 
 ### Thua
-**Khánh:** Không sao, ông {hlv}! Tuần sau tôi lại đến, băng rôn vẫn còn!
-Ở góc sân, Lực ngồi lặng thinh. Derby thua thì đau hơn mọi trận khác.
+**Khánh:** Không sao ông! Băng rôn còn đây, tuần sau tôi in thêm dấu!
+Ở góc sân, Lực ngồi một mình tháo băng cổ chân. Không thắng được Bến Thủy thì chẳng ai muốn nói chuyện.
 
-## Màn 7: Gió biển Hải Đông
+## Màn 7: Gió Hải Đông
 
 ```man
 doi_thu: tu_sinh
@@ -293,30 +409,41 @@ ten: Vi Văn Mạnh
 vi_tri: LW
 suc_manh: 60
 skill: crescent-shot
-gioi_thieu: Cầu thủ chạy cánh của Cảng Hải Đông. Cứa lòng từ biên trái là thủ môn chỉ biết đứng nhìn.
+gioi_thieu: Cánh trái của Cảng Hải Đông. Lớn lên đá bóng trong gió biển, biết bóng sẽ cong về đâu trước cả quả bóng.
 ```
 
 ### Mở đầu
-[Cảnh: Xe khách đường dài – ba giờ sáng]
-Đội không có tiền thuê xe riêng. Mười lăm người chen nhau trên chuyến xe khách đêm, túi đồ chất dưới chân.
+[Cảnh: Xe khách đêm đi Hải Đông – 2 giờ sáng]
+Đội không có tiền thuê xe riêng. Mười lăm người chen trên chuyến xe khách đêm, túi đồ nhét dưới gầm ghế.
+Cả xe ngủ. Chỉ có màn hình điện thoại của {hlv} sáng ở hàng ghế thứ ba: bảng tính lịch tập ba tuần tới, đang tô màu dở.
+**Thu Hà:** Thầy không ngủ à?
+**{hlv}:** Anh ngủ rồi. Vừa dậy.
+**Thu Hà:** Màn hình của thầy sáng từ lúc qua cầu.
+Điện thoại của Hà rung. Cô đọc, khoá màn hình, úp xuống đùi. Mặt không đổi.
+**{hlv}:** Ai nhắn giờ này thế?
+**Thu Hà:** Quảng cáo.
+Hàng ghế cuối, Lực áp một chai nước đá lên đầu gối trái. Chị Hoa đã cho đông đá sẵn từ chiều. Không ai hỏi, anh cũng không nói.
 **Sơn:** Thầy ơi, biển có to không ạ? Em chưa thấy biển bao giờ.
-**{hlv}:** To lắm. Nhưng hôm nay em đừng nhìn biển. Nhìn bóng.
-[Cảnh: Sân Cảng Hải Đông – gió biển thổi ngang]
-**Thu Hà:** Gió thổi từ biển vào, bóng bổng sẽ bị kéo về phía khán đài. Họ quen rồi, mình thì chưa.
-**{hlv}:** Vậy thì đá sệt. Hiệp một giữ chắc, hiệp hai mới tính.
-**Lực:** Sân khách, gió ngược, ngồi xe cả đêm. Lấy được một điểm là tốt rồi thầy.
-**{hlv}:** Một điểm là tối thiểu. Nhưng đừng nói với các cậu ấy đó là tối đa.
+**{hlv}:** To. Nhưng hôm nay em nhìn bóng thôi. Biển để mai.
+[Cảnh: Sân Cảng Hải Đông – vòng 4, gió biển thổi ngang sân]
+**Thu Hà:** Gió thổi từ biển vào. Bóng bổng sẽ dạt về phía khán đài. Họ quen rồi, mình thì chưa.
+**{hlv}:** Đá sệt. Hiệp một giữ chắc đã.
+**Lực:** Sân khách, gió ngược, ngồi xe cả đêm. Được một điểm là tốt rồi thầy.
+**{hlv}:** Một điểm là ít nhất. Đừng nói với bọn trẻ đó là nhiều nhất.
 
 ### Thắng
-Trên chuyến xe về, cả đội ngủ gục. Chỉ có Sơn dán mặt vào cửa kính nhìn biển đến khi trời sáng.
-**Thu Hà:** Sau bảy vòng, {doi_nha} đứng thứ ba. Thầy có tin nổi không?
-**{hlv}:** Tin chứ. Anh chỉ chưa tin là nhanh vậy.
+Trên đường về, cả đội ngủ gục. Sơn dán mặt vào cửa kính, nhìn biển cho đến khi xe rẽ vào đường núi.
+**Thu Hà:** Sau bốn vòng, mình đứng thứ ba. Chưa bao giờ đội đứng cao thế sau bốn vòng.
+**{hlv}:** Em tính từ năm nào?
+**Thu Hà:** Từ năm có số liệu. Năm 2014.
+Lần này {hlv} ngủ thật, đầu gục vào cửa kính, miệng hơi há.
+Hà kéo tấm rèm che nắng cho anh. Rồi cô mở lại cái email lúc đêm, đọc thêm một lần nữa, và xoá.
 
 ### Thua
-Gió biển thắng. {hlv} ghi vào sổ: "Tập bóng sệt trong gió. Thứ Ba, thứ Năm."
-**Lực:** Đá lại thôi thầy. Gió không thổi mãi một chiều.
+Gió biển thắng. {hlv} ghi vào sổ: "Tập bóng sệt trong gió. Thứ Ba và thứ Năm."
+**Lực:** Gió không thổi một chiều mãi đâu thầy. Đá lại.
 
-## Màn 8: Trận cầu dưới mưa
+## Màn 8: Mười lăm phút
 
 ```man
 doi_thu: tu_sinh
@@ -335,29 +462,47 @@ ten: Trần Đức Toàn
 vi_tri: CM
 suc_manh: 62
 skill: eagle-eye
-gioi_thieu: Nhạc trưởng ba mươi hai tuổi của Đường Sắt Ga Mới, đọc trận đấu như đọc lịch tàu chạy.
+gioi_thieu: Nhạc trưởng ba mươi hai tuổi của Đường Sắt Ga Mới. Ban ngày điều độ tàu ở ga, đọc trận đấu như đọc lịch tàu chạy.
 ```
 
 ### Mở đầu
-[Cảnh: Sân Đá Bạc – mưa như trút nước]
-Sân đất biến thành ruộng bùn. Trọng tài đi kiểm tra hai lần rồi vẫn cho đá.
-**Ông Đạt:** Mưa thế này, bóng lăn không nổi. Đá kiểu gì đây cậu?
-**{hlv}:** Kiểu của người miền núi, chú ạ. Ai chịu bẩn hơn thì thắng.
-**Thu Hà:** Đường Sắt Ga Mới đá năm tiền vệ, kiểm soát bóng rất tốt. Trên sân bùn, kiểm soát bóng là thứ đầu tiên bị cuốn trôi.
-**Lực:** Hàng thủ cứ để tôi. Hôm nay không bàn nào lọt lưới cả.
-**{hlv}:** Tôi tin anh. Nhưng giữ sạch lưới là việc của mười một người, không phải một.
-Sơn run cầm cập dưới mưa. {hlv} cởi áo khoác khoác lên vai cậu.
+[Cảnh: Phòng thay đồ – vòng 6, một tiếng trước trận, trời bắt đầu mưa]
+Sáng nay {hlv} dán lên tường tờ "Nội quy đội": mười hai điều, đánh số, in đậm. Điều 3: đến muộn phạt năm mươi nghìn.
+Quý đến muộn mười lăm phút. Áo còn dính dầu máy, tay đen đến cổ tay.
+**{hlv}:** Hôm nay em ngồi dự bị.
+**Quý:** Thầy... chủ tiệm bắt em làm xong cái xe mới cho về.
+**{hlv}:** Nội quy dán ở kia rồi.
+Quý không cãi. Cậu ngồi xuống góc ghế, chùi tay vào ống quần, chùi mãi không sạch.
+[Cảnh: Hành lang sau phòng thay đồ]
+**Lực:** Thầy. Nói chuyện chút.
+**Lực:** Thằng Quý không làm xong xe thì chủ trừ lương. Nó mất việc thì mẹ nó lấy gì đi chợ?
+**{hlv}:** Đội nào cũng phải có nội quy, anh Lực.
+**Lực:** Có. Nhưng nội quy của thầy là nội quy văn phòng. Ở đây người ta đi làm xong mới đi đá.
+{hlv} định nói "quy định là quy định". Đó là câu ông trưởng phòng cũ vẫn nói mỗi lần có ai xin về sớm.
+Anh không nói nữa.
+[Cảnh: Sân Đá Bạc – mưa như trút]
+Sân đất thành ruộng. Trọng tài đi kiểm tra hai lần, lắc đầu, rồi vẫn cho đá.
+**Thu Hà:** Ga Mới đá năm tiền vệ, giữ bóng rất giỏi. Nhưng trên sân bùn, giữ bóng là thứ đầu tiên trôi mất.
+**{hlv}:** Quý. Đá chính. Thay áo đi.
+Quý ngẩng lên, chưa tin hẳn.
+**Lực:** Hôm nay không bàn nào lọt lưới. Tôi nói thế.
 
 ### Thắng
-Mười một cầu thủ lấm bùn từ đầu tới chân, ôm nhau giữa sân như một khối đất sét.
-**Lực:** Sạch lưới. Trên sân bùn. Thầy ơi, chụp ảnh lại đi!
-Bức ảnh đội bóng lấm lem ấy sau này được treo ở phòng thay đồ, ngay dưới cái quạt trần cót két.
+Mười một người lấm bùn từ đầu đến chân, ôm nhau giữa sân như một khối đất sét. Sạch lưới.
+**Quý:** Thầy... lần sau em trễ thì sao ạ?
+**{hlv}:** Thì nhắn anh một câu.
+**Quý:** Em hết tiền điện thoại từ tuần trước.
+{hlv} đứng dưới mưa lâu hơn cần thiết.
+Hà in tấm ảnh cả đội lấm lem, dán ngay dưới cái quạt trần cót két.
+Tối đó, {hlv} sửa tờ nội quy. Điều 3 bỏ chữ "phạt". Điều 1 vẫn giữ nguyên: "Có mặt trước giờ tập mười lăm phút."
+Anh chưa biết sửa điều đó thế nào.
 
 ### Thua
-**Lực:** Lọt lưới rồi. Lỗi của tôi.
-**{hlv}:** Không phải lỗi của ai. Mình làm lại, cả mười một người.
+**Lực:** Chưa được. Lỗi tôi.
+**{hlv}:** Không phải lỗi của một người. Đá lại.
+Quý đứng ở mép sân, nước mưa chảy từ tóc xuống. Không ai biết cậu đang nghĩ gì.
 
-## Màn 9: Giải bóng đá bãi biển
+## Màn 9: Người tập lúc năm giờ sáng
 
 ```man
 doi_thu: tu_sinh
@@ -372,26 +517,41 @@ ma: c1-m09
 ```
 
 ### Mở đầu
-[Cảnh: Bãi biển Hải Đông – giải bóng đá bãi biển mùa hè]
-Giải Hạng Ba nghỉ hai tuần. {hlv} không nghỉ. Anh xách cuốn sổ quay lại Hải Đông, lần này chỉ đi cùng Thu Hà.
-**Thu Hà:** Dân chài kể có một hậu vệ người Brazil đá giải bãi biển ở đây, tạt bóng cong như cầu vồng.
-**{hlv}:** Một cầu thủ Brazil đá bãi biển ở một thị trấn chẳng ai biết tên? Phải có câu chuyện gì đó.
-[Cảnh: Khán đài tạm dựng bằng tre]
-Tiago Marlen, hai mươi sáu tuổi. Từng đá hạng hai ở quê nhà, sang châu Á thử việc rồi bị bỏ rơi khi câu lạc bộ phá sản.
-**Tiago:** Bóng đá chuyên nghiệp? Không, cảm ơn. Ở đây có biển, có cá nướng, không ai nói dối tôi.
-**{hlv}:** Cuối tuần này, đội của anh đá giao hữu sân cỏ với {doi_nha}. Xem đội tôi đá một trận đi, rồi hãy nói "không".
-**Tiago:** Ha! Được. Nếu đội của anh thắng nổi đội tôi.
+[Cảnh: Bãi biển Hải Đông – 5 giờ sáng, hai tuần giải nghỉ]
+Giải nghỉ hai tuần để đá Cúp. {hlv} thì không nghỉ. Bác tài xe khách đêm kể với Hà: có một ông Tây sáng nào cũng chạy trên bãi biển, đá bóng với mấy cái chai nhựa.
+Trên cát, mười hai chai nước cắm thành hai hàng. Một người đàn ông da ngăm rê bóng qua từng chai, quay lại, làm lại. Không có ai xem.
+**Thu Hà:** Tiago Marlen, hai mươi sáu tuổi, hậu vệ phải. Hai năm trước sang thử việc cho một đội Hạng Nhất. Bốn tháng sau đội phá sản.
+**Thu Hà:** Người môi giới cầm tiền rồi biến mất. Giờ anh ta nướng cá ở quán bà Tư, tối đá bóng bãi biển ăn tiền.
+**{hlv}:** Sao em biết nhiều thế?
+**Thu Hà:** Bà Tư nói nhiều.
+Điện thoại của Tiago đổ chuông. Anh ta nghe máy, giơ cao, xoay cho camera chỉ thấy biển. Nói tiếng Bồ Đào Nha, cười rất to.
+Anh ta cười to suốt cuộc gọi. Tắt máy xong thì không cười nữa.
+**Tiago:** Các người là ai? Nhà báo? Tôi không nói chuyện với nhà báo.
+**{hlv}:** Huấn luyện viên. {doi_nha}, Hạng Ba.
+**Tiago:** Hạng Ba. Đội nhỏ.
+**Tiago:** Não. Cảm ơn. Đội nhỏ là phá sản. Phá sản là tôi ở đây, nướng cá.
+**{hlv}:** Thế sao sáng nào anh cũng tập?
+Tiago nhặt một chai lên, uống một ngụm, rồi cắm lại đúng chỗ cũ.
+**Tiago:** Chiều nay đội phường tôi đá sân cỏ. Mười một người. Đội anh thắng thì nói tiếp.
 
 ### Thắng
-**Tiago:** Đội của anh… chuyền bóng có mục đích. Lâu lắm rồi tôi mới thấy một đội nhỏ đá như vậy.
-**{hlv}:** Hành lang cánh phải của đội tôi đang có một khoảng trống. Nó vừa đúng cỡ một người biết tạt bóng như anh.
-Tiago cười, không trả lời. Nhưng anh xin số điện thoại của Thu Hà, "để hỏi lịch thi đấu".
+**Tiago:** Đội anh chuyền bóng có đầu óc. Đội nhỏ mà có đầu óc.
+**Tiago:** Lương bao nhiêu?
+**{hlv}:** Ít.
+**Tiago:** Ít là bao nhiêu?
+**{hlv}:** Ít hơn anh nướng cá.
+Tiago bật cười, lần này nhỏ thôi.
+**Tiago:** Vậy anh tới đây làm gì, professor?
+**{hlv}:** Vì sáng nào anh cũng tập lúc năm giờ. Người không định đá nữa thì không tập lúc năm giờ.
+Tiago không trả lời. Anh ta xin số điện thoại của Hà, "để xem lịch thi đấu".
+**Thu Hà:** Bên Brazil người ta gọi huấn luyện viên là "professor". Như mình gọi "thầy" ấy.
+**{hlv}:** Chữ nào anh cũng chưa quen.
 
 ### Thua
-**Tiago:** Đấy, tôi đã bảo mà. Về đi, ông HLV văn phòng.
-{hlv} không về. Anh thuê thêm một đêm nhà nghỉ và hẹn đá lại.
+**Tiago:** Thấy chưa. Về đi, professor.
+{hlv} không về. Anh thuê thêm một đêm nhà nghỉ, và năm giờ sáng hôm sau lại ra bãi biển.
 
-## Màn 10: Ngôi đầu lượt đi
+## Màn 10: Đỉnh bảng lượt đi
 
 ```man
 doi_thu: tu_sinh
@@ -411,30 +571,55 @@ ten: Kiều Gia Bảo
 vi_tri: CAM
 suc_manh: 68
 skill: kaiser-shot
-gioi_thieu: Viên ngọc trẻ của Hoàng Gia Đông Sơn, được mua về với giá bằng cả mùa giải của {doi_nha}.
+gioi_thieu: Số 10 của Hoàng Gia Đông Sơn. Giá chuyển nhượng của cậu ta bằng ngân sách cả mùa của đội khách.
 ```
 
 ### Mở đầu
-[Cảnh: Vòng cuối lượt đi – sân Đông Sơn, khán đài xi măng sơn mới]
-Hoàng Gia Đông Sơn là đội bóng mới thành lập và giàu nhất tỉnh. Họ đang bằng điểm với {doi_nha} trên đỉnh bảng Hạng Ba.
-**Lã Tuấn:** Cậu là gã kế toán làm HLV đấy à? Hôm nay tôi cho đội hình dự bị ra sân. Lương của chúng nó vẫn cao hơn cả đội nhà cậu.
-**{hlv}:** Tôi không đếm lương, anh Tuấn. Tôi đếm điểm.
-**Lã Tuấn:** Vậy cứ đếm đi. Sau chín mươi phút, con số sẽ không đẹp lắm đâu.
-**Thu Hà:** Thắng trận này, {doi_nha} đứng đầu bảng sau lượt đi. Lần đầu tiên trong lịch sử câu lạc bộ.
-Ở góc khán đài, một người đàn ông da ngăm đội mũ lưỡi trai ngồi lặng lẽ. Là Tiago.
-**Tiago:** Tôi chỉ đến xem thôi. Đừng hiểu lầm.
-**{hlv}:** Cả đội nghe đây. Hôm nay ta không đá cho bảng xếp hạng. Ta đá cho người đội mũ lưỡi trai kia thấy ta là ai.
+[Cảnh: Sân Hoàng Gia Đông Sơn – vòng 9, trận cuối lượt đi]
+Khán đài xi măng mới sơn, ghế nhựa có đánh số, bảng tỉ số điện tử. Bên kia đường treo băng rôn khu đô thị: "Hoàng Gia Riverside – Sống đẳng cấp".
+{doi_nha} và Hoàng Gia Đông Sơn bằng điểm nhau trên đỉnh bảng.
+Lã Tuấn bước tới, sơ mi trắng, đồng hồ to. Chủ tịch kiêm huấn luyện viên trưởng. Ông ta đưa danh thiếp trước khi bắt tay.
+**Lã Tuấn:** Cậu là cậu kế toán làm huấn luyện viên đấy à?
+**{hlv}:** Điều phối kho vận ạ.
+**Lã Tuấn:** Thì cũng là kế toán. Bên tôi đang cần người quản lý kho vật liệu. Lương hơn bóng đá nhiều.
+**Lã Tuấn:** Đùa thôi. Hôm nay tôi cho đội hai đá. Lương đội hai của tôi vẫn cao hơn đội một của cậu.
+Ông Đạt đứng cách đó ba bước. Hai người không chào nhau.
+**Ông Đạt:** Thằng đấy hồi bé ở xóm Lò Vôi. Đá chân trái, sút toàn lên trời.
+**{hlv}:** Chú biết anh ấy từ bé ạ?
+**Ông Đạt:** Cả thị trấn biết nhau từ bé. Có gì đâu.
+Ông nói "có gì đâu" hơi nhanh.
+**Thu Hà:** Kiều Gia Bảo, số 10 của họ. Đội hai hay đội một thì cậu ta vẫn đá. Mọi đường lên bóng của họ đều qua chân cậu ta.
+**Thu Hà:** Thắng trận này, mình đứng đầu sau lượt đi. Lần đầu tiên trong lịch sử câu lạc bộ. Em kiểm tra ba lần rồi.
+Ở góc khán đài khách, một người đàn ông đội mũ lưỡi trai ngồi một mình. Áo vẫn còn mùi than nướng.
+**Tiago:** Tôi đi xem thôi. Đừng hiểu nhầm.
+Trong phòng thay đồ, {hlv} chỉ nói một câu.
+**{hlv}:** Hôm nay đừng ai nhìn bảng xếp hạng. Đá cho ông đội mũ kia thấy mình là đội thế nào.
 
 ### Thắng
-**Lã Tuấn:** …Hừm. Lượt về, cậu sẽ không may mắn vậy đâu.
-Tiago bước xuống từ khán đài, đi thẳng đến đường biên, chìa tay ra.
-**Tiago:** HLV {hlv}. Cái khoảng trống bên cánh phải ấy… vẫn còn chứ?
-**{hlv}:** Nó chờ anh từ hôm ở bãi biển.
-Tiago Marlen gia nhập {doi_nha}. Ở Đá Bạc, người ta bắt đầu tin giấc mơ thăng hạng là có thật.
+**Lã Tuấn:** Ừ. Ăn may. Lượt về cậu gặp đội một.
+Ông ta nói vậy, nhưng trước khi đi lại nhét thêm một tấm danh thiếp vào túi áo {hlv}. Tấm thứ hai.
+Tiago đi xuống từ khán đài, chậm, hai tay đút túi.
+**Tiago:** Professor. Anh nói ít. Ít là bao nhiêu?
+**{hlv}:** Hai triệu rưỡi. Ở chung phòng với Sơn. Phòng có quạt.
+**Tiago:** Quạt tốt không?
+**{hlv}:** Kêu to lắm.
+**Tiago:** ...Tá bom. Được.
+Tiago Marlen gia nhập {doi_nha}.
+[Cảnh: Phòng 204, khu tập thể xi măng – đêm]
+Anh gọi về nhà. Như mọi lần, mẹ nói một lúc rồi đưa máy cho bố.
+**Bố:** Ừ.
+**Bố:** Thế à.
+**Bố:** ...Đội mấy người?
+**{hlv}:** Dạ, mười sáu người, bố.
+**Bố:** Ừ.
+Sáu năm anh đi làm ở công ty, bố chưa hỏi câu nào về công việc của anh.
+Anh mở laptop, tạo file mới cho lượt về. Gõ tên file xong mới thấy nó quen: "Kế hoạch tuần – bản 1".
+Ở công ty, anh đặt tên file đúng như thế suốt sáu năm.
+Anh làm đến hai giờ sáng.
 
 ### Thua
 **Lã Tuấn:** Tiền vẫn là tiền, cậu kế toán ạ.
-Tiago đứng dậy, chần chừ một lúc rồi lại ngồi xuống. Anh vẫn muốn xem thêm một trận nữa.
+Tiago đứng dậy, chần chừ, rồi lại ngồi xuống. Anh ta vẫn muốn xem thêm một trận nữa.
 
 # Chương 2: Mùa giải thăng hạng
 

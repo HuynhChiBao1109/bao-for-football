@@ -6,14 +6,23 @@
  *
  * Only the focused screen counts: tabs stay mounted in the background.
  */
-import { createContext, useContext, useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
-import { View, type StyleProp, type ViewStyle } from 'react-native';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+  type RefObject,
+} from 'react';
+import { ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 
 type ViewRef = ComponentRef<typeof View>;
+type ScrollRef = ComponentRef<typeof ScrollView>;
 
 export type TargetRect = { x: number; y: number; width: number; height: number };
 
-type Entry = { node: () => ViewRef | null };
+type Entry = { node: () => ViewRef | null; reveal?: () => void };
 
 const registry = new Map<string, Set<Entry>>();
 
@@ -23,11 +32,17 @@ function add(id: string, entry: Entry) {
     set = new Set();
     registry.set(id, set);
   }
-  set.add(entry);
+  const owner = set;
+  owner.add(entry);
   return () => {
-    set.delete(entry);
-    if (set.size === 0) registry.delete(id);
+    owner.delete(entry);
+    if (owner.size === 0 && registry.get(id) === owner) registry.delete(id);
   };
+}
+
+function latest(id: string): Entry | null {
+  const entries = [...(registry.get(id) ?? [])].filter((entry) => entry.node());
+  return entries[entries.length - 1] ?? null;
 }
 
 export function hasTarget(id: string) {
@@ -36,8 +51,7 @@ export function hasTarget(id: string) {
 
 /** Where the target is in the window, or null when it cannot be measured. */
 export function measureTarget(id: string): Promise<TargetRect | null> {
-  const entries = [...(registry.get(id) ?? [])];
-  const node = entries.map((entry) => entry.node()).filter(Boolean).pop();
+  const node = latest(id)?.node();
   if (!node) return Promise.resolve(null);
   return new Promise((resolve) => {
     let settled = false;
@@ -56,8 +70,16 @@ export function measureTarget(id: string): Promise<TargetRect | null> {
   });
 }
 
+/** Scrolls the target into view when it sits in a <Screen> that scrolls. */
+export function revealTarget(id: string) {
+  latest(id)?.reveal?.();
+}
+
 /** false inside a screen that is mounted but not the one being looked at. */
 export const TutFocusContext = createContext(true);
+
+/** The scrolling area a target lives in, so the tour can bring it into view. */
+export const TutScrollContext = createContext<RefObject<ScrollRef | null> | null>(null);
 
 function toList(id: string | string[] | undefined) {
   if (!id) return [];
@@ -87,13 +109,28 @@ type TutProps = {
 export function Tut({ id, active = true, style, children }: TutProps) {
   const ref = useRef<ViewRef>(null);
   const focused = useContext(TutFocusContext);
+  const scroller = useContext(TutScrollContext);
   const key = toList(id).join('|');
 
   useEffect(() => {
     if (!active || !focused || !key) return;
-    const removers = key.split('|').map((name) => add(name, { node: () => ref.current }));
+    const reveal = () => {
+      const node = ref.current;
+      const scroll = scroller?.current;
+      if (!node || !scroll) return;
+      try {
+        node.measureLayout(
+          scroll as unknown as ViewRef,
+          (_x, y) => scroll.scrollTo({ y: Math.max(0, y - 140), animated: true }),
+          () => undefined,
+        );
+      } catch {
+        // Not measurable against this scroller: the tour falls back to a centred bubble.
+      }
+    };
+    const removers = key.split('|').map((name) => add(name, { node: () => ref.current, reveal }));
     return () => removers.forEach((remove) => remove());
-  }, [active, focused, key]);
+  }, [active, focused, key, scroller]);
 
   return (
     <View ref={ref} collapsable={false} style={style}>

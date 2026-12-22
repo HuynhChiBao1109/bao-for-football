@@ -1,7 +1,433 @@
-import type { ReactNode } from 'react';
+import { usePathname } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StoryDialogue } from '@/components/StoryDialogue';
+import { useAuth } from '@/hooks/useAuth';
+import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
+import { usePlayerCards } from '@/hooks/usePlayerCards';
+import { useSession } from '@/hooks/useSession';
+import { identityOf } from '@/lib/squadIdentity';
+import { fillStoryText } from '@/lib/story';
+import { PROLOGUE_FINAL_LABEL, PROLOGUE_STEPS, PROLOGUE_TITLE } from '@/onboarding/onboardingScript';
+import { color, radius, space } from '@/theme';
+import type { UserPlayerCard } from '@/types';
+import { Button, Slab, Txt } from '@/ui';
+import { MOBILE_TUTORIAL_STEPS as STEPS } from './mobileSteps';
+import { hasTarget, measureTarget, revealTarget, type TargetRect } from './targets';
 import { TutorialContext } from './tutorialContext';
+import { settleStep, stepIndex, stepText, type TutorialFacts } from './tutorialMachine';
+import { loadTutorialProgress, saveTutorialProgress, type TutorialProgress } from './tutorialProgress';
+import { listenTutorialSignals, type TutorialSignal } from './tutorialSignals';
+import { TUTORIAL_GUIDE, type TutorialPlace, type TutorialStep } from './tutorialSteps';
 
-/** Placeholder: replaced by the guided tour. */
-export function TutorialProvider({ children }: { children: ReactNode }) {
-  return <TutorialContext.Provider value={{ active: false, holdKickoff: false }}>{children}</TutorialContext.Provider>;
+const TICK_MS = 150;
+/** A target still missing after this long: show the bubble on its own instead. */
+const MISSING_TARGET_MS = 1600;
+const HOLE_PAD = 6;
+/** Facts other screens state for the tour (see targets.tsx). */
+const BLOCKER_MARK = 'tutorial-blocker';
+const MATCH_LOST_MARK = 'match-result-retry';
+
+type TourView = {
+  index: number;
+  ready: boolean;
+  blocked: boolean;
+  rect: TargetRect | null;
+  /** The target exists but is scrolled out of sight. */
+  offscreen: boolean;
+  targetMissing: boolean;
+  matchLost: boolean;
+};
+
+function placeOf(pathname: string): TutorialPlace | null {
+  if (pathname.startsWith('/match/')) return 'match';
+  if (pathname === '/' || pathname === '/login' || pathname === '/team-setup' || pathname === '/admin') return null;
+  return 'hub';
 }
+
+function sameView(a: TourView | null, b: TourView) {
+  if (!a) return false;
+  const ra = a.rect;
+  const rb = b.rect;
+  const sameRect =
+    ra === rb ||
+    (ra !== null &&
+      rb !== null &&
+      Math.abs(ra.x - rb.x) < 0.5 &&
+      Math.abs(ra.y - rb.y) < 0.5 &&
+      Math.abs(ra.width - rb.width) < 0.5 &&
+      Math.abs(ra.height - rb.height) < 0.5);
+  return (
+    sameRect &&
+    a.index === b.index &&
+    a.ready === b.ready &&
+    a.blocked === b.blocked &&
+    a.offscreen === b.offscreen &&
+    a.targetMissing === b.targetMissing &&
+    a.matchLost === b.matchLost
+  );
+}
+
+function isLoki(card: Pick<UserPlayerCard, 'identityKey' | 'name'>) {
+  return identityOf(card) === 'loki';
+}
+
+/**
+ * logic.md 1.9 TU1–TU5: the prologue and the guided tour of a new account.
+ * Mounted once around the screens (keyed by user id in the root layout).
+ */
+export function TutorialProvider({ children }: { children: ReactNode }) {
+  const { session, isAdmin } = useAuth();
+  const userId = session?.user?.id ?? null;
+  const pathname = usePathname();
+  const place = placeOf(pathname);
+  const window = useWindowDimensions();
+  const [progress, setProgressState] = useState<TutorialProgress | null>(() =>
+    isAdmin ? null : loadTutorialProgress(userId),
+  );
+  const running = progress?.status === 'running';
+  const active = progress?.status === 'prologue' || running;
+
+  const setProgress = useCallback(
+    (next: TutorialProgress) => {
+      setProgressState(next);
+      saveTutorialProgress(userId, next);
+    },
+    [userId],
+  );
+
+  const { data: sessionData } = useSession();
+  const teamName = sessionData?.team?.teamName ?? null;
+  const managerName = sessionData?.team?.managerName ?? null;
+  const daily = useDailyLoginStatus(running && Boolean(sessionData?.team));
+  const { data: cards } = usePlayerCards();
+  const facts = useMemo<TutorialFacts>(() => {
+    const dayOne = daily.data?.rewards.find((reward) => reward.day === 1);
+    const lokiClaimed = daily.data ? dayOne?.state === 'claimed' : undefined;
+    return {
+      lokiClaimed,
+      canClaimDaily: daily.data ? daily.data.canClaim : undefined,
+      // Day 1 gives Loki, so a claimed day 1 counts before the squad list is refetched.
+      lokiOwned: lokiClaimed || (cards ? cards.some(isLoki) : undefined),
+    };
+  }, [cards, daily.data]);
+
+  const signalsRef = useRef(new Set<TutorialSignal>());
+  const [signalCount, setSignalCount] = useState(0);
+  useEffect(
+    () =>
+      listenTutorialSignals((signal) => {
+        signalsRef.current.add(signal);
+        setSignalCount((count) => count + 1);
+      }),
+    [],
+  );
+
+  const [view, setView] = useState<TourView | null>(null);
+  const missingSinceRef = useRef<{ step: string; since: number } | null>(null);
+  const revealedStepRef = useRef<string | null>(null);
+  const storedStep = progress?.step ?? null;
+
+  useEffect(() => {
+    if (!running) return undefined;
+    let cancelled = false;
+    let busy = false;
+
+    const tick = async () => {
+      if (busy || cancelled) return;
+      busy = true;
+      try {
+        const settled = settleStep(STEPS, stepIndex(STEPS, storedStep), {
+          place,
+          has: hasTarget,
+          signals: signalsRef.current,
+          facts,
+        });
+        if (settled.index >= STEPS.length) {
+          setProgress({ status: 'done', step: null });
+          return;
+        }
+        const step = STEPS[settled.index];
+        if (step.id !== storedStep) {
+          setProgress({ status: 'running', step: step.id });
+          return;
+        }
+
+        const wanted = settled.ready && step.target ? step.target : null;
+        const exists = wanted ? hasTarget(wanted) : false;
+        if (wanted && exists && revealedStepRef.current !== step.id) {
+          revealedStepRef.current = step.id;
+          revealTarget(wanted);
+        }
+        const measured = wanted && exists ? await measureTarget(wanted) : null;
+        if (cancelled) return;
+
+        const onScreen =
+          measured !== null &&
+          measured.y + measured.height > 8 &&
+          measured.y < window.height - 8 &&
+          measured.x + measured.width > 8 &&
+          measured.x < window.width - 8;
+        const rect = onScreen ? measured : null;
+
+        const now = Date.now();
+        if (!step.target || measured) {
+          missingSinceRef.current = null;
+        } else if (missingSinceRef.current?.step !== step.id) {
+          missingSinceRef.current = { step: step.id, since: now };
+        }
+
+        const next: TourView = {
+          index: settled.index,
+          ready: settled.ready,
+          blocked: hasTarget(BLOCKER_MARK),
+          rect,
+          offscreen: measured !== null && !onScreen,
+          targetMissing:
+            Boolean(step.target) && !measured && now - (missingSinceRef.current?.since ?? now) > MISSING_TARGET_MS,
+          matchLost: hasTarget(MATCH_LOST_MARK),
+        };
+        setView((previous) => (sameView(previous, next) ? previous : next));
+      } finally {
+        busy = false;
+      }
+    };
+
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, TICK_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [facts, place, running, setProgress, signalCount, storedStep, window.height, window.width]);
+
+  const currentStep: TutorialStep | null = running && storedStep ? STEPS[stepIndex(STEPS, storedStep)] : null;
+  const contextValue = useMemo(
+    () => ({ active, holdKickoff: Boolean(running && currentStep?.holdKickoff) }),
+    [active, currentStep?.holdKickoff, running],
+  );
+
+  const fill = useCallback((text: string) => fillStoryText(text, teamName, managerName), [managerName, teamName]);
+
+  const finishPrologue = useCallback(() => setProgress({ status: 'running', step: STEPS[0].id }), [setProgress]);
+
+  const shownView = running && view && view.index === stepIndex(STEPS, storedStep) ? view : null;
+
+  return (
+    <TutorialContext.Provider value={contextValue}>
+      {children}
+      {progress?.status === 'prologue' && place === 'hub' && sessionData?.team ? (
+        <StoryDialogue
+          steps={PROLOGUE_STEPS}
+          title={PROLOGUE_TITLE}
+          teamName={teamName}
+          managerName={managerName}
+          finalLabel={PROLOGUE_FINAL_LABEL}
+          onDone={finishPrologue}
+        />
+      ) : null}
+      {shownView && currentStep ? (
+        <TutorialOverlay
+          step={currentStep}
+          view={shownView}
+          total={STEPS.length}
+          text={stepText(currentStep, fill, shownView.matchLost)}
+          onNext={() => {
+            const next = STEPS[shownView.index + 1];
+            setProgress(next ? { status: 'running', step: next.id } : { status: 'done', step: null });
+          }}
+          onSkip={() => setProgress({ status: 'done', step: null })}
+        />
+      ) : null}
+    </TutorialContext.Provider>
+  );
+}
+
+type Hole = { top: number; left: number; right: number; bottom: number };
+
+function TutorialOverlay({
+  step,
+  view,
+  total,
+  text,
+  onNext,
+  onSkip,
+}: {
+  step: TutorialStep;
+  view: TourView;
+  total: number;
+  text: string;
+  onNext: () => void;
+  onSkip: () => void;
+}) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const confirmOpen = confirming === step.id;
+  const visible =
+    view.ready &&
+    !view.blocked &&
+    step.kind !== 'wait' &&
+    (!step.target || Boolean(view.rect) || view.targetMissing || view.offscreen);
+
+  if (!visible) return null;
+
+  const hole: Hole | null = view.rect
+    ? {
+        top: Math.max(0, view.rect.y - HOLE_PAD),
+        left: Math.max(0, view.rect.x - HOLE_PAD),
+        right: Math.min(width, view.rect.x + view.rect.width + HOLE_PAD),
+        bottom: Math.min(height, view.rect.y + view.rect.height + HOLE_PAD),
+      }
+    : null;
+  const isInfo = step.kind === 'info';
+
+  return (
+    <View style={styles.layer} accessibilityLiveRegion="polite">
+      {hole ? (
+        <>
+          <Shade style={{ top: 0, left: 0, right: 0, height: hole.top }} />
+          <Shade style={{ top: hole.bottom, left: 0, right: 0, bottom: 0 }} />
+          <Shade style={{ top: hole.top, left: 0, width: hole.left, height: hole.bottom - hole.top }} />
+          <Shade style={{ top: hole.top, left: hole.right, right: 0, height: hole.bottom - hole.top }} />
+          <View
+            style={[
+              styles.ring,
+              {
+                top: hole.top,
+                left: hole.left,
+                width: hole.right - hole.left,
+                height: hole.bottom - hole.top,
+                borderColor: isInfo ? color.chalk : color.red,
+              },
+            ]}
+          />
+          {isInfo ? (
+            // Info steps only explain: the highlighted thing is not pressable yet.
+            <Shade
+              clear
+              style={{ top: hole.top, left: hole.left, width: hole.right - hole.left, height: hole.bottom - hole.top }}
+            />
+          ) : null}
+        </>
+      ) : isInfo ? (
+        <Shade style={{ top: 0, left: 0, right: 0, bottom: 0 }} />
+      ) : null}
+
+      <View
+        accessibilityRole="alert"
+        accessibilityLabel={`${TUTORIAL_GUIDE.name}: hướng dẫn`}
+        style={[styles.bubble, placeBubble(hole, width, height, insets.top, insets.bottom)]}
+      >
+        <View style={styles.head}>
+          <Slab shape="skew" fill={color.red} style={styles.badge}>
+            <Txt variant="figureSm" tone="black">
+              {TUTORIAL_GUIDE.initials}
+            </Txt>
+          </Slab>
+          <Txt variant="smallStrong" style={styles.guide} numberOfLines={1}>
+            {TUTORIAL_GUIDE.name}
+          </Txt>
+          <Txt variant="figureSm" tone="smoke" accessibilityLabel={`Bước ${view.index + 1} trên ${total}`}>
+            {view.index + 1}/{total}
+          </Txt>
+        </View>
+
+        <Txt variant="body">{text}</Txt>
+
+        {step.kind === 'action' && step.target && !view.rect ? (
+          <Txt variant="small" tone="gold">
+            {view.offscreen ? 'Kéo màn hình tới mục được chỉ dẫn.' : 'Mở đúng màn hình để làm bước này.'}
+          </Txt>
+        ) : null}
+
+        {confirmOpen ? (
+          <View style={styles.confirm}>
+            <Txt variant="small" tone="ash">
+              Bỏ qua hướng dẫn? Thầy có thể tự khám phá mọi thứ sau.
+            </Txt>
+            <View style={styles.actions}>
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(null)}>
+                <Txt variant="smallStrong" tone="chalk" style={styles.link}>
+                  Tiếp tục hướng dẫn
+                </Txt>
+              </Pressable>
+              <Button label="Bỏ qua" variant="quiet" size="sm" onPress={onSkip} />
+            </View>
+          </View>
+        ) : (
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" hitSlop={10} onPress={() => setConfirming(step.id)}>
+              <Txt variant="small" tone="ash" style={styles.link}>
+                Bỏ qua hướng dẫn
+              </Txt>
+            </Pressable>
+            {isInfo ? (
+              <Button label={step.nextLabel ?? 'Tiếp'} size="sm" onPress={onNext} />
+            ) : (
+              <Txt variant="small" tone="smoke" style={styles.wait}>
+                Làm theo chỉ dẫn để tiếp tục
+              </Txt>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+/** Dims and swallows touches. `clear` swallows without dimming. */
+function Shade({ style, clear }: { style: ViewStyle; clear?: boolean }) {
+  return (
+    <Pressable
+      accessible={false}
+      style={[styles.shade, clear ? null : { backgroundColor: color.scrim }, style]}
+    />
+  );
+}
+
+/** Below the target if there is room, else above, else docked at the bottom of the screen. */
+function placeBubble(hole: Hole | null, width: number, height: number, topInset: number, bottomInset: number): ViewStyle {
+  const margin = 12;
+  const bubbleWidth = Math.min(380, width - margin * 2);
+  const room = 210;
+  const centred = (width - bubbleWidth) / 2;
+  if (!hole) {
+    return { width: bubbleWidth, left: centred, bottom: bottomInset + margin + 72 };
+  }
+  const centre = (hole.left + hole.right) / 2;
+  const left = Math.min(Math.max(margin, centre - bubbleWidth / 2), width - bubbleWidth - margin);
+  if (height - bottomInset - hole.bottom >= room) return { width: bubbleWidth, left, top: hole.bottom + margin };
+  if (hole.top - topInset >= room) return { width: bubbleWidth, left, bottom: height - hole.top + margin };
+  return { width: bubbleWidth, left: centred, bottom: bottomInset + margin };
+}
+
+const styles = StyleSheet.create({
+  layer: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, pointerEvents: 'box-none' },
+  shade: { position: 'absolute' },
+  ring: { position: 'absolute', borderWidth: 2, borderRadius: radius.sm, pointerEvents: 'none' },
+  bubble: {
+    position: 'absolute',
+    backgroundColor: color.coal,
+    borderRadius: radius.md,
+    borderLeftWidth: 4,
+    borderLeftColor: color.red,
+    borderTopWidth: 1,
+    borderRightWidth: 1,
+    borderBottomWidth: 1,
+    borderTopColor: color.line,
+    borderRightColor: color.line,
+    borderBottomColor: color.line,
+    padding: space.lg,
+    gap: space.sm,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  badge: { width: 38, height: 26, alignItems: 'center', justifyContent: 'center' },
+  guide: { flex: 1 },
+  confirm: { gap: space.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, minHeight: 36 },
+  link: { textDecorationLine: 'underline' },
+  wait: { flexShrink: 1, textAlign: 'right' },
+});

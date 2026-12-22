@@ -17,7 +17,7 @@ import { queryClient } from '@/lib/queryClient';
 import { hydrateStorage } from '@/lib/storage';
 import { color } from '@/theme';
 import { TutorialProvider } from '@/tutorial/TutorialProvider';
-import { PortalProvider } from '@/ui';
+import { PortalHost, PortalProvider } from '@/ui';
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
@@ -37,9 +37,9 @@ function Shell() {
   const { session } = useAuth();
 
   return (
-    // A new account starts a new tour: nothing carries over between users.
-    <TutorialProvider key={session?.user?.id ?? 'guest'}>
-      <PortalProvider>
+    <PortalProvider>
+      {/* A new account starts a new tour: nothing carries over between users. */}
+      <TutorialProvider key={session?.user?.id ?? 'guest'}>
         <Stack
           screenOptions={{
             headerShown: false,
@@ -47,8 +47,10 @@ function Shell() {
             contentStyle: { backgroundColor: color.black },
           }}
         />
-      </PortalProvider>
-    </TutorialProvider>
+        {/* Sheets sit above the screens; the tour draws itself above both. */}
+        <PortalHost />
+      </TutorialProvider>
+    </PortalProvider>
   );
 }
 

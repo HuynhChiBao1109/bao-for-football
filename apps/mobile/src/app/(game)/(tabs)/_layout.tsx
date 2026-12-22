@@ -1,9 +1,10 @@
+import { useIsFocused } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger, type TabListProps, type TabTriggerSlotProps } from 'expo-router/ui';
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { color, DOCK_HEIGHT, font, MAX_WIDTH } from '@/theme';
-import { Tut } from '@/tutorial/targets';
+import { Tut, TutFocusContext } from '@/tutorial/targets';
 import { hapticTap, Icon, Slab, Txt, type IconName } from '@/ui';
 
 type DockItemProps = Omit<TabTriggerSlotProps, 'ref'> & Pick<ComponentProps<typeof Pressable>, 'ref'> & {
@@ -39,9 +40,13 @@ function DockItem({ icon, label, tut, isFocused, onPress, ...rest }: DockItemPro
 
 function Dock({ children, style: _style, ...rest }: TabListProps) {
   const insets = useSafeAreaInsets();
+  // The dock is only a tour target while the tabs are the screen on top.
+  const focused = useIsFocused();
   return (
     <View {...rest} style={[styles.dock, { paddingBottom: insets.bottom, height: DOCK_HEIGHT + insets.bottom }]}>
-      <View style={styles.dockRow}>{children}</View>
+      <TutFocusContext.Provider value={focused}>
+        <View style={styles.dockRow}>{children}</View>
+      </TutFocusContext.Provider>
     </View>
   );
 }

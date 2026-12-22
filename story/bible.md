@@ -1,6 +1,6 @@
 # Hồ sơ cốt truyện (story bible) – chế độ Story
 
-File này là **chuẩn** của câu chuyện. Server không đọc file này; server chỉ đọc `story.md`.
+File này là **chuẩn** của câu chuyện. Server không đọc thư mục `story/`; server chỉ đọc `story.md` ở gốc repo.
 Trước khi viết hoặc sửa một chương, đọc lại mục 4 (nhân vật), mục 7 (bộ đếm liên tục) và mục 8 (quy tắc viết).
 Khi một chương mới làm thay đổi sự thật nào đó (số tiền, ai còn ở đội, ai biết bí mật gì), cập nhật mục 7 ngay.
 
@@ -38,7 +38,7 @@ Trạng thái: Chương 1 đã viết lại theo hồ sơ này. Chương 2–5 t
 | Sân vận động thị trấn | Khán đài gỗ một bên, bên kia là bãi cỏ cho bò. Loa nén trên cột điện, rè ở đoạn cao. **Đèn sân hỏng từ Tết** (chưa sửa). Khu kỹ thuật là một ô sơn trắng đã mờ |
 | Phòng thay đồ | **Quạt trần kêu cót két** (không bao giờ được sửa). Ảnh đội lấm bùn dán dưới quạt (từ C1 M8). Tờ nội quy 12 điều (từ C1 M8) |
 | Văn phòng CLB | Nhà cấp bốn sau khán đài, mái tôn dột giữa phòng, cái xô nhựa hứng nước. Bàn nhựa. **Ảnh đội trẻ năm 2009**, khuôn mặt một cậu bé hàng đầu bị mờ vì ai đó hay chạm vào |
-| Phòng 204, khu tập thể nhà máy xi măng | Chỗ ở của {hlv}, sau đó ở chung với Sơn và Tiago (phòng bên). Có quạt, quạt kêu to |
+| Khu tập thể nhà máy xi măng | {hlv} ở phòng 204. Sơn ở phòng bên cạnh, từ C1 M10 ở chung với Tiago. Phòng nào cũng có quạt, quạt nào cũng kêu to |
 | Quán bánh đa trộn của chị Hoa | Đầu dốc. Ở đây không ai bao ai |
 | Tạp hoá nhà Hà | Bao mì chính, thùng nước mắm, mẹ Hà ho ở buồng trong |
 
@@ -334,8 +334,9 @@ Mỗi chương cũng có độ khó, tiền thưởng và cầu thủ thưởng 
 
 | Thứ cần theo dõi | Hết C1 | Ghi chú |
 |---|---|---|
-| Số dư tài khoản {hlv} | khoảng 117 triệu | 142 triệu trước khoá học (C1 M2), 121,4 triệu sau khoá học. Từ C1 M5 mỗi tháng trừ 1,5 triệu cho Sơn. C3 về gần 0, vay Khánh 20 triệu |
+| Số dư tài khoản {hlv} | khoảng 115 triệu | 142 triệu trước khoá học, 121,4 triệu sau khoá học (C1 M2). Từ C1 M5 mỗi tháng trừ 1,5 triệu cho Sơn. C3 về gần 0, vay Khánh 20 triệu |
 | Lương {hlv} | 4 triệu/tháng + phòng 204 | Ký một năm ở C1 M3 |
+| Lương cầu thủ | Sơn 3 triệu (CLB 1,5 + {hlv} 1,5) · Tiago 2,5 triệu · số còn lại 1,5–2 triệu "tiền xăng" | Sơn và Tiago ở chung phòng (C1 M10) |
 | Số cầu thủ | 16 | 14 → Sơn (15, C1 M5) → Tiago (16, C1 M10) |
 | Nợ CLB | 380 triệu | Ông Bính khoanh đỏ (C1 M3) |
 | Bảng xếp hạng Hạng Ba | Hết lượt đi: thứ 1 | Vòng 1 thắng Bến Thủy · sau vòng 4 thứ 3 · vòng 6 thắng sạch lưới · vòng 9 thắng Đông Sơn |
@@ -361,9 +362,10 @@ Mỗi chương cũng có độ khó, tiền thưởng và cầu thủ thưởng 
 
 **Theo định dạng của game**
 - Mỗi dòng không trống là một lần bấm. Một câu thoại khoảng 30 chữ trở xuống, một dòng lời kể khoảng 35 chữ trở xuống. Dài hơn thì tách dòng.
-- Độ dài: **Mở đầu** 12–25 dòng (C1 M1 là màn hướng dẫn nên giữ gọn) · **Thắng** 6–14 dòng · **Thua** 2–4 dòng.
+- Độ dài: **Mở đầu** 12–25 dòng · **Thắng** 6–14 dòng · **Thua** 2–4 dòng. Màn mở chương (M1) được dài tới khoảng 35 dòng và lời Thắng của màn khép chương (M10) tới khoảng 20 dòng, vì hộp hội thoại có nút "Bỏ qua". C1 M1 hiện có 34 dòng mở đầu: muốn trận hướng dẫn vào sân nhanh hơn thì cắt ở cảnh văn phòng trước.
 - **Thắng là chuyện thật** (canon). **Thua chỉ là một khoảnh khắc**: không tạo sự kiện mới, không làm thay đổi sự thật nào, chỉ có một phản ứng nhỏ rồi mời đá lại.
 - Màn `khong_thua`: lời Thắng phải đúng cả khi hoà.
+- Lời Thua phải đúng cho mọi cách "chưa đạt": thua, hoà, hoặc thắng mà chưa đủ điều kiện phụ (chưa ghi đủ bàn, để thủng lưới). Viết "Chưa đạt", "Chưa được", đừng viết "Thua rồi" hay "Lọt lưới rồi".
 - Lời kể gọi nhân vật chính là "anh" hoặc {hlv}. Tên người nói viết đúng như danh sách nhân vật (`**Thu Hà:**`, `**Ông Đạt:**`, `**Lực:**`, `**{hlv}:**`, …).
 - Thẻ cảnh `[Cảnh: nơi – thời gian]`. Mỗi lần đổi nơi chốn thì dùng một thẻ mới.
 

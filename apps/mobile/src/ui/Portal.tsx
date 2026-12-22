@@ -2,8 +2,8 @@ import { createContext, Fragment, useContext, useEffect, useId, useMemo, useStat
 import { StyleSheet, View } from 'react-native';
 
 /**
- * Sheets and dialogs render here, above every screen but below the guided
- * tour. (A native Modal would cover the tour's spotlight.)
+ * Sheets and dialogs render in <PortalHost>, above every screen but below the
+ * guided tour. (A native Modal would cover the tour's spotlight.)
  *
  * Content inside a portal keeps the app-wide providers (auth, data, safe
  * area) but not the navigation context of the screen that opened it.
@@ -13,10 +13,13 @@ type PortalApi = {
   remove: (id: string) => void;
 };
 
-const PortalContext = createContext<PortalApi | null>(null);
+type PortalItem = { id: string; node: ReactNode };
+
+const PortalApiContext = createContext<PortalApi | null>(null);
+const PortalItemsContext = createContext<PortalItem[]>([]);
 
 export function PortalProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<{ id: string; node: ReactNode }[]>([]);
+  const [items, setItems] = useState<PortalItem[]>([]);
 
   const api = useMemo<PortalApi>(
     () => ({
@@ -37,19 +40,26 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   );
 
   return (
-    <PortalContext.Provider value={api}>
-      {children}
-      <View style={styles.host}>
-        {items.map((item) => (
-          <Fragment key={item.id}>{item.node}</Fragment>
-        ))}
-      </View>
-    </PortalContext.Provider>
+    <PortalApiContext.Provider value={api}>
+      <PortalItemsContext.Provider value={items}>{children}</PortalItemsContext.Provider>
+    </PortalApiContext.Provider>
+  );
+}
+
+/** Where portal content is drawn. Place it once, after the screens. */
+export function PortalHost() {
+  const items = useContext(PortalItemsContext);
+  return (
+    <View style={styles.host}>
+      {items.map((item) => (
+        <Fragment key={item.id}>{item.node}</Fragment>
+      ))}
+    </View>
   );
 }
 
 export function Portal({ children }: { children: ReactNode }) {
-  const api = useContext(PortalContext);
+  const api = useContext(PortalApiContext);
   const id = useId();
 
   useEffect(() => {

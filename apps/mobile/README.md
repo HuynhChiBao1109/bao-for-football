@@ -1,56 +1,48 @@
-# Welcome to your Expo app 👋
+# REDLOCK mobile
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Ứng dụng di động (iOS, Android) của REDLOCK, viết bằng React Native với Expo SDK 58 và expo-router.
+Nó dùng chung máy chủ với bản web (`apps/server`): cùng API, cùng socket trận đấu, cùng tài khoản.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Chạy thử
 
 ```bash
-npm run reset-project
+cd apps/mobile
+npm install
+cp .env.example .env.local   # trỏ tới máy chủ trên máy bạn, hoặc xoá dòng để dùng máy chủ chính thức
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Mở bằng Expo Go hoặc bản development build (`npx expo run:android`, `npx expo run:ios`).
+Trên điện thoại thật, `localhost` trong `.env.local` được tự đổi thành địa chỉ máy tính đang chạy Expo,
+nên điện thoại và máy tính chỉ cần chung mạng Wi-Fi. Ở bản phát triển, màn đăng nhập có mục "Máy chủ"
+để đổi địa chỉ API mà không cần build lại.
 
-### Other setup steps
+Máy chủ phải dùng cùng định dạng socket với app (`SOCKET_WIRE_FORMAT`, mặc định `msgpack`).
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Lệnh
 
-## Learn more
+| Lệnh | Việc |
+| --- | --- |
+| `npx expo start` | chạy app |
+| `npm run typecheck` | kiểm tra kiểu |
+| `npm run lint` | lint |
+| `npm run sync-assets` | chép lại logo CLB, cờ, huy hiệu, icon skill từ `apps/web/public` |
+| `node scripts/make-whistles.mjs` | tạo lại tiếng còi trọng tài |
 
-To learn more about developing your project with Expo, look at the following resources:
+## Cấu trúc
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- `src/app` các route (expo-router). Mỗi file chỉ gọi một màn hình trong `src/features`.
+- `src/features` các màn hình: `auth`, `hub`, `squad`, `modes`, `players`, `market`, `onboarding`.
+- `src/match` sân đấu trực tiếp, bảng tỉ số, kết quả.
+- `src/components` phần dùng chung giữa các màn hình.
+- `src/ui`, `src/theme` bộ giao diện và màu, chữ.
+- `src/hooks`, `src/lib`, `src/types`, `src/enums` chép từ `apps/web` (giữ nguyên tên và nội dung để dễ đồng bộ).
+- `src/tutorial`, `src/onboarding` phần mở đầu và hướng dẫn tân thủ.
 
-## Join the community
+Quy ước thiết kế và cách viết thêm màn hình nằm trong `AGENTS.md`.
 
-Join our community of developers creating universal apps.
+## Khác với bản web
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Trang quản trị chỉ có trên web. Tài khoản quản trị đăng nhập ở đây sẽ được nhắc dùng bản web.
+- Phòng tập (training room) và chiến dịch AI cũ (`/match/ai`) không có lối vào từ sảnh web nên chưa đưa sang.
+- PvP đang "sắp ra mắt" như trên web.

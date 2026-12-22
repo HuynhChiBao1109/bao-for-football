@@ -1,0 +1,261 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { useAuth } from '@/hooks/useAuth';
+import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
+import { formatMoney, useStory, useTour } from '@/hooks/useGameModes';
+import { useTeam } from '@/hooks/useTeam';
+import { DEFAULT_MANAGER_NAME } from '@/lib/story';
+import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
+import { color, space } from '@/theme';
+import { Tut } from '@/tutorial/targets';
+import { useTutorialActive } from '@/tutorial/tutorialContext';
+import { Button, Confirm, GameImage, hapticTap, Icon, IconButton, Screen, Slab, Txt } from '@/ui';
+import { DailyLoginSheet } from './DailyLoginSheet';
+import { nextStoryFixture, nextTourFixture, storyProgressLabel, tourProgressLabel, type NextFixture } from './nextFixture';
+
+type ModeRowProps = {
+  name: string;
+  status: string;
+  statusTone?: 'ash' | 'gold' | 'smoke';
+  onPress: () => void;
+  tut: string;
+};
+
+function ModeRow({ name, status, statusTone = 'ash', onPress, tut }: ModeRowProps) {
+  return (
+    <Tut id={tut}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${name}. ${status}`}
+        onPress={() => {
+          hapticTap();
+          onPress();
+        }}
+        style={({ pressed }) => [styles.modeRow, pressed ? styles.modeRowPressed : null]}
+      >
+        <Txt variant="h2" numberOfLines={1}>
+          {name}
+        </Txt>
+        <View style={styles.modeStatus}>
+          <Txt variant="small" tone={statusTone} numberOfLines={1} style={styles.modeStatusText}>
+            {status}
+          </Txt>
+          <Icon name="chevron-right" size={22} tone="smoke" />
+        </View>
+      </Pressable>
+    </Tut>
+  );
+}
+
+function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
+  if (loading && !fixture) {
+    return (
+      <Slab shape="drop" fill={color.redDeep} style={styles.fixture}>
+        <Txt variant="h3" tone="ash">
+          Đang xem lịch thi đấu…
+        </Txt>
+      </Slab>
+    );
+  }
+
+  if (!fixture) {
+    return (
+      <Slab shape="drop" fill={color.red} style={styles.fixture}>
+        <Txt variant="h1" tone="black">
+          Hết trận chờ
+        </Txt>
+        <Txt variant="bodyStrong" tone="black">
+          Bạn đã qua mọi màn đang mở. Chỉnh đội hình hoặc chiêu mộ thêm cầu thủ trong lúc chờ nội dung mới.
+        </Txt>
+      </Slab>
+    );
+  }
+
+  const facts = [
+    fixture.opponent ? `Gặp ${fixture.opponent}` : null,
+    fixture.strength !== null ? `sức mạnh ${fixture.strength}` : null,
+  ].filter(Boolean);
+
+  return (
+    <Slab shape="drop" fill={color.red} style={styles.fixture}>
+      <Txt variant="bodyStrong" tone="black">
+        {fixture.context}
+        {fixture.retry ? ', cần đá lại' : ''}
+      </Txt>
+      <Txt variant="h1" tone="black" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
+        {fixture.title}
+      </Txt>
+      {facts.length ? (
+        <Txt variant="body" tone="black">
+          {facts.join(', ')}
+        </Txt>
+      ) : null}
+      <Button label={fixture.action} variant="dark" size="lg" icon="soccer" onPress={onPlay} style={styles.fixtureAction} />
+    </Slab>
+  );
+}
+
+export function HubScreen() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const { setSession } = useAuth();
+  const team = useTeam();
+  const story = useStory(team.teamId);
+  const tour = useTour(team.teamId);
+  const dailyLogin = useDailyLoginStatus(team.teamId > 0);
+  const tutorialActive = useTutorialActive();
+  const [dailyOpen, setDailyOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const dailyAutoOpened = useRef(false);
+  const firstFocus = useRef(true);
+
+  // Money, rank and progress change in matches: refresh when coming back.
+  useFocusEffect(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      void queryClient.invalidateQueries({ queryKey: ['session'] });
+      void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
+      void queryClient.invalidateQueries({ queryKey: ['daily-login'] });
+    }, [queryClient]),
+  );
+
+  // A waiting reward opens by itself once, unless the guided tour is leading.
+  useEffect(() => {
+    if (!team.teamId || tutorialActive || !dailyLogin.data?.canClaim || dailyAutoOpened.current) return;
+    dailyAutoOpened.current = true;
+    setDailyOpen(true);
+  }, [dailyLogin.data?.canClaim, team.teamId, tutorialActive]);
+
+  const fixture = nextStoryFixture(story.data) ?? nextTourFixture(tour.data?.countries);
+  const fixtureLoading = story.isPending || tour.isPending;
+  const daily = dailyLogin.data;
+  const dailyStatus = !daily
+    ? dailyLogin.isError
+      ? 'Chưa tải được'
+      : 'Đang tải…'
+    : daily.completed
+      ? 'Đã nhận đủ 7 ngày'
+      : daily.canClaim
+        ? `Có quà ngày ${daily.nextDay}`
+        : `Đã nhận ${daily.claimedDays}/7 ngày`;
+
+  return (
+    <Screen dock bleed>
+      <Tut id="hub-status" style={styles.status}>
+        <View style={styles.identity}>
+          <GameImage
+            source={resolveMedia(team.imgUrl)}
+            fallback={DEFAULT_CLUB_SOURCE}
+            size={56}
+            label={`Logo ${team.teamName}`}
+          />
+          <View style={styles.identityText}>
+            <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
+              {team.teamName}
+            </Txt>
+            <Txt variant="small" tone="ash" numberOfLines={1}>
+              HLV {team.managerName || DEFAULT_MANAGER_NAME}
+            </Txt>
+          </View>
+          <IconButton icon="logout" label="Đăng xuất" tone="ash" size={22} onPress={() => setConfirmLogout(true)} />
+        </View>
+        <View style={styles.figures}>
+          <View style={styles.figure}>
+            <Txt variant="small" tone="ash">
+              Ngân sách
+            </Txt>
+            <Txt variant="figure" tone="gold" numberOfLines={1} adjustsFontSizeToFit>
+              {formatMoney(team.budget)}
+            </Txt>
+          </View>
+          <View style={[styles.figure, styles.figureRight]}>
+            <Txt variant="small" tone="ash">
+              Điểm hạng
+            </Txt>
+            <Txt variant="figure" numberOfLines={1}>
+              {formatMoney(team.rankPoint)}
+            </Txt>
+          </View>
+        </View>
+      </Tut>
+
+      <FixturePanel
+        fixture={fixture}
+        loading={fixtureLoading}
+        onPlay={() => router.push(fixture?.mode === 'tour' ? '/tour' : '/story')}
+      />
+
+      <View style={styles.modes}>
+        <ModeRow
+          name="Điểm danh"
+          status={dailyStatus}
+          statusTone={daily?.canClaim ? 'gold' : 'ash'}
+          onPress={() => setDailyOpen(true)}
+          tut="hub-card-daily-login"
+        />
+        <ModeRow
+          name="Story"
+          status={story.isError ? 'Chưa tải được' : storyProgressLabel(story.data) || 'Đang tải…'}
+          onPress={() => router.push('/story')}
+          tut="hub-card-story"
+        />
+        <ModeRow
+          name="Du đấu"
+          status={tour.isError ? 'Chưa tải được' : tourProgressLabel(tour.data?.countries) || 'Đang tải…'}
+          onPress={() => router.push('/tour')}
+          tut="hub-card-campaign"
+        />
+        <ModeRow name="PvP" status="Sắp ra mắt" statusTone="smoke" onPress={() => router.push('/pvp')} tut="hub-card-pvp" />
+      </View>
+
+      <DailyLoginSheet
+        visible={dailyOpen}
+        onClose={() => setDailyOpen(false)}
+        status={dailyLogin.data}
+        isLoading={dailyLogin.isLoading}
+        error={dailyLogin.error}
+      />
+      <Confirm
+        visible={confirmLogout}
+        title="Đăng xuất khỏi REDLOCK?"
+        message="Đội bóng và tiến trình của bạn vẫn được giữ trên máy chủ."
+        confirmLabel="Đăng xuất"
+        cancelLabel="Ở lại"
+        onCancel={() => setConfirmLogout(false)}
+        onConfirm={() => {
+          setConfirmLogout(false);
+          setSession(null);
+        }}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  status: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.lg, gap: space.lg },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  identityText: { flex: 1 },
+  figures: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
+  figure: { flex: 1, gap: 2 },
+  figureRight: { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: space.lg },
+  fixture: { paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: 54, gap: space.xs },
+  fixtureAction: { marginTop: space.md },
+  modes: { paddingHorizontal: space.xl, paddingTop: space.sm },
+  modeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 68,
+    gap: space.md,
+    borderBottomWidth: 1,
+    borderBottomColor: color.line,
+  },
+  modeRowPressed: { backgroundColor: color.coal },
+  modeStatus: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
+  modeStatusText: { flexShrink: 1, textAlign: 'right' },
+});

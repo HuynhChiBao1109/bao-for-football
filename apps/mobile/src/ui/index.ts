@@ -5,7 +5,7 @@ export { hapticImpact, hapticSuccess, hapticTap, hapticWarning } from './haptics
 export { Icon, type IconName } from './Icon';
 export { Meter } from './Meter';
 export { EmptyState, Loading, Notice } from './Notice';
-export { Portal, PortalProvider } from './Portal';
+export { Portal, PortalHost, PortalProvider } from './Portal';
 export { Screen, ScreenHeader } from './Screen';
 export { Segmented } from './Segmented';
 export { Confirm, Sheet } from './Sheet';
