@@ -7,7 +7,7 @@
  */
 import { EPlayerSkill } from '@/enums/skill';
 import { t, withTexts, type TKey } from '@/i18n';
-import type { MatchSnapshot } from '@/types';
+import type { MatchGoalReason, MatchPitchPlayer, MatchSnapshot } from '@/types';
 
 export const MATCH_EVENT = {
   FIRST_HALF_START: 2,
@@ -73,6 +73,31 @@ export function isGoalEvent(snapshot: MatchSnapshot | null) {
 
 export function isGoalCelebration(snapshot: MatchSnapshot | null) {
   return snapshot?.matchStep === 'goal_celebration';
+}
+
+/** A goal as the pitch announces it: how it beat the keeper, and who scored. */
+export type GoalCall = { reason: MatchGoalReason; scorer: string };
+
+/**
+ * logic.md 25.40 GK6 / GK7: the goal of this frame, when the engine says how
+ * it beat the keeper (`highlight.goalReason`). The words for each reason are
+ * `match.goalReason.*`, read where the goal is announced; the server's own
+ * line is not read for it. The scorer's name is '' when the frame has no
+ * player for him.
+ *
+ * The pitch asks on every animation frame: every frame but such a goal
+ * leaves before anything is looked up.
+ */
+export function getGoalCall(snapshot: MatchSnapshot): GoalCall | null {
+  const reason = snapshot.highlight?.goalReason;
+  if (!reason || snapshot.highlight.event !== MATCH_EVENT.GOAL) return null;
+  const scorerId = snapshot.highlight.actorPlayerId;
+  const isScorer = (player: MatchPitchPlayer) => String(player.id) === String(scorerId);
+  const scorer =
+    scorerId === null || scorerId === undefined
+      ? null
+      : (snapshot.homePlayers.find(isScorer) ?? snapshot.awayPlayers.find(isScorer) ?? null);
+  return { reason, scorer: scorer?.name?.trim() ?? '' };
 }
 
 /** The goal banner waits until the ball is in the net. */
@@ -159,13 +184,15 @@ export function cleanEventLabel(label: string | null | undefined) {
 
 /**
  * T9: what the referee has given, shown for the length of the frame.
+ * logic.md 25.39 OF3: an offside is given when the offside player touches the
+ * ball, so its frame shows nothing while the whistle is pending.
  *
  * The pitch asks on every animation frame, so a frame without a stoppage
  * leaves before any text is read.
  */
-export function getStoppageInfo(snapshot: MatchSnapshot): StoppageInfo | null {
+export function getStoppageInfo(snapshot: MatchSnapshot & { whistlePending?: boolean }): StoppageInfo | null {
   const event = Number(snapshot.highlight?.event ?? -1);
-  if (!STOPPAGE_EVENTS.has(event)) return null;
+  if (!STOPPAGE_EVENTS.has(event) || snapshot.whistlePending) return null;
 
   const side = snapshot.highlight?.teamSide;
   const given = side === 'home' || side === 'away' ? side : null;

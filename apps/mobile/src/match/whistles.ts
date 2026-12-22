@@ -9,6 +9,7 @@
  */
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useRef } from 'react';
+import { getOffsideWhistleShare } from '@/hooks/useMatchMotion';
 import type { MatchSnapshot } from '@/types';
 import { MATCH_EVENT, STOPPAGE_EVENTS, WHISTLED_RESTARTS } from './matchEvents';
 
@@ -103,7 +104,10 @@ export function useRefereeWhistles(snapshot: MatchSnapshot | null, play: (kind: 
     const previousEvent = Number(previous.highlight?.event ?? -1);
     // T9: play stops. A free kick or penalty given for a foul has had its whistle already.
     const followsStoppage = previousEvent === MATCH_EVENT.FOUL || previousEvent === MATCH_EVENT.OFFSIDE;
-    if (STOPPAGE_EVENTS.has(event) && !(followsStoppage && event !== MATCH_EVENT.FOUL)) {
+    // logic.md 25.39 OF3: an offside is whistled when the offside player touches the
+    // ball, later in its frame. The pitch says when (useMatchMotion's onWhistle).
+    const whistledAtTouch = getOffsideWhistleShare(snapshot) > 0;
+    if (STOPPAGE_EVENTS.has(event) && !whistledAtTouch && !(followsStoppage && event !== MATCH_EVENT.FOUL)) {
       play('stoppage');
     }
     // T11: players are in place and still; the referee whistles, then the kick.

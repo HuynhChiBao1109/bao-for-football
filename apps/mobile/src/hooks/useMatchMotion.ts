@@ -1514,6 +1514,8 @@ export function useMatchMotion(
     }
 
     const previous = lastRenderedRef.current ?? nextRef.current;
+    // Another frame is on: an offside frame played again later is whistled again.
+    if (whistledFrameRef.current !== frameIdOf(snapshot)) whistledFrameRef.current = null;
     const shouldSnapToTimeline = isTimelineDiscontinuity(previous, snapshot);
     const requestedDuration = Number(snapshot.durationMs ?? 400);
     const serverDuration = clamp(
@@ -1581,6 +1583,7 @@ export function useMatchMotion(
       const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
       const frameMs = Number(next.durationMs ?? 0);
       // logic.md 25.39 OF3: an offside frame is played up to the touch, then everybody stands.
+      const whistleShare = getOffsideWhistleShare(next);
       const runShare =
         whistleShare > 0
           ? whistleShare
@@ -1598,7 +1601,7 @@ export function useMatchMotion(
               ),
             }
           : { startMs: chargeMs, durationMs: ballDurationRef.current * runShare };
-      return { runShare, runUpMs, clock };
+      return { runShare, runUpMs, clock, whistleShare };
     };
 
     const animate = (now: number) => {
@@ -1606,7 +1609,7 @@ export function useMatchMotion(
       if (!next) {
         return;
       }
-      const { runShare, runUpMs, clock: ballClock } = getFrameBallClock(next);
+      const { runShare, runUpMs, clock: ballClock, whistleShare } = getFrameBallClock(next);
 
       // rAF time can be a little earlier than the start stamp taken above.
       const sinceStart = Math.max(0, now - startRef.current);
@@ -1631,6 +1634,11 @@ export function useMatchMotion(
       // Set-up frames end with a pause (restartHoldMs): players get to their
       // places first, then stand still until the whistle (logic.md 25.9 T10).
       const playerProgress = Math.min(1, elapsed / (durationRef.current * runShare));
+      // logic.md 25.39 OF3: the offside player has the ball at his feet: the whistle goes.
+      if (whistleShare > 0 && playerProgress >= 1 && whistledFrameRef.current !== frameIdOf(next)) {
+        whistledFrameRef.current = frameIdOf(next);
+        onWhistleRef.current?.(next);
+      }
       // T12: a set kick opens with the taker's run-up; the ball waits on the spot.
       const ballProgress = Math.min(
         1,
