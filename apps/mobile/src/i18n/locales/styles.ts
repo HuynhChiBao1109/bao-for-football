@@ -145,7 +145,7 @@ export const styles = defineLocale({
   },
   'strengths.box_to_box': {
     vi: 'Máy chạy giữ nhịp hai chiều.',
-    en: 'A running engine that keeps the tempo both ways.',
+    en: 'An engine that keeps the tempo up in both directions.',
   },
   'weaknesses.box_to_box': {
     vi: 'Tốn thể lực nhất; đá một mình ở trục giữa dễ lộ khoảng trống.',
@@ -339,7 +339,7 @@ export const styles = defineLocale({
   'name.offensive_goalkeeper': { vi: 'Thủ môn dâng cao', en: 'Offensive Goalkeeper' },
   'traits.offensive_goalkeeper': {
     vi: 'Dâng cao, chủ động băng ra ngoài vòng cấm quét bóng, khép góc nhanh.',
-    en: 'Stands high, comes out of the box to sweep up and narrows the angle quickly.',
+    en: 'Pushes up, comes out of the box to sweep up and narrows the angle quickly.',
   },
   'strengths.offensive_goalkeeper': {
     vi: 'Bắt chọc khe sau lưng hàng thủ rất tốt, hỗ trợ bọc lót tốt.',
@@ -347,7 +347,7 @@ export const styles = defineLocale({
   },
   'weaknesses.offensive_goalkeeper': {
     vi: 'Dễ bị trừng phạt bởi các pha chip shot / lốp bóng nếu dâng quá cao.',
-    en: 'Easily punished by chip shots and lobs when he stands too high.',
+    en: 'Easily punished by chip shots and lobs when he pushes up too far.',
   },
   'pairsWith.offensive_goalkeeper': {
     vi: 'Pressing tầm cao, đội hình dâng cao: Phản công nhanh, Dồn quân, Kiểm soát bóng.',

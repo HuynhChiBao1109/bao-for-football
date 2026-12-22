@@ -30,7 +30,7 @@ export const modes = defineLocale({
   'result.tour.next': { vi: 'Đã thắng. Đội kế tiếp đã được mở khoá.', en: 'You won. The next team is unlocked.' },
   'result.tour.notCleared': {
     vi: 'Bạn cần thắng để gặp đội kế tiếp. Điều chỉnh đội hình rồi đá lại.',
-    en: 'You need a win to face the next team. Adjust your lineup, then replay.',
+    en: 'You need a win to face the next team. Adjust your lineup and replay.',
   },
   'result.tour.wonTitle': { vi: 'Chiến thắng', en: 'Win' },
   'result.tour.lostTitle': { vi: 'Chưa thắng', en: 'No win yet' },
@@ -49,7 +49,7 @@ export const modes = defineLocale({
   },
   'result.story.notCleared': {
     vi: 'Chưa đạt mục tiêu của màn. Điều chỉnh đội hình rồi đá lại.',
-    en: 'The objective of the stage was not met. Adjust your lineup, then replay.',
+    en: 'The objective of the stage was not met. Adjust your lineup and replay.',
   },
   'result.story.wonTitle': { vi: 'Đạt mục tiêu', en: 'Objective met' },
   'result.story.lostTitle': { vi: 'Chưa đạt mục tiêu', en: 'Objective not met' },
