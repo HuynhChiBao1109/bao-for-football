@@ -1,4 +1,5 @@
 import type { StatKey } from '../lib/constants';
+import type { ResolvedPlayerInstructions, TeamPlayerInstructions } from '../lib/playerInstructions';
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 
@@ -251,6 +252,8 @@ export type Tactics = {
     x?: number;
     y?: number;
   }>;
+  /** logic.md 7.8 PI8: the stored player instructions, by userPlayerId ({} when none). */
+  instructions?: TeamPlayerInstructions;
   gameplay: TacticsGameplay;
 };
 
@@ -601,6 +604,8 @@ export type MatchPitchPlayer = {
   name: string;
   avatarUrl?: string | null;
   position: string;
+  /** logic.md 7.9 RV4: the slot he stands in as the engine names it (GK, LCM); `position` is the one shown. */
+  role?: string;
   jerseyNumber?: number | string;
   teamSide?: 'home' | 'away';
   skills?: number[];
@@ -673,6 +678,82 @@ export type MatchShotHeight = 'low' | 'mid' | 'high' | 'over' | 'chip';
  */
 export type MatchGoalReason = 'high' | 'chip' | 'wide' | 'power' | 'wrong_way';
 
+/**
+ * logic.md 7.9 TH6: a player on the bench as the server sends him: who he is,
+ * where he plays, his overall and his full stamina. Nothing else of his card.
+ */
+export type MatchBenchPlayer = {
+  /** The id the match knows him by (userPlayerId), as the frames write it. */
+  id: string;
+  playerId: number | null;
+  name: string;
+  shortName: string;
+  slug: string | null;
+  /** The position his card plays best. */
+  position: string;
+  positions: Array<{ position: string; effect: number }>;
+  /** null when the server sent none. */
+  ovr: number | null;
+  /** His full stamina: what he comes on with (KH4). */
+  stamina: number | null;
+};
+
+/** logic.md 7.9 NR: a player who was substituted off. */
+export type MatchDepartedPlayer = {
+  id: string;
+  name: string;
+  shortName: string;
+  /** The slot he left. */
+  role: string;
+  card: 'yellow' | 'red' | null;
+  stamina: number | null;
+  frameId: number;
+  offSecond: number;
+};
+
+/** logic.md 7.9 TH2: one substitution, with the frame that applied it. */
+export type MatchSubstitutionRecord = {
+  frameId: number;
+  minute: number;
+  second: number;
+  offId: string;
+  onId: string;
+  /** The slot the player coming on took. */
+  role: string;
+  /** Which stoppage of the side it used; null = half-time. */
+  window: number | null;
+  by: 'coach' | 'assistant' | 'ai' | 'keeper';
+  /** TH4: where the player going off walks from and to. */
+  exit: { fromX: number; fromY: number; toX: number; toY: number };
+  /** TH3: where the player coming on starts. */
+  entry: { x: number; y: number };
+};
+
+export type MatchSubstitutionSide = {
+  /** The assistant (or the AI coach) makes this side's substitutions. */
+  auto: boolean;
+  assistant?: boolean;
+  subsUsed: number;
+  subsAllowed: number;
+  subWindowsUsed: number;
+  subWindowsAllowed: number;
+  lastWindowFrameId: number | null;
+  /** Still on the bench. */
+  bench: MatchBenchPlayer[];
+  off: MatchDepartedPlayer[];
+  made: MatchSubstitutionRecord[];
+};
+
+/** logic.md 7.9 TH1: in every frame of a match that has a bench. */
+export type MatchSubstitutions = { home: MatchSubstitutionSide; away: MatchSubstitutionSide };
+
+/** logic.md 7.9 TH7: a substitution of the caller's side that waits for a stoppage. */
+export type PendingSubstitution = {
+  commandId: string;
+  offUserPlayerId: number;
+  onUserPlayerId: number;
+};
+
 export type MatchSnapshot = {
   simulationRunId?: string;
   frameId?: number;
@@ -732,6 +813,8 @@ export type MatchSnapshot = {
   };
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];
+  /** logic.md 7.9 TH1: benches, counts and the substitutions made; absent in a match without a bench. */
+  substitutions?: MatchSubstitutions | null;
   tactical?: {
     phase:
       | 'IN_POSSESSION_BUILDUP'
@@ -857,6 +940,15 @@ export type MatchState = {
   latestSnapshot?: MatchSnapshot | null;
   homeLineup?: Array<Record<string, unknown>> | null;
   awayLineup?: Array<Record<string, unknown>> | null;
+  /**
+   * logic.md 7.8 IA: the player instructions of the caller's own side in this
+   * match, by userPlayerId; a man order carries the opponent it was turned into.
+   */
+  instructions?: Record<string, ResolvedPlayerInstructions> | null;
+  /** logic.md 7.9 TH7: the same state as in the frames, as the server sends it (read with normalizeSubstitutions). */
+  substitutions?: unknown;
+  /** logic.md 7.9 TH7: the substitutions of the caller's own side that still wait for a stoppage. */
+  pendingSubstitutions?: PendingSubstitution[] | null;
   matchEvents?: MatchEventRecord[];
   matchPlayerStats?: MatchPlayerStats[];
   campainMatch?: {

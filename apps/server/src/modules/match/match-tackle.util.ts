@@ -50,6 +50,10 @@ export type TackleEvaluation = {
   lateChase?: number;
   /** TF12: the challenge is in the defender's own penalty area. */
   inOwnBox?: boolean;
+  /** logic.md 30 BL1: 0–1, how late he gets to a carry he stepped into (0 = in time). */
+  lateness?: number;
+  /** logic.md 30 BL2: the challenge is on a passer who is releasing the ball. */
+  onRelease?: boolean;
 };
 
 export type TackleEvaluationInput = {
@@ -105,6 +109,13 @@ export type TackleEvaluationInput = {
    * as a share of the commitment (DM +0.25, AM −0.2).
    */
   roleCommitShare?: number;
+  /**
+   * logic.md 30 BL1: he steps into the carry path: the ground he covers to
+   * the meeting point (metres, added to his reach) and how late he gets there.
+   */
+  stepIn?: { reachMeters: number; lateness: number };
+  /** logic.md 30 BL2 / BL4: a challenge on a passer as he releases the ball. */
+  onRelease?: boolean;
 };
 
 export type TackleResolution = {
@@ -118,6 +129,8 @@ export type TackleResolution = {
   cooldownTicks: number;
   /** logic.md 25.22 TF6: a deliberate foul to stop a counter. */
   tactical?: boolean;
+  /** logic.md 30 BL4: beaten, he caught the man as he went past. */
+  afterBeaten?: boolean;
 };
 
 export type TackleResolutionInput = {
@@ -226,6 +239,38 @@ export const TACKLE_BALANCE = Object.freeze({
   forcedRearFoulPenalty: 0.22,
   /** Base willingness of a pressing defender in reach to commit. */
   commitmentBase: 0.32,
+  /**
+   * logic.md 30 BL1 / BL4: stepping into a carry late (× lateness 0–1): he
+   * catches the man more often and the ball less often. Measured with the
+   * 200-match batch of logic.md 30.6.
+   */
+  lateStepInFoul: 0.12,
+  lateStepInSuccess: 0.2,
+  /** BL4: a late step-in is a worse foul (added to the severity × lateness). */
+  lateStepInSeverity: 0.1,
+  /**
+   * BL4: the ball is already leaving the passer's foot: the man is caught
+   * more often than in a tackle on a carrier (fouls per release challenge
+   * measured 0.20 before; real football about a third).
+   */
+  lateReleaseFoul: 0.1,
+  /**
+   * logic.md 30 BL4: beaten in the challenge, he may still catch the man as
+   * he goes past (a trailing leg, a hand on the shirt). At average ratings in
+   * harmless play; more often near his goal, for a rash or clumsy defender and
+   * against a trickier carrier. Measured: 6.5 beaten challenges a match.
+   */
+  beatenFoulBase: 0.2,
+  beatenFoulDanger: 0.14,
+  beatenFoulRisk: 0.2,
+  /** BL4: per (70 − tackle) / 100 and per (defenseAwareness − 70) / 100 (taken off). */
+  beatenFoulTackle: 0.2,
+  beatenFoulAwareness: 0.15,
+  beatenFoulMin: 0.03,
+  beatenFoulMax: 0.45,
+  /** BL4: stopping the man who has beaten him is booked this often, plus this much × danger. */
+  beatenFoulYellow: 0.22,
+  beatenFoulYellowDanger: 0.3,
 });
 
 const STANDING_REACH_METERS = 2.35;
@@ -444,6 +489,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     awarenessEdge,
     lateChase,
     inOwnBox,
+    lateness: clamp(input.stepIn?.lateness ?? 0, 0, 1),
+    onRelease: Boolean(input.onRelease),
   };
 
   if (state.phase === "commit" || state.phase === "recovery") {
@@ -456,7 +503,10 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   // logic.md 8.5 TT1: a charged tank closes the last metres in one stride.
   const tankReachBonus = input.hasTankTackle ? TANK_TACKLE_REACH_METERS : 0;
   // A carrier running at the defender closes the gap during the frame.
-  const duelReachBonus = input.forceChallenge ? FORCED_CHALLENGE_EXTRA_REACH_METERS : 0;
+  const duelReachBonus =
+    (input.forceChallenge ? FORCED_CHALLENGE_EXTRA_REACH_METERS : 0) +
+    // logic.md 30 BL1: he runs to the carry path before the challenge.
+    Math.max(0, input.stepIn?.reachMeters ?? 0);
   const standingReach = STANDING_REACH_METERS + tankReachBonus + duelReachBonus;
   const slidingReach = SLIDING_REACH_METERS + tankReachBonus + duelReachBonus;
   const closestContact = Math.min(distanceToCarrierMeters, distanceToBallMeters);
@@ -560,6 +610,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       excessiveClosingSpeed *
         (sliding ? TACKLE_BALANCE.slidingRushFoul : TACKLE_BALANCE.standingRushFoul) +
       (evaluation.forced ? TACKLE_BALANCE.forcedContactFoul : 0) +
+      TACKLE_BALANCE.lateStepInFoul * (evaluation.lateness ?? 0) +
+      (evaluation.onRelease ? TACKLE_BALANCE.lateReleaseFoul : 0) +
       Math.max(0, -qualityDelta) * TACKLE_BALANCE.trickyCarrierFoul +
       (riskTaking - 0.5) * (sliding ? TACKLE_BALANCE.slidingRiskFoul : TACKLE_BALANCE.standingRiskFoul) +
       (evaluation.inOwnBox
@@ -588,6 +640,7 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
           qualityDelta * TACKLE_BALANCE.forcedDuelQualityWeight +
           skillBonus +
           awarenessSuccess -
+          TACKLE_BALANCE.lateStepInSuccess * (evaluation.lateness ?? 0) -
           rearPenalty * 0.32,
         0.15,
         input.hasTankTackle ? 0.88 : 0.8,
@@ -615,7 +668,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
         rearPenalty * 0.78 +
         excessiveClosingSpeed * 0.28 +
         evaluation.danger * 0.08 +
-        TACKLE_BALANCE.lateChaseSeverity * (evaluation.lateChase ?? 0) -
+        TACKLE_BALANCE.lateChaseSeverity * (evaluation.lateChase ?? 0) +
+        TACKLE_BALANCE.lateStepInSeverity * (evaluation.lateness ?? 0) -
         tackleStat * 0.08,
       0,
       0.9,
@@ -729,6 +783,52 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       recoveryTicks: recoveryTicks + 1,
       cooldownTicks: cooldownTicks + 1,
       tactical: true,
+    };
+  }
+
+  // logic.md 30 BL4: beaten, he catches the man as he goes past. A chance of
+  // its own (the roll left over from the tactical foul), never a certainty.
+  const beatenFoulChance =
+    clamp(
+      TACKLE_BALANCE.beatenFoulBase +
+        TACKLE_BALANCE.beatenFoulDanger * evaluation.danger +
+        TACKLE_BALANCE.beatenFoulRisk * (riskTaking - 0.5) +
+        (TACKLE_BALANCE.beatenFoulTackle * (70 - input.defenderTackle)) / 100 -
+        TACKLE_BALANCE.beatenFoulAwareness * (evaluation.awarenessEdge ?? 0) +
+        Math.max(0, -qualityDelta) * TACKLE_BALANCE.trickyCarrierFoul,
+      TACKLE_BALANCE.beatenFoulMin,
+      TACKLE_BALANCE.beatenFoulMax,
+    ) *
+    (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
+    (evaluation.inOwnBox ? TACKLE_BALANCE.boxFoulFactor : 1);
+  const beatenRoll =
+    tacticalFoulChance < 1
+      ? (input.controlRoll - tacticalFoulChance) / (1 - tacticalFoulChance)
+      : 1;
+  if (beatenRoll < beatenFoulChance) {
+    const yellowChance = clamp(
+      TACKLE_BALANCE.beatenFoulYellow + TACKLE_BALANCE.beatenFoulYellowDanger * evaluation.danger,
+      0,
+      0.85,
+    );
+    const card: TackleCard =
+      input.currentCard === "red"
+        ? "red"
+        : input.cardRoll < yellowChance
+          ? input.currentCard === "yellow"
+            ? "red"
+            : "yellow"
+          : null;
+    return {
+      outcome: "foul",
+      style,
+      card,
+      target: moveToward(input.ballPosition, input.ballTarget, 0.9),
+      successChance,
+      foulChance: foulChance + tacticalFoulChance + beatenFoulChance,
+      recoveryTicks: recoveryTicks + 1,
+      cooldownTicks: cooldownTicks + 1,
+      afterBeaten: true,
     };
   }
 

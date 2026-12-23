@@ -32,6 +32,8 @@ import {
   type PossessionZone,
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
+import { createDeterministicSkillRandom } from "./match-random.util";
+import { getHaveAGoChance } from "./match-shot-selection.util";
 import {
   countBypassedOpponents,
   crossesMidfieldLine,
@@ -432,6 +434,8 @@ export type AttackingOption = {
   reasons: string[];
   runTiming?: AttackingRunDecision;
   rejectedReason?: string;
+  /** logic.md 30 BL11: he has decided to take this shot now. */
+  haveAGo?: boolean;
 };
 
 export type ScoredAttackingOption = AttackingOption & {
@@ -1142,6 +1146,8 @@ export function scoreAttackingOptions(
       .map((option) => option.baseScore),
     0,
   );
+  // logic.md 30 BL11: with a shot on he may simply have a go.
+  const haveAGoId = pickHaveAGoShot(situation, scored, carryToShoot);
 
   const styleDirectPass = getStyleDirectPassTuning(situation);
   const directPassAdvantage = styleDirectPass
@@ -1161,6 +1167,7 @@ export function scoreAttackingOptions(
       if (option.shot.distanceToGoal > ATTACKING_AI_BALANCE.shotMaximumDistance) {
         return { ...option, rejectedReason: "beyond the shooting range of the role" };
       }
+      if (option.id === haveAGoId) return { ...option, haveAGo: true };
     }
     if (
       option.kind === "pass" &&
@@ -1176,6 +1183,52 @@ export function scoreAttackingOptions(
     }
     return option;
   });
+}
+
+/**
+ * logic.md 30 BL11: one chance per decision that the carrier takes the shot
+ * that is on, whatever the utility scores say: from the shot's xG, his
+ * finishing and long-shot quality, his and the team's shooting tendency, the
+ * pressure on him, a better-placed team-mate and an open run at goal (S1).
+ * Returns the id of the shot he takes, or null. Skills keep their own rules.
+ */
+function pickHaveAGoShot(
+  situation: AttackingSituation,
+  scored: AttackingOption[],
+  carryToShoot: number,
+): string | null {
+  if (situation.isSkillAssist) return null;
+  let best: AttackingOption | null = null;
+  let bestPassChanceXg = 0;
+  for (const option of scored) {
+    if (option.kind === "pass" && option.pass && !option.rejectedReason) {
+      bestPassChanceXg = Math.max(bestPassChanceXg, option.pass.expectedChanceXg ?? 0);
+    }
+    if (
+      option.kind !== "shoot" ||
+      !option.shot ||
+      option.rejectedReason ||
+      option.shot.expectedGoalValue < ATTACKING_AI_BALANCE.minimumShotXg ||
+      option.shot.distanceToGoal > ATTACKING_AI_BALANCE.shotMaximumDistance
+    ) {
+      continue;
+    }
+    if (!best || option.baseScore > best.baseScore) best = option;
+  }
+  if (!best?.shot) return null;
+  const chance = getHaveAGoChance({
+    expectedGoal: best.shot.expectedGoalValue,
+    distanceMeters: best.shot.distanceToGoal,
+    longShotQuality: best.shot.longShotQuality,
+    finish: situation.carrier.stats.finish,
+    shootBias: situation.carrier.personality?.shootBias,
+    shootingPriority: situation.tactics.shootingPriority,
+    closePressure: situation.closePressure,
+    bestPassChanceXg,
+    carryToShoot,
+  });
+  const roll = createDeterministicSkillRandom(situation.tick * 41 + 17, situation.carrier.id)();
+  return roll < chance ? best.id : null;
 }
 
 type ShortOutlet = { receiverId: number; completion: number; isMidfielder: boolean };
@@ -1706,6 +1759,9 @@ export function selectAttackingAction(
       : null) ??
     getEagleEyeReadyOption(situation, randomized, random);
   if (readySkillOption) return readySkillOption;
+  // logic.md 30 BL11: he has decided to have a go (the chance was drawn with the scores).
+  const haveAGoOption = randomized.find((option) => option.haveAGo);
+  if (haveAGoOption) return haveAGoOption;
   const memory = situation.actionMemory;
   const currentOption = memory?.currentAction
     ? ranked.find((option) => option.kind === memory.currentAction)

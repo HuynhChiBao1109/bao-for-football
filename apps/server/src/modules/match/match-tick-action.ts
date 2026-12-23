@@ -35,6 +35,8 @@ import {
   buildDribbleBallPath,
   resolveTakeOnOutcome,
 } from "./match-duel.util";
+import { findReleaseChallenger, findStepInCandidates } from "./match-challenge.util";
+import { toMatchRole } from "./match-roles.util";
 import { resolveDebugShotAction } from "./match-shot-action.util";
 import {
   mergeAttackingTargets,
@@ -323,18 +325,36 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
   // plan.md 1.6: a presser tight on a passer sometimes gets to the ball (or
   // fouls) before the release. A beaten challenge lets the pass go normally.
   const releaseChallenge = (() => {
-    const presser = tempoDecision.pressDefender;
-    if (tempoDecision.kind !== "pass" || !presser) return null;
+    if (tempoDecision.kind !== "pass") return null;
     if (hasPostChallengeControlProtection(previousTicks, actor.userPlayerId)) return null;
-    const presserPosition = getPlayerPosition(previousPositionState, presser);
-    if (distance(presserPosition, latestTick.ball) > TAKE_ON_BALANCE.releaseChallengeDistanceUnits) {
-      return null;
-    }
+    // logic.md 30 BL2: whoever is tight on the passer may get a foot in, by a
+    // chance from both players' attributes. A keeper on the ball keeps the old
+    // rule (his designated presser only, flat chance).
+    const tight =
+      toMatchRole(actor.role) === "GK"
+        ? (() => {
+            const keeperPresser = tempoDecision.pressDefender;
+            if (!keeperPresser) return null;
+            const presserPosition = getPlayerPosition(previousPositionState, keeperPresser);
+            return distance(presserPosition, latestTick.ball) >
+              TAKE_ON_BALANCE.releaseChallengeDistanceUnits
+              ? null
+              : { defender: keeperPresser, chance: TAKE_ON_BALANCE.releaseChallengeChance };
+          })()
+        : findReleaseChallenger({
+            actor,
+            defending,
+            ball: latestTick.ball,
+            positionState: previousPositionState,
+            tick: actionTick,
+          });
+    if (!tight) return null;
+    const presser = tight.defender;
     const roll = createDeterministicSkillRandom(
       actionTick * 7 + 5,
       actor.userPlayerId * 31 + presser.userPlayerId,
     )();
-    if (roll >= TAKE_ON_BALANCE.releaseChallengeChance) return null;
+    if (roll >= tight.chance) return null;
     const decision = resolveDebugDefensiveAction({
       defender: presser,
       actor,
@@ -346,8 +366,9 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       // logic.md 25.22 TF2: tight on the passer, he may still just contain.
       optionalChallenge: true,
       defending,
+      onRelease: true,
     });
-    return decision && decision.outcome !== "beaten" ? decision : null;
+    return decision && decision.outcome !== "beaten" ? { decision, defender: presser } : null;
   })();
 
   if (tempoDecision.kind !== "pass" || releaseChallenge) {
@@ -459,12 +480,12 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           TAKE_ON_BALANCE.presserDuelDistanceUnits +
             (presserTankReady ? TANK_TACKLE_REACH_UNITS : 0),
     );
-    const challenger = forceChallenge ? duelDefender : tempoDecision.pressDefender;
-    const tackleDecision = releaseChallenge
-      ? releaseChallenge
-      : challenger != null && !magicEvadesPressure && !hasProtectedControl
+    const closeChallenger = forceChallenge ? duelDefender : tempoDecision.pressDefender;
+    const closeDecision = releaseChallenge
+      ? releaseChallenge.decision
+      : closeChallenger != null && !magicEvadesPressure && !hasProtectedControl
         ? resolveDebugDefensiveAction({
-            defender: challenger,
+            defender: closeChallenger,
             actor,
             ball: latestTick.ball,
             ballTarget: tempoDecision.ballTarget,
@@ -477,17 +498,79 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
             defending,
           })
         : null;
+    // logic.md 30 BL1: nobody close went in: a defender near the carry path
+    // may step into it. The tackle model settles the duel where they meet;
+    // the carrier is not slowed (25.36, 25.41).
+    const stepIn =
+      !closeDecision &&
+      attackingDecision.selected.kind === "carry_ball" &&
+      !dribbleSkill &&
+      !hasProtectedControl
+        ? (() => {
+            const candidates = findStepInCandidates({
+              actor,
+              defending,
+              ball: latestTick.ball,
+              ballTarget: tempoDecision.ballTarget,
+              positionState: previousPositionState,
+              tick: actionTick,
+              // A man who was at the carrier and chose to contain stays out;
+              // a presser still on his way is the likeliest to cut the path.
+              excludeIds: forceChallenge || presserChallenge ? [closeChallenger?.userPlayerId] : [],
+            });
+            for (const candidate of candidates) {
+              const roll = createDeterministicSkillRandom(
+                actionTick * 11 + 7,
+                actor.userPlayerId * 37 + candidate.defender.userPlayerId,
+              )();
+              if (roll >= candidate.chance) continue;
+              const decision = resolveDebugDefensiveAction({
+                defender: candidate.defender,
+                actor,
+                ball: candidate.meetingPoint,
+                ballTarget: tempoDecision.ballTarget,
+                previousPositionState,
+                nextTick: actionTick,
+                forceChallenge: true,
+                defending,
+                stepIn: {
+                  reachMeters: candidate.distanceToPathMeters,
+                  lateness: 1 - candidate.arrival,
+                },
+              });
+              if (decision) return { decision, candidate };
+            }
+            return null;
+          })()
+        : null;
+    const challenger = releaseChallenge
+      ? releaseChallenge.defender
+      : stepIn
+        ? stepIn.candidate.defender
+        : closeChallenger;
+    const tackleDecision = stepIn ? stepIn.decision : closeDecision;
+    // BL1: the duel happens where the defender meets the carry, not where it began.
+    const challengePoint = stepIn ? stepIn.candidate.meetingPoint : latestTick.ball;
 
-    if (tackleDecision) {
-      const tackleDurationMs = getMatchActionDurationMs({
-        kind: "tackle",
-        distance: tackleDecision.distanceToCarrierMeters,
-        hasSkill: tackleDecision.skill != null,
-      });
+    if (tackleDecision && challenger) {
+      const tackleDurationMs = Math.max(
+        getMatchActionDurationMs({
+          kind: "tackle",
+          distance: tackleDecision.distanceToCarrierMeters,
+          hasSkill: tackleDecision.skill != null,
+        }),
+        stepIn
+          ? getMatchActionDurationMs({
+              kind: "carry",
+              distance: distance(latestTick.ball, challengePoint),
+            })
+          : 0,
+      );
       const tacklePlayerTargets = getTacklePlayerTargets({
         defender: challenger,
         actor,
-        ball: latestTick.ball,
+        ball: challengePoint,
+        meetingPoint: stepIn ? challengePoint : undefined,
         positionState: previousPositionState,
         resolution: tackleDecision,
         // logic.md 25.35 DR5: a take-on that beats him ends behind him.

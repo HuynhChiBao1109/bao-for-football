@@ -1,11 +1,17 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { useT } from '@/i18n';
-import { LINEUP_COORDINATE_MAX, LINEUP_COORDINATE_MIN, type LineupSlot } from '@/lib/formations';
+import { displayPosition, LINEUP_COORDINATE_MAX, LINEUP_COORDINATE_MIN, type LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
+import {
+  countInstructions,
+  getActiveInstructions,
+  getInactiveInstructions,
+  type PlayerInstructions,
+} from '@/lib/playerInstructions';
 import { color, radius, space } from '@/theme';
 import type { UserPlayerCard } from '@/types';
-import { Button, hapticTap, IconButton, Sheet, Txt, type IconName } from '@/ui';
+import { Button, hapticTap, Icon, IconButton, Sheet, Txt, type IconName } from '@/ui';
 import { positionFit } from './lineupRules';
 
 type SlotSheetProps = {
@@ -20,6 +26,9 @@ type SlotSheetProps = {
   onReset: () => void;
   onRemove: () => void;
   onOpenDetail: (userPlayerId: number) => void;
+  /** logic.md 7.8 IU1: what the coach told this player, whatever his slot. */
+  instructions: PlayerInstructions | null;
+  onOpenInstructions: () => void;
 };
 
 const NUDGE = 1;
@@ -83,8 +92,13 @@ export function SlotSheet({
   onReset,
   onRemove,
   onOpenDetail,
+  instructions,
+  onOpenInstructions,
 }: SlotSheetProps) {
   const t = useT();
+  // PI7: only the groups this slot's position has are counted as working.
+  const activeCount = countInstructions(getActiveInstructions(instructions, slot.role));
+  const inactiveCount = getInactiveInstructions(instructions, slot.role).length;
   const score = card ? Math.round(lineupPositionScore(card, slot.role)) : 0;
   const fit = card ? Math.round(positionFit(card, slot.role) * 100) : 0;
 
@@ -117,6 +131,31 @@ export function SlotSheet({
       {card ? (
         // logic.md 5.10 ST3: greyed out when this slot's position has not his style.
         <PlayerStyleBadge style={card.playStyle} position={slot.role} showEmpty />
+      ) : null}
+
+      {card ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('instructions.openA11y', { name: card.name })}
+          onPress={() => {
+            hapticTap();
+            onOpenInstructions();
+          }}
+          style={({ pressed }) => [styles.block, styles.instructions, pressed ? styles.pressed : null]}
+        >
+          <View style={styles.instructionsText}>
+            <Txt variant="h3">{t('instructions.title')}</Txt>
+            <Txt variant="small" tone="ash">
+              {activeCount > 0 ? t('instructions.activeCount', { count: activeCount }) : t('instructions.noneSet')}
+            </Txt>
+            {inactiveCount > 0 ? (
+              <Txt variant="small" tone="ash">
+                {t('instructions.inactiveCount', { count: inactiveCount, position: displayPosition(slot.role) })}
+              </Txt>
+            ) : null}
+          </View>
+          <Icon name="chevron-right" size={22} tone="smoke" />
+        </Pressable>
       ) : null}
 
       <View style={styles.block}>
@@ -208,6 +247,8 @@ const styles = StyleSheet.create({
   },
   chipActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
   pressed: { opacity: 0.6 },
+  instructions: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
+  instructionsText: { flex: 1, gap: 2 },
   nudge: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   nudgeLabel: { flex: 1 },
   nudgeButton: { backgroundColor: color.fog, borderRadius: radius.sm },

@@ -226,7 +226,9 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
           foulByPlayerId: offender.userPlayerId,
           fouledPlayerId: fouled.userPlayerId,
           freeKickSide: fouled.side,
-          aerialDuel: true,
+          // logic.md 30 BL5: a 50/50 on the ground ends here too (outcome B8).
+          aerialDuel: looseBallContest.outcome !== "B8",
+          card: looseBallContest.foul.card ?? null,
           from: { x: latestTick.ball.x, y: latestTick.ball.y },
           to: spot,
         },

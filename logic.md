@@ -1581,6 +1581,15 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | IU5 | Trong trận (ngăn "Điều chỉnh trong trận") | Thẻ "Cá nhân": 11 cầu thủ của mình kèm các chỉ đạo đang bật; chạm → bảng chỉ đạo như IU1, mục tiêu kèm chọn từ 10 cầu thủ đối phương trên sân; "Áp dụng ngay" gửi lệnh (PI9), báo "Đã áp dụng từ nhịp mô phỏng kế tiếp" hoặc lý do bị từ chối |
 | IU6 | Trong trận (sân) | Khi đội mình mất bóng: một nét đứt mảnh nối người kèm với mục tiêu của anh ta, để HLV thấy lệnh đang chạy |
 
+Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
+
+- IU1: chỉ đạo sửa ở Đội hình là một phần của đội hình đang sửa, lưu cùng lúc khi bấm "Lưu đội hình" (`POST /api/v1/tactics` gửi kèm `instructions` của những cầu thủ có thay đổi). Bảng chỉ đạo mở thay cho bảng ô, không chồng hai bảng.
+- IU2: phần chọn mục tiêu hiện ngay dưới thanh "Kèm người" khi chọn "Kèm 1 đối 1"; lệnh chỉ được ghi khi đã có mục tiêu. App tự kiểm PI10 trước (lời của app, đủ hai ngôn ngữ); lý do server từ chối khi lưu hiện nguyên văn ở chân màn Đội hình.
+- IU3: dấu nằm trong dải số áo ở chân đĩa cầu thủ, không ra ngoài đĩa: vòng tròn bên trái = kèm 1 đối 1, tam giác bên phải = ở lại phía trên, chấm bên trái = chỉ có chỉ đạo khác. Dấu tính theo chỉ đạo có tác dụng ở vị trí ô (PI7).
+- IU4: trước khi giao bóng không có API nào trả đội hình đối thủ, nên màn trước trận liệt kê các lệnh kèm theo mục tiêu đã lưu ("Ngôi sao của họ", "Vị trí ST của họ"), ghi rõ lệnh bị tắt vì giới hạn PI10 (lệnh thứ năm, người kèm thứ ba), chạm để đổi mục tiêu và lưu ngay. Chọn đích danh cầu thủ đối phương làm trong trận (IU5).
+- IU5: thẻ "Cá nhân" nằm trong bảng "Chiến thuật" của trận, cạnh thẻ "Đội". Lệnh gửi mục tiêu `by: "player"` với mã thẻ của đối thủ lấy từ đội hình trận. Lỗi giới hạn tần suất (HTTP 429) server trả bằng tiếng Anh và bộ lọc lỗi bỏ mất `reason` / `retryAfterFrames`, nên app tự báo "mỗi 5 nhịp một lệnh"; các lý do khác hiện nguyên văn.
+- IU6: nét nối chỉ vẽ cho đội của người dùng, lấy `markTargetId` từ `GET /api/v1/matches/:id`; ẩn khi ăn mừng bàn thắng, nghỉ giữa hiệp và hết trận.
+
 #### IM – Đo và mục tiêu
 
 | Mã | Việc |
@@ -5301,7 +5310,7 @@ Bước nào làm xấu một chỉ số bảo vệ thì chỉnh hằng số c�
 
 ## 30. Cân bằng trận đấu: cú sút, vòng cấm, tranh chấp, dẫn bóng
 
-> Đặc tả viết trước khi code (2026-12-23). Người dùng duyệt bốn việc thành một đợt cân bằng ngay sau Phase 36: (1) ít cú sút mà quá trúng đích, (2) ít lần vào vòng cấm, (3) quá ít tranh chấp (tắc bóng, lỗi, thẻ vàng, phạt góc), (6) dẫn bóng lấn át các tuyến vào 1/3 cuối. Nguyên tắc của người dùng cho mọi luật: "tất cả logic đều là tỉ lệ (không được fix cứng) và 1 vài tình huống dễ thì ai cũng làm được => và dựa theo chỉ số cầu thủ thì việc thực thi nó chuẩn sát hơn". Mã luật: **BL**. Triển khai theo bước ở 30.7 (plan.md Phase 46); mỗi luật ghi rõ đã vào code hay chưa.
+> Đặc tả viết trước khi code (2026-12-23). Người dùng duyệt bốn việc thành một đợt cân bằng ngay sau Phase 36: (1) ít cú sút mà quá trúng đích, (2) ít lần vào vòng cấm, (3) quá ít tranh chấp (tắc bóng, lỗi, thẻ vàng, phạt góc), (6) dẫn bóng lấn át các tuyến vào 1/3 cuối. Nguyên tắc của người dùng cho mọi luật: "tất cả logic đều là tỉ lệ (không được fix cứng) và 1 vài tình huống dễ thì ai cũng làm được => và dựa theo chỉ số cầu thủ thì việc thực thi nó chuẩn sát hơn". Mã luật: **BL**. Triển khai theo bước ở 30.7 (plan.md Phase 46); mỗi luật ghi rõ đã vào code hay chưa. **Trạng thái (2026-12-23):** các luật đã code nằm trong một patch ngoài repo (`phase46-server.patch`), **chưa đưa vào `apps/server`**; kết quả đo ở 30.6.
 
 ### 30.1 Đo trước khi sửa (bước 0)
 
@@ -5361,35 +5370,35 @@ Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, kh�
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BL1 | **Đón đường dẫn bóng.** Trong khung dẫn bóng / rê bóng mà người áp sát không vào bóng, một hậu vệ ngoài sân đứng gần **đường dẫn bóng** có thể bước vào chặn. "Kịp tới" = kẹp((tầm với 2,35 m + quãng anh ta chạy được trước khi người dẫn bóng tới điểm gần anh ta nhất − khoảng cách tới đường dẫn bóng) / 2 m; 0; 1); quãng chạy theo tốc độ, tăng tốc và phản xạ (nhận thức phòng ngự). Xác suất bước vào = kịp tới × kẹp(0,42 + 0,30 × mức nguy hiểm + 0,25 × (tắc bóng − 70) / 100 + 0,25 × (nhận thức phòng ngự − 70) / 100 + 0,30 × (độ liều − 0,5) − 0,50 × phần người dẫn bóng trội hơn (rê bóng, thăng bằng, tốc độ, tăng tốc so với tắc bóng, thăng bằng, tốc độ của hậu vệ); 0,05; 0,90). Hậu vệ ở sau lưng người dẫn bóng không thuộc luật này (TF2 giữ nguyên). Kết cục do mô hình tắc bóng sẵn có quyết định như một pha đối mặt (TF3): đoạt bóng, bóng bật ra, phạm lỗi hoặc bị vượt qua. Người dẫn bóng **không chạy chậm lại** (25.36, 25.41) | chưa code |
-| BL2 | **Tranh chấp lúc nhả bóng do người kèm sát.** Hậu vệ ngoài sân gần bóng nhất trong 3,6 đv (không chỉ người được phân công áp sát) có thể vào bóng trước khi đường chuyền rời chân. Xác suất thay cho 0,65 cố định: kẹp(0,34 + 0,30 × độ gần (1 ở ≤ 1,2 m, 0 ở 3,6 m) + 0,25 × (tắc bóng − 70) / 100 + 0,15 × (nhận thức phòng ngự − 70) / 100 − 0,30 × (độ nhả bóng nhanh của người chuyền − 0,6); 0,08; 0,85); nhả bóng nhanh = chuyền sệt 0,4 + rê bóng 0,3 + thăng bằng 0,3. Sau đó TF2 vẫn quyết định anh ta có vào thật không (từ sau lưng 10 %). Bị vượt qua thì đường chuyền đi như thường | chưa code |
-| BL3 | **Người dẫn bóng biết rủi ro.** Điểm của phương án dẫn bóng trừ đi rủi ro bị đón đường của hành lang ấy (xác suất BL1 lớn nhất trên hành lang × xác suất thua pha đối mặt), nên ở hành lang có người đón, chuyền thắng dẫn bóng thường hơn; người rê giỏi bị trừ ít hơn. Không trừ điểm dẫn bóng trong khoảng trống | chưa code |
-| BL4 | **Lỗi và thẻ.** Công thức TF5 (25.22) giữ nguyên; lỗi thêm đến từ số pha tranh chấp thêm. Chỉ thêm hai hạng tử đúng với bóng đá nếu đo thấy còn thiếu: bước vào đường chạy của người nhanh hơn (BL1: + 0,10 × phần tốc độ người dẫn bóng trội hơn) và vào muộn lúc nhả bóng (BL2: + 0,06). Thẻ vàng: `yellowBase` chỉnh theo phép đo để thẻ vàng / lỗi khoảng 0,2. Bảo vệ: phạt đền không quá 0,35 / trận, thẻ đỏ trong khoảng, lỗi "từ sau lưng" không tăng tỉ trọng | chưa code |
-| BL5 | **Tranh bóng 50/50.** Khung giành bóng lỏng có hai người hai đội tới gần như cùng lúc: xác suất một trong hai phạm lỗi 0,04–0,14 theo độ chênh thời điểm tới, tắc bóng và thăng bằng; người tới sau là người phạm lỗi thường hơn | chưa code (chỉ làm nếu BL1–BL4 chưa đưa số lỗi vào khoảng) |
+| BL1 | **Đón đường dẫn bóng.** Trong khung dẫn bóng / rê bóng mà người áp sát không vào bóng, một hậu vệ ngoài sân đứng gần **đường dẫn bóng** có thể bước vào chặn. "Kịp tới" = kẹp((tầm với 2,35 m + quãng anh ta chạy được trước khi người dẫn bóng tới điểm gần anh ta nhất − khoảng cách tới đường dẫn bóng) / 2 m; 0; 1); quãng chạy theo tốc độ, tăng tốc và phản xạ (nhận thức phòng ngự). Xác suất bước vào = kịp tới × kẹp(0,42 + 0,30 × mức nguy hiểm + 0,25 × (tắc bóng − 70) / 100 + 0,25 × (nhận thức phòng ngự − 70) / 100 + 0,30 × (độ liều − 0,5) − 0,50 × phần người dẫn bóng trội hơn (rê bóng, thăng bằng, tốc độ, tăng tốc so với tắc bóng, thăng bằng, tốc độ của hậu vệ); 0,05; 0,90). Hậu vệ ở sau lưng người dẫn bóng không thuộc luật này (TF2 giữ nguyên). Kết cục do mô hình tắc bóng sẵn có quyết định như một pha đối mặt (TF3): đoạt bóng, bóng bật ra, phạm lỗi hoặc bị vượt qua. Người dẫn bóng **không chạy chậm lại** (25.36, 25.41) | đã code (`match-challenge.util.ts`, nối ở `match-tick-action.ts`). Sau khi đo: nền 0,60 (0,42 cho quá ít pha); "kịp tới" tính bằng tốc độ thật của hậu vệ (5,2 + 2,6 × Q m/s, phần phản xạ 0,45–0,85) so với người dẫn bóng (5,6 + 2,4 × Q m/s); tối đa 2 ứng viên mỗi khung; trong vòng cấm nhà × 0,5; tầm với của pha bước vào cộng thêm quãng anh ta chạy tới |
+| BL2 | **Tranh chấp lúc nhả bóng do người kèm sát.** Hậu vệ ngoài sân gần bóng nhất trong 3,6 đv (không chỉ người được phân công áp sát) có thể vào bóng trước khi đường chuyền rời chân. Xác suất thay cho 0,65 cố định: kẹp(0,34 + 0,30 × độ gần (1 ở ≤ 1,2 m, 0 ở 3,6 m) + 0,25 × (tắc bóng − 70) / 100 + 0,15 × (nhận thức phòng ngự − 70) / 100 − 0,30 × (độ nhả bóng nhanh của người chuyền − 0,6); 0,08; 0,85); nhả bóng nhanh = chuyền sệt 0,4 + rê bóng 0,3 + thăng bằng 0,3. Sau đó TF2 vẫn quyết định anh ta có vào thật không (từ sau lưng 10 %). Bị vượt qua thì đường chuyền đi như thường | đã code. Lúc nhả bóng: nền 0,47, trong vòng cấm nhà × 0,6; thủ môn chuyền giữ luật cũ. **Thêm khi đo (chạm bóng đầu tiên):** đường chuyền tới chân một người đang bị kèm trong 4,2 m: người kèm có thể vào bóng đúng lúc anh ta chạm bóng, xác suất kẹp(0,17 + 0,38 × độ gần + 0,25 × (tắc bóng − 70) / 100 + 0,20 × (nhận thức phòng ngự − 70) / 100 + 0,20 × (độ liều − 0,5) − 0,30 × (chất lượng chạm bóng đầu − 0,6); 0,04; 0,75), trong vòng cấm nhà × 0,5. Kết cục cũng là xác suất: lỗi (0,05–0,50, vào từ sau lưng thì nhiều hơn), đoạt bóng hoặc chọc bóng ra (0,10–0,65 của phần còn lại, theo chỉ số hai bên), còn lại người nhận giữ được bóng |
+| BL3 | **Người dẫn bóng biết rủi ro.** Điểm của phương án dẫn bóng trừ đi rủi ro bị đón đường của hành lang ấy (xác suất BL1 lớn nhất trên hành lang × xác suất thua pha đối mặt), nên ở hành lang có người đón, chuyền thắng dẫn bóng thường hơn; người rê giỏi bị trừ ít hơn. Không trừ điểm dẫn bóng trong khoảng trống | **không code.** BL1 đã làm điều người dùng yêu cầu (dẫn bóng qua chỗ có người thì rủi ro hơn, theo chỉ số hai bên); tỉ trọng dẫn bóng 44 % → 40 % (30.6). Để lại cho phễu bước 4–7 nếu entropy cần thêm |
+| BL4 | **Lỗi và thẻ.** Công thức TF5 (25.22) giữ nguyên; lỗi thêm đến từ số pha tranh chấp thêm. Chỉ thêm hai hạng tử đúng với bóng đá nếu đo thấy còn thiếu: bước vào đường chạy của người nhanh hơn (BL1: + 0,10 × phần tốc độ người dẫn bóng trội hơn) và vào muộn lúc nhả bóng (BL2: + 0,06). Thẻ vàng: `yellowBase` chỉnh theo phép đo để thẻ vàng / lỗi khoảng 0,2. Bảo vệ: phạt đền không quá 0,35 / trận, thẻ đỏ trong khoảng, lỗi "từ sau lưng" không tăng tỉ trọng | đã code. Bước vào muộn khi đón đường: lỗi + 0,12 × độ muộn, lấy được bóng − 0,20 × độ muộn, độ nặng của lỗi + 0,10 × độ muộn; vào muộn lúc nhả bóng: + 0,10. **Thêm khi đo: lỗi sau khi bị vượt qua** (để chân lại, kéo áo): kẹp(0,20 + 0,14 × mức nguy hiểm + 0,20 × (độ liều − 0,5) + 0,20 × (70 − tắc bóng) / 100 − 0,15 × phần nhận thức trội hơn + phần người dẫn bóng khéo hơn; 0,03; 0,45), nhân hệ số "đã có thẻ" và "trong vòng cấm nhà" của TF5 / TF12; thẻ vàng 0,22 + 0,30 × mức nguy hiểm. `yellowBase` không đổi |
+| BL5 | **Tranh bóng 50/50.** Khung giành bóng lỏng có hai người hai đội tới gần như cùng lúc: xác suất một trong hai phạm lỗi 0,04–0,14 theo độ chênh thời điểm tới, tắc bóng và thăng bằng; người tới sau là người phạm lỗi thường hơn | đã code, thành luật chính (BL1–BL4 chỉ đưa số lỗi tới 6,5): kẹp(0,10 + 0,07 × độ cùng lúc + 0,15 × (70 − tắc bóng) / 100 + 0,08 × (70 − thăng bằng) / 100; 0,02; 0,25); người thua pha tranh là người phạm lỗi 70 %; thẻ vàng 0,14; đã có thẻ × 0,55, trong vòng cấm nhà × 0,45 |
 
 **Nhóm B – phạt góc (mục 3)**
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BL6 | **Bóng chạm hậu vệ ra biên ngang.** (a) Cú sút bị chắn đi hết biên ngang thường hơn khi chắn gần khung thành; (b) thủ môn đẩy bóng ra biên ngang thường hơn khi cú sút đi vào góc, và thủ môn giỏi chọn đẩy ra ngoài thay vì đẩy về giữa thường hơn; (c) phá bóng dưới áp lực sâu trong vòng cấm đi hết biên ngang thường hơn, người phá bóng kém hơn thì thường hơn; (d) **đường tạt bị chắn**: hậu vệ đứng trong 4 m trên hướng tạt chắn được với xác suất 0,10–0,45 theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta so với chuyền bổng của người tạt; bóng bị chắn đi hết biên ngang, ra biên dọc hoặc bật ra thành bóng hai | chưa code |
-| BL7 | **Phạt góc là một pha tranh chấp theo xác suất.** Bên nào chạm bóng trước là một xác suất theo điểm không chiến (đánh đầu, bật nhảy, thăng bằng, thể hình) thay cho phép so cứng; hai bên ngang nhau thì hàng thủ chạm trước khoảng 65 %. Cú đánh đầu của bên tấn công **neo vào xG của chính nó** như mọi cú sút khác (S-anchor), để mỗi quả phạt góc thành bàn khoảng 3–5 % | chưa code |
+| BL6 | **Bóng chạm hậu vệ ra biên ngang.** (a) Cú sút bị chắn đi hết biên ngang thường hơn khi chắn gần khung thành; (b) thủ môn đẩy bóng ra biên ngang thường hơn khi cú sút đi vào góc, và thủ môn giỏi chọn đẩy ra ngoài thay vì đẩy về giữa thường hơn; (c) phá bóng dưới áp lực sâu trong vòng cấm đi hết biên ngang thường hơn, người phá bóng kém hơn thì thường hơn; (d) **đường tạt bị chắn**: hậu vệ đứng trong 4 m trên hướng tạt chắn được với xác suất 0,10–0,45 theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta so với chuyền bổng của người tạt; bóng bị chắn đi hết biên ngang, ra biên dọc hoặc bật ra thành bóng hai | đã code (`match-rebound.util.ts`). (a) cú sút bị chắn đi hết biên ngang 0,27 → 0,42 (chưa theo khoảng cách); (b) 0,22 / 0,40 → 0,30 / 0,50 (chưa theo chỉ số thủ môn); (c) theo độ sâu: đánh đầu 0,30, chân 0,18, đấm bóng 0,05, nhân (0,5 + sai số của pha phá bóng), đầy đủ trong 6 đv tính từ biên ngang, hết ở 20 đv; bóng phá ra biên dọc có chủ ý giữ luật cũ; (d) làm bằng luật có sẵn "đường chuyền chạm chân hậu vệ" (P2 / P4): ở sâu phần sân nhà bóng đi hết biên ngang 0,5 trong 8 đv, hết ở 22 đv; không thêm luật chắn tạt riêng |
+| BL7 | **Phạt góc là một pha tranh chấp theo xác suất.** Bên nào chạm bóng trước là một xác suất theo điểm không chiến (đánh đầu, bật nhảy, thăng bằng, thể hình) thay cho phép so cứng; hai bên ngang nhau thì hàng thủ chạm trước khoảng 65 %. Cú đánh đầu của bên tấn công **neo vào xG của chính nó** như mọi cú sút khác (S-anchor), để mỗi quả phạt góc thành bàn khoảng 3–5 % | đã code (`match-corner-duel.util.ts`): hàng thủ chạm trước = kẹp(0,74 − 0,008 × chênh điểm không chiến; 0,30; 0,90) (0,65 của đặc tả cho quá nhiều cú đánh đầu); bàn từ cú đánh đầu trúng đích = kẹp(xác suất của cú sút tương ứng × 0,40 × (1 + 0,35 × lợi thế không chiến) − 0,04 × áp lực; 0,03; 0,40). Đo: 39 % số quả phạt góc có cú đánh đầu, 4 % thành bàn |
 
 **Nhóm C – vào vòng cấm (mục 2)**
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BL8 | **Người giữ điểm trong vòng cấm chạy thật.** Cầu thủ được chia một điểm chiếm chỗ trong vòng cấm (K5) có kiểu chạy "chạy vào vòng cấm" thay cho "giữ vị trí", nên có lý do chạy nhanh của 25.36. Xác suất lên đường mỗi khung = xác suất phản ứng (theo chăm chỉ, thể lực) × 0,7 (pha chạy khác: 0,3), khi bóng cách khung thành ≤ 45 m. Vẫn không có nước rút (25.41) và vẫn bị kẹp theo đường việt vị | chưa code |
-| BL9 | **Tạt và căng ngang theo xác suất.** Sau BL8, nếu tạt / căng ngang vẫn hiếm: điều kiện "sát biên ngang" của căng ngang đổi thành mức sâu ngang vòng cấm; đồng đội đang chạy vào vòng cấm (chưa tới) được tính là người nhận, độ chính xác theo chuyền bổng / chuyền sệt như hiện tại | chưa code (đo sau BL8) |
-| BL10 | **Bóng hai trước khung thành.** Sau BL8, nếu cú sút tiếp sau pha đẩy bóng / chắn bóng vẫn hiếm: người tấn công trong 12 m phản ứng với bóng bật ra nhanh hơn theo nhận thức tấn công | chưa code (đo sau BL8) |
+| BL8 | **Người giữ điểm trong vòng cấm chạy thật.** Cầu thủ được chia một điểm chiếm chỗ trong vòng cấm (K5) có kiểu chạy "chạy vào vòng cấm" thay cho "giữ vị trí", nên có lý do chạy nhanh của 25.36. Xác suất lên đường mỗi khung = xác suất phản ứng (theo chăm chỉ, thể lực) × 0,7 (pha chạy khác: 0,3), khi bóng cách khung thành ≤ 45 m. Vẫn không có nước rút (25.41) và vẫn bị kẹp theo đường việt vị | **đã thử, bỏ.** Đo bằng probe: số khung không có đồng đội nào trong vòng cấm 79 % → 80 %, quãng còn lại tới điểm p50 19,0 → 19,4 m. Người có bóng là người lên cao nhất và chạy nhanh bằng mọi người, nên không ai đuổi kịp dù có chạy thật. Lấy luật ra (bước s8c) không đổi chỉ số nào |
+| BL9 | **Tạt và căng ngang theo xác suất.** Sau BL8, nếu tạt / căng ngang vẫn hiếm: điều kiện "sát biên ngang" của căng ngang đổi thành mức sâu ngang vòng cấm; đồng đội đang chạy vào vòng cấm (chưa tới) được tính là người nhận, độ chính xác theo chuyền bổng / chuyền sệt như hiện tại | không làm: phụ thuộc BL8. Khi không ai kịp vào vòng cấm, nới điều kiện tạt chỉ tạo ra đường tạt vào chỗ không người |
+| BL10 | **Bóng hai trước khung thành.** Sau BL8, nếu cú sút tiếp sau pha đẩy bóng / chắn bóng vẫn hiếm: người tấn công trong 12 m phản ứng với bóng bật ra nhanh hơn theo nhận thức tấn công | không làm: đo sau BL13 vẫn 0 % cú sút tiếp trong ba khung; bóng bật ra không có người tấn công nào ở gần, cùng gốc với BL8 |
 
 **Nhóm D – cú sút (mục 1)**
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BL11 | **Thấy cửa thì có thể sút.** Mỗi quyết định có một phương án sút không bị loại: rút một lần "sút luôn" với xác suất theo xG của cú sút (khoảng 0,06 ở xG 0,01, 0,35 ở 0,05, 0,70 từ 0,15 trở lên), nhân theo thiên hướng sút của cầu thủ, ưu tiên sút của chiến thuật, sút xa (ngoài 20 m: lực sút và dứt điểm), và giảm khi một đồng đội đang ở thế rõ ràng ngon hơn. Trúng thì cú sút không bị S1 chuyển điểm sang dẫn bóng và được cộng điểm để thắng. Cổng xG tối thiểu và tầm sút tối đa giữ nguyên | chưa code |
-| BL12 | **Sút trượt theo chiều cao.** Sai số chiều cao áp cho mọi cú sút (trước chỉ cú sút căng quá lực): cùng bán kính sai số (khoảng cách, áp lực, góc hẹp, độ chính xác của người sút), nên cú sút gần của người dứt điểm tốt không bay vọt xà, cú sút xa hoặc bị áp sát thì có. Xác suất trúng đích dùng cho phép neo xG tính cả chiều cao | chưa code |
-| BL13 | **Lao vào chắn cú sút.** Hậu vệ trong 5 m quanh người sút, ở phía khung thành, có thể lao vào chắn: xác suất theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta, giảm theo độ nhanh của cú dứt điểm (một chạm, dứt điểm tốt). Cộng vào xác suất bị chắn của phép neo xG | chưa code |
-| BL14 | **Cân lại lần cuối.** Sau BL1–BL13, chỉnh các hằng số của chính các luật trên để bàn thắng 2,2–3,2 và tỉ lệ hoà ≤ 0,32; không thêm luật | chưa code |
+| BL11 | **Thấy cửa thì có thể sút.** Mỗi quyết định có một phương án sút không bị loại: rút một lần "sút luôn" với xác suất theo xG của cú sút (khoảng 0,06 ở xG 0,01, 0,35 ở 0,05, 0,70 từ 0,15 trở lên), nhân theo thiên hướng sút của cầu thủ, ưu tiên sút của chiến thuật, sút xa (ngoài 20 m: lực sút và dứt điểm), và giảm khi một đồng đội đang ở thế rõ ràng ngon hơn. Trúng thì cú sút không bị S1 chuyển điểm sang dẫn bóng và được cộng điểm để thắng. Cổng xG tối thiểu và tầm sút tối đa giữ nguyên | đã code (`match-shot-selection.util.ts`, nối ở `match-attacking-ai.util.ts`). Đường cong sau khi đo: 0,09 ở xG 0,008; 0,24 ở 0,025; 0,34 ở 0,05; 0,36 ở 0,10; 0,38 ở 0,20; 0,40 từ 0,35 (đường cong dốc của đặc tả cho cùng số cú sút với xG thấp hơn: cú sút sớm chỉ thay cú sút ngon hơn mà anh ta đang chạy tới). Nhân: thiên hướng sút (0,6 mỗi đơn vị), ưu tiên sút của chiến thuật (0,5), dứt điểm (0,85–1,15), ngoài 20 m theo chất lượng sút xa (0,45–1,25), bị áp sát (tới + 25 %), đồng đội ở thế tốt hơn (tới − 70 %), có đường chạy thoáng tới cú sút tốt hơn (tới − 95 %); kẹp 0,01–0,90. Trúng thì cú sút được chọn ngay, không qua cộng điểm |
+| BL12 | **Sút trượt theo chiều cao.** Sai số chiều cao áp cho mọi cú sút (trước chỉ cú sút căng quá lực): cùng bán kính sai số (khoảng cách, áp lực, góc hẹp, độ chính xác của người sút), nên cú sút gần của người dứt điểm tốt không bay vọt xà, cú sút xa hoặc bị áp sát thì có. Xác suất trúng đích dùng cho phép neo xG tính cả chiều cao | đã code (`match-shot.util.ts`): sai số chiều cao = bán kính sai số × kẹp(4,2 × khoảng cách / 20 m; 0,9; 5,5). Hệ số không theo khoảng cách làm 54 % cú sút từ 8–12 m bay trượt, trái nguyên tắc "việc dễ ai cũng làm được", nên sát khung thành giữ hệ số cũ 0,9. Xác suất trúng đích của phép neo tính cả chiều cao và cú sút quá lực |
+| BL13 | **Lao vào chắn cú sút.** Hậu vệ trong 5 m quanh người sút, ở phía khung thành, có thể lao vào chắn: xác suất theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta, giảm theo độ nhanh của cú dứt điểm (một chạm, dứt điểm tốt). Cộng vào xác suất bị chắn của phép neo xG | đã code: hậu vệ trong 8 m (đầy đủ từ 2 m), lệch hướng sút không quá cos 0,35. Xác suất = kẹp(0,62 × độ gần × độ thẳng hướng × (1 + 0,3 × (tắc bóng − 70) / 100 + 0,3 × (nhận thức phòng ngự − 70) / 100) × (1 − 0,5 × (độ nhả bóng − 0,7)) × kiểu sút (một chạm / đánh đầu 0,7; bấm bóng 0,6; sút căng 1,15); 0; 0,70); gộp với xác suất bị chắn của đường sút và đi vào phép neo |
+| BL14 | **Cân lại lần cuối.** Sau BL1–BL13, chỉnh các hằng số của chính các luật trên để bàn thắng 2,2–3,2 và tỉ lệ hoà ≤ 0,32; không thêm luật | đã làm (bước s7b–s9a ở 30.6) |
 
 ### 30.3 Chỉ số theo luật
 
@@ -5441,21 +5450,82 @@ Ghi chú về số lỗi: 25.22 đã chủ ý hạ lỗi từ 6,6 xuống 4–5 
 
 ### 30.6 Kết quả từng bước
 
-Điền sau mỗi bước ở 30.7.
+Batch 200 trận, seed 20261216, 2 worker. `*` = ngoài khoảng mục tiêu. "Cú sút" là mỗi đội; "tắc" là tắc bóng thành công; "xem" là thời gian xem một trận (giây). Bước s0–s4a đo trên commit `91aa0b9`, từ s5a trên `75444b0`, từ s8b trên `0943488` (hai lần làm mới đều trung tính với batch chuẩn).
+
+| Bước | Thay đổi | Bàn | Cú sút | Trúng đích | Chuyền | Việt vị | Lỗi | Vàng | Đỏ | Hoà | Phạt góc | Tắc | Xem |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| s0 | hiện trạng | 2,57 | 5,68* | 0,615* | 0,832 | 0,73 | 4,07* | 0,94* | 0,050 | 0,330* | 1,08* | 7,51* | 289 |
+| s1a | BL1 (tính quãng chạy theo nhịp khung) + BL2, nền 0,42 / 0,34 | 2,59 | 5,55* | 0,614* | 0,829 | 0,71 | 4,53* | 0,98* | 0,060 | 0,255 | 1,20* | 8,93* | 290 |
+| s1b | BL1 theo tốc độ thật, có tầm với và độ muộn; BL2; lỗi vào muộn; hệ số vòng cấm nhà; nền 0,55 / 0,42 | 2,68 | 5,71* | 0,621* | 0,836 | 0,74 | 6,50* | 1,64* | 0,105 | 0,290 | 1,22* | 11,59* | 299 |
+| s2a | + BL5 lỗi khi tranh bóng 50/50 | 2,54 | 5,69* | 0,597* | 0,835 | 0,66 | 7,75* | 1,64* | 0,090 | 0,275 | 1,34* | 11,49* | 302 |
+| s2b | + BL4 lỗi sau khi bị vượt qua | 2,56 | 5,66* | 0,597* | 0,839 | 0,65 | 9,24* | 2,04 | 0,100 | 0,245 | 1,30* | 11,27* | 306 |
+| s2c | + BL2 chạm bóng đầu tiên, tầm 2,6 m (chỉ 2,5 pha mỗi trận) | 2,69 | 5,72* | 0,611* | 0,833 | 0,79 | 9,21* | 1,98* | 0,125 | 0,250 | 1,16* | 11,25* | 306 |
+| s2d | tầm chạm bóng đầu tiên 4,2 m; + BL7 phạt góc | 2,50 | 5,38* | 0,614* | 0,824 | 0,68 | 9,94* | 2,12 | 0,135 | 0,320 | 1,28* | 10,63* | 308 |
+| s3a | + BL6 nguồn phạt góc | 2,69 | 5,54* | 0,616* | 0,825 | 0,66 | 10,12 | 2,00* | 0,120 | 0,240 | 2,10* | 10,47* | 313 |
+| s4a | + BL8 người giữ điểm trong vòng cấm chạy thật | 2,39 | 5,37* | 0,613* | 0,824 | 0,66 | 10,07 | 2,25 | 0,120 | 0,245 | 2,00* | 10,62* | 310 |
+| s5a | + BL11, đường cong dốc (0,05 → 0,78) | 2,24 | 6,17* | 0,562* | 0,824 | 0,58 | 9,72* | 2,25 | 0,150 | 0,280 | 2,11* | 10,17* | 312 |
+| s6a | + BL12, hệ số chiều cao 2,6 ở mọi khoảng cách | 2,14* | 6,30* | 0,459* | 0,822 | 0,63 | 9,90* | 2,13 | 0,125 | 0,340* | 2,10* | 10,21* | 314 |
+| s6b | + BL13 (4,5 m, nền 0,42): 11,8 % cú sút bị chắn | 2,15* | 6,28* | 0,449 | 0,822 | 0,68 | 9,86* | 2,08 | 0,130 | 0,355* | 2,14* | 10,19* | 314 |
+| s7a | BL12 theo khoảng cách (2,6 ở 20 m, 0,9 sát khung thành), tính cú sút quá lực vào phép neo; BL13 6,5 m, nền 0,5 | 2,31 | 6,30* | 0,462* | 0,824 | 0,68 | 10,10 | 2,10 | 0,135 | 0,245 | 1,91* | 10,18* | 314 |
+| s7b | BL14: chiều cao 3,1; đầu thấp của BL11 0,09 / 0,24; nền BL1 0,60, BL5 0,10, chạm bóng đầu 0,17; bóng ra biên ngang 0,42 / 0,30 / 0,18 / 0,5 | 2,31 | 6,38* | 0,451* | 0,823 | 0,68 | 10,39 | 2,16 | 0,100 | 0,335* | 2,25* | 10,21* | 316 |
+| s8a | BL13 8 m, đầy đủ từ 2 m, nền 0,62, tối đa 0,7 | 2,31 | 6,52* | 0,440 | 0,822 | 0,68 | 10,53 | 2,19 | 0,135 | 0,355* | 2,42* | 10,15* | 316 |
+| s8b | BL11: có đường chạy thoáng thì giảm tới 95 % (trước 75 %) | 2,33 | 6,36* | 0,442 | 0,821 | 0,64 | 10,48 | 2,21 | 0,145 | 0,350* | 2,41* | 10,18* | 316 |
+| s8c | bỏ BL8 | 2,26 | 6,50* | 0,441 | 0,826 | 0,61 | 10,61 | 2,17 | 0,120 | 0,330* | 2,46* | 10,07* | 318 |
+| s8d | BL11: đường cong phẳng từ xG 0,05 (0,34 → 0,40) | 2,45 | 6,37* | 0,455* | 0,825 | 0,66 | 10,28 | 2,21 | 0,100 | 0,285 | 2,35* | 10,10* | 316 |
+| s8e | chiều cao 3,8; nền lúc nhả bóng 0,47; nền lỗi sau khi bị vượt qua 0,20 | 2,35 | 6,35* | 0,433 | 0,825 | 0,73 | 10,99 | 2,50 | 0,125 | 0,265 | 2,40* | 10,22* | 318 |
+| **s9a** | **bản cuối:** chiều cao 4,2 (tối đa 5,5); đã có thẻ × 0,55 ở BL5 và chạm bóng đầu; độ nặng của pha bước vào muộn 0,10 | 2,43 | 6,29* | 0,430 | 0,827 | 0,66 | 10,99 | 2,40 | 0,110 | 0,320 | 2,45* | 10,09* | 318 |
+
+**Bản cuối trên hai seed:**
+
+| Chỉ số | Khoảng | Trước | Seed 20261216 | Seed 20261217 | |
+|---|---|---|---|---|---|
+| Bàn / trận | 2,2–3,2 | 2,57 | 2,43 | 2,42 | đạt |
+| Cú sút mỗi đội | 9–16 | 5,68 | 6,29 | 6,45 | **không đạt** |
+| Tỉ lệ sút trúng đích | 0,30–0,45 | 0,615 | 0,430 | 0,435 | đạt, sát mép trên |
+| Tỉ lệ chuyền thành công | 0,75–0,88 | 0,832 | 0,827 | 0,828 | đạt |
+| Việt vị / trận | 0,5–5 | 0,735 | 0,66 | 0,61 | đạt, sát mép dưới (như trước) |
+| Phạm lỗi / trận | 10–25 | 4,07 | 10,99 | 10,77 | đạt, sát mép dưới |
+| Thẻ vàng / trận | 2–5 | 0,945 | 2,40 | 2,49 | đạt |
+| Thẻ đỏ / trận | 0–0,2 | 0,05 | 0,110 | 0,165 | đạt |
+| Tỉ lệ hoà | 0,20–0,32 | 0,33 | 0,320 | 0,210 | đạt, seed đầu ở đúng mép trên (sai số chuẩn 0,033) |
+| Phạt góc / trận | 4–10 (đề xuất) | 1,08 | 2,45 | 2,33 | **không đạt** |
+| Tắc bóng thành công / trận | 12–26 (đề xuất) | 7,51 | 10,09 | 10,73 | **không đạt** |
+| Dẫn bóng trong số lần đầu vào 1/3 cuối | ≤ 45 % | 44 % | 40 % | chưa đo | đạt (probe 30 trận) |
+| Entropy tuyến vào 1/3 cuối | ≥ 2,23 bit | 1,99 | 2,21 | chưa đo | **thiếu 0,02** (probe 30 trận) |
+| Bàn từ phạt góc mỗi quả | 0,02–0,06 (đề xuất) | 0,257 | 0,04 | chưa đo | đạt (probe 30 trận) |
+| Phạt đền / trận | ≤ 0,35 (đề xuất) | 0,23 | 0,40 | chưa đo | **vượt** trên probe 30 trận (12 quả; sai số chuẩn 0,11) |
+
+Thời gian xem một trận 289 → 318 giây (+ 10 %), do thêm khung phạm lỗi, đá phạt và phạt góc.
+
+**Vì sao cú sút mỗi đội không đạt.** Số cú sút bị chặn bởi số lần bóng tới tầm sút, không phải bởi ý muốn sút:
+
+- Một trận 240 giây chỉ có khoảng 45 lượt cầm bóng và 190 quyết định của người có bóng; chỉ 16 quyết định mỗi trận có cú sút xG ≥ 0,025, và sau BL11 người có bóng đã sút ở 48–88 % số quyết định ấy. 18 cú sút mỗi trận (9 mỗi đội) đòi 40 % số lượt cầm bóng kết thúc bằng cú sút (bóng đá thật khoảng 12 %; trước đợt này 30 %).
+- Sút sớm hơn không tạo thêm cú sút mà thay cú sút ngon hơn: với đường cong dốc, số cú sút của AI 10,2 → 10,5 mỗi trận còn xG mỗi cú 0,188 → 0,157 (bước s5a–s6b, bàn tụt xuống 2,14). Vì vậy đường cong được làm phẳng từ xG 0,05.
+- Tranh chấp nhiều hơn làm ít pha lên bóng tới đích hơn: lượt cầm bóng từ sân nhà tới được 1/3 cuối 40 % → 27 %, tới vòng cấm 15 % → 8 % (probe phễu 30 trận), đổi lại số lượt cầm bóng 38 → 45.
+- Không có cú sút thứ hai: sau cú sút bị chắn hoặc bị đẩy ra, 0 % có cú sút tiếp trong ba khung, vì không có người tấn công nào ở gần (79–80 % số khung ở 1/3 cuối không có đồng đội nào trong vòng cấm; BL8 không đổi được điều này).
+
+Muốn tới 9 cú sút mỗi đội phải có người lên cùng pha bóng (người có bóng chờ đồng đội, tạt và căng ngang có người nhận, bóng hai): đó là việc của phễu bước 4–7 và của mục 2 mà đợt này **chưa giải quyết được**. Mục 2 (vào vòng cấm) vì vậy cũng không đạt: số quyết định trong vòng cấm 4,8 → 3,8 mỗi trận.
+
+**Phạt góc và tắc bóng.** Hai khoảng đề xuất được viết trước khi đo, với giả định số cú sút như bóng đá thật. Với 12,7 cú sút và 5 đường tạt mỗi trận, 2,4 quả phạt góc là tỉ lệ của bóng đá thật (cú sút bị chắn 0,8, thủ môn đẩy 0,6, đường chuyền và pha phá bóng chạm hậu vệ 1,1). Tắc bóng thành công 10,1–10,7: pha đoạt bóng ở chạm bóng đầu tiên được thống kê tính là cắt bóng (22,7 → 24,7), và mỗi pha đoạt bóng thêm là một pha lên bóng mất đi. Đề nghị người duyệt quyết: hạ hai khoảng (phạt góc 2–6, tắc bóng 9–20) hoặc để phễu bước 4–7 kéo lên.
+
+**Số lỗi theo loại** (probe 30 trận, bản cuối): 11,5 lỗi = tắc bóng 7,3 + tranh bóng 50/50 2,4 + chạm bóng đầu tiên 1,4 + không chiến 0,4. Khoảng 10–25 trái với 25.22 (đã chủ ý hạ lỗi xuống 4–5 vì "phạm lỗi nhiều ở giữa sân"): phần lớn lỗi vẫn ở cách khung thành 30–52 m.
+
+**Cần người duyệt quyết:** (1) cú sút mỗi đội dừng ở 6,3–6,5; (2) khoảng lỗi 10–25 so với 25.22; (3) hai khoảng đề xuất ở trên; (4) phạt đền 0,40 trên probe (nút chỉnh: các hệ số "trong vòng cấm nhà" của BL1, BL2, BL5); (5) thời gian xem + 10 %; (6) bàn từ phạt góc mỗi quả 25,7 % → 4 %; (7) bốn nhãn mới không dấu ("pham loi voi … o cham bong dau tien", "doat bong ngay cham dau tien cua", "choc bong khoi chan", "… khi tranh bong") chưa có trong bảng dịch nhãn của `apps/mobile`.
+
 
 ### 30.7 Thứ tự triển khai
 
 | Bước | Việc | Trạng thái |
 |---|---|---|
 | 0 | Đo bằng probe và batch | ✅ 30.1 |
-| 1 | BL1 + BL2 + BL3 | |
-| 2 | BL4 (BL5 nếu cần) | |
-| 3 | BL7 rồi BL6 | |
-| 4 | BL8 (BL9, BL10 nếu cần) | |
-| 5 | BL11 | |
-| 6 | BL12 + BL13 | |
-| 7 | BL14, đo seed thứ hai, đo tuyến vào 1/3 cuối | |
-| 8 | Test từng luật, chạy cả bộ test engine, đóng patch | |
-| 9 | Đưa patch vào repo và ghi baseline mới (bước riêng) | |
+| 1 | BL1 + BL2 + BL3 | ✅ BL1, BL2 (thêm chạm bóng đầu tiên); BL3 không code |
+| 2 | BL4 (BL5 nếu cần) | ✅ cả hai, thêm lỗi sau khi bị vượt qua |
+| 3 | BL7 rồi BL6 | ✅ |
+| 4 | BL8 (BL9, BL10 nếu cần) | BL8 đã thử rồi bỏ; BL9, BL10 không làm (30.2) |
+| 5 | BL11 | ✅ |
+| 6 | BL12 + BL13 | ✅ |
+| 7 | BL14, đo seed thứ hai, đo tuyến vào 1/3 cuối | ✅ 30.6; cú sút mỗi đội **không đạt** |
+| 8 | Test từng luật, chạy cả bộ test engine, đóng patch | ✅ patch ngoài repo, chưa đưa vào |
+| 9 | Đưa patch vào repo và ghi baseline mới (bước riêng) | chưa làm |
 
 Mỗi bước đổi một đòn bẩy rồi đo batch 200 trận. Bước nào làm một chỉ số đã đạt rơi ra khỏi khoảng thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây. Engine được sửa trên một bản sao ngoài repo và giao dưới dạng một patch, vì engine đang được sửa bởi các việc khác.

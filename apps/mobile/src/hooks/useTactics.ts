@@ -9,6 +9,11 @@ import {
   normalizePlayStyle,
   normalizeTacticLevel,
 } from '../lib/tactics';
+import {
+  normalizeTeamInstructions,
+  type TeamInstructionsPatch,
+  type TeamPlayerInstructions,
+} from '../lib/playerInstructions';
 
 function normalizeRatio(value: unknown, fallback = 0): number {
   const num = Number(value ?? fallback);
@@ -73,6 +78,7 @@ export function normalizeTacticsResponse(data: RawTacticsResponse): Tactics {
     playStyle: normalizeCoachPlayStyle(data.playStyle),
     mode: String(data.mode ?? DEFAULT_TACTICS.mode),
     lineup: normalizeLineup(data.lineup),
+    instructions: normalizeTeamInstructions(data.instructions),
     gameplay: {
       passSpeedScale: Number(
         data.gameplay?.passSpeedScale ?? DEFAULT_TACTICS.gameplay.passSpeedScale,
@@ -110,13 +116,22 @@ export function useSaveTactics() {
   const { token } = useAuth();
   const qc = useQueryClient();
 
-  return useMutation<Tactics, Error, { teamId: string } & Omit<Tactics, never>>({
+  return useMutation<
+    Tactics,
+    Error,
+    { teamId: string; instructionsPatch?: TeamInstructionsPatch } & Omit<Tactics, 'instructions'>
+  >({
     mutationFn: async (body) => {
       const payload = await apiClient('/api/v1/tactics', {
         method: 'POST',
         token,
         body: {
           teamId: body.teamId,
+          // logic.md 7.8 IA: only the players whose instructions changed; a save
+          // without the field leaves the stored ones as they are.
+          ...(body.instructionsPatch && Object.keys(body.instructionsPatch).length
+            ? { instructions: body.instructionsPatch }
+            : {}),
           formation: body.formation,
           mentality: body.mentality,
           defensiveWidth: Number(body.defensiveWidth),
@@ -147,6 +162,40 @@ export function useSaveTactics() {
     },
     onSuccess: (updated, variables) => {
       qc.setQueryData(['tactics', variables.teamId], updated);
+      void qc.invalidateQueries({ queryKey: ['tactics', variables.teamId] });
+    },
+  });
+}
+
+/**
+ * logic.md 7.8 IA: saves player instructions alone, away from the lineup
+ * screen. The server reads a save without a lineup as "lineup unchanged" and
+ * keeps the other tactics, but a save without `formation` puts the formation
+ * back to 4-3-3, so the stored formation goes with it. A refusal (PI10) comes
+ * back as the error, in the server's words.
+ */
+export function useSaveInstructions() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+
+  return useMutation<
+    TeamPlayerInstructions,
+    Error,
+    { teamId: string; formation: string; instructions: TeamInstructionsPatch }
+  >({
+    mutationFn: async (body) => {
+      const payload = await apiClient('/api/v1/tactics', {
+        method: 'POST',
+        token,
+        body: { teamId: body.teamId, formation: body.formation, instructions: body.instructions },
+      });
+      return normalizeTeamInstructions(payload?.instructions);
+    },
+    onSuccess: (instructions, variables) => {
+      // Only the instructions of the answer are kept: it echoes the fields the save did not send.
+      qc.setQueryData<Tactics | null>(['tactics', variables.teamId], (current) =>
+        current ? { ...current, instructions } : current,
+      );
       void qc.invalidateQueries({ queryKey: ['tactics', variables.teamId] });
     },
   });

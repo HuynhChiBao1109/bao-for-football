@@ -3,15 +3,22 @@
  * screen as a layer over everything (never a native Modal, so the guided tour
  * can point at it). Same rules and texts as the web client's result panel.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getStageModeCopy } from '@/hooks/useGameModes';
 import { formatMoney, useT } from '@/i18n';
+import {
+  FULL_APPEARANCE_MINUTES,
+  getSubstituteMinutes,
+  listSubstitutions,
+  type SubstitutionLine,
+} from '@/lib/substitutions';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { CampaignCompletion, GameMode, MatchSnapshot, PlayerProgressAward } from '@/types';
-import { Button, Notice, Slab, Txt } from '@/ui';
+import { Button, Icon, Notice, Slab, Txt } from '@/ui';
+import { formatEventMinute } from './matchEvents';
 import { StageResultExtras } from './StageResultExtras';
 
 export function MatchResultOverlay({
@@ -52,6 +59,10 @@ export function MatchResultOverlay({
   const rewardGranted = campaignCompletion?.rewardGranted ?? reward;
   // logic.md 1.7 / 1.8: the tour and the story use their own words.
   const modeCopy = getStageModeCopy(campaignCompletion?.mode ?? mode);
+
+  // logic.md 7.9 GT9: the final frame knows every substitution of the match (TH8).
+  const substitutions = useMemo(() => listSubstitutions(snapshot), [snapshot]);
+  const substituteMinutes = useMemo(() => getSubstituteMinutes(snapshot), [snapshot]);
 
   // The tour reads this to pick its "lost" wording.
   useTutMark('match-result-retry', !won);
@@ -165,7 +176,13 @@ export function MatchResultOverlay({
             </View>
           ) : null}
 
-          <PlayerProgressList awards={playerProgress} />
+          <SubstitutionList lines={substitutions} homeTeamName={homeTeamName} awayTeamName={awayTeamName} />
+
+          <PlayerProgressList
+            awards={playerProgress}
+            minutes={substituteMinutes}
+            substitutes={substitutions.length}
+          />
 
           {retryError ? <Notice tone="error">{retryError}</Notice> : null}
         </ScrollView>
@@ -206,8 +223,77 @@ export function MatchResultOverlay({
   );
 }
 
-/** logic.md 5.8: EXP each player got, level-ups first. */
-function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
+/** logic.md 7.9 GT9: every substitution of the match with its minute, both teams, in the order they were made. */
+function SubstitutionList({
+  lines,
+  homeTeamName,
+  awayTeamName,
+}: {
+  lines: SubstitutionLine[];
+  homeTeamName: string;
+  awayTeamName: string;
+}) {
+  const t = useT();
+  if (!lines.length) return null;
+
+  return (
+    <View>
+      <View style={styles.progressHead}>
+        <Txt variant="title" style={styles.fill}>
+          {t('substitutions.resultTitle')}
+        </Txt>
+      </View>
+      {lines.map((line) => (
+        <View
+          key={line.key}
+          accessible
+          accessibilityLabel={t('substitutions.resultRowA11y', {
+            minute: Math.floor(line.minute),
+            team: line.side === 'home' ? homeTeamName : awayTeamName,
+            on: line.onName,
+            off: line.offName,
+          })}
+          style={styles.progressRow}
+        >
+          <Txt variant="figureSm" tone="ash" style={styles.subMinute}>
+            {formatEventMinute(line.minute)}
+          </Txt>
+          <View style={[styles.marker, line.side === 'home' ? styles.markerHome : styles.markerAway]} />
+          <View style={styles.fill}>
+            <View style={styles.subName}>
+              <Icon name="arrow-up-bold" size={14} tone="ok" />
+              <Txt variant="body" numberOfLines={1} style={styles.shrink}>
+                {line.onName}
+              </Txt>
+            </View>
+            <View style={styles.subName}>
+              <Icon name="arrow-down-bold" size={14} tone="danger" />
+              <Txt variant="small" tone="ash" numberOfLines={1} style={styles.shrink}>
+                {line.offName}
+              </Txt>
+            </View>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * logic.md 5.8: EXP each player got, level-ups first. `minutes` (logic.md 7.9
+ * NR5): minutes on the pitch of those who came on or went off; under 45 the
+ * row says its EXP was counted by the minute. `substitutes`: how many came on,
+ * so the list has room for them beside the eleven.
+ */
+function PlayerProgressList({
+  awards,
+  minutes,
+  substitutes,
+}: {
+  awards: PlayerProgressAward[];
+  minutes: Map<string, number>;
+  substitutes: number;
+}) {
   const t = useT();
   if (!awards.length) return null;
   const rows = [...awards]
@@ -217,7 +303,7 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
         right.levelAfter - right.levelBefore - (left.levelAfter - left.levelBefore) ||
         right.expGained - left.expGained,
     )
-    .slice(0, 11);
+    .slice(0, 11 + substitutes);
   const levelUps = awards.filter((award) => award.levelAfter > award.levelBefore).length;
   if (!rows.length) return null;
 
@@ -236,6 +322,7 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
       {rows.map((award) => {
         const levelled = award.levelAfter > award.levelBefore;
         const gained = Object.values(award.statGains ?? {}).reduce((sum, value) => sum + Number(value), 0);
+        const played = minutes.get(String(award.userPlayerId));
         return (
           <View key={award.userPlayerId} style={styles.progressRow}>
             <View style={styles.fill}>
@@ -253,6 +340,11 @@ function PlayerProgressList({ awards }: { awards: PlayerProgressAward[] }) {
                     </Txt>
                   ) : null}
                 </View>
+              ) : null}
+              {played !== undefined && played < FULL_APPEARANCE_MINUTES ? (
+                <Txt variant="small" tone="ash">
+                  {t('substitutions.expByMinutes', { count: Math.floor(played) })}
+                </Txt>
               ) : null}
             </View>
             <Txt variant="figureSm" tone={levelled ? 'ink' : 'ash'}>
@@ -306,6 +398,8 @@ const styles = StyleSheet.create({
     borderTopColor: color.line,
   },
   progressFacts: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  subMinute: { width: 30 },
+  subName: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
 
   actions: {
     paddingHorizontal: space.xl,

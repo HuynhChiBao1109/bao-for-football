@@ -7,6 +7,8 @@ import { applyKeeperStyleCloseSave, getKeeperStyleChipExposure } from "./match-p
 import { EMatchEvent } from "./enums";
 import { getShotRangeMeters } from "./match-shot-range.util";
 import { getDefenderCoverage, getOpenGoalFactor } from "./match-keeper-angle.util";
+import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
+import { getCloseDownBlockChance } from "./match-shot-selection.util";
 import { getTowardWeakSide, resolveShotFoot } from "./match-foot.util";
 import {
   CRESCENT_SHOT_BALANCE,
@@ -416,14 +418,60 @@ export function resolveDebugShotAction(
   // are not counted twice (xG already accounts for them).
   // logic.md 25.17 D9–D12: defenders cover part of the goal, height included;
   // the shot is aimed at the rest. KS2: a skill shot goes through bodies.
+  const skillBlockShare = hasThunderShot
+    ? SHOT_SKILL_BALANCE.thunderBlockShare
+    : hasKaiserShot
+      ? SHOT_SKILL_BALANCE.kaiserBlockShare
+      : 1;
+  const coverageBlockChance = clamp(
+    defenderCoverage * SHOT_CONVERSION_BALANCE.blockPerCoverage * skillBlockShare,
+    0,
+    SHOT_CONVERSION_BALANCE.maxBlockChance,
+  );
+  // logic.md 30 BL13: a defender close in front of the shooter may throw
+  // himself at the shot: a chance from where he stands and both players'
+  // attributes. Part of the block chance, so the anchor below still gives xG.
+  const shotAim = targetSelection.metadata.finalTargetAfterError;
+  const closeDown =
+    input.defending
+      .filter((player) => normalizeRole(player.role) !== "GK")
+      .map((player) => {
+        const position = getPlayerPosition(input.previousPositionState, player);
+        const toDefender = {
+          x: (position.x - input.ball.x) * 0.68,
+          y: (position.y - input.ball.y) * 1.05,
+        };
+        const toAim = { x: (shotAim.x - input.ball.x) * 0.68, y: (shotAim.y - input.ball.y) * 1.05 };
+        const defenderMeters = Math.hypot(toDefender.x, toDefender.y);
+        const aimMeters = Math.hypot(toAim.x, toAim.y);
+        return {
+          player,
+          chance:
+            getCloseDownBlockChance({
+              distanceMeters: defenderMeters,
+              lineCosine:
+                defenderMeters > 0.05 && aimMeters > 0.05
+                  ? (toDefender.x * toAim.x + toDefender.y * toAim.y) / (defenderMeters * aimMeters)
+                  : 1,
+              defender: {
+                tackle: player.raw.stats.tackle,
+                defenseAwareness: resolveDefenseAwareness(player.raw.stats),
+              },
+              shooter: {
+                finish: input.shooter.raw.stats.finish,
+                dribbling: input.shooter.raw.stats.dribbling,
+                balance: input.shooter.raw.stats.balance,
+              },
+              shotType,
+            }) * skillBlockShare,
+        };
+      })
+      .sort(
+        (left, right) =>
+          right.chance - left.chance || left.player.userPlayerId - right.player.userPlayerId,
+      )[0] ?? null;
   const blockChance = clamp(
-    defenderCoverage *
-      SHOT_CONVERSION_BALANCE.blockPerCoverage *
-      (hasThunderShot
-        ? SHOT_SKILL_BALANCE.thunderBlockShare
-        : hasKaiserShot
-          ? SHOT_SKILL_BALANCE.kaiserBlockShare
-          : 1),
+    coverageBlockChance + (1 - coverageBlockChance) * (closeDown?.chance ?? 0),
     0,
     SHOT_CONVERSION_BALANCE.maxBlockChance,
   );
@@ -452,12 +500,16 @@ export function resolveDebugShotAction(
     // as an attempt and the deflection becomes a loose ball (plan.md 1.3).
     addSkillCharge(input.shooter, EPlayerSkill.SHOOT_THUNDER, Math.round(12 * shootSkillChargeMultiplier));
     addSkillCharge(input.shooter, EPlayerSkill.KAISER_SHOT, Math.round(10 * shootSkillChargeMultiplier));
-    const blocker = findShotBlocker({
-      defending: input.defending,
-      previousPositionState: input.previousPositionState,
-      from: input.ball,
-      to: targetSelection.metadata.finalTargetAfterError,
-    });
+    // BL13: the roll above the lane's own block chance is the man closing down.
+    const blocker =
+      closeDown && closeDown.chance > 0 && blockRoll >= coverageBlockChance
+        ? closeDown.player
+        : findShotBlocker({
+            defending: input.defending,
+            previousPositionState: input.previousPositionState,
+            from: input.ball,
+            to: targetSelection.metadata.finalTargetAfterError,
+          });
     const aim = targetSelection.metadata.finalTargetAfterError;
     const contact = blocker
       ? closestPointOnSegment(

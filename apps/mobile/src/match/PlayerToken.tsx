@@ -140,7 +140,7 @@ const CatchPulse = memo(function CatchPulse({ size }: { size: number }) {
 });
 
 /** What a shirt on the pitch is drawn with: plain values, so the body is only drawn again when one changes. */
-type TokenShirt = {
+export type TokenShirt = {
   pattern: KitPattern;
   /** The shirt's colour. */
   fill: string;
@@ -157,7 +157,7 @@ type TokenShirt = {
  * the home side is cyan with ink figures, the away side ink with white figures,
  * and a keeper wears white ringed in his team's colour.
  */
-function plainShirt(away: boolean, keeper: boolean): TokenShirt {
+export function plainShirt(away: boolean, keeper: boolean): TokenShirt {
   const team = away ? color.ink : color.cyan;
   if (keeper) {
     return { pattern: 'solid', fill: color.white, trim: team, figure: away ? color.ink : color.cyanInk, outline: team };
@@ -172,7 +172,7 @@ function plainShirt(away: boolean, keeper: boolean): TokenShirt {
  * stands out from the shirt, so a green shirt does not sink into the grass. A
  * keeper wears his own shirt, ringed in the colour of his team's shirt.
  */
-function kitShirt(kit: MatchSideKit, keeper: boolean): TokenShirt {
+export function kitShirt(kit: MatchSideKit, keeper: boolean): TokenShirt {
   const worn: KitDesign = keeper ? kit.goalkeeper : kit.shirt;
   return {
     pattern: worn.pattern,
@@ -188,7 +188,7 @@ function kitShirt(kit: MatchSideKit, keeper: boolean): TokenShirt {
  * pattern colour, then a plain patch in the middle so the number is read
  * against the shirt's own colour.
  */
-const ShirtPattern = memo(function ShirtPattern({
+export const ShirtPattern = memo(function ShirtPattern({
   pattern,
   fill,
   trim,

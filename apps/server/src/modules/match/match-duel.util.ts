@@ -78,6 +78,10 @@ export function resolveDebugDefensiveAction(input: {
   optionalChallenge?: boolean;
   /** TF1: the defending team, to count who is still between ball and goal. */
   defending?: InternalLineupPlayer[];
+  /** logic.md 30 BL1: he steps into the carry path (see TackleEvaluationInput.stepIn). */
+  stepIn?: { reachMeters: number; lateness: number };
+  /** logic.md 30 BL2: the challenge is on a passer releasing the ball. */
+  onRelease?: boolean;
 }): {
   event: EMatchEvent;
   label: string;
@@ -157,6 +161,8 @@ export function resolveDebugDefensiveAction(input: {
       positionState: input.previousPositionState,
     }),
     roleCommitShare: getTackleCommitShare(input.defender.role),
+    stepIn: input.stepIn,
+    onRelease: input.onRelease,
   });
 
   if (evaluation.action === "approach") {
@@ -253,12 +259,17 @@ export function getTacklePlayerTargets(input: {
   };
   /** logic.md 25.35 DR5: where a beaten take-on carries him (behind the defender). */
   takeOnTarget?: TrajectoryPoint;
+  /** logic.md 30 BL1: the duel is met here, further along the carry; both run to it. */
+  meetingPoint?: TrajectoryPoint;
 }) {
   const targets = new Map<number, SetPiecePlayerTarget>();
   const defenderPosition = getPlayerPosition(input.positionState, input.defender);
-  const actorPosition = getPlayerPosition(input.positionState, input.actor);
+  const actorPosition = input.meetingPoint ?? getPlayerPosition(input.positionState, input.actor);
   const contactPoint = input.resolution.outcome === "beaten" ? actorPosition : input.ball;
-  const defenderTravel = input.resolution.style === "sliding" ? 5.4 : 2.8;
+  const defenderTravel = Math.max(
+    input.resolution.style === "sliding" ? 5.4 : 2.8,
+    input.meetingPoint ? distance(defenderPosition, input.meetingPoint) : 0,
+  );
   const separationX = actorPosition.x - defenderPosition.x;
   const separationY = actorPosition.y - defenderPosition.y;
   const separationLength = Math.hypot(separationX, separationY);

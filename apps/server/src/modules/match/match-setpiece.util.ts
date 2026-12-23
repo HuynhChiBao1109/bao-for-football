@@ -14,6 +14,7 @@ import {
   resolveWoodwork,
 } from "./match-rebound.util";
 import { chooseGoalKick, chooseThrowIn, shouldPlayShortCorner } from "./match-restart.util";
+import { getCornerDefenceFirstChance, getCornerHeaderGoalChance } from "./match-corner-duel.util";
 import type {
   Side,
   PassStyle,
@@ -1235,7 +1236,11 @@ export function resolveCornerDeliveryResult(input: {
     };
   }
 
-  if (nearestDefender && defenderScore + duelRoll * 18 > attackerScore + 8) {
+  // logic.md 30 BL7: who heads it first is a chance from the two duel scores.
+  if (
+    nearestDefender &&
+    duelRoll < getCornerDefenceFirstChance({ attackerScore, defenderScore })
+  ) {
     // A3 / A4: headed away, behind or into touch; the second ball is open.
     const clearance = resolveClearanceTarget({
       from: deliveryPoint,
@@ -1308,15 +1313,15 @@ export function resolveCornerDeliveryResult(input: {
     keeper.raw.stats.gkReflex * 0.34 +
     keeper.raw.stats.gkDiving * 0.22;
   const aerialEdge = clamp((attackerScore - defenderScore) / 90, -0.08, 0.16);
-  const goalChance = clamp(
-    targetSelection.metadata.expectedGoalValue +
-      aerialEdge +
-      clamp((attackerQuality - keeperQuality + 12) / 180, -0.04, 0.14) +
-      (distanceToGoal <= 13 ? 0.08 : 0.02) -
-      pressure.score * 0.07,
-    targetSelection.metadata.isOnTarget ? 0.03 : 0,
-    distanceToGoal <= 10 ? 0.5 : 0.36,
-  );
+  // logic.md 30 BL7: a header on target is worth a share of the same shot.
+  const goalChance = targetSelection.metadata.isOnTarget
+    ? getCornerHeaderGoalChance({
+        onTargetShotChance: targetSelection.metadata.expectedGoalValue,
+        aerialEdge,
+        qualityEdge: clamp((attackerQuality - keeperQuality + 12) / 180, -0.04, 0.14),
+        pressure: pressure.score,
+      })
+    : 0;
   const goalRoll =
     ((input.nextTick * 37 + attacker.userPlayerId * 23 + keeper.userPlayerId * 11) % 100) / 100;
   const isGoal = targetSelection.metadata.isOnTarget && goalRoll < goalChance;

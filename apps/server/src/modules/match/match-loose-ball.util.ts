@@ -14,12 +14,21 @@ import {
   TrajectoryPoint,
 } from "./match-skills.util";
 import {
+  BALL_RACE_BALANCE,
   getDepthFromOwnGoal,
   isInGoalZone,
+  type RaceArrival,
   type RaceOutcome,
   rankArrivals,
   resolveBallRace,
 } from "./match-ball-race.util";
+import {
+  CHALLENGE_BALANCE,
+  findReceptionChallenger,
+  getLooseBallFoulChance,
+  isInOwnPenaltyArea,
+} from "./match-challenge.util";
+import { createIdleTackleState } from "./match-tackle.util";
 import {
   type MatchOutcomeCode,
   resolveClearanceTarget,
@@ -77,8 +86,12 @@ type LooseBallContest = {
   playsFirstTime: boolean;
   /** logic.md 25.21: an aerial duel names both players. */
   label?: string;
-  /** AD6: the duel ended in a foul. */
-  foul?: { offender: InternalLineupPlayer; fouled: InternalLineupPlayer };
+  /** AD6: the duel ended in a foul (logic.md 30 BL5: so can a 50/50 on the ground, with a card). */
+  foul?: {
+    offender: InternalLineupPlayer;
+    fouled: InternalLineupPlayer;
+    card?: "yellow" | "red" | null;
+  };
   /** AD16: a header away or on travels for longer than a scramble. */
   durationMs?: number;
   /** AD16: the pass was played as completed, the defender won it in the air. */
@@ -314,6 +327,54 @@ function resolveAerialDropContest(input: {
   }
 }
 
+/**
+ * logic.md 30 BL5: two opponents get to a loose ball together. Sometimes one
+ * of them catches the man instead of the ball: more often the one who loses
+ * the 50/50, more often a poor tackler. Its own random source, so the race
+ * itself is drawn exactly as before.
+ */
+function resolveFiftyFiftyFoul(input: {
+  race: RaceOutcome;
+  arrivals: RaceArrival[];
+  ball: TrajectoryPoint;
+  nextTick: number;
+  findPlayer: (id: number) => InternalLineupPlayer | null;
+}): NonNullable<LooseBallContest["foul"]> | null {
+  const { race } = input;
+  const pair = race.kind === "spill" ? race.contesters : [race.winner, race.loser];
+  const [first, second] = pair;
+  if (!first || !second) return null;
+  const seconds = (id: number) =>
+    input.arrivals.find((item) => item.player.id === id)?.seconds ?? 0;
+  const random = createDeterministicSkillRandom(
+    input.nextTick * 61 + 29,
+    first.id * 7 + second.id,
+  );
+  const loser =
+    race.kind === "duel" ? second : seconds(first.id) <= seconds(second.id) ? second : first;
+  const other = loser.id === first.id ? second : first;
+  const offenderRacer = random() < CHALLENGE_BALANCE.looseBallLoserShare ? loser : other;
+  const offender = input.findPlayer(offenderRacer.id);
+  const fouled = input.findPlayer(offenderRacer.id === first.id ? second.id : first.id);
+  if (!offender || !fouled || offender.card === "red") return null;
+  const chance = getLooseBallFoulChance({
+    secondsApart: seconds(first.id) - seconds(second.id),
+    duelSeconds: BALL_RACE_BALANCE.duelSeconds,
+    offender: { tackle: offenderRacer.tackle, balance: offenderRacer.balance },
+    isBooked: offender.card === "yellow",
+    inOwnBox: isInOwnPenaltyArea(offender.side, input.ball),
+  });
+  if (random() >= chance) return null;
+  const card =
+    random() < CHALLENGE_BALANCE.looseBallYellow
+      ? offender.card === "yellow"
+        ? "red"
+        : "yellow"
+      : null;
+  if (card) offender.card = card;
+  return { offender, fouled, card };
+}
+
 const LOOSE_BALL_EVENTS: ReadonlySet<EMatchEvent> = new Set([
   EMatchEvent.PASS,
   EMatchEvent.FREE_KICK,
@@ -498,6 +559,36 @@ export function resolveLooseBallContest(input: {
     random,
   });
 
+  // logic.md 30 BL5: a 50/50 may end in a foul. Not while an offside is pending
+  // on this ball (OF3 decides that touch first).
+  const fiftyFiftyFoul =
+    !pendingOffside && (race.kind === "duel" || race.kind === "spill")
+      ? resolveFiftyFiftyFoul({
+          race,
+          arrivals,
+          ball,
+          nextTick: input.nextTick,
+          findPlayer,
+        })
+      : null;
+  if (fiftyFiftyFoul) {
+    const { offender, fouled, card } = fiftyFiftyFoul;
+    return {
+      sourceEvent: event,
+      loose: { source: "tackle", side: offender.side },
+      ball,
+      winner: null,
+      rival: fouled,
+      outcome: "B8",
+      lastTouchSide,
+      playsFirstTime: false,
+      foul: fiftyFiftyFoul,
+      label: `${offender.shortName} pham loi voi ${fouled.shortName} khi tranh bong${
+        card ? `, nhan the ${card}` : ""
+      }`,
+    };
+  }
+
   if (race.kind === "none" || race.kind === "spill") {
     const spill = race.kind === "spill";
     const nearest = spill ? race.contesters[0] : arrivals[0]?.player;
@@ -599,6 +690,117 @@ export function resolveLooseBallContest(input: {
       label: `${tankLabel} huc ${winner.shortName}, bong bat ra`,
       skill: EPlayerSkill.TANK_TACKLE,
     };
+  }
+
+  // logic.md 30 BL2 (first touch): a tight marker may go for the ball as the
+  // receiver takes it. A chance from both players' attributes with its own
+  // random source, so the rest of the touch is drawn exactly as before.
+  if (
+    loose.source === "pass" &&
+    race.kind === "clear" &&
+    favouriteIsThere &&
+    favouriteId === winner.userPlayerId &&
+    normalizeRole(winner.role) !== "GK" &&
+    !isEagleEyeBall
+  ) {
+    const challenger = findReceptionChallenger({
+      receiver: winner,
+      defending: winner.side === "home" ? input.awayLineup : input.homeLineup,
+      landing,
+      from: {
+        x: Number(latestTick.ball.fromX ?? landing.x),
+        y: Number(latestTick.ball.fromY ?? landing.y),
+      },
+      positionState: input.previousPositionState,
+      tick: input.nextTick,
+    });
+    const touchRandom = challenger
+      ? createDeterministicSkillRandom(
+          input.nextTick * 67 + 31,
+          winner.userPlayerId * 5 + challenger.defender.userPlayerId,
+        )
+      : null;
+    if (challenger && touchRandom && touchRandom() < challenger.chance) {
+      const { defender, odds } = challenger;
+      const [foulRoll, winRoll, cleanRoll, cardRoll] = [
+        touchRandom(),
+        touchRandom(),
+        touchRandom(),
+        touchRandom(),
+      ];
+      const result =
+        foulRoll < odds.foul
+          ? "foul"
+          : winRoll < odds.win
+            ? cleanRoll < odds.clean
+              ? "won"
+              : "loose_ball"
+            : "beaten";
+      // He has gone in: he needs a moment before the next challenge.
+      defender.tackleState = {
+        ...(defender.tackleState ?? createIdleTackleState()),
+        phase: "commit",
+        style: "standing",
+        targetPlayerId: winner.userPlayerId,
+        phaseStartedTick: input.nextTick,
+        recoveryUntilTick: input.nextTick + CHALLENGE_BALANCE.receptionRecoveryTicks,
+        cooldownUntilTick: input.nextTick + CHALLENGE_BALANCE.receptionCooldownTicks,
+        approachTarget: null,
+        lastOutcome: result,
+      };
+      if (result === "foul") {
+        const card =
+          cardRoll < odds.yellow ? (defender.card === "yellow" ? "red" : "yellow") : null;
+        if (card) defender.card = card;
+        return {
+          sourceEvent: event,
+          loose: { source: "tackle", side: defender.side },
+          ball: landing,
+          winner: null,
+          rival: winner,
+          outcome: "B8",
+          lastTouchSide,
+          playsFirstTime: false,
+          foul: { offender: defender, fouled: winner, card },
+          label: `${defender.shortName} pham loi voi ${winner.shortName} o cham bong dau tien${
+            card ? `, nhan the ${card}` : ""
+          }`,
+        };
+      }
+      if (result === "won") {
+        return {
+          sourceEvent: event,
+          // The pass state stays, so the pass is counted as not completed.
+          loose,
+          ball: landing,
+          winner: defender,
+          rival: winner,
+          outcome: "B7",
+          lastTouchSide: defender.side,
+          playsFirstTime: false,
+          label: `${defender.shortName} doat bong ngay cham dau tien cua ${winner.shortName}`,
+        };
+      }
+      if (result === "loose_ball") {
+        const angle = touchRandom() * Math.PI * 2;
+        const knock = 2 + touchRandom() * 3;
+        return {
+          sourceEvent: event,
+          loose: { source: "tackle", side: defender.side },
+          ball: {
+            x: clamp(landing.x + Math.cos(angle) * knock, 2, 98),
+            y: clamp(landing.y + Math.sin(angle) * knock, 2, 98),
+          },
+          winner: null,
+          rival: defender,
+          outcome: "B8",
+          lastTouchSide: defender.side,
+          playsFirstTime: false,
+          label: `${defender.shortName} choc bong khoi chan ${winner.shortName}`,
+        };
+      }
+      // Beaten: the receiver takes the ball as he would have.
+    }
   }
 
   const landingStyle = latestTick.highlight?.passStyle;

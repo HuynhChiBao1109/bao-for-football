@@ -507,7 +507,7 @@ function keeperView(snapshot, previous) {
 }
 
 const shotFrames = [];
-for (const index of [1, 2, 18]) {
+for (const index of [1, 2, 0]) {
   play(index, ({ snapshot, previous, event, history, lineups, replay }) => {
     if (!SHOT_EVENTS.has(snapshot.highlight.event)) return;
     // Shots and headers say which zone of the goal they were aimed at; set kicks do not.
@@ -704,11 +704,11 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-const curledSetup = findKickInput(11, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 230);
+const curledSetup = findKickInput(39, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
 const drivenSetup = findKickInput(3, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
-  assert.ok(curledSetup, "match 11 has a curled direct free kick");
+  assert.ok(curledSetup, "match 39 has a curled direct free kick");
   assert.ok(drivenSetup, "match 3 has a driven direct free kick");
   let goals = 0;
   const reasons = { wide: 0, high: 0, power: 0, wrong_way: 0 };

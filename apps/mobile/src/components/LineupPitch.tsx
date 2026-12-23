@@ -8,6 +8,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import { InstructionMark } from '@/components/instructions/InstructionMark';
 import {
   DISC,
   PLATE_GAP,
@@ -21,6 +22,7 @@ import {
 import { useT } from '@/i18n';
 import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
 import { shirtNumberLabel } from '@/lib/kit';
+import type { InstructionMarks } from '@/lib/playerInstructions';
 import { color, font } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { hapticImpact, hapticTap, Txt } from '@/ui';
@@ -39,6 +41,11 @@ export type PitchToken = {
    * (an empty slot, a player whose card is not loaded): nothing is drawn.
    */
   number?: number | null;
+  /**
+   * logic.md 7.8 IU3: the player has instructions that work at this slot. Shown
+   * as small marks in the ink band at the foot of the disc, beside his number.
+   */
+  marks?: InstructionMarks | null;
   /** Guided-tour names of this token. */
   tut?: string | string[];
   accessibilityLabel?: string;
@@ -73,6 +80,16 @@ const MARK_OPACITY = 0.45;
  * cover the name plate of the player in front.
  */
 const NUMBER_BAND = 13;
+/**
+ * logic.md 7.8 IU3: the instruction marks stand in the same band, left and
+ * right of the number, where the round disc still has room beside two figures.
+ * Inside the disc they change nothing of the token's footprint: no plate, disc
+ * or ring of a neighbour is nearer to them than to the disc itself.
+ */
+const MARK_SIZE = 5;
+/** From the side of the band and from its top: the mark's corners stay inside the rim. */
+const MARK_INSET_X = 3.5;
+const MARK_INSET_Y = 1.5;
 /** What a player without a number shows, as everywhere else. */
 const NO_NUMBER = shirtNumberLabel(null);
 
@@ -300,6 +317,9 @@ const Token = memo(function Token(props: TokenProps) {
   // The dash for a player without a number; null where there is no player or no number is known.
   const numberText = empty || token.number === undefined ? null : shirtNumberLabel(token.number);
   const hasNumber = numberText !== null && numberText !== NO_NUMBER;
+  const marks = empty ? null : (token.marks ?? null);
+  // The band is there for the number, or for the marks of a player whose number is not known here.
+  const banded = numberText !== null || marks !== null;
   const interactive = Boolean(props.onPress || props.onMove);
   const disc = discCentre(token, field);
   // The disc stays on its slot: a plate that sits over it makes the token grow upward.
@@ -343,28 +363,41 @@ const Token = memo(function Token(props: TokenProps) {
             style={[
               styles.disc,
               empty ? styles.discEmpty : styles.discFilled,
-              numberText === null ? null : styles.discNumbered,
+              banded ? styles.discNumbered : null,
             ]}
           >
             <Txt
               tone={empty ? 'white' : 'ink'}
               numberOfLines={1}
-              style={[styles.discLabel, numberText === null ? null : styles.discLabelRaised]}
+              style={[styles.discLabel, banded ? styles.discLabelRaised : null]}
             >
               {token.label}
             </Txt>
-            {numberText === null ? null : (
+            {banded ? (
               <View style={styles.numberBand}>
-                <Txt
-                  variant="figureSm"
-                  tone={hasNumber ? 'white' : 'frost'}
-                  numberOfLines={1}
-                  style={styles.numberText}
-                >
-                  {numberText}
-                </Txt>
+                {numberText === null ? null : (
+                  <Txt
+                    variant="figureSm"
+                    tone={hasNumber ? 'white' : 'frost'}
+                    numberOfLines={1}
+                    style={styles.numberText}
+                  >
+                    {numberText}
+                  </Txt>
+                )}
+                {/* Left: who he marks, or a dot for other instructions. Right: he stays forward. */}
+                {marks && (marks.man || marks.other) ? (
+                  <View style={[styles.mark, styles.markLeft]}>
+                    <InstructionMark kind={marks.man ? 'man' : 'other'} size={MARK_SIZE} />
+                  </View>
+                ) : null}
+                {marks?.forward ? (
+                  <View style={[styles.mark, styles.markRight]}>
+                    <InstructionMark kind="forward" size={MARK_SIZE} />
+                  </View>
+                ) : null}
               </View>
-            )}
+            ) : null}
           </View>
         </View>
         <View
@@ -524,6 +557,9 @@ const styles = StyleSheet.create({
   // The figures of the match pitch at its size on a phone (12 points), white on ink. Lifted so
   // the widest pair (44) stays inside the curve of the rim.
   numberText: { fontSize: 12, lineHeight: 15, marginTop: -1.5 },
+  mark: { position: 'absolute', top: MARK_INSET_Y, pointerEvents: 'none' },
+  markLeft: { left: MARK_INSET_X },
+  markRight: { right: MARK_INSET_X },
   // The room the plate has to the left and to the right of its disc (lineupPitchLayout).
   plateRow: { flexDirection: 'row', marginTop: PLATE_GAP, height: PLATE_HEIGHT },
   plateRowAbove: { marginTop: 0, marginBottom: PLATE_GAP },

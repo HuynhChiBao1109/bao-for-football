@@ -5,6 +5,7 @@ import type {
   MatchSnapshot,
   PlayerMoveIntent,
 } from '../types';
+import { normalizeSubstitutions } from './substitutions';
 
 type RawPlayer = Record<string, unknown>;
 
@@ -58,6 +59,8 @@ function toPitchPlayer(
     name: String(raw.name ?? raw.shortName ?? 'Player'),
     avatarUrl: (raw.avatarUrl as string | null) ?? null,
     position: String(raw.displayRole ?? raw.position ?? raw.role ?? '-'),
+    // logic.md 7.9 RV4: the slot as the engine names it (a goalkeeper's is GK whatever is shown).
+    role: typeof raw.role === 'string' && raw.role ? raw.role : undefined,
     jerseyNumber: (raw.jerseyNumber as string | number | undefined) ?? index + 1,
     teamSide,
     skills,
@@ -166,5 +169,7 @@ export function normalizeSnapshot(
     awayPlayers: (awayPlayers as unknown as RawPlayer[]).map((player, index) =>
       toPitchPlayer(player, ballOwnerId, 'away', index),
     ),
+    // logic.md 7.9 TH6: benches, counts and the substitutions made; null in a match without a bench.
+    substitutions: normalizeSubstitutions(snapshot?.substitutions),
   };
 }

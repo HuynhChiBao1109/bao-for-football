@@ -59,8 +59,10 @@ test("S11–S13: a block mostly bounces back into play, sometimes behind, seldom
   const blocker = { x: 46, y: 15 };
   const blocks = collect((random) => resolveBlockedShot({ blocker, goalY: 4, random }));
   assert.ok(Math.abs(blocks.share("S13") - REBOUND_BALANCE.blockControlledShare) < 0.02);
-  assert.ok(blocks.share("S12") > 0.18 && blocks.share("S12") < 0.36, `S12 ${blocks.share("S12")}`);
-  assert.ok(blocks.share("S11") > 0.5, `S11 ${blocks.share("S11")}`);
+  // logic.md 30 BL6: about a third of blocks near goal go behind (was about a quarter).
+  assert.ok(blocks.share("S12") > 0.28 && blocks.share("S12") < 0.48, `S12 ${blocks.share("S12")}`);
+  assert.ok(blocks.share("S11") > 0.42, `S11 ${blocks.share("S11")}`);
+  assert.ok(blocks.share("S11") > blocks.share("S12"), "back into play is still the usual outcome");
 
   blocks.groups.S11.forEach(({ target }) => {
     assert.equal(isOut(target), false);
@@ -84,7 +86,8 @@ test("S12: a block at the edge of the area rarely carries behind", () => {
 // --- S15–S17: parries ------------------------------------------------------
 
 // logic.md 25.18 G11: mostly wide, fewer in front of goal than before (was 45 / 30 / 25).
-test("S15–S17: parries go wide / behind / in front at about 52 / 30 / 18", () => {
+// logic.md 30 BL6: more of them behind for a corner (was 52 / 30 / 18).
+test("S15–S17: parries go wide / behind / in front at about 42 / 40 / 18", () => {
   const parries = collect((random) => {
     const x = 42.5 + random() * 15;
     return resolveKeeperParry({
@@ -95,8 +98,8 @@ test("S15–S17: parries go wide / behind / in front at about 52 / 30 / 18", () 
       random,
     });
   });
-  assert.ok(Math.abs(parries.share("S15") - 0.52) < 0.07, `S15 ${parries.share("S15")}`);
-  assert.ok(Math.abs(parries.share("S16") - 0.3) < 0.07, `S16 ${parries.share("S16")}`);
+  assert.ok(Math.abs(parries.share("S15") - 0.42) < 0.07, `S15 ${parries.share("S15")}`);
+  assert.ok(Math.abs(parries.share("S16") - 0.4) < 0.07, `S16 ${parries.share("S16")}`);
   assert.ok(Math.abs(parries.share("S17") - 0.18) < 0.07, `S17 ${parries.share("S17")}`);
 
   parries.groups.S15.forEach(({ target }) => assert.equal(isOut(target), false));
@@ -242,7 +245,7 @@ test("C10 / C12 / C13: a clearance gets the ball away from the own goal", () => 
   const foot = clearances();
   assert.ok(foot.share("C10") > 0.5, `C10 ${foot.share("C10")}`);
   assert.ok(foot.share("C12") > 0.02 && foot.share("C12") < 0.25, `C12 ${foot.share("C12")}`);
-  assert.ok(foot.share("C13") > 0 && foot.share("C13") < 0.12, `C13 ${foot.share("C13")}`);
+  assert.ok(foot.share("C13") > 0 && foot.share("C13") < 0.16, `C13 ${foot.share("C13")}`);
   foot.groups.C10.forEach(({ target }) => {
     assert.equal(isOut(target), false);
     assert.ok(CLEARED_FROM.y - target.y >= 14, `upfield ${CLEARED_FROM.y - target.y}`);

@@ -21,6 +21,7 @@ import {
   normalizeFieldCoordinate,
 } from '@/lib/formations';
 import { shirtNumberLabel } from '@/lib/kit';
+import { instructionMarksOf } from '@/lib/playerInstructions';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { UserPlayerCard } from '@/types';
@@ -39,6 +40,7 @@ import {
   Txt,
 } from '@/ui';
 import { shortName } from './lineupRules';
+import { MarkingPairs, type MarkingStarter } from './MarkingPairs';
 import { findOpponent } from './opponent';
 
 const NO_CARDS: UserPlayerCard[] = [];
@@ -104,6 +106,20 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
   const known = loaded !== undefined;
   const short = starterCount < 11;
 
+  /** logic.md 7.8 IU4: the saved XI in lineup order, for the man-marking orders. */
+  const starters = useMemo<MarkingStarter[]>(
+    () =>
+      lineup
+        .filter((slot) => slot.playerId > 0)
+        .map((slot) => ({
+          userPlayerId: slot.playerId,
+          position: slot.label,
+          name: slot.card?.name ?? t('squad.playerFallback'),
+        })),
+    [lineup, t],
+  );
+
+  const savedInstructions = loaded?.instructions;
   const tokens = useMemo<PitchToken[]>(
     () =>
       lineup.map((slot) => ({
@@ -114,6 +130,8 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
         name: slot.card ? shortName(slot.card.name) : slot.playerId ? t('squad.playerFallback') : null,
         // logic.md 6.6 UI6: the number comes with the card. A saved player whose card is not here has none to show.
         number: slot.card ? (slot.card.shirtNumber ?? null) : undefined,
+        // logic.md 7.8 IU3: the same marks as on the lineup board.
+        marks: slot.playerId ? instructionMarksOf(savedInstructions?.[String(slot.playerId)], slot.label) : null,
         accessibilityLabel: slot.card
           ? slot.card.shirtNumber
             ? t('squad.tokenNumberedA11y', {
@@ -126,7 +144,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
             ? t('squad.tokenUnknownA11y', { position: slot.label })
             : t('squad.tokenEmptyA11y', { position: slot.label }),
       })),
-    [lineup, t],
+    [lineup, savedInstructions, t],
   );
 
   function openDetail(userPlayerId: number) {
@@ -243,6 +261,13 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
               const slot = lineup.find((item) => item.slotId === slotId);
               if (slot?.card) openDetail(slot.card.userPlayerId);
             }}
+          />
+
+          <MarkingPairs
+            teamId={team.tacticsTeamId}
+            formation={formation}
+            starters={starters}
+            instructions={savedInstructions}
           />
 
           <View style={styles.sheet}>

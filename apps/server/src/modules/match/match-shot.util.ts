@@ -56,7 +56,33 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   maxGoalChance: 0.92,
   /** Aim error added per metre of distance (pitch units). */
   errorPerMeter: 0.1,
+  /**
+   * logic.md 30 BL12: the aim error in height as a share of the error radius,
+   * for a shot from heightErrorFullMeters; it grows with the distance (the
+   * same error of angle climbs further) between the two bounds. 0.9 at every
+   * distance before, when only over-hit power shots went over: 61.5 % of all
+   * shots were on target. The same radius, so pressure, accuracy and the shot
+   * type move it; a shot aimed high has less room under the bar. Measured
+   * with a flat 2.6: 54 % of the shots from 8-12 m missed, so close shots
+   * keep the old share. 2.6 at 20 m (cap 4): 46.2 % on target; 3.1 (cap 4.5):
+   * 44-45.5 %; 3.8 (cap 5): 43.3 % and 44.3 % on the two seeds; 4.2 (cap 5.5)
+   * is the value kept.
+   */
+  heightErrorShare: 4.2,
+  heightErrorFullMeters: 20,
+  heightErrorShareMin: 0.9,
+  heightErrorShareMax: 5.5,
 });
+
+/** BL12: share of the error radius that the height error spans, by distance. */
+export function getShotHeightErrorShare(distanceToGoal: number) {
+  const balance = SHOT_CONVERSION_BALANCE;
+  return clamp(
+    (balance.heightErrorShare * distanceToGoal) / balance.heightErrorFullMeters,
+    balance.heightErrorShareMin,
+    balance.heightErrorShareMax,
+  );
+}
 
 export function getRoleMaxShotDistance(
   role: ReturnType<typeof normalizeRole>,
@@ -697,7 +723,8 @@ function applyShotError(input: {
   const xError =
     (input.random() - 0.5) * errorRadius * 2.1 * getObliqueShotFactor(input.ball, input.possession) +
     lateralSign * wideFactor * 0.45;
-  const yError = (input.random() - 0.5) * errorRadius * 0.9;
+  const yError =
+    (input.random() - 0.5) * errorRadius * getShotHeightErrorShare(input.distanceToGoal);
   const overHit =
     input.shotType === "POWER_SHOT" ||
     input.shotType === "KAISER_SHOT" ||
@@ -832,7 +859,7 @@ function getObliqueShotFactor(ball: TrajectoryPoint, possession: Side) {
 
 /**
  * Probability that applyShotError keeps the shot on target, from the same
- * uniform error model (x only; the vertical error rarely decides it).
+ * uniform error model: across the goal, and under the bar (BL12).
  */
 function estimateShotOnTargetProbability(input: {
   originalTarget: TrajectoryPoint;
@@ -856,7 +883,46 @@ function estimateShotOnTargetProbability(input: {
     0,
     Math.min(59.5, centre + halfRange) - Math.max(40.5, centre - halfRange),
   );
-  return clamp(overlap / Math.max(0.01, 2 * halfRange), 0, 1);
+  // logic.md 30 BL12: and it has to stay under the bar; an over-hit shot
+  // (applyShotError) starts 3 units higher.
+  const shortOfLine =
+    (input.originalTarget.y - (input.possession === "home" ? 4 : 96)) *
+    -attackDirection(input.possession);
+  const errorRadius = getShotErrorRadius(input) * (input.errorScale ?? 1);
+  const overHitChance =
+    input.shotType === "POWER_SHOT" ||
+    input.shotType === "KAISER_SHOT" ||
+    input.shotType === "DESPERATE_SHOT"
+      ? clamp(clamp((1 - input.accuracy) * 0.45, 0, 0.28) * (input.errorScale ?? 1), 0, 1)
+      : 0;
+  const underBar =
+    (1 - overHitChance) *
+      estimateShotUnderBarShare({ shortOfLine, errorRadius, distanceToGoal: input.distanceToGoal }) +
+    overHitChance *
+      estimateShotUnderBarShare({
+        shortOfLine: shortOfLine + 3,
+        errorRadius,
+        distanceToGoal: input.distanceToGoal,
+      });
+  return clamp(overlap / Math.max(0.01, 2 * halfRange), 0, 1) * underBar;
+}
+
+/**
+ * logic.md 30 BL12: share of shots that stay under the bar. The aim sits
+ * `shortOfLine` units short of the goal line (higher = further short); a shot
+ * more than 3.6 units short has gone over (M5). The height error is uniform
+ * over ± errorRadius × getShotHeightErrorShare(distance) / 2, as
+ * applyShotError draws it.
+ */
+export function estimateShotUnderBarShare(input: {
+  shortOfLine: number;
+  errorRadius: number;
+  distanceToGoal: number;
+}) {
+  const halfRange =
+    (Math.max(0, input.errorRadius) * getShotHeightErrorShare(input.distanceToGoal)) / 2;
+  if (halfRange <= 0) return input.shortOfLine <= 3.6 ? 1 : 0;
+  return clamp(0.5 + (3.6 - input.shortOfLine) / (2 * halfRange), 0, 1);
 }
 
 function isShotOnTarget(target: TrajectoryPoint, possession: Side) {

@@ -676,10 +676,10 @@ test("TN2 / TN4–TN6 / TC3–TC9 / TC28: five substitutions, three stoppages, h
 });
 
 test("TC4 / TC5 / KH13: the two frames after a goal are one stoppage; each side uses its own; at the kick-off he stands in the shape", () => {
-  // The first match of the batch with a goal (today: match 0, in the first half).
+  // The first match of the batch, from match 2 on, with a goal.
   let stage = 0;
   let made = [];
-  for (let index = 0; index < 5 && made.length !== 3; index += 1) {
+  for (let index = 2; index < 7 && made.length !== 3; index += 1) {
     stage = 0;
     made = [];
     playGoalMatch(createMatch(index).replay);

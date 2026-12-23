@@ -8,10 +8,17 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { InstructionSheet } from '@/components/instructions/InstructionSheet';
 import { LineupPitch, type PitchToken } from '@/components/LineupPitch';
 import { TacticsControls } from '@/components/TacticsControls';
 import { useTeam } from '@/hooks/useTeam';
 import { useT } from '@/i18n';
+import {
+  checkInstructionChange,
+  describeInstructionIssue,
+  instructionMarksOf,
+  type PlayerInstructions,
+} from '@/lib/playerInstructions';
 import { identityOf } from '@/lib/squadIdentity';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
@@ -69,6 +76,7 @@ export function SquadScreen() {
   const [movingSlotId, setMovingSlotId] = useState<string | null>(null);
   const [formationOpen, setFormationOpen] = useState(false);
   const [slotOpen, setSlotOpen] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [confirmAutoFill, setConfirmAutoFill] = useState(false);
 
   const views = useMemo<{ value: SquadView; label: string }[]>(
@@ -104,6 +112,7 @@ export function SquadScreen() {
   );
 
   const selectedSlotId = editor.selectedSlot.slotId;
+  const instructions = editor.instructions;
   const tokens = useMemo<PitchToken[]>(
     () =>
       editor.startingLineup.map(({ slot, card }) => {
@@ -111,6 +120,13 @@ export function SquadScreen() {
         if (slot.slotId === 'st') tut.push('lineup-slot-st');
         // Loki's "Chi tiết" is in the slot bar once his slot is selected; until then his token stands in.
         if (card && identityOf(card) === 'loki' && slot.slotId !== selectedSlotId) tut.push('lineup-loki-detail');
+        // logic.md 7.8 IU3 / PI7: the marks follow the slot he stands in now.
+        const marks = card ? instructionMarksOf(instructions[String(card.userPlayerId)], slot.role) : null;
+        const spoken = !card
+          ? t('squad.slotEmptyA11y', { position: slot.label })
+          : card.shirtNumber
+            ? t('squad.slotNumberedA11y', { position: slot.label, name: card.name, number: card.shirtNumber })
+            : t('squad.slotA11y', { position: slot.label, name: card.name });
         return {
           slotId: slot.slotId,
           label: slot.label,
@@ -119,16 +135,24 @@ export function SquadScreen() {
           name: card ? shortName(card.name) : null,
           // logic.md 6.6 UI6: his number on the disc, the dash while he has none.
           number: card ? (card.shirtNumber ?? null) : undefined,
+          marks,
           tut: tut.length ? tut : undefined,
-          accessibilityLabel: !card
-            ? t('squad.slotEmptyA11y', { position: slot.label })
-            : card.shirtNumber
-              ? t('squad.slotNumberedA11y', { position: slot.label, name: card.name, number: card.shirtNumber })
-              : t('squad.slotA11y', { position: slot.label, name: card.name }),
+          accessibilityLabel: marks ? t('instructions.tokenA11y', { label: spoken, count: marks.count }) : spoken,
         };
       }),
-    [editor.startingLineup, selectedSlotId, t],
+    [editor.startingLineup, instructions, selectedSlotId, t],
   );
+
+  const selectedCard = editor.selectedCard;
+  const selectedInstructions = selectedCard ? (instructions[String(selectedCard.userPlayerId)] ?? null) : null;
+
+  /** logic.md 7.8 PI10: said in the sheet before the save would be refused for it. */
+  function checkInstructions(next: PlayerInstructions | null) {
+    if (!selectedCard) return null;
+    const starters = editor.startingLineup.flatMap(({ card }) => (card ? [card.userPlayerId] : []));
+    const issue = checkInstructionChange(instructions, selectedCard.userPlayerId, next, starters);
+    return issue ? describeInstructionIssue(issue) : null;
+  }
 
   const handlePressToken = useCallback((slotId: string) => editorRef.current.selectSlot(slotId), []);
   const handleMoveStart = useCallback((slotId: string) => {
@@ -404,7 +428,29 @@ export function SquadScreen() {
           setSlotOpen(false);
         }}
         onOpenDetail={openDetail}
+        instructions={selectedInstructions}
+        onOpenInstructions={() => {
+          // One sheet at a time: the slot's makes way for the instructions.
+          setSlotOpen(false);
+          setInstructionsOpen(true);
+        }}
       />
+      {selectedCard ? (
+        <InstructionSheet
+          visible={instructionsOpen}
+          onClose={() => setInstructionsOpen(false)}
+          playerId={selectedCard.userPlayerId}
+          name={selectedCard.name}
+          position={editor.selectedSlot.role}
+          value={selectedInstructions}
+          onChange={(next) => editor.setPlayerInstructions(selectedCard.userPlayerId, next)}
+          check={checkInstructions}
+          note={t('instructions.savedWithLineup')}
+          legend
+          disabled={editor.isSaving}
+          footer={<Button label={t('instructions.done')} variant="dark" full onPress={() => setInstructionsOpen(false)} />}
+        />
+      ) : null}
       <Confirm
         visible={confirmAutoFill}
         title={t('squad.autoPickConfirmTitle')}

@@ -323,6 +323,8 @@ export function resolveDebugPassInterception(input: {
       contact: block.point,
       atPasser: true,
       random: reboundRandom,
+      // logic.md 30 BL6: home attacks toward y = 4, so that is the blocker's goal line.
+      ownGoalY: input.actor.side === "home" ? 4 : 96,
     });
     return {
       label: `chan duong chuyen ngay chan ${input.actor.shortName}, bong bat ra`,
@@ -367,6 +369,7 @@ export function resolveDebugPassInterception(input: {
       contact,
       atPasser: false,
       random: reboundRandom,
+      ownGoalY: input.actor.side === "home" ? 4 : 96,
     });
     return {
       label: "cham duoc bong, bong vang ra",

@@ -37,7 +37,16 @@ function evaluate(overrides = {}) {
 }
 
 function rates({ dribbling = 75, tackle = 75, currentCard = null, defenderY = 47 } = {}) {
-  const counts = { won: 0, loose_ball: 0, beaten: 0, foul: 0, yellow: 0 };
+  // foul_after_beaten / yellow_after_beaten: logic.md 30 BL4, counted in foul / yellow too.
+  const counts = {
+    won: 0,
+    loose_ball: 0,
+    beaten: 0,
+    foul: 0,
+    yellow: 0,
+    foul_after_beaten: 0,
+    yellow_after_beaten: 0,
+  };
   const samples = 3000;
   for (let index = 0; index < samples; index += 1) {
     const roll = (salt) => ((index * 9301 + salt * 49297) % 233280) / 233280;
@@ -66,6 +75,10 @@ function rates({ dribbling = 75, tackle = 75, currentCard = null, defenderY = 47
     });
     counts[resolution.outcome] += 1;
     if (resolution.card === "yellow") counts.yellow += 1;
+    if (resolution.afterBeaten) {
+      counts.foul_after_beaten += 1;
+      if (resolution.card === "yellow") counts.yellow_after_beaten += 1;
+    }
   }
   return Object.fromEntries(Object.entries(counts).map(([key, value]) => [key, value / samples]));
 }
@@ -105,8 +118,18 @@ test("the carrier wins more duels the better he dribbles relative to the tackler
 
 test("logic.md 25.22 TF5: a clean duel from the front is rarely a foul and most fouls are not booked", () => {
   const even = rates();
-  assert.ok(even.foul > 0.03 && even.foul < 0.12, `foul ${even.foul}`);
-  assert.ok(even.yellow / even.foul < 0.3, `yellow share ${even.yellow / even.foul}`);
+  // The tackle's own foul (TF5); the foul after being beaten is BL4, below.
+  const tackleFoul = even.foul - even.foul_after_beaten;
+  const tackleYellow = even.yellow - even.yellow_after_beaten;
+  assert.ok(tackleFoul > 0.03 && tackleFoul < 0.12, `foul ${tackleFoul}`);
+  assert.ok(tackleYellow / tackleFoul < 0.3, `yellow share ${tackleYellow / tackleFoul}`);
+  // logic.md 30 BL4: beaten, he sometimes still catches the man; most fouls stay unbooked.
+  assert.ok(
+    even.foul_after_beaten > 0 && even.foul_after_beaten < 0.25,
+    `after beaten ${even.foul_after_beaten}`,
+  );
+  assert.ok(even.foul < 0.35, `all fouls ${even.foul}`);
+  assert.ok(even.yellow / even.foul < 0.4, `yellow share of all fouls ${even.yellow / even.foul}`);
 });
 
 test("TF5: a better tackler fouls less, a trickier carrier draws more fouls", () => {
@@ -163,11 +186,13 @@ test("TF5 / TF6: from behind is a foul far more often, and a beaten defender on 
         cardRoll: roll(5),
         deflectionSideRoll: roll(6),
       });
-      if (resolution.outcome === "foul") fouls += 1;
+      // The tackle's own foul; the foul after being beaten (BL4) is not what TF5 compares.
+      if (resolution.outcome === "foul" && !resolution.afterBeaten) fouls += 1;
     }
     return fouls / samples;
   };
-  const front = rates().foul;
+  const frontRates = rates();
+  const front = frontRates.foul - frontRates.foul_after_beaten;
   const behind = rearFoul(0);
   assert.ok(behind > front * 2.5, `behind ${behind} vs front ${front}`);
   assert.ok(behind > 0.2 && behind < 0.42, `behind ${behind}`);

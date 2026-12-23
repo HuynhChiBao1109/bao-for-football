@@ -7,7 +7,7 @@ import { displayPosition, normalizePositionCode, roleToPosition, type LineupSlot
 import type { UserPlayerCard } from '@/types';
 
 /** How much of his rating a player keeps at a role: 1 at his own position, less elsewhere. */
-export function positionFit(card: UserPlayerCard, role: string) {
+export function positionFit(card: Pick<UserPlayerCard, 'positions'>, role: string) {
   const target = roleToPosition(role);
   const positions = (card.positions ?? []).map((item) => ({
     ...item,

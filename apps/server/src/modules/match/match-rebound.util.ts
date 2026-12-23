@@ -60,13 +60,15 @@ export type MatchOutcomeCode =
 export const REBOUND_BALANCE = Object.freeze({
   /** S13 / S12 shares of blocked shots; the rest bounces back into play (S11). */
   blockControlledShare: 0.12,
-  blockBehindShare: 0.27,
+  // logic.md 30 BL6: 0.27 before (1.08 corners a match; about a third of blocks go behind).
+  blockBehindShare: 0.42,
   blockReboundMin: 3,
   blockReboundMax: 9,
   /** Parries: shares for a shot at the body → a shot into the corner. */
   // logic.md 25.18 G11: mostly to the sides; in front of goal less often.
-  parryBehindShareCentre: 0.22,
-  parryBehindShareCorner: 0.4,
+  // logic.md 30 BL6: 0.22 / 0.4 before; a save the keeper cannot hold is pushed behind more often.
+  parryBehindShareCentre: 0.3,
+  parryBehindShareCorner: 0.5,
   parryFrontShareCentre: 0.28,
   parryFrontShareCorner: 0.08,
   /** How much a poor handler adds to the front share. */
@@ -79,6 +81,28 @@ export const REBOUND_BALANCE = Object.freeze({
   deflectionMax: 9,
   heavyTouchMin: 2.4,
   heavyTouchMax: 5,
+  /**
+   * logic.md 30 BL6: a clearance goes behind for a corner this often (× 0.5 +
+   * its error) within clearBehindFullDepth units of the own goal line, fading
+   * to never at clearBehindMaxDepth. Before: 0.12 / 0.07 / 0.03 inside 12
+   * units, nothing beyond.
+   */
+  clearBehindHeader: 0.3,
+  clearBehindFoot: 0.18,
+  clearBehindPunch: 0.05,
+  clearBehindFullDepth: 6,
+  clearBehindMaxDepth: 20,
+  /** A ball put into touch on purpose: as before (inside 12 units only). */
+  clearBehindSideline: 0.03,
+  clearBehindSidelineDepth: 12,
+  /**
+   * BL6: a pass or cross a defender gets a foot to deep in his own third goes
+   * behind this often (full within deflectionBehindFullDepth units of his goal
+   * line, never beyond deflectionBehindMaxDepth).
+   */
+  deflectionBehindShare: 0.5,
+  deflectionBehindFullDepth: 8,
+  deflectionBehindMaxDepth: 22,
 });
 
 const OUT_Y = 1.6;
@@ -234,15 +258,75 @@ export function resolveWoodwork(input: {
   };
 }
 
+/** BL6: chance that a deflection this deep (units from the defender's goal line) goes behind. */
+export function getDeflectionBehindChance(depth: number) {
+  const balance = REBOUND_BALANCE;
+  return (
+    balance.deflectionBehindShare *
+    clamp(
+      (balance.deflectionBehindMaxDepth - depth) /
+        (balance.deflectionBehindMaxDepth - balance.deflectionBehindFullDepth),
+      0,
+      1,
+    )
+  );
+}
+
+/** BL6: chance that a clearance from this depth goes behind (kind, 0–1 error). */
+export function getClearanceBehindChance(input: {
+  depth: number;
+  kind: ClearanceKind;
+  error: number;
+}) {
+  const balance = REBOUND_BALANCE;
+  if (input.kind === "sideline") {
+    return input.depth <= balance.clearBehindSidelineDepth
+      ? balance.clearBehindSideline * (0.5 + input.error)
+      : 0;
+  }
+  const base =
+    input.kind === "header"
+      ? balance.clearBehindHeader
+      : input.kind === "foot"
+        ? balance.clearBehindFoot
+        : balance.clearBehindPunch;
+  const depthShare = clamp(
+    (balance.clearBehindMaxDepth - input.depth) /
+      (balance.clearBehindMaxDepth - balance.clearBehindFullDepth),
+    0,
+    1,
+  );
+  return base * depthShare * (0.5 + input.error);
+}
+
 /** P2 / P4: an opponent gets a foot to the pass without controlling it. */
 export function resolveDeflectedPass(input: {
   from: RacePoint;
   contact: RacePoint;
   atPasser: boolean;
   random: Random;
+  /** logic.md 30 BL6: the goal line of the defender who touches it (corners). */
+  ownGoalY?: number;
 }): ReboundResult<"P2" | "P4"> {
   const balance = REBOUND_BALANCE;
   const { random, from, contact } = input;
+  // BL6: deep in his own third the block often carries behind. Drawn only
+  // there, so every other deflection is exactly as before.
+  const behindChance =
+    input.ownGoalY != null
+      ? getDeflectionBehindChance(Math.abs(contact.y - input.ownGoalY))
+      : 0;
+  if (behindChance > 0 && random() < behindChance) {
+    const side = Math.abs(contact.x - 50) < 3 ? (random() < 0.5 ? -1 : 1) : Math.sign(contact.x - 50);
+    return {
+      outcome: input.atPasser ? "P2" : "P4",
+      target: {
+        // Always wide of the posts, so it cannot look like a goal.
+        x: clamp(50 + side * (Math.max(11, Math.abs(contact.x - 50)) + between(random, 2, 8)), 6, 94),
+        y: behindGoalLine(input.ownGoalY!),
+      },
+    };
+  }
   const length = Math.max(0.01, Math.hypot(contact.x - from.x, contact.y - from.y));
   const heading = Math.atan2((contact.y - from.y) / length, (contact.x - from.x) / length);
   // Off a foot in the lane the ball spins away to one side; charged down at
@@ -307,9 +391,8 @@ export function resolveClearanceTarget(input: {
   const side = Math.abs(from.x - 50) < 3 ? (random() < 0.5 ? -1 : 1) : Math.sign(from.x - 50);
   const error = clamp(input.pressure * 0.55 + (1 - input.quality) * 0.6, 0.05, 0.95);
 
-  // Behind for a corner: only when already deep and hurried.
-  const behindChance =
-    depth <= 12 ? (kind === "header" ? 0.12 : kind === "foot" ? 0.07 : 0.03) * (0.5 + error) : 0;
+  // Behind for a corner: the deeper and the more hurried, the more often (BL6).
+  const behindChance = getClearanceBehindChance({ depth, kind, error });
   if (random() < behindChance) {
     return {
       result: "C13",

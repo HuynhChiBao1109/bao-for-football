@@ -21,6 +21,13 @@ import {
   type LineupSlotOverride,
 } from '@/lib/formations';
 import { lineupPositionScore, playerOverall } from '@/lib/lineupRating';
+import {
+  cleanPlayerInstructions,
+  diffTeamInstructions,
+  withPlayerInstructions,
+  type PlayerInstructions,
+  type TeamPlayerInstructions,
+} from '@/lib/playerInstructions';
 import { findIdentityClash, identityOf, splitBenchAndWaiting } from '@/lib/squadIdentity';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { emitTutorialSignal } from '@/tutorial/tutorialSignals';
@@ -57,6 +64,7 @@ export type RosterRow = {
 
 const NO_CARDS: UserPlayerCard[] = [];
 const NO_MESSAGE: LineupMessage = { text: '', tone: 'ok' };
+const NO_INSTRUCTIONS: TeamPlayerInstructions = {};
 
 /** What a saved tactics record means for the editor. */
 function readSaved(loaded: Tactics) {
@@ -105,7 +113,13 @@ function buildLineupPayload(slots: LineupSlot[], lineup: Lineup) {
 }
 
 /** Everything a save would send, as one comparable string. */
-function signatureOf(formation: string, slots: LineupSlot[], lineup: Lineup, tactics: Tactics) {
+function signatureOf(
+  formation: string,
+  slots: LineupSlot[],
+  lineup: Lineup,
+  tactics: Tactics,
+  instructions: TeamPlayerInstructions,
+) {
   return JSON.stringify([
     formation,
     buildLineupPayload(slots, lineup).map((item) => [item.slotId, item.position, item.userPlayerId, item.x, item.y]),
@@ -121,10 +135,20 @@ function signatureOf(formation: string, slots: LineupSlot[], lineup: Lineup, tac
     tactics.playStyle ?? null,
     tactics.mode,
     tactics.gameplay,
+    // logic.md 7.8: the player instructions are saved with the lineup.
+    Object.keys(instructions)
+      .sort()
+      .map((id) => [id, cleanPlayerInstructions(instructions[id])]),
   ]);
 }
 
-const EMPTY_SIGNATURE = signatureOf(DEFAULT_FORMATION, FORMATION_SLOTS[DEFAULT_FORMATION], {}, DEFAULT_TACTICS);
+const EMPTY_SIGNATURE = signatureOf(
+  DEFAULT_FORMATION,
+  FORMATION_SLOTS[DEFAULT_FORMATION],
+  {},
+  DEFAULT_TACTICS,
+  NO_INSTRUCTIONS,
+);
 
 export function useLineupEditor(teamId: string) {
   const tacticsQuery = useTactics(teamId || undefined);
@@ -137,6 +161,8 @@ export function useLineupEditor(teamId: string) {
   const [tactics, setTactics] = useState<Tactics>(DEFAULT_TACTICS);
   const [lineup, setLineup] = useState<Lineup>({});
   const [slotOverrides, setSlotOverrides] = useState<SlotOverrides>({});
+  /** logic.md 7.8 PI8: by userPlayerId, so a player keeps his when he changes slot or leaves the XI. */
+  const [instructions, setInstructions] = useState<TeamPlayerInstructions>(NO_INSTRUCTIONS);
   const [selectedSlotId, setSelectedSlotId] = useState('gk');
   const [message, setMessage] = useState<LineupMessage>(NO_MESSAGE);
   const [savedSignature, setSavedSignature] = useState(EMPTY_SIGNATURE);
@@ -151,8 +177,10 @@ export function useLineupEditor(teamId: string) {
     setFormation(saved.formation);
     setLineup(saved.lineup);
     setSlotOverrides(saved.overrides);
+    const savedInstructions = loaded.instructions ?? NO_INSTRUCTIONS;
+    setInstructions(savedInstructions);
     const savedSlots = applyOverrides(FORMATION_SLOTS[saved.formation], saved.overrides);
-    setSavedSignature(signatureOf(saved.formation, savedSlots, saved.lineup, loaded));
+    setSavedSignature(signatureOf(saved.formation, savedSlots, saved.lineup, loaded, savedInstructions));
   }, [loaded]);
 
   useEffect(() => {
@@ -254,7 +282,7 @@ export function useLineupEditor(teamId: string) {
     };
   }, [cards, cardsById, lineup, selectedSlot.role, selectedSlot.slotId, slotRoleKey]);
 
-  const dirty = signatureOf(formation, slots, lineup, tactics) !== savedSignature;
+  const dirty = signatureOf(formation, slots, lineup, tactics, instructions) !== savedSignature;
 
   // "Saved" is news for a moment; a refusal stays until the next move.
   useEffect(() => {
@@ -391,6 +419,12 @@ export function useLineupEditor(teamId: string) {
     setMessage(NO_MESSAGE);
   }
 
+  /** logic.md 7.8 IU1: replaces every instruction of one player (null: he has none). Saved with the lineup. */
+  function setPlayerInstructions(userPlayerId: number, next: PlayerInstructions | null) {
+    setInstructions((previous) => withPlayerInstructions(previous, userPlayerId, next));
+    setMessage(NO_MESSAGE);
+  }
+
   function autoFill() {
     const pool = [...cards];
     const next: Lineup = {};
@@ -437,6 +471,9 @@ export function useLineupEditor(teamId: string) {
         ...tactics,
         formation,
         lineup: buildLineupPayload(slots, lineup),
+        // logic.md 7.8 IA: only the players whose instructions changed; the
+        // server checks them against the lineup of this same save (PI10).
+        instructionsPatch: diffTeamInstructions(loaded?.instructions, instructions),
       });
     } catch (cause) {
       setMessage({
@@ -467,6 +504,8 @@ export function useLineupEditor(teamId: string) {
     formation,
     tactics,
     setTactics,
+    instructions,
+    setPlayerInstructions,
     slots,
     lineup,
     selectedSlot,

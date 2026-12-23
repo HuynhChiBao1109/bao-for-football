@@ -8,6 +8,7 @@
 import { auth } from './auth';
 import { common } from './common';
 import { hub } from './hub';
+import { instructions } from './instructions';
 import { kit } from './kit';
 import { market } from './market';
 import { match } from './match';
@@ -18,6 +19,7 @@ import { settings } from './settings';
 import { squad } from './squad';
 import { stats } from './stats';
 import { styles } from './styles';
+import { substitutions } from './substitutions';
 import { tactics } from './tactics';
 import { training } from './training';
 import { tutorial } from './tutorial';
@@ -26,6 +28,7 @@ export const dictionaries = {
   auth,
   common,
   hub,
+  instructions,
   kit,
   market,
   match,
@@ -36,6 +39,7 @@ export const dictionaries = {
   squad,
   stats,
   styles,
+  substitutions,
   tactics,
   training,
   tutorial,

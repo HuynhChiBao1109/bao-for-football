@@ -24,13 +24,16 @@ import { useT } from '@/i18n';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { space } from '@/theme';
 import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
-import type { CampaignCompletion, MatchAppearance, MatchSnapshot } from '@/types';
-import { Button, Confirm, EmptyState, Notice, Screen, Sheet, Txt } from '@/ui';
+import type { CampaignCompletion, MatchAppearance, MatchPitchPlayer, MatchSnapshot } from '@/types';
+import { Button, Confirm, EmptyState, Notice, Screen, Segmented, Sheet, Txt } from '@/ui';
+import type { MatchMarking } from './MarkingLines';
 import { MatchControls, type MatchControl } from './MatchControls';
 import { MATCH_EVENT } from './matchEvents';
 import { EventTicker, InsightsSheet } from './MatchInsights';
+import { MatchInstructionEditor, MatchInstructionList, useMatchInstructions } from './MatchInstructions';
 import { MatchPitch, PITCH_ASPECT } from './MatchPitch';
 import { MatchResultOverlay } from './MatchResult';
+import { MatchSubstitutionFooter, MatchSubstitutionPanel, useMatchSubstitutions } from './MatchSubstitutions';
 import { Scoreboard } from './Scoreboard';
 import { StarIntro } from './StarIntro';
 import { useKickoffWhistle, useRefereeWhistles, useWhistlePlayer } from './whistles';
@@ -49,6 +52,8 @@ type LiveStageProps = {
   awayTeamName: string;
   /** logic.md 6.6: the kits and shirt numbers of this match, asked once; null until they arrive. */
   appearance: MatchAppearance | null;
+  /** logic.md 7.8 IU6: the man-marking orders of the user's side; null when it has none. */
+  marking: MatchMarking | null;
   isLoading: boolean;
   failed: boolean;
   /** The frame has been played to its end: the next one may come. */
@@ -81,6 +86,7 @@ const LiveStage = memo(function LiveStage({
   homeTeamName,
   awayTeamName,
   appearance,
+  marking,
   isLoading,
   failed,
   onTickComplete,
@@ -117,7 +123,13 @@ const LiveStage = memo(function LiveStage({
         {rendered ? (
           pitchWidth > 0 ? (
             <View style={{ width: pitchWidth }}>
-              <MatchPitch snapshot={rendered} appearance={appearance} />
+              <MatchPitch
+                snapshot={rendered}
+                appearance={appearance}
+                marking={marking}
+                homeTeamName={homeTeamName}
+                awayTeamName={awayTeamName}
+              />
             </View>
           ) : null
         ) : (
@@ -144,6 +156,13 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const [liveTactics, setLiveTactics] = useState(DEFAULT_TACTICS);
   // A fact, not its sentence: the notice is worded when it is shown.
   const [tacticsApplied, setTacticsApplied] = useState(false);
+  // logic.md 7.8 IU5: the tactics sheet has the team's tactics and, beside them, each player's instructions.
+  // logic.md 7.9 GT1: and, as a third view, the substitutions.
+  const [tacticsTab, setTacticsTab] = useState<'team' | 'players' | 'subs'>('team');
+  const [instructionPlayer, setInstructionPlayer] = useState<MatchPitchPlayer | null>(null);
+  const [isInstructionOpen, setIsInstructionOpen] = useState(false);
+  // Each opening starts from what the player carries then.
+  const [instructionOpening, setInstructionOpening] = useState(0);
   const [autoStartCycle, setAutoStartCycle] = useState(0);
   const handledMatchEndRef = useRef(false);
   const autoStartedMatchRef = useRef<string | null>(null);
@@ -183,6 +202,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const tacticsTeamId = ownsMatchTeam ? `team-${sessionTeamId}` : undefined;
   const { data: savedTactics, isLoading: isTacticsLoading } = useTactics(tacticsTeamId);
   const updateMatchTactics = useUpdateMatchTactics(matchId);
+  const ownSide = !ownsMatchTeam ? null : Number(match?.homeTeamId ?? 0) === sessionTeamId ? 'home' : 'away';
+  const matchInstructions = useMatchInstructions({ matchId, match, snapshot, side: ownSide });
   const playWhistle = useWhistlePlayer();
   useKickoffWhistle(snapshot, playWhistle);
   useRefereeWhistles(snapshot, playWhistle);
@@ -198,6 +219,14 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   // The frame on screen carries the event of the engine frame it plays, so the
   // engine frame tells as well as the rendered one that the final whistle has gone.
   const isMatchEnded = snapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
+  const matchSubstitutions = useMatchSubstitutions({
+    matchId,
+    match,
+    snapshot,
+    side: ownSide,
+    ended: isMatchEnded,
+    isConnected,
+  });
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
   const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
   const homeTeamName = match?.homeTeam?.teamName?.trim() || t('match.homeTeam');
@@ -428,6 +457,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           homeTeamName={homeTeamName}
           awayTeamName={awayTeamName}
           appearance={appearance ?? null}
+          marking={matchInstructions.marking}
           isLoading={isLoading}
           failed={Boolean(error)}
           onTickComplete={ackActiveTick}
@@ -470,36 +500,67 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
         hint={t('match.tactics.hint')}
         tall
         footer={
-          <View style={styles.sheetFooter}>
-            {tacticsApplied ? <Notice tone="ok">{t('match.tactics.applied')}</Notice> : null}
-            {updateMatchTactics.error ? <Notice tone="error">{updateMatchTactics.error.message}</Notice> : null}
-            <View style={styles.sheetActions}>
-              <Button
-                label={t('common.cancel')}
-                variant="quiet"
-                full
-                style={styles.sheetAction}
-                onPress={() => setIsTacticsOpen(false)}
-              />
-              <Button
-                label={updateMatchTactics.isPending ? t('match.tactics.applying') : t('match.tactics.apply')}
-                full
-                style={styles.sheetAction}
-                disabled={updateMatchTactics.isPending || isMatchEnded || isTacticsLoading}
-                onPress={() => {
-                  updateMatchTactics.mutate(liveTactics, {
-                    onSuccess: (updated) => {
-                      setLiveTactics(updated);
-                      setTacticsApplied(true);
-                    },
-                  });
-                }}
-              />
+          tacticsTab === 'players' ? (
+            <Button label={t('common.close')} variant="quiet" full onPress={() => setIsTacticsOpen(false)} />
+          ) : tacticsTab === 'subs' ? (
+            <MatchSubstitutionFooter state={matchSubstitutions} />
+          ) : (
+            <View style={styles.sheetFooter}>
+              {tacticsApplied ? <Notice tone="ok">{t('match.tactics.applied')}</Notice> : null}
+              {updateMatchTactics.error ? <Notice tone="error">{updateMatchTactics.error.message}</Notice> : null}
+              <View style={styles.sheetActions}>
+                <Button
+                  label={t('common.cancel')}
+                  variant="quiet"
+                  full
+                  style={styles.sheetAction}
+                  onPress={() => setIsTacticsOpen(false)}
+                />
+                <Button
+                  label={updateMatchTactics.isPending ? t('match.tactics.applying') : t('match.tactics.apply')}
+                  full
+                  style={styles.sheetAction}
+                  disabled={updateMatchTactics.isPending || isMatchEnded || isTacticsLoading}
+                  onPress={() => {
+                    updateMatchTactics.mutate(liveTactics, {
+                      onSuccess: (updated) => {
+                        setLiveTactics(updated);
+                        setTacticsApplied(true);
+                      },
+                    });
+                  }}
+                />
+              </View>
             </View>
-          </View>
+          )
         }
       >
-        {isTacticsLoading ? (
+        <Segmented
+          options={[
+            { value: 'team', label: t('instructions.tabTeam') },
+            { value: 'players', label: t('instructions.tabPlayers') },
+            { value: 'subs', label: t('substitutions.tab') },
+          ]}
+          value={tacticsTab}
+          onChange={setTacticsTab}
+        />
+        {tacticsTab === 'players' ? (
+          <MatchInstructionList
+            state={matchInstructions}
+            onOpen={(player) => {
+              // One sheet at a time: the list makes way for the player's sheet and comes back after it.
+              setInstructionPlayer(player);
+              setInstructionOpening((count) => count + 1);
+              setIsTacticsOpen(false);
+              setIsInstructionOpen(true);
+            }}
+          />
+        ) : tacticsTab === 'subs' ? (
+          <MatchSubstitutionPanel
+            state={matchSubstitutions}
+            shirtNumbers={ownSide ? appearance?.shirtNumbers[ownSide] : null}
+          />
+        ) : isTacticsLoading ? (
           <Txt tone="ash">{t('match.tactics.loading')}</Txt>
         ) : (
           <TacticsControls
@@ -513,6 +574,20 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           />
         )}
       </Sheet>
+
+      {instructionPlayer ? (
+        <MatchInstructionEditor
+          key={`${instructionPlayer.id}:${instructionOpening}`}
+          visible={isInstructionOpen}
+          onClose={() => {
+            setIsInstructionOpen(false);
+            if (!isMatchEnded) setIsTacticsOpen(true);
+          }}
+          player={instructionPlayer}
+          state={matchInstructions}
+          disabled={isMatchEnded}
+        />
+      ) : null}
 
       <Confirm
         visible={isResetConfirmOpen}

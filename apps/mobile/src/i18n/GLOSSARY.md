@@ -302,6 +302,17 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Dồn quân | Overload | |
 | Chỉ đạo cá nhân | Player instructions | plan.md Phase 40 |
 | Kèm người, kèm 1 vs 1 | Man-mark | |
+| Kèm 1 đối 1 | Man-mark (the order), man-marking (the idea) | `marking: man`, logic.md 7.8 |
+| Kèm sát trong khu vực | Mark tightly in his zone | `marking: tight` |
+| Mục tiêu kèm | Marking target | their star, one of their positions, or a named opponent |
+| Ở lại phía trên | Stay forward | `defensiveSupport: stay_forward`; on a mark: stays forward |
+| Lùi về phòng ngự | Track back | `defensiveSupport: come_back` |
+| Giữ vị trí | Hold position | `pressing: hold_shape` |
+| Giữ chân | Stay on his feet | `tackling: careful` |
+| Lùi nhận bóng | Come short | `runType: come_short` |
+| Mặc định (chỉ đạo) | Default | the middle choice of a group: nothing is stored |
+| Tác dụng / Giá phải trả | Effect / Cost | the two lines under an instruction |
+| Cá nhân (tab chiến thuật trong trận) | Players | beside "Đội" (Team) |
 
 ## Football actions and ideas
 

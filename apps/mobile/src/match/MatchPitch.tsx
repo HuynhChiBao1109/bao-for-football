@@ -6,6 +6,7 @@ import { color, radius } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { MatchAppearance } from '@/types';
 import { Ball } from './Ball';
+import { MarkingLines, type MatchMarking } from './MarkingLines';
 import {
   MATCH_EVENT,
   activeSkillOf,
@@ -25,6 +26,7 @@ import { PitchSurface, Tunnel } from './PitchSurface';
 import { PlayerTokens } from './PlayerToken';
 import { SkillCastLayer } from './SkillCast';
 import { skillCastTone } from './skills';
+import { SubstitutionLayer } from './SubstitutionLayer';
 
 /** Width over height of the pitch: 68 m across, 105 m goal to goal. */
 export const PITCH_ASPECT = 68 / 105;
@@ -38,6 +40,10 @@ export const PITCH_ASPECT = 68 / 105;
  * `children` are drawn over the pitch, in a layer that covers it exactly.
  * `appearance` (logic.md 6.6) dresses the two sides in their kits and shirt
  * numbers; without it they wear the plain home and away colours.
+ * `marking` (logic.md 7.8 IU6) are the man-marking orders of the coach's side:
+ * while it is without the ball each marker is tied to his target by a dashed line.
+ * `homeTeamName` / `awayTeamName` name the teams in the substitution notice
+ * (logic.md 7.9 GT4); without them it says "home team" and "away team".
  *
  * This component renders on every animation frame. The grass is drawn once;
  * each player is a slot moved by a transform around a body that only renders
@@ -46,10 +52,16 @@ export const PITCH_ASPECT = 68 / 105;
 export function MatchPitch({
   snapshot,
   appearance,
+  marking,
+  homeTeamName,
+  awayTeamName,
   children,
 }: {
   snapshot: RenderedMatchSnapshot;
   appearance?: MatchAppearance | null;
+  marking?: MatchMarking | null;
+  homeTeamName?: string;
+  awayTeamName?: string;
   children?: ReactNode;
 }) {
   // Once per render: the pitch reads one label of its own, the announcements read theirs.
@@ -98,6 +110,13 @@ export function MatchPitch({
       null)
     : null;
   const stoppage = getStoppageInfo(snapshot);
+  // IU6: only in open play, and only while the other side has the ball.
+  const showMarking =
+    Boolean(marking?.pairs.length) &&
+    snapshot.possession !== marking?.side &&
+    !goalCelebration &&
+    snapshot.matchStep !== 'half_time' &&
+    snapshot.matchStep !== 'full_time';
 
   return (
     <Tut id="match-pitch" style={styles.shell}>
@@ -106,6 +125,16 @@ export function MatchPitch({
         {measured ? (
           <>
             <Tunnel width={width} height={height} active={isTunnelEvent(snapshot)} />
+            {marking && showMarking ? (
+              <MarkingLines
+                marking={marking}
+                homePlayers={snapshot.homePlayers}
+                awayPlayers={snapshot.awayPlayers}
+                width={width}
+                height={height}
+                mirrorY={mirrorY}
+              />
+            ) : null}
             <PlayerTokens
               players={snapshot.homePlayers}
               side="home"
@@ -136,6 +165,18 @@ export function MatchPitch({
               kit={appearance?.kit.away}
               numbers={appearance?.shirtNumbers.away}
             />
+            {snapshot.substitutions ? (
+              <SubstitutionLayer
+                snapshot={snapshot}
+                appearance={appearance}
+                width={width}
+                height={height}
+                tokenSize={tokenSize}
+                mirrorY={mirrorY}
+                homeTeamName={homeTeamName ?? t('match.homeTeam')}
+                awayTeamName={awayTeamName ?? t('match.awayTeam')}
+              />
+            ) : null}
             <SkillCastLayer
               cast={skillCast}
               trail={snapshot.ball.trail ?? null}
