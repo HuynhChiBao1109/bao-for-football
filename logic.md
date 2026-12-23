@@ -5162,7 +5162,7 @@ Nguyên tắc cho mọi mã MF: **mọi lựa chọn là một xác suất**, kh
 | MF2 | **So le theo tuyến đối phương.** Người đứng "giữa hai tuyến" (CAM, CM làm N10) đứng sau tuyến tiền vệ đối phương 4 đv thay cho độ lệch cố định với bóng; N8 đứng trước tuyến ấy. Hai tiền vệ cách nhau < 7 đv dọc và < 10 đv ngang thì người xa bóng hơn dời 7 đv theo chiều dọc. Sai số đọc tuyến ± 4 đv × (1 − Q(nhận thức tấn công)) | **không làm** (đã viết và đo, rồi bỏ). Probe 30 trận, CB có bóng ở Z1: có tiền vệ trống giữa hai tuyến 18,8 % số khung trước MF, 15,2 % sau bước 2c; thêm MF2 còn 13,0 %, bản đứng ở điểm giữa hai tuyến đối phương 14,7 % (mất bóng ở Z2 12,0 / trận), không có MF2 18,3 %. Hai tiền vệ trùng tầng 33 % ở cả ba bản. Điểm đứng cố định sau tuyến tiền vệ đối phương đưa người nhận vào đúng chỗ tuyến ấy che; túi trống của `findSupportPocket` sẵn có làm tốt hơn |
 | MF3 | **Góc nhận.** `findSupportPocket` cộng điểm "mở người" × 0,35 (điểm nhận lệch 20°–70° so với trục tấn công: 1; thẳng trước mặt người chuyền: 0,3; sau bóng: 0,6) và rút có trọng số giữa các điểm cách điểm tốt nhất ≤ 0,12; người đọc trận tốt chọn đúng túi thường hơn | ✅ `findSupportPocket` nhận `attackDirection` (cộng điểm mở người) và `draw`; `drawSupportPocket` rút theo exp(chênh lệch / nhiệt độ), nhiệt độ 0,10 → 0,03 theo Q(nhận thức tấn công), lần rút giữ nguyên trong cửa sổ 6 nhịp. Chỉ áp cho điểm đứng của tiền vệ khi đội có bóng ngoài Z3; điểm hỗ trợ lúc vừa giành bóng (BU1) giữ nguyên |
 | MF4 | Người xin bóng chạy gấp tới điểm (N20) | **không làm**, trừ khi đo thấy tiền vệ tới chậm (25.41 đã cho mọi người chạy nhanh) |
-| MF5 | N6 lùi giữa hai trung vệ khi bị pressing cao (U12), xác suất 0,25 + 0,35 × Q(nhận thức tấn công) | chưa code (tuỳ chọn) |
+| MF5 | N6 lùi giữa hai trung vệ khi bị pressing cao (U12), xác suất 0,25 + 0,35 × Q(nhận thức tấn công) | **không làm** (2026-12-23), xem bước 5 ở 28.8 |
 
 **Nhóm B – định giá lại các tuyến (có bóng)**
 
@@ -5177,18 +5177,18 @@ Nguyên tắc cho mọi mã MF: **mọi lựa chọn là một xác suất**, kh
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| MF10 | **Rút tuyến có trọng số.** Cầu thủ vừa nhận bóng ở Z1–Z2, không bị áp sát mạnh: lấy phương án tốt nhất của mỗi tuyến T1–T8. Tuyến tốt nhất luôn có mặt; mỗi tuyến khác được **nhìn thấy** với xác suất 0,45 + 0,50 × Q(tầm nhìn) và phải cách tuyến tốt nhất ≤ 9 điểm. Rút một tuyến theo trọng số exp(chênh lệch / nhiệt độ), nhiệt độ 3,5 + 2,5 × áp lực × (1 − Q(thăng bằng)). Tuyến rút được là **ý định** giữ 5 nhịp: phương án thuộc tuyến ấy +6 điểm. Ý định chỉ làm nghiêng, điểm vẫn quyết định. Tuyến đội vừa dùng 3 lần liền bị −3 khi rút | chưa code |
-| MF11 | **Người thứ ba qua tiền vệ.** Tiền đạo / CAM quay lưng nhận bóng, có tiền vệ quay mặt lên trong 17 m: xác suất nhả một chạm + 0,18 × Q; tiền vệ nhận đường nhả chuyền lên cho người khác: +8 × (0,5 + 0,5 × Q(tầm nhìn)); người thứ ba chạy theo tín hiệu đường chuyền lên | chưa code |
-| MF12 | **Xoay bóng có mục đích.** Sau một đường chuyền về / ngang, chuyền sang phía bên kia hoặc lên hành lang khác +5; từ lần xoay thứ ba liên tiếp không bị áp sát: −3 mỗi lần | chưa code |
+| MF10 | **Rút tuyến có trọng số.** Cầu thủ vừa nhận bóng ở Z1–Z2, không bị áp sát mạnh: lấy phương án tốt nhất của mỗi tuyến T1–T8. Tuyến tốt nhất luôn có mặt; mỗi tuyến khác được **nhìn thấy** với xác suất 0,45 + 0,50 × Q(tầm nhìn) và phải cách tuyến tốt nhất ≤ 9 điểm. Rút một tuyến theo trọng số exp(chênh lệch / nhiệt độ), nhiệt độ 3,5 + 2,5 × áp lực × (1 − Q(thăng bằng)). Tuyến rút được là **ý định** giữ 5 nhịp: phương án thuộc tuyến ấy +6 điểm. Ý định chỉ làm nghiêng, điểm vẫn quyết định. Tuyến đội vừa dùng 3 lần liền bị −3 khi rút | ✅ `getRouteDrawSettings`, `drawMidfieldRoute` (`match-midfield-routes.util.ts`); `getOptionRoute`, `pickRouteOption` gọi trong `selectAttackingAction`, sau skill đã nạp (SK1), "sút luôn" (BL11), cam kết tối thiểu và thời gian chờ quyết định, trước quán tính hành động. Phương án đứng đầu là sút, giữ bóng, tạt hoặc căng ngang thì không rút; "chuyền ngắn khác" cũng là một tuyến trong lần rút. **Khác bản thiết kế:** (1) không có điểm ý định +6: lần rút dùng hash theo cửa sổ 5 nhịp và id cầu thủ nên giữ nguyên trong cửa sổ, tuyến rút được thắng ngay ở quyết định ấy; (2) không có "−3 cho tuyến vừa dùng 3 lần liền": một lượt cầm bóng chỉ dài khoảng 4 quyết định; (3) "ngay sau khi giành bóng" đọc bằng cửa sổ riêng **3 khung đầu của lượt cầm bóng** (`routeCounterTicks`), không dùng cờ `isTransition` (7 khung): trận 4 phút có 98 trên 136 quyết định ngoài Z3 nằm trong 7 khung đầu, nên bản theo đúng đặc tả chỉ rút 8 lần / trận và đổi lựa chọn 1 lần / trận (đo ở bước 4, 28.8) |
+| MF11 | **Người thứ ba qua tiền vệ.** Tiền đạo / CAM quay lưng nhận bóng, có tiền vệ quay mặt lên trong 17 m: xác suất nhả một chạm + 0,18 × Q; tiền vệ nhận đường nhả chuyền lên cho người khác: +8 × (0,5 + 0,5 × Q(tầm nhìn)); người thứ ba chạy theo tín hiệu đường chuyền lên | **không làm** (2026-12-23), xem bước 5 ở 28.8 |
+| MF12 | **Xoay bóng có mục đích.** Sau một đường chuyền về / ngang, chuyền sang phía bên kia hoặc lên hành lang khác +5; từ lần xoay thứ ba liên tiếp không bị áp sát: −3 mỗi lần | **không làm** (2026-12-23), xem bước 5 ở 28.8 |
 
 **Nhóm D – vai trò, chỉ số, lối chơi, bất biến**
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| MF13 | **CM là trạm phân phối.** Mức áp dụng MF10 theo vị trí: CM 1,0; CAM 0,9; DM 0,85; FB 0,45; W 0,4; CB 0,35; ST 0,3. Điểm dẫn bóng **không bị trừ**, không thêm trạng thái giữ / chờ (25.41). Phép đo 28.1 cho thấy không cần nới cổng "chuyền hơn dẫn bóng" | chưa code |
+| MF13 | **CM là trạm phân phối.** Mức áp dụng MF10 theo vị trí: CM 1,0; CAM 0,9; DM 0,85; FB 0,45; W 0,4; CB 0,35; ST 0,3. Điểm dẫn bóng **không bị trừ**, không thêm trạng thái giữ / chờ (25.41). Phép đo 28.1 cho thấy không cần nới cổng "chuyền hơn dẫn bóng" | ✅ bảng `roleDistribution` trong `MIDFIELD_FUNNEL_BALANCE`, nhân vào xác suất nhìn thấy tuyến phụ của MF10 (thủ môn 0: không rút). Ai cũng có thể thấy tuyến thứ hai (ST tầm nhìn thấp vẫn 0,14); CM tầm nhìn 95 thấy ở 0,95. Điểm dẫn bóng không bị trừ, không thêm giữ / chờ |
 | MF14 | **Chỉ số theo tuyến** (28.4) | theo từng luật |
-| MF15 | **Lối chơi HLV làm nghiêng tỉ lệ tuyến** (28.5): cộng vào bước rút MF10 (tối đa ± 4), không cộng vào điểm phương án nên không đếm trùng PS7. Không lối chơi: 0 | chưa code |
-| MF16 | **Phong cách cầu thủ làm nghiêng tỉ lệ tuyến** (28.5), nhân độ mạnh e (ST5) và Q. Không phong cách: 0 | chưa code |
+| MF15 | **Lối chơi HLV làm nghiêng tỉ lệ tuyến** (28.5): cộng vào bước rút MF10 (tối đa ± 4), không cộng vào điểm phương án nên không đếm trùng PS7. Không lối chơi: 0 | ✅ `getRouteTilts` (bảng `styleRouteTilts`), chỉ dùng trong lần rút MF10. **Thêm so với bản thiết kế** (bản chỉ cộng điểm nghiêng đổi 0,7–1,9 quyết định / trận): (a) khoảng 9 điểm của MF10 tính trên điểm **đã nghiêng**, nên tuyến lối chơi ưu tiên vào lần rút từ xa hơn, tuyến bị hạ phải gần hơn; (b) đội đã tập một lối chơi thì tìm tuyến của mình: mỗi điểm nghiêng cộng 0,05 × mức áp dụng theo vị trí (MF13) vào xác suất nhìn thấy tuyến ấy (điểm âm thì trừ), kẹp 0–0,95. Đo ở bước 6 (28.8) |
+| MF16 | **Phong cách cầu thủ làm nghiêng tỉ lệ tuyến** (28.5), nhân độ mạnh e (ST5) và Q. Không phong cách: 0 | ✅ cùng hàm `getRouteTilts` (điểm của phong cách × e × Q, cộng với điểm của lối chơi rồi kẹp ± 4); `getRouteSeenShift`: Creative Playmaker +0,10 × e, Destroyer −0,10 × e vào xác suất thấy tuyến phụ. **Chưa làm:** hệ số xin bóng MF1 theo phong cách (Orchestrator × 1,3, Box-to-Box × 0,9, Destroyer × 0,8) |
 | MF17 | **Bất biến** (28.6) | – |
 
 ### 28.4 Chỉ số theo tuyến (MF14)
@@ -5221,7 +5221,7 @@ MF16 (nhân e; không phong cách: 0): Orchestrator T1 +3 × Q(chuyền bổng),
 
 ### 28.6 Những gì không đổi (MF17)
 
-- Z3, tình huống cố định, thủ môn có bóng trong tay, phá bóng, phản công ngay sau khi giành bóng: không áp MF10–MF13. Phễu vòng cấm 25.30, 25.31, K1–K12 giữ nguyên.
+- Z3, tình huống cố định, thủ môn có bóng trong tay, phá bóng, phản công ngay sau khi giành bóng: không áp MF10–MF13. Phễu vòng cấm 25.30, 25.31, K1–K12 giữ nguyên. Với lần rút MF10, "ngay sau khi giành bóng" là 3 khung đầu của lượt cầm bóng (xem MF10); người bị áp sát mạnh (áp lực ≥ 0,66) cũng không rút.
 - Skill đã nạp vẫn dùng ngay khi đúng tình huống (SK1), trước bước rút tuyến.
 - Không đổi tốc độ, gia tốc, thể lực (25.36, 25.41): nhóm A chỉ đổi điểm đứng. Không trừ điểm dẫn bóng, không thêm giữ / chờ.
 - Đội `playStyle = null` và cầu thủ không phong cách vẫn đá với MF1–MF14; MF15 / MF16 bằng 0 với họ, nên batch `--styles none` và batch không `--player-styles` cho cùng hash với batch thường.
@@ -5233,29 +5233,31 @@ Probe 30 trận (hai đội cộng lại, trừ khi ghi khác). Cột "Trước"
 
 | Chỉ số | Trước | Hướng | Sau |
 |---|---|---|---|
-| Entropy tuyến vào 1/3 cuối (bit) | 2,23 | tăng; không tuyến nào > 45 % | |
-| Vào 1/3 cuối có tiền vệ chạm bóng ở Z2 | 54 % | tăng | |
-| Entropy kiểu chuyền của tiền vệ ở Z2 (bit) | 2,51 | tăng | |
-| Tiền vệ đổi cánh / trận | 2,87 | tăng | |
-| Tiền vệ chuyền xuyên tuyến vào chân / trận | 1,90 | tăng | |
-| Đường chuyền mỗi cầu thủ: CM / DM / CAM | 8,09 / 8,35 / 7,04 | CM nhiều nhất | |
-| Tỉ trọng CM trong số đường chuyền lên | 25,4 % | tăng | |
-| CB ở Z1 có phương án ngắn | 34 % | tăng | |
-| FB chuyền lên vượt tuyến giữa | 63 % | giảm, vẫn > 0 | |
-| CB chuyền lên cho CAM | 1 % | tăng | |
-| Lượt sân nhà vào 1/3 cuối | 38 % | không giảm | |
-| Quyết định giữ / chờ mỗi trận | 0,70 | không tăng | |
+| Entropy tuyến vào 1/3 cuối (bit) | 2,23 | tăng; không tuyến nào > 45 % | 2,22 (tuyến lớn nhất 38 %); sai số của probe 30 trận khoảng ± 0,07 |
+| Vào 1/3 cuối có tiền vệ chạm bóng ở Z2 | 54 % | tăng | 52 % (46 % trước bước 4) |
+| Entropy kiểu chuyền của tiền vệ ở Z2 (bit) | 2,51 | tăng | 2,57 |
+| Tiền vệ đổi cánh / trận | 2,87 | tăng | 3,07 |
+| Tiền vệ chuyền xuyên tuyến vào chân / trận | 1,90 | tăng | 2,23 |
+| Đường chuyền mỗi cầu thủ: CM / DM / CAM | 8,09 / 8,35 / 7,04 | CM nhiều nhất | 8,07 / 7,18 / 5,93: CM nhiều nhất |
+| Tỉ trọng CM trong số đường chuyền lên | 25,4 % | tăng | 27,0 % |
+| CB ở Z1 có phương án ngắn | 34 % | tăng | 34 % (38 % trước bước 4; sai số ± 2) |
+| FB chuyền lên vượt tuyến giữa | 63 % | giảm, vẫn > 0 | 56 % |
+| CB chuyền lên cho CAM | 1 % | tăng | 1,5 % |
+| Lượt sân nhà vào 1/3 cuối | 38 % | không giảm | 30 %: **không đạt**. Phase 46 (tranh chấp với người có bóng) đưa 38–40 % xuống 27–29 %; BL16 (30.2) và bước 4 đưa lên 30–32 % |
+| Quyết định giữ / chờ mỗi trận | 0,70 | không tăng | 0,77 |
+
+Cột "Sau" đo ngày 2026-12-23 trên bản cuối của bước 7 (probe 30 trận, seed 20261216, không lối chơi, không phong cách). Giữa hai cột có cả Phase 46 (logic.md 30). Dẫn bóng chiếm 38 % số lần đầu vào 1/3 cuối (mục tiêu ≤ 45 %), chọc khe / bổng 37 %, đổi cánh 7 %, bật tường 7 %, chuyền ngắn khác 4 %, phất dài 3 %, xuyên tuyến vào chân 2,5 %.
 
 Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
 
 | Chỉ số | Baseline | Giới hạn | Sau |
 |---|---|---|---|
-| Bàn / trận | 2,60 | 2,2–3,2 và không giảm quá 5 % | |
-| Cú sút / trận | 11,25 | không giảm | |
-| Tỉ lệ chuyền thành công | 0,825 | 0,78–0,86 | |
-| Bị cắt bóng / trận | 23,1 | tăng không quá 10 % | |
-| Việt vị / trận | 1,24 | 1–5 | |
-| Tỉ lệ hoà | 0,285 | không tăng | |
+| Bàn / trận | 2,60 | 2,2–3,2 và không giảm quá 5 % | 2,35 (seed thứ hai 2,35): trong khoảng; thấp hơn baseline 2,60 vì Phase 46 (2,43 trước bước 4) |
+| Cú sút / trận | 11,25 | không giảm | 12,9 (seed thứ hai 12,8) |
+| Tỉ lệ chuyền thành công | 0,825 | 0,78–0,86 | 0,822 (0,827) |
+| Bị cắt bóng / trận | 23,1 | tăng không quá 10 % | 25,9 (25,0): vượt giới hạn 25,4 ở seed đầu; trước bước 4 đã là 24,7 (Phase 46 tính pha đoạt bóng ở chạm bóng đầu tiên là cắt bóng) |
+| Việt vị / trận | 1,24 | 1–5 | 0,68 (0,58): dưới khoảng 1–5 của bảng này, trong khoảng 0,5–5 của `SIM_TARGETS`; 0,66 trước bước 4 |
+| Tỉ lệ hoà | 0,285 | không tăng | 0,200 (0,275) |
 
 ### 28.8 Thứ tự triển khai
 
@@ -5267,10 +5269,10 @@ Chỉ số bảo vệ (batch 200 trận, baseline 2026-12-22 sau 25.41):
 | 2b | MF7 | ✅ đo 10 trận: 34–66 % số quyết định ở Z1 / Z2 có một phương án MF7, được chọn ở 8–33 % (CB ở Z1 25 %, FB ở Z1 33 %, CM ở Z2 8 %); CB ở Z1 có đường chuyền vào chân được mở cổng ở 17 % số quyết định, chọn ở 2 %. Probe 30 trận: CB chuyền lên cho CAM 1,3 → 2,6 %, tiền vệ đổi cánh 3,7 → 4,1 / trận. Batch 200 trận (so với baseline): bàn 2,60 → 2,73, sút 11,25 → 11,20, chuyền thành công 0,825 → 0,834, cắt bóng 23,1 → 22,8, việt vị 1,24 → 1,24, hoà 28,5 → 23 % |
 | 2c | MF8 + MF9 | ✅ đo 10 trận: CM ở Z2 có phương án MF8 ở 21 % số quyết định (chọn 6 %), MF9 ở 17 % (chọn 5 %). Probe 30 trận: tiền vệ đổi cánh 2,9 → 4,3 / trận, xuyên tuyến vào chân 1,9 → 2,4 / trận, mất bóng ở Z2 11,0 → 9,9 / trận. Batch 200 trận (so với baseline): bàn 2,60 → 2,81, sút 11,25 → 11,48, chuyền thành công 0,825 → 0,833, cắt bóng 23,1 → 22,0, việt vị 1,24 → 1,17, hoà 28,5 → 26,5 % |
 | 3 | MF1–MF3 | ✅ MF1 (đã chỉnh hằng số) + MF3; **MF2 bỏ** (xem bảng 28.3). Probe 30 trận so với bước 0: CB ở Z1 có phương án ngắn 34 → 38 % số khung, FB ở Z2 29 → 38 %; FB chuyền lên cho tiền vệ 36 → 43 %, vượt tuyến giữa 63 → 54 %; CB chuyền lên cho tiền vệ 71 → 75 %; CM 8,1 → 8,5 đường chuyền / người (DM 8,0); lên – nhả – lên 4,3 → 5,1 / trận. Batch 200 trận (so với baseline): bàn 2,60 → 2,60, sút 11,25 → 11,43, chuyền thành công 0,825 → 0,832, cắt bóng 23,1 → 22,5, việt vị 1,24 → 1,20, hoà 28,5 → 29,0 % (57 → 58 trận) |
-| 4 | MF10 + MF13 | |
-| 5 | MF11 + MF12 (MF5 tuỳ chọn) | |
-| 6 | MF15 + MF16 | |
-| 7 | Baseline mới, điền bảng 28.7 | |
+| 4 | MF10 + MF13 | ✅ 2026-12-23. Bản theo đúng đặc tả (không rút khi `isTransition`): lần rút diễn ra 8,3 lần / trận, đổi lựa chọn 1,0 lần / trận, vì trong 136 quyết định ngoài Z3 mỗi trận có 98 quyết định nằm trong 7 khung đầu của lượt cầm bóng, 7 đang trong cam kết tối thiểu, 4 bị áp sát mạnh, 3 là thủ môn cầm bóng; chỉ 24 tới được lần rút và 14 có từ hai tuyến trở lên (khoảng cách tới tuyến thứ hai: p25 3,1 điểm, p50 7,0, p75 13,5). Probe 30 trận: entropy 2,25 → 2,15, dẫn bóng 40 → 38 %; batch: sút mỗi đội 6,61 → 6,57 (trung tính). Bản đã vào code (cửa sổ phản công riêng 3 khung): 23 lần rút, đổi 2,9 lần / trận, mỗi lần bỏ trung bình 3,5 điểm. Probe 30 trận so với bản không rút: entropy 2,25 → 2,22, dẫn bóng 40 → 38 %, vào 1/3 cuối qua một tiền vệ 46 → 52 %, CM 7,7 → 8,1 đường chuyền / người (DM 7,0 → 7,2, CAM 5,8 → 5,9), tiền vệ đổi cánh 2,7 → 3,1 / trận, lượt sân nhà vào 1/3 cuối 31 → 30 %. Batch 200 trận: bàn 2,35 → 2,35, sút mỗi đội 6,61 → 6,47, chuyền 0,822 → 0,822, việt vị 0,63 → 0,68, lỗi 10,5 → 10,7, hoà 25,5 → 20,0 % (seed thứ hai 27,5 %). **Kết luận: lần rút gần như trung tính với cơ cấu tuyến** (nó chỉ chọn giữa các tuyến gần bằng điểm); giữ lại vì nó là chỗ để lối chơi và phong cách làm nghiêng (bước 6) |
+| 5 | MF11 + MF12 (MF5 tuỳ chọn) | **không làm** (2026-12-23). Lý do có số đo: một lượt cầm bóng dài khoảng 8 khung và 4 quyết định; chuỗi lên – nhả – lên chỉ có 3,1 lần / trận, trong đó người thứ ba là tiền vệ 0,9 lần (MF11); xoay bóng đã là 20–21 % số đường chuyền của tiền vệ ở Z2, và với 4 quyết định mỗi lượt thì "lần xoay thứ ba liên tiếp" hiếm có chỗ xảy ra (MF12; chưa đo riêng). Cả hai luật thưởng cho việc luân chuyển thêm, mà số cú sút đang bị chặn bởi số lượt cầm bóng trong 240 giây (30.6), nên luân chuyển thêm làm ít cú sút hơn. MF5 chưa đo riêng (lượt cầm bóng chết ở Z1 vì bị cắt bóng: 2,6 lần / trận, bản cuối 2,5). Người duyệt muốn thì làm ở một đợt riêng |
+| 6 | MF15 + MF16 | ✅ 2026-12-23. Đo từng quyết định (cùng một lần rút, có và không có điểm nghiêng; 20 trận, hai đội cùng lối chơi): Possession Game đổi 3,35 quyết định / trận (bật tường +1,55, xoay bóng +1,10, dẫn bóng −0,75, chọc khe −0,65, chuyền ngắn khác −0,75); Quick Counter 1,4 (xoay bóng −0,75, dẫn bóng +0,40, chọc khe +0,35, xuyên tuyến +0,20); Out Wide 1,25 (đổi cánh +0,45, phối hợp biên +0,40, xuyên tuyến −0,25); Long Ball 0,9 (phất dài +0,30, chọc khe +0,25); chỉ phong cách cầu thủ 0,5 (bật tường +0,20, đổi cánh +0,10). **Đúng chiều ở mọi lối chơi, nhưng nhỏ:** phần lớn sức kéo của lối chơi đến từ các luật PS sẵn có, đo trên cùng bản mã không có lần rút: tiền vệ ở Z2 của đội Possession Game bật tường 31 %, xoay bóng 27 %, chọc khe 18 % (không lối chơi: 26 / 20 / 26 %); Long Ball chọc khe 29 %, phất dài 3,9 % (1,8 %), FB chuyền lên vượt tuyến giữa 72 % (58 %); Out Wide tiền vệ đổi cánh 4,4 lần / trận (2,7). Batch `--styles none`: 200 / 200 hash giống batch thường. Không chạy lại ma trận 7 × 7 |
+| 7 | Baseline mới, điền bảng 28.7 | bảng 28.7 đã điền (2026-12-23); mã nằm trong patch ngoài repo, **chưa đưa vào và chưa ghi baseline** (bước riêng, như 30.7) |
 
 Bước nào làm xấu một chỉ số bảo vệ thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây.
 
@@ -5401,8 +5403,8 @@ Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, kh�
 | Mã | Luật | Trạng thái |
 |---|---|---|
 | BL8 | **Người giữ điểm trong vòng cấm chạy thật.** Cầu thủ được chia một điểm chiếm chỗ trong vòng cấm (K5) có kiểu chạy "chạy vào vòng cấm" thay cho "giữ vị trí", nên có lý do chạy nhanh của 25.36. Xác suất lên đường mỗi khung = xác suất phản ứng (theo chăm chỉ, thể lực) × 0,7 (pha chạy khác: 0,3), khi bóng cách khung thành ≤ 45 m. Vẫn không có nước rút (25.41) và vẫn bị kẹp theo đường việt vị | **đã thử, bỏ.** Đo bằng probe: số khung không có đồng đội nào trong vòng cấm 79 % → 80 %, quãng còn lại tới điểm p50 19,0 → 19,4 m. Người có bóng là người lên cao nhất và chạy nhanh bằng mọi người, nên không ai đuổi kịp dù có chạy thật. Lấy luật ra (bước s8c) không đổi chỉ số nào |
-| BL9 | **Tạt và căng ngang theo xác suất.** Sau BL8, nếu tạt / căng ngang vẫn hiếm: điều kiện "sát biên ngang" của căng ngang đổi thành mức sâu ngang vòng cấm; đồng đội đang chạy vào vòng cấm (chưa tới) được tính là người nhận, độ chính xác theo chuyền bổng / chuyền sệt như hiện tại | không làm: phụ thuộc BL8. Khi không ai kịp vào vòng cấm, nới điều kiện tạt chỉ tạo ra đường tạt vào chỗ không người |
-| BL10 | **Bóng hai trước khung thành.** Sau BL8, nếu cú sút tiếp sau pha đẩy bóng / chắn bóng vẫn hiếm: người tấn công trong 12 m phản ứng với bóng bật ra nhanh hơn theo nhận thức tấn công | không làm: đo sau BL13 vẫn 0 % cú sút tiếp trong ba khung; bóng bật ra không có người tấn công nào ở gần, cùng gốc với BL8 |
+| BL9 | **Tạt và căng ngang theo xác suất.** Sau BL8, nếu tạt / căng ngang vẫn hiếm: điều kiện "sát biên ngang" của căng ngang đổi thành mức sâu ngang vòng cấm; đồng đội đang chạy vào vòng cấm (chưa tới) được tính là người nhận, độ chính xác theo chuyền bổng / chuyền sệt như hiện tại | không làm: phụ thuộc BL8. Khi không ai kịp vào vòng cấm, nới điều kiện tạt chỉ tạo ra đường tạt vào chỗ không người. **Đợt hai (2026-12-23): đã thử nửa "căng ngang" sau BL16, bỏ.** Căng ngang được thấy từ mức sâu ngang vòng cấm với xác suất 0,30 + 0,35 × Q(tầm nhìn) + 0,20 × Q(chuyền sệt): số quyết định có phương án căng ngang 0,8 → 4,1–5,8 / trận, nhưng người nhận đứng cách khung thành 26 m (p50), xG của cơ hội 0,01–0,02, và chỉ 0,07–0,13 lần / trận được chọn; sút mỗi đội 6,61 → 6,66 (nhiễu). Nửa "người đang chạy vào" đã có sẵn ở K8 (điểm tạt nhắm người sẽ tới trong 24 đv tính từ biên ngang) |
+| BL10 | **Bóng hai trước khung thành.** Sau BL8, nếu cú sút tiếp sau pha đẩy bóng / chắn bóng vẫn hiếm: người tấn công trong 12 m phản ứng với bóng bật ra nhanh hơn theo nhận thức tấn công | không làm: đo sau BL13 vẫn 0 % cú sút tiếp trong ba khung; bóng bật ra không có người tấn công nào ở gần, cùng gốc với BL8. **Đợt hai (2026-12-23): vẫn không làm.** Đo lại: 2,3 quả bóng hai / trận (bị chắn, bị đẩy, dội khung gỗ còn trong sân); người tấn công khác gần nhất cách bóng 9,1 m (p50), hậu vệ gần nhất 4,6 m; 40 % số lần không có người tấn công nào trong 12 m. Phản ứng nhanh hơn không bù được 4,5 m, và cả khi thắng mọi quả cũng chỉ thêm khoảng 1 cú sút mỗi đội |
 
 **Nhóm D – cú sút (mục 1)**
 
@@ -5412,6 +5414,12 @@ Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, kh�
 | BL12 | **Sút trượt theo chiều cao.** Sai số chiều cao áp cho mọi cú sút (trước chỉ cú sút căng quá lực): cùng bán kính sai số (khoảng cách, áp lực, góc hẹp, độ chính xác của người sút), nên cú sút gần của người dứt điểm tốt không bay vọt xà, cú sút xa hoặc bị áp sát thì có. Xác suất trúng đích dùng cho phép neo xG tính cả chiều cao | đã code (`match-shot.util.ts`): sai số chiều cao = bán kính sai số × kẹp(4,2 × khoảng cách / 20 m; 0,9; 5,5). Hệ số không theo khoảng cách làm 54 % cú sút từ 8–12 m bay trượt, trái nguyên tắc "việc dễ ai cũng làm được", nên sát khung thành giữ hệ số cũ 0,9. Xác suất trúng đích của phép neo tính cả chiều cao và cú sút quá lực |
 | BL13 | **Lao vào chắn cú sút.** Hậu vệ trong 5 m quanh người sút, ở phía khung thành, có thể lao vào chắn: xác suất theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta, giảm theo độ nhanh của cú dứt điểm (một chạm, dứt điểm tốt). Cộng vào xác suất bị chắn của phép neo xG | đã code: hậu vệ trong 8 m (đầy đủ từ 2 m), lệch hướng sút không quá cos 0,35. Xác suất = kẹp(0,62 × độ gần × độ thẳng hướng × (1 + 0,3 × (tắc bóng − 70) / 100 + 0,3 × (nhận thức phòng ngự − 70) / 100) × (1 − 0,5 × (độ nhả bóng − 0,7)) × kiểu sút (một chạm / đánh đầu 0,7; bấm bóng 0,6; sút căng 1,15); 0; 0,70); gộp với xác suất bị chắn của đường sút và đi vào phép neo |
 | BL14 | **Cân lại lần cuối.** Sau BL1–BL13, chỉnh các hằng số của chính các luật trên để bàn thắng 2,2–3,2 và tỉ lệ hoà ≤ 0,32; không thêm luật | đã làm (bước s7b–s9a ở 30.6) |
+
+**Nhóm E – theo kịp pha bóng (đợt hai, 2026-12-23)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BL16 | **Theo kịp pha bóng.** Đo ở bước 0 của đợt hai: ở các quyết định trong 1/3 cuối, W đang "chờ thời điểm chạy" (`PrepareRun` → `DELAY_RUN`) ở 45 % số lần, ST 42 %; pha chạy đang chờ không phải là "lý do chạy nhanh" của 25.36 MS1, nên họ chạy chậm 3,1 m/s trong khi người dẫn bóng đi 4,9 m/s **vượt qua họ**; điểm đứng của họ đúng (trước bóng 3–9 m) nhưng còn cách 14–19 m. BL8 chỉ cho họ lý do phụ (xác suất × 0,3), gần như không trúng trong 2–3 khung của một pha tấn công. Luật: cầu thủ không phải GK / CB của đội đang có bóng, khi bóng đã ở độ sâu ≥ 50 và ở phía trước anh ta ≥ 2 đv, điểm đứng của anh ta ở phía trước ≥ 5 đv, thì có **lý do chạy nhanh** ngang với người trực tiếp tham gia pha bóng: xác suất lên đường mỗi khung = xác suất phản ứng của 25.36 (chăm chỉ, thể lực) + 0,25 × Q(nhận thức tấn công), trong khoảng kẹp của 25.36. Đã chạy thì chạy tới khi điểm đứng còn cách < 2,5 đv. Không đổi tốc độ, không có nước rút (25.36, 25.41), vẫn bị kẹp theo đường việt vị | ✅ `getKeepUpWithPlay`, hạng tử `keepUp` của `getInvolvedPace` (`match-projection.util.ts`), hằng số `keepUp*` trong `INVOLVED_PACE_BALANCE`; chỉ tính khi đội có bóng và bóng không lỏng. Probe 30 trận: tỉ lệ đang chạy nhanh ở các quyết định trong 1/3 cuối W 12 → 51 %, ST 15 → 45 %, CM 7 → 53 %; tính trên mọi khung FB 12 → 20 %, CM 14 → 20 %, W 15 → 20 %, DM 8 → 15 %; thể lực cuối trận đổi không quá 1 điểm. Lượt sân nhà vào 1/3 cuối 29 → 32 %, vào vòng cấm 9 → 11 %; đường tạt có ≥ 2 đồng đội trong vòng cấm 0,5 → 1,0 / trận; quyết định ở 1/3 cuối không có đồng đội nào trong vòng cấm 84 → 79 %. **Cú sút mỗi đội không đổi đáng kể** (30.6). Đã thử ngưỡng độ sâu 36: không hơn (30.6), giữ 50 |
 
 ### 30.3 Chỉ số theo luật
 
@@ -5427,6 +5435,7 @@ Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, kh�
 | BL11 | thiên hướng sút, dứt điểm, lực sút | – |
 | BL12 | dứt điểm, thăng bằng (bán kính sai số) | áp lực của hậu vệ |
 | BL13 | hậu vệ: nhận thức phòng ngự, tắc bóng | người sút: dứt điểm |
+| BL16 | nhận thức tấn công (đọc sớm hơn rằng pha bóng đã đi qua), chăm chỉ, thể lực (25.36) | – |
 
 ### 30.4 Những gì không đổi (BL15)
 
@@ -5444,7 +5453,7 @@ Batch 200 trận, hai seed (20261216 và 20261217); mọi chỉ số phải nằ
 | Chỉ số | Khoảng | Ghi chú |
 |---|---|---|
 | Bàn / trận | 2,2–3,2 | `SIM_TARGETS` |
-| Cú sút mỗi đội | 9–16 | `SIM_TARGETS` |
+| Cú sút mỗi đội | 5,5–9 | `SIM_TARGETS`; đổi từ 9–16 ngày 2026-12-23: 9–16 là con số của trận 90 phút, trận ở đây có 240 giây bóng lăn (lý do và số đo ở cuối 30.6) |
 | Tỉ lệ sút trúng đích | 0,30–0,45 | `SIM_TARGETS` |
 | Tỉ lệ chuyền thành công | 0,75–0,88 | `SIM_TARGETS` |
 | Việt vị / trận | 0,5–5 | `SIM_TARGETS` |
@@ -5526,6 +5535,36 @@ Muốn tới 9 cú sút mỗi đội phải có người lên cùng pha bóng (n
 **Cần người duyệt quyết:** (1) cú sút mỗi đội dừng ở 6,3–6,5; (2) khoảng lỗi 10–25 so với 25.22; (3) hai khoảng đề xuất ở trên; (4) phạt đền 0,40 trên probe (nút chỉnh: các hệ số "trong vòng cấm nhà" của BL1, BL2, BL5); (5) thời gian xem + 10 %; (6) bàn từ phạt góc mỗi quả 25,7 % → 4 %; (7) bốn nhãn mới không dấu ("pham loi voi … o cham bong dau tien", "doat bong ngay cham dau tien cua", "choc bong khoi chan", "… khi tranh bong") chưa có trong bảng dịch nhãn của `apps/mobile`.
 
 
+**Đợt hai (2026-12-23): theo kịp pha bóng (BL16) và phễu bước 4–7.** Mục tiêu của đợt: đưa cú sút mỗi đội từ 6,3 vào 9–16 bằng cách có người lên cùng pha bóng. Đo bước 0 (probe 30 trận, hai đội cộng lại): 45,3 lượt cầm bóng mỗi trận. Lượt bắt đầu ở sân nhà 30,8: tới 1/3 cuối 29 %, vòng cấm 9 %, có cú sút 17 % (5,4 cú sút). Lượt bắt đầu ở sân đối phương 14,5: 71 %, 30 %, 32 % (4,8 cú sút). 2,1 cú sút mỗi trận không qua quyết định của người có bóng (phạt góc 0,9, đá phạt 0,6, phạt đền 0,3). Lượt sân nhà chết ở đâu: bị cắt bóng ở Z2 5,0 (chọc khe 2,3), bị tắc 2,9, bóng lỏng rồi mất 1,6, bị cắt ở Z1 2,6. Vào 1/3 cuối 19,3 lần / trận; lúc vào không có đồng đội nào trước bóng ở 57 % và không ai trong vòng cấm ở 86 %; lượt tới đó có 2,5 quyết định ở đó và cú sút đến sau 3 khung (p50). Đổi lại, hàng thủ cũng không kịp về: 62 % số quyết định ở 1/3 cuối không có hậu vệ ngoài sân nào trong vòng cấm nhà, nên 53–65 % số lần vào 1/3 cuối đã có cú sút.
+
+Batch 200 trận, seed 20261216 (cột như bảng trên; hàng 2.0 trùng hash với baseline đã ghi):
+
+| Bước | Thay đổi | Bàn | Cú sút | Trúng đích | Chuyền | Việt vị | Lỗi | Vàng | Đỏ | Hoà | Phạt góc | Tắc | Xem |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2.0 | hiện trạng (sau 46.9) | 2,43 | 6,29* | 0,430 | 0,827 | 0,66 | 10,99 | 2,40 | 0,110 | 0,320 | 2,45* | 10,09* | 318 |
+| 2.1a | BL16, bóng ở độ sâu ≥ 50 | 2,35 | 6,61* | 0,420 | 0,822 | 0,63 | 10,46 | 2,17 | 0,185 | 0,255 | 2,58* | 10,37* | 317 |
+| 2.1b | BL16 với độ sâu ≥ 36 (thử, trả về 50) | 2,34 | 6,50* | 0,436 | 0,822 | 0,72 | 10,93 | 2,19 | 0,105 | 0,290 | 2,65* | 10,50* | 320 |
+| 2.2a | 2.1a + căng ngang của BL9 (**bỏ**) | 2,42 | 6,66* | 0,425 | 0,823 | 0,64 | 10,54 | 2,25 | 0,160 | 0,240 | 2,58* | 10,24* | 317 |
+| 2.3a | 2.1a + MF10 / MF13 theo đúng đặc tả | 2,42 | 6,57* | 0,432 | 0,825 | 0,63 | 10,59 | 2,22 | 0,145 | 0,310 | 2,50* | 10,59* | 318 |
+| 2.3c | 2.1a + MF10 (cửa sổ 3 khung) + MF13 + MF15 + MF16: **bản cuối** | 2,35 | 6,47* | 0,419 | 0,822 | 0,68 | 10,72 | 2,25 | 0,155 | 0,200 | 2,63* | 10,51* | 319 |
+| 2.3c, seed 20261217 | bản cuối (hiện trạng ở seed này: 2,42 / 6,45 / 0,435 / 0,828 / 0,61 / 10,77 / 2,49 / 0,165 / 0,210 / 2,33 / 10,73) | 2,35 | 6,39* | 0,430 | 0,827 | 0,58 | 10,79 | 2,23 | 0,185 | 0,275 | 2,43* | 10,96* | 317 |
+
+Probe 30 trận (hiện trạng → bản cuối): lượt sân nhà tới 1/3 cuối 29 → 32 %, tới vòng cấm 9 → 11 %, có cú sút 17 → 18 %; quyết định ở 1/3 cuối không có đồng đội nào trong vòng cấm 84 → 79 %, có ≥ 2 đồng đội trong vòng cấm 2,4 → 3,2 / trận; dẫn bóng trong số lần đầu vào 1/3 cuối 40 → 38 %; entropy tuyến 2,21 → 2,22 bit; quyết định trong vòng cấm (batch) 3,79 → 3,96 (seed thứ hai 3,42 → 3,83).
+
+**Kết quả so với mục tiêu của đợt hai.** Mọi chỉ số của `SIM_TARGETS` nằm trong khoảng ở cả hai seed, **trừ cú sút mỗi đội: 6,29 / 6,45 → 6,47 / 6,39, tức không đổi** (trung bình hai seed 6,37 → 6,43; sai số chuẩn của một batch 200 trận khoảng 0,13). Có người lên cùng pha bóng không tạo thêm cú sút, vì giới hạn không nằm ở đó:
+
+- Cú sút = số lần vào 1/3 cuối × tỉ lệ có cú sút. Mỗi đội vào 1/3 cuối khoảng 10 lần mỗi trận và 53–65 % số lần ấy đã có cú sút (bóng đá thật khoảng 20–25 %). 9 cú sút mỗi đội đòi 90 % số lần vào 1/3 cuối có cú sút, hoặc thêm khoảng 9 lần vào 1/3 cuối mỗi trận trong khi cả trận chỉ có 45 lượt cầm bóng.
+- Đồng hồ là giới hạn thật. Cầu thủ chạy với tốc độ thật (người dẫn bóng 4,9 m/s, chạy nhanh 5,3–6,9 m/s) trên sân dài 105 m; trận có 240 giây bóng lăn và đang có một cú sút mỗi 19 giây bóng lăn (bóng đá thật: khoảng 25 cú sút trong 55 phút bóng lăn, tức một cú mỗi 130 giây). 18 cú sút mỗi trận là một cú mỗi 13 giây: gần bằng thời gian chạy từ vòng cấm này sang vòng cấm kia. Khoảng 9–16 là con số của trận 90 phút.
+- Người lên cùng pha bóng không đuổi kịp người có bóng: anh ta chạy bằng 87–92 % tốc độ chạy nhanh, người theo sau xuất phát sau bóng 10–15 m và pha tấn công chỉ dài 2–3 khung. BL16 làm họ chạy thật (51 % thay vì 12 %) và có mặt nhiều hơn một ít, không hơn.
+- Bóng hai (BL10) và căng ngang (BL9) không có người nhận ở gần, số đo ở 30.2.
+
+Ước lượng (không phải số đo) cho trần của các luật hỗ trợ và chọn tuyến trong trận 240 giây: 7–7,5 cú sút mỗi đội.
+
+**Đã quyết (2026-12-23): khoảng mục tiêu của cú sút mỗi đội đổi từ 9–16 thành 5,5–9**, theo trận 240 giây; không kéo dài thời gian bóng lăn. Với khoảng mới, bản cuối của đợt hai (6,47 / 6,39) đạt ở cả hai seed. Các bảng phía trên giữ khoảng cũ vì ghi lại số đo lúc đó.
+
+**Cần người duyệt quyết (đợt hai):** (1) *đã quyết, xem trên*; phương án lúc đặt câu hỏi là cú sút mỗi đội: hoặc đổi khoảng mục tiêu theo trận 240 giây (đề xuất 5,5–9 mỗi đội), hoặc kéo dài thời gian bóng lăn / cho đồng hồ trận chạy chậm hơn thời gian thật (ước tính tuyến tính: thêm 40 % thời gian thì mọi con số đếm tăng 40 %, cú sút khoảng 9 nhưng bàn thắng khoảng 3,3 và phải cân lại, thời gian xem cũng dài thêm 40 %); (2) giữ BL16 dù nó không làm tăng cú sút (nó sửa việc tiền đạo chạy chậm nhìn bóng đi qua; thẻ đỏ 0,155 / 0,185 ở hai seed, sát mép 0,2, hiện trạng 0,110 / 0,165); (3) lần rút MF10 dùng cửa sổ phản công 3 khung thay cho 7 khung của đặc tả; (4) MF15 / MF16 có thêm hai hạng tử ngoài bảng 28.5 và vẫn chỉ đổi 1–3 quyết định mỗi trận; muốn lối chơi kéo mạnh hơn thì tăng các luật PS sẵn có chứ không phải lần rút; (5) bước 5 của phễu (MF11, MF12, MF5) không làm; (6) hệ số xin bóng theo phong cách của MF16 chưa làm.
+
+
 ### 30.7 Thứ tự triển khai
 
 | Bước | Việc | Trạng thái |
@@ -5540,5 +5579,8 @@ Muốn tới 9 cú sút mỗi đội phải có người lên cùng pha bóng (n
 | 7 | BL14, đo seed thứ hai, đo tuyến vào 1/3 cuối | ✅ 30.6; cú sút mỗi đội **không đạt** |
 | 8 | Test từng luật, chạy cả bộ test engine, đóng patch | ✅ patch ngoài repo, chưa đưa vào |
 | 9 | Đưa patch vào repo và ghi baseline mới (bước riêng) | chưa làm |
+| 10 | Đợt hai: đo lại (bước 0), BL16, thử lại BL9, xét lại BL10 | ✅ BL16 trong patch đợt hai; BL9 đã thử rồi bỏ; BL10 không làm (30.2, 30.6) |
+| 11 | Đợt hai: phễu bước 4–7 (28.8) trên cùng bản sao, test từng luật, cả bộ test engine, `tsc`, đóng patch | ✅ patch ngoài repo (`phase38-server.patch`), chưa đưa vào; **cú sút mỗi đội vẫn không đạt** |
+| 12 | Đưa patch đợt hai vào repo và ghi baseline mới (bước riêng) | chưa làm |
 
 Mỗi bước đổi một đòn bẩy rồi đo batch 200 trận. Bước nào làm một chỉ số đã đạt rơi ra khỏi khoảng thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây. Engine được sửa trên một bản sao ngoài repo và giao dưới dạng một patch, vì engine đang được sửa bởi các việc khác.
