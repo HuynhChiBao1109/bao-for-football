@@ -464,3 +464,190 @@ test("MF3: the pocket is drawn among the best, the best one most often", () => {
   const draw = { roll: 0.4, awareness: 70 };
   assert.deepEqual(search({ attackDirection: HOME, draw }), search({ attackDirection: HOME, draw }));
 });
+
+// logic.md 28 MF10 / MF13 / MF15 / MF16: the route draw.
+const {
+  MIDFIELD_FUNNEL_BALANCE,
+  drawMidfieldRoute,
+  getRouteDrawSettings,
+  getRouteSeenShift,
+  getRouteTilts,
+} = require("../src/modules/match/match-midfield-routes.util.ts");
+
+/** Share of each route over an even spread of pick rolls (every candidate seen unless told otherwise). */
+function drawShares(input, steps = 2000) {
+  const shares = {};
+  for (let index = 0; index < steps; index += 1) {
+    const route = drawMidfieldRoute({
+      seenChance: 1,
+      temperature: MIDFIELD_FUNNEL_BALANCE.routeTemperature,
+      seenRoll: () => 0.5,
+      ...input,
+      pickRoll: (index + 0.5) / steps,
+    });
+    shares[route] = (shares[route] ?? 0) + 1;
+  }
+  for (const route of Object.keys(shares)) shares[route] /= steps;
+  return shares;
+}
+
+test("MF10 / MF13: every role can see a second route, the CM most often, and vision helps", () => {
+  const settings = (overrides = {}) =>
+    getRouteDrawSettings({ role: "CM", vision: 70, balance: 70, closePressure: 0, ...overrides });
+  const order = ["CM", "AM", "DM", "FB", "W", "CB", "ST"];
+  const chances = order.map((role) => settings({ role }).seenChance);
+  for (let index = 1; index < chances.length; index += 1)
+    assert.ok(chances[index] < chances[index - 1], `${order[index]} sees less than ${order[index - 1]}`);
+  assert.equal(settings({ role: "GK" }).seenChance, 0);
+  // Easy for anyone: even a striker with no vision sees a second route now and then.
+  assert.ok(settings({ role: "ST", vision: 30 }).seenChance > 0.1);
+  let last = -1;
+  for (let vision = 30; vision <= 100; vision += 5) {
+    for (const role of order) {
+      const { seenChance, tiltSeen } = settings({ role, vision });
+      assert.ok(seenChance > 0 && seenChance <= MIDFIELD_FUNNEL_BALANCE.routeSeenMax, `${role} ${vision}: ${seenChance}`);
+      assert.ok(tiltSeen > 0 && tiltSeen <= MIDFIELD_FUNNEL_BALANCE.routeTiltSeen);
+    }
+    const chance = settings({ vision }).seenChance;
+    assert.ok(chance >= last, `vision ${vision}`);
+    last = chance;
+  }
+  assert.ok(settings({ vision: 95 }).seenChance > settings({ vision: 55 }).seenChance + 0.4);
+  // The draw is sharper the calmer he is: pressure blurs it, balance holds it.
+  const base = MIDFIELD_FUNNEL_BALANCE.routeTemperature;
+  const top = base + MIDFIELD_FUNNEL_BALANCE.routePressureTemperature;
+  assert.equal(settings().temperature, base);
+  assert.ok(settings({ closePressure: 0.6 }).temperature > settings({ closePressure: 0.2 }).temperature);
+  assert.ok(
+    settings({ closePressure: 0.6, balance: 90 }).temperature < settings({ closePressure: 0.6, balance: 60 }).temperature,
+  );
+  assert.equal(settings({ closePressure: 1, balance: 95 }).temperature, base);
+  for (const closePressure of [0, 0.5, 1, 3])
+    for (const balance of [20, 55, 75, 99]) {
+      const { temperature } = settings({ closePressure, balance });
+      assert.ok(temperature >= base && temperature <= top, `temperature ${temperature}`);
+    }
+});
+
+test("MF10: the draw follows the scores, within the band, among the routes he sees", () => {
+  const band = MIDFIELD_FUNNEL_BALANCE.routeBand;
+  const pair = (gap) => [
+    { route: "wall", score: 60 },
+    { route: "switch", score: 60 - gap },
+  ];
+  assert.equal(drawMidfieldRoute({ candidates: [], seenChance: 1, temperature: 3, seenRoll: () => 0, pickRoll: 0.5 }), null);
+  assert.deepEqual(drawShares({ candidates: [{ route: "carry", score: 40 }] }), { carry: 1 });
+  // Level routes share the choice; the better route is drawn more often the further ahead it is.
+  const level = drawShares({ candidates: pair(0) });
+  assert.ok(Math.abs(level.wall - 0.5) < 0.01, JSON.stringify(level));
+  let last = 0.5;
+  for (const gap of [1, 3, 5, 7, 9]) {
+    const shares = drawShares({ candidates: pair(gap) });
+    assert.ok(shares.wall > last, `gap ${gap}: ${shares.wall}`);
+    assert.ok(shares.switch > 0, `gap ${gap}: the other route is still a chance`);
+    last = shares.wall;
+  }
+  // Outside the band the other route is no choice at all, and neither is a route he does not see.
+  assert.deepEqual(drawShares({ candidates: pair(band + 0.5) }), { wall: 1 });
+  assert.deepEqual(drawShares({ candidates: pair(1), seenChance: 0.4, seenRoll: () => 0.41 }), { wall: 1 });
+  assert.ok(drawShares({ candidates: pair(1), seenChance: 0.4, seenRoll: () => 0.39 }).switch > 0.3);
+  // The best route always takes part, seen or not.
+  assert.ok(drawShares({ candidates: pair(2), seenChance: 0.4, seenRoll: (route) => (route === "wall" ? 0.99 : 0) }).wall > 0.5);
+  // A calm head picks the better route more often than one under pressure.
+  const calm = drawShares({ candidates: pair(4), temperature: 3.5 }).wall;
+  const rushed = drawShares({ candidates: pair(4), temperature: 6 }).wall;
+  assert.ok(calm > rushed && rushed > 0.5, `calm ${calm}, rushed ${rushed}`);
+});
+
+test("MF15: the coach's style tilts the draw, and only the draw", () => {
+  const limit = MIDFIELD_FUNNEL_BALANCE.routeTiltLimit;
+  const stats = { vision: 75, lowPass: 75, loftedPass: 75, dribbling: 75 };
+  assert.deepEqual(getRouteTilts({ stats }), {});
+  assert.deepEqual(getRouteTilts({ coachStyle: null, playerStyle: null, stats }), {});
+  assert.deepEqual(getRouteTilts({ coachStyle: "no_such_style", stats }), {});
+  // The table of logic.md 28.5.
+  assert.deepEqual(getRouteTilts({ coachStyle: "possession_game", stats }), {
+    switch: 1, line_pass: 2, wide_combo: 1, carry: -1, wall: 3, recycle: 3, long: -3,
+  });
+  assert.deepEqual(getRouteTilts({ coachStyle: "long_ball", stats }), {
+    switch: 1, line_pass: -2, through: 1, carry: -1, wall: -1, recycle: -2, long: 4,
+  });
+  for (const style of Object.keys(MIDFIELD_FUNNEL_BALANCE.styleRouteTilts))
+    for (const points of Object.values(getRouteTilts({ coachStyle: style, stats })))
+      assert.ok(Math.abs(points) <= limit, `${style}: ${points}`);
+  // In the draw: the favoured route is drawn more often, the other one stays a chance.
+  const candidates = [
+    { route: "wall", score: 60 },
+    { route: "long", score: 58 },
+  ];
+  const plain = drawShares({ candidates });
+  const possession = drawShares({ candidates, tilts: getRouteTilts({ coachStyle: "possession_game", stats }) });
+  const longBall = drawShares({ candidates, tilts: getRouteTilts({ coachStyle: "long_ball", stats }) });
+  assert.ok(possession.wall > plain.wall && plain.wall > longBall.wall, `${possession.wall} > ${plain.wall} > ${longBall.wall}`);
+  assert.ok(possession.long > 0 && longBall.wall > 0, "a tilt, not a switch");
+  // A favoured route may come in from a little further off, a route played down from less far.
+  const far = [
+    { route: "wall", score: 60 },
+    { route: "long", score: 60 - MIDFIELD_FUNNEL_BALANCE.routeBand - 2 },
+  ];
+  assert.deepEqual(drawShares({ candidates: far }), { wall: 1 });
+  assert.ok(drawShares({ candidates: far, tilts: { long: 4, wall: -1 } }).long > 0);
+  const near = [
+    { route: "wall", score: 60 },
+    { route: "long", score: 60 - MIDFIELD_FUNNEL_BALANCE.routeBand + 2 },
+  ];
+  assert.ok(drawShares({ candidates: near }).long > 0);
+  assert.deepEqual(drawShares({ candidates: near, tilts: { long: -3, wall: 3 } }), { wall: 1 });
+  // A drilled side looks for its routes: seen more often, never for certain.
+  const seenWith = (tilt, roll) =>
+    drawShares({ candidates, seenChance: 0.5, tiltSeen: 0.05, seenRoll: () => roll, tilts: { long: tilt } }).long ?? 0;
+  assert.equal(seenWith(0, 0.6), 0);
+  assert.ok(seenWith(4, 0.6) > 0, "seen with the tilt");
+  assert.equal(seenWith(-4, 0.4), 0, "missed with the tilt against it");
+  assert.equal(
+    drawShares({ candidates, seenChance: 1, tiltSeen: 0.05, seenRoll: () => MIDFIELD_FUNNEL_BALANCE.routeSeenMax + 0.01, tilts: { long: 4 } }).long ?? 0,
+    0,
+    "no route is seen for certain",
+  );
+});
+
+test("MF16: the player's own style tilts his draw with its strength and his stats", () => {
+  const limit = MIDFIELD_FUNNEL_BALANCE.routeTiltLimit;
+  const stats = (value) => ({ vision: value, lowPass: value, loftedPass: value, dribbling: value });
+  const tilt = (style, value = 95, strength = 1, coachStyle = null) =>
+    getRouteTilts({ coachStyle, playerStyle: style, playerStyleStrength: strength, stats: stats(value) });
+  assert.deepEqual(tilt("orchestrator"), { switch: 3, line_pass: 2, recycle: 1, carry: -1 });
+  assert.deepEqual(tilt("creative_playmaker"), { through: 3, line_pass: 2, recycle: -1 });
+  assert.deepEqual(tilt("anchor_man"), { recycle: 2, switch: 1, through: -2, carry: -2 });
+  assert.deepEqual(tilt("destroyer"), { recycle: 2, line_pass: -1, through: -2 });
+  assert.deepEqual(tilt("box_to_box"), { wall: 2, carry: 1 });
+  assert.deepEqual(tilt("hole_player"), { wall: 2, through: 1 });
+  assert.deepEqual(tilt("build_up"), { line_pass: 2 });
+  assert.deepEqual(tilt("goal_poacher"), {});
+  // The stat that makes the route work scales it; what needs no stat stays.
+  assert.deepEqual(tilt("orchestrator", 55), { recycle: 1, carry: -1 });
+  let last = -1;
+  for (let value = 40; value <= 100; value += 5) {
+    const points = tilt("creative_playmaker", value).through ?? 0;
+    assert.ok(points >= last && points <= 3, `vision ${value}: ${points}`);
+    last = points;
+  }
+  // The strength of the style scales everything.
+  assert.equal(tilt("orchestrator", 95, 0.5).switch, 1.5);
+  assert.deepEqual(tilt("orchestrator", 95, 0), {});
+  assert.equal(tilt("anchor_man", 95, 5).recycle, 2, "strength is clamped to 1");
+  // Coach and player add up, inside the limit.
+  const both = tilt("orchestrator", 95, 1, "out_wide");
+  assert.equal(both.switch, limit);
+  assert.equal(both.wide_combo, 4);
+  assert.equal(both.line_pass, 1);
+  for (const coachStyle of Object.keys(MIDFIELD_FUNNEL_BALANCE.styleRouteTilts))
+    for (const style of ["orchestrator", "creative_playmaker", "anchor_man", "destroyer", "box_to_box", "hole_player", "build_up"])
+      for (const points of Object.values(tilt(style, 99, 1, coachStyle)))
+        assert.ok(Math.abs(points) <= limit, `${coachStyle} + ${style}: ${points}`);
+  // Seeing a second route: the playmaker a little more, the destroyer a little less.
+  assert.equal(getRouteSeenShift({ playerStyle: "creative_playmaker", playerStyleStrength: 1 }), 0.1);
+  assert.equal(getRouteSeenShift({ playerStyle: "destroyer", playerStyleStrength: 0.5 }), -0.05);
+  assert.equal(getRouteSeenShift({ playerStyle: "orchestrator", playerStyleStrength: 1 }), 0);
+  assert.equal(getRouteSeenShift({}), 0);
+});

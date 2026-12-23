@@ -360,7 +360,7 @@ export type SimTarget = {
  */
 export const SIM_TARGETS: SimTarget[] = [
   { label: "Bàn thắng / trận", read: (a) => a.perMatch.goals, min: 2.2, max: 3.2 },
-  { label: "Cú sút / đội", read: (a) => a.perMatch.shots / 2, min: 9, max: 16 },
+  { label: "Cú sút / đội", read: (a) => a.perMatch.shots / 2, min: 5.5, max: 9 },
   { label: "Tỉ lệ sút trúng đích", read: (a) => a.ratios.shotsOnTargetRate, min: 0.3, max: 0.45 },
   {
     label: "Tỉ lệ chuyền thành công",

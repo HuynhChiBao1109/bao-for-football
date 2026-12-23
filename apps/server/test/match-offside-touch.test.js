@@ -88,7 +88,7 @@ function playOut(state, maxFrames = 8) {
 }
 
 // Matches of the sim batch that hold offside passes of several kinds.
-const MATCHES = [9, 38, 24, 39];
+const MATCHES = [12, 38, 66, 53];
 const passes = []; // pass frames that carry a pending offside, with the state to step on from
 const cutOut = []; // OF5: offside passes a defender cut out at the pass
 const allFrames = [];

@@ -35,17 +35,25 @@ import { toMatchRole } from "./match-roles.util";
 import { createDeterministicSkillRandom } from "./match-random.util";
 import { getHaveAGoChance } from "./match-shot-selection.util";
 import {
+  classifyMidfieldRoute,
   countBypassedOpponents,
   crossesMidfieldLine,
+  drawMidfieldRoute,
   evaluateCrowdSwitch,
   evaluateLinePass,
   evaluateMidfieldFeed,
   evaluateWideRun,
+  funnelRoll,
   getOpenBodyValue,
   getOpponentMidfieldLineY,
+  getRouteDrawSettings,
+  getRouteSeenShift,
+  getRouteTilts,
   isBallSideCrowded,
   isFeetPassToFreeMan,
   MIDFIELD_FUNNEL_BALANCE,
+  MIDFIELD_ROUTES,
+  type MidfieldRoute,
 } from "./match-midfield-routes.util";
 import {
   createPassAndMoveRandom,
@@ -325,6 +333,8 @@ export type AttackingSituation = CollectAttackingSituationInput & {
   bodyAlignment: number;
   tactics: AttackingTactics;
   isTransition: boolean;
+  /** Frames the side has had the ball (logic.md 28 MF10 reads the first ones as the counter). */
+  possessionTicks?: number;
   isOneTouchWindow: boolean;
   isSettlingAfterReceive: boolean;
   runTiming: AttackingRunTimingEvaluation;
@@ -634,6 +644,7 @@ export function collectAttackingSituation(
     bodyAlignment,
     tactics: normalizeAttackingTactics(input.tactics),
     isTransition: input.possessionTicks <= ATTACKING_AI_BALANCE.transitionTicks,
+    possessionTicks: input.possessionTicks,
     isOneTouchWindow:
       Boolean(input.isFirstTouch) || input.latestEvent === "PASS" || input.latestEvent === "pass",
     isSettlingAfterReceive:
@@ -1779,7 +1790,9 @@ export function selectAttackingAction(
   );
   if (insideDecisionCooldown && currentOption) return currentOption;
 
-  const best = ranked[0];
+  // logic.md 28 MF10: between routes of about the same value the choice is a
+  // weighted draw, so the same route does not win every time.
+  const best = pickRouteOption(ranked, situation) ?? ranked[0];
   if (
     currentOption &&
     best.kind !== currentOption.kind &&
@@ -2265,6 +2278,121 @@ export function runAttackingUtilityAi(
         .map((option) => ({ id: option.id, reason: option.rejectedReason! })),
     },
   };
+}
+
+/** logic.md 28.2: the route (T1–T8) of an option, null for a shot, a hold or a delivery. */
+function getOptionRoute(
+  situation: AttackingSituation,
+  option: AttackingOption,
+  funnel: MidfieldFunnelView,
+): MidfieldRoute | null {
+  if (option.kind !== "pass" || !option.pass) return classifyMidfieldRoute({ kind: option.kind });
+  const carrier = situation.carrier;
+  const receiver = situation.teammates.find((player) => player.id === option.receiverId);
+  const style = option.passStyle ?? "short";
+  const isLofted = isLoftedPassStyle(style);
+  const forwardMeters = (option.target.y - carrier.position.y) * situation.direction * 1.05;
+  const isGroundPassForward =
+    !isLofted && forwardMeters >= MIDFIELD_FUNNEL_BALANCE.linePassMinForwardMeters;
+  return classifyMidfieldRoute({
+    kind: "pass",
+    passStyle: style,
+    isLofted,
+    passMeters: metersBetween(carrier.position, option.target),
+    forwardMeters,
+    lateralUnits: Math.abs(option.target.x - carrier.position.x),
+    receiverRole: receiver?.role ?? null,
+    targetX: option.target.x,
+    bypassedOpponents: isGroundPassForward
+      ? countBypassedOpponents({
+          from: carrier.position,
+          to: option.target,
+          direction: situation.direction,
+          opponents: funnel.opponents,
+        })
+      : 0,
+    crossesMidfieldLine:
+      isGroundPassForward &&
+      crossesMidfieldLine({
+        from: carrier.position,
+        to: option.target,
+        direction: situation.direction,
+        lineY: funnel.midfieldLineY,
+      }),
+    isCombination: getCombinationBonus(situation, option) > 0,
+  });
+}
+
+/**
+ * logic.md 28 MF10 / MF13: the option of the route the carrier draws, or null
+ * when there is nothing to draw (one route, the final third, a counter, a
+ * carrier closed down, or the best option is a shot or a hold). `ranked` is
+ * sorted best first.
+ */
+function pickRouteOption(
+  ranked: ScoredAttackingOption[],
+  situation: AttackingSituation,
+): ScoredAttackingOption | null {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (
+    ranked.length < 2 ||
+    situation.possessionZone === "finish" ||
+    (situation.possessionTicks ?? Infinity) <= balance.routeCounterTicks ||
+    situation.isBallInHands ||
+    situation.isSkillAssist ||
+    situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold
+  )
+    return null;
+  const carrier = situation.carrier;
+  const settings = getRouteDrawSettings({
+    role: toMatchRole(carrier.role),
+    vision: carrier.stats.vision,
+    balance: carrier.stats.balance,
+    closePressure: situation.closePressure,
+  });
+  if (settings.seenChance <= 0) return null;
+  // logic.md 28 MF15 / MF16: the coach's play style and the carrier's own
+  // style tilt the draw (nothing without a style).
+  const seenChance = clamp(
+    settings.seenChance + getRouteSeenShift({
+      playerStyle: carrier.playStyle ?? null,
+      playerStyleStrength: carrier.playStyleStrength,
+    }),
+    0,
+    1,
+  );
+  const tilts = getRouteTilts({
+    coachStyle: situation.tactics.playStyle ?? null,
+    playerStyle: carrier.playStyle ?? null,
+    playerStyleStrength: carrier.playStyleStrength,
+    stats: carrier.stats,
+  });
+  const funnel = createMidfieldFunnelView(situation);
+  const top = ranked[0];
+  if (getOptionRoute(situation, top, funnel) === null) return null;
+  const bestOfRoute = new Map<MidfieldRoute, ScoredAttackingOption>();
+  // A tilted route may enter the draw from a little further off (the draw
+  // itself applies the band to the tilted values).
+  const reach =
+    balance.routeBand + (Object.keys(tilts).length > 0 ? 2 * balance.routeTiltLimit : 0);
+  for (const option of ranked) {
+    if (top.finalScore - option.finalScore > reach) break;
+    const route = getOptionRoute(situation, option, funnel);
+    if (route !== null && !bestOfRoute.has(route)) bestOfRoute.set(route, option);
+  }
+  if (bestOfRoute.size < 2) return null;
+  const seed =
+    Math.floor(situation.tick / balance.routeHoldTicks) * 48_271 + carrier.id * 16_807 + 3;
+  const route = drawMidfieldRoute({
+    candidates: [...bestOfRoute].map(([name, option]) => ({ route: name, score: option.finalScore })),
+    seenChance,
+    tiltSeen: settings.tiltSeen,
+    temperature: settings.temperature,
+    seenRoll: (name) => funnelRoll(seed + (MIDFIELD_ROUTES.indexOf(name) + 1) * 97),
+    pickRoll: funnelRoll(seed + 1_013),
+    tilts,
+  });
+  return (route && bestOfRoute.get(route)) ?? null;
 }
 
 function createNextActionMemory(

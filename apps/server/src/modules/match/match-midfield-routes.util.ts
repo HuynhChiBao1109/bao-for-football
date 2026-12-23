@@ -148,6 +148,62 @@ export const MIDFIELD_FUNNEL_BALANCE = Object.freeze({
   pocketDrawBand: 0.12,
   pocketDrawTemperatureMax: 0.1,
   pocketDrawTemperatureMin: 0.03,
+  /**
+   * MF10: between routes of about the same value the choice is a weighted
+   * draw. A route other than the best takes part when it is within this many
+   * points and the carrier sees it (a base chance, more with vision)...
+   */
+  routeBand: 9,
+  routeSeenBase: 0.45,
+  routeSeenVision: 0.5,
+  /** ...and the draw is sharper the calmer he is: its temperature in points. */
+  routeTemperature: 3.5,
+  routePressureTemperature: 2.5,
+  /**
+   * MF17: no draw in the first frames after the ball is won (the counter). The
+   * engine's own "transition" lasts 7 frames, which is most of a 4-minute
+   * match (72 % of the decisions outside the final third), so the draw reads
+   * a shorter window.
+   */
+  routeCounterTicks: 3,
+  /** One draw holds for this many ticks. */
+  routeHoldTicks: 5,
+  /** MF13: how much each role takes part in the draw: the CM is the distributor. */
+  roleDistribution: Object.freeze({
+    GK: 0,
+    CB: 0.35,
+    FB: 0.45,
+    DM: 0.85,
+    CM: 1,
+    AM: 0.9,
+    W: 0.4,
+    ST: 0.3,
+  }),
+  /**
+   * MF15 (logic.md 28.5): points the coach's play style adds to a route in
+   * the draw only (not to the option scores, which PS7 already moves). No
+   * style: nothing.
+   */
+  styleRouteTilts: Object.freeze({
+    possession_game: { switch: 1, line_pass: 2, wide_combo: 1, carry: -1, wall: 3, recycle: 3, long: -3 },
+    quick_counter: { line_pass: 3, through: 3, carry: 2, wall: 1, recycle: -3 },
+    long_ball_counter: { switch: 1, line_pass: 1, through: 3, carry: 1, recycle: -2, long: 3 },
+    out_wide: { switch: 3, line_pass: -1, wide_combo: 4 },
+    long_ball: { switch: 1, line_pass: -2, through: 1, carry: -1, wall: -1, recycle: -2, long: 4 },
+    overload: { switch: 2, line_pass: 1, wide_combo: 3, wall: 3, recycle: 1, long: -2 },
+  } as Record<string, Partial<Record<MidfieldRoute, number>>>),
+  /** MF15 / MF16: a route is never tilted by more than this. */
+  routeTiltLimit: 4,
+  /**
+   * MF15 / MF16: a side drilled in a style looks for its routes: each point of
+   * tilt adds this to the chance of seeing the route (times the role's share,
+   * MF13), and takes it away for a route the style plays down.
+   */
+  routeTiltSeen: 0.05,
+  /** No route is seen for certain, whatever the vision and the style. */
+  routeSeenMax: 0.95,
+  /** MF16: a playmaker sees one more route, a destroyer one less (chance, times the style's strength). */
+  styleSeenShift: Object.freeze({ creative_playmaker: 0.1, destroyer: -0.1 } as Record<string, number>),
   /** MF3 / MF6: a ball received this far (degrees) off the line of attack opens the body. */
   openBodyMinDegrees: 20,
   openBodyMaxDegrees: 70,
@@ -553,6 +609,159 @@ export function drawSupportPocket<T extends { score: number }>(
     if (mark < 0) return band[index];
   }
   return band[band.length - 1];
+}
+
+/**
+ * MF10 / MF13: how a carrier draws his route: the chance that he sees a route
+ * other than the best one, and how sharp the draw is (points).
+ */
+export function getRouteDrawSettings(input: {
+  role: MatchRole;
+  vision: number;
+  balance: number;
+  closePressure: number;
+}): { seenChance: number; tiltSeen: number; temperature: number } {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  return {
+    seenChance:
+      balance.roleDistribution[input.role] *
+      (balance.routeSeenBase + balance.routeSeenVision * funnelQuality(input.vision)),
+    tiltSeen: balance.roleDistribution[input.role] * balance.routeTiltSeen,
+    temperature:
+      balance.routeTemperature +
+      balance.routePressureTemperature *
+        clamp(input.closePressure, 0, 1) *
+        (1 - funnelQuality(input.balance)),
+  };
+}
+
+/**
+ * MF10 (logic.md 28.3): one route out of the best option of each route. The
+ * best route always takes part; another one only within routeBand points and
+ * when the carrier sees it. The better the route the likelier it is drawn, so
+ * the scores still decide: the draw only keeps one route from winning every
+ * time among routes of about the same value. `tilts` (MF15 / MF16) are
+ * points added in the draw only.
+ */
+export function drawMidfieldRoute(input: {
+  candidates: Array<{ route: MidfieldRoute; score: number }>;
+  seenChance: number;
+  temperature: number;
+  /** 0–1 per route: below seenChance the route is seen. */
+  seenRoll: (route: MidfieldRoute) => number;
+  /** 0–1: the pick among the routes that take part. */
+  pickRoll: number;
+  tilts?: Partial<Record<MidfieldRoute, number>>;
+  /** What one point of tilt adds to the chance of seeing that route (0 = nothing). */
+  tiltSeen?: number;
+}): MidfieldRoute | null {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  if (input.candidates.length === 0) return null;
+  const top = input.candidates.reduce((best, item) => (item.score > best.score ? item : best));
+  const tiltOf = (route: MidfieldRoute) => input.tilts?.[route] ?? 0;
+  const valueOf = (item: { route: MidfieldRoute; score: number }) =>
+    item.score + tiltOf(item.route);
+  const pool = input.candidates.filter(
+    (item) =>
+      item === top ||
+      (valueOf(top) - valueOf(item) <= balance.routeBand &&
+        input.seenRoll(item.route) <
+          clamp(
+            input.seenChance + (input.tiltSeen ?? 0) * tiltOf(item.route),
+            0,
+            balance.routeSeenMax,
+          )),
+  );
+  if (pool.length === 1) return top.route;
+  const best = pool.reduce((value, item) => Math.max(value, valueOf(item)), -Infinity);
+  const temperature = Math.max(0.1, input.temperature);
+  const weights = pool.map((item) => Math.exp((valueOf(item) - best) / temperature));
+  const total = weights.reduce((sum, weight) => sum + weight, 0);
+  let mark = clamp(input.pickRoll, 0, 0.999999) * total;
+  for (let index = 0; index < pool.length; index += 1) {
+    mark -= weights[index];
+    if (mark < 0) return pool[index].route;
+  }
+  return pool[pool.length - 1].route;
+}
+
+export type RouteTiltInput = {
+  /** The coach's play style (logic.md 7.7), null for none. */
+  coachStyle?: string | null;
+  /** The carrier's player style (logic.md 5.10) and its strength e (ST5). */
+  playerStyle?: string | null;
+  playerStyleStrength?: number;
+  stats: { vision: number; lowPass: number; loftedPass: number; dribbling: number };
+};
+
+/**
+ * MF15 / MF16 (logic.md 28.5): how the coach's play style and the carrier's
+ * own style tilt the route draw, in points per route. Empty without a style.
+ * The player's part is scaled by the strength of his style and by the stat
+ * that makes the route work.
+ */
+export function getRouteTilts(input: RouteTiltInput): Partial<Record<MidfieldRoute, number>> {
+  const balance = MIDFIELD_FUNNEL_BALANCE;
+  const tilts: Partial<Record<MidfieldRoute, number>> = {};
+  const add = (route: MidfieldRoute, points: number) => {
+    if (points !== 0) tilts[route] = (tilts[route] ?? 0) + points;
+  };
+  const coach = input.coachStyle ? balance.styleRouteTilts[input.coachStyle] : undefined;
+  if (coach) MIDFIELD_ROUTES.forEach((route) => add(route, coach[route] ?? 0));
+  const strength = clamp(input.playerStyleStrength ?? 0.75, 0, 1);
+  const own = (route: MidfieldRoute, points: number, stat?: number) =>
+    add(route, points * strength * (stat === undefined ? 1 : funnelQuality(stat)));
+  switch (input.playerStyle) {
+    case "orchestrator":
+      own("switch", 3, input.stats.loftedPass);
+      own("line_pass", 2, input.stats.lowPass);
+      own("recycle", 1);
+      own("carry", -1);
+      break;
+    case "creative_playmaker":
+      own("through", 3, input.stats.vision);
+      own("line_pass", 2, input.stats.vision);
+      own("recycle", -1);
+      break;
+    case "box_to_box":
+      own("wall", 2);
+      own("carry", 1, input.stats.dribbling);
+      break;
+    case "anchor_man":
+      own("recycle", 2);
+      own("switch", 1, input.stats.loftedPass);
+      own("through", -2);
+      own("carry", -2);
+      break;
+    case "destroyer":
+      own("recycle", 2);
+      own("line_pass", -1);
+      own("through", -2);
+      break;
+    case "hole_player":
+      own("wall", 2);
+      own("through", 1);
+      break;
+    case "build_up":
+      own("line_pass", 2, input.stats.lowPass);
+      break;
+    default:
+      break;
+  }
+  for (const route of Object.keys(tilts) as MidfieldRoute[])
+    tilts[route] = clamp(tilts[route] ?? 0, -balance.routeTiltLimit, balance.routeTiltLimit);
+  return tilts;
+}
+
+/** MF16: what the carrier's style adds to his chance of seeing a second route. */
+export function getRouteSeenShift(input: {
+  playerStyle?: string | null;
+  playerStyleStrength?: number;
+}): number {
+  const shift = input.playerStyle
+    ? MIDFIELD_FUNNEL_BALANCE.styleSeenShift[input.playerStyle]
+    : undefined;
+  return shift ? shift * clamp(input.playerStyleStrength ?? 0.75, 0, 1) : 0;
 }
 
 /** Q(stat) of logic.md 7.7: 55 and below = 0, 95 and above = 1. */

@@ -794,6 +794,19 @@ export function projectPlayers(input: {
             workRate: getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8),
             random: createDeterministicSkillRandom(input.tick * 71 + 5, player.userPlayerId),
             running: Boolean(prev.fastRun),
+            // logic.md 30 BL16: the play has gone past him and his spot is further up.
+            keepUp:
+              onAttack && !hasLooseBall
+                ? getKeepUpWithPlay({
+                    role: player.role,
+                    direction: attackDirection(player.side),
+                    position: { x: prev.x, y: prev.y },
+                    target,
+                    ball: input.ball,
+                    running: Boolean(prev.fastRun),
+                    attackAwareness: player.raw.stats.attackAwareness,
+                  })
+                : null,
             targetMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, target),
             // Pitch units → metres at ~0.85 m per unit (x 0.68, y 1.05).
             jogReachMeters:
@@ -1083,7 +1096,51 @@ export const INVOLVED_PACE_BALANCE = Object.freeze({
   secondaryReactShare: 0.3,
   /** Vigour from stamina: 0 at this stamina, 1 at 100. */
   vigourStaminaFloor: 40,
+  /**
+   * logic.md 30 BL16 (keeping up with the play): an attacker the ball has gone
+   * past by this many units, with the ball this deep (units from his own goal
+   * line), whose spot is this much further up than he is, has a reason to run.
+   * Measured on 30 matches: forwards on a held run jogged at 3.2 m/s beside a
+   * carrier at 4.9 m/s, and 84 % of final-third decisions had nobody in the box.
+   */
+  keepUpBallAheadUnits: 2,
+  keepUpBallDepth: 50,
+  keepUpSpotAheadUnits: 5,
+  /** BL16: he keeps the run up while his spot is still this far ahead of him. */
+  keepUpHoldSpotUnits: 2.5,
+  /** BL16: reading that the play has gone: added to the chance to set off, × Q(attack awareness). */
+  keepUpAwareness: 0.25,
+  /** BL16: share of the chance to set off (1 = like a player directly on the ball). */
+  keepUpReactShare: 1,
 });
+
+/**
+ * logic.md 30 BL16: is he behind the play with his spot further up? Returns
+ * his reading of it (0–1 from attack awareness) or null. Centre-backs and the
+ * keeper stay out of it (rest defence, 25.24).
+ */
+export function getKeepUpWithPlay(input: {
+  role: string;
+  direction: -1 | 1;
+  position: TrajectoryPoint;
+  target: TrajectoryPoint;
+  ball: TrajectoryPoint;
+  running: boolean;
+  attackAwareness?: number | null;
+}): { read: number } | null {
+  const balance = INVOLVED_PACE_BALANCE;
+  const role = normalizeRole(input.role);
+  if (role === "GK" || role === "CB") return null;
+  const ballDepth = input.direction < 0 ? 96 - input.ball.y : input.ball.y - 4;
+  if (ballDepth < balance.keepUpBallDepth) return null;
+  const spotAhead = (input.target.y - input.position.y) * input.direction;
+  const ballAhead = (input.ball.y - input.position.y) * input.direction;
+  const behindThePlay = input.running
+    ? spotAhead >= balance.keepUpHoldSpotUnits
+    : ballAhead >= balance.keepUpBallAheadUnits && spotAhead >= balance.keepUpSpotAheadUnits;
+  if (!behindThePlay) return null;
+  return { read: clamp((Number(input.attackAwareness ?? 70) - 55) / 40, 0, 1) };
+}
 
 const INVOLVED_ATTACK_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState>([
   "ATTACK_SPACE_BEHIND",
@@ -1150,8 +1207,11 @@ export function getInvolvedPace(input: {
   runTimingState?: string | null;
   /** logic.md 7.8 MM5: he keeps up with the man he marks by order ("primary" = in the play). */
   markChase?: "primary" | "secondary" | null;
+  /** logic.md 30 BL16: behind the play with his spot further up (`getKeepUpWithPlay`). */
+  keepUp?: { read: number } | null;
 }): { pace: InvolvedPace | null; running: boolean } {
   const balance = INVOLVED_PACE_BALANCE;
+  const keepsUp = input.onAttack && input.keepUp != null;
   // MS1: a run counts once it is released; a run being prepared or held does not.
   const releasedRun =
     INVOLVED_ATTACK_STATES.has(input.aiState) &&
@@ -1161,7 +1221,7 @@ export function getInvolvedPace(input: {
     INVOLVED_ATTACK_RUNS.has(input.runType) &&
     (input.runType !== "BOX_RUN" || input.ballMeters <= balance.boxRunBallMeters);
   const hasReason = input.onAttack
-    ? input.isIntendedReceiver || releasedRun || plannedRun
+    ? input.isIntendedReceiver || releasedRun || plannedRun || keepsUp
     : input.isPress ||
       input.markChase != null ||
       INVOLVED_DEFEND_STATES.has(input.aiState) ||
@@ -1199,9 +1259,12 @@ export function getInvolvedPace(input: {
         : { pace: "fast", running: true };
     }
     // A spot within jogging reach needs no fast run: his usual gait gets him there.
+    // BL16: keeping up with the play is as urgent as being on the ball, and
+    // an aware forward reads sooner that the play has gone.
+    const keepUpOnly = keepsUp && !onTheBall;
     const needShare =
       (balance.needReachShare - balance.needReachVigour * vigour) *
-      (onTheBall ? 1 : balance.secondaryNeedScale);
+      (onTheBall || keepUpOnly ? 1 : balance.secondaryNeedScale);
     if (reach != null && reach <= needShare) return { pace: null, running: false };
     // He sets off with a chance from willingness and stamina; otherwise he
     // keeps his gait and thinks again in the next frame.
@@ -1209,10 +1272,16 @@ export function getInvolvedPace(input: {
       clamp(
         balance.reactBase +
           balance.reactWorkRate * willingness +
-          (balance.reactStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan,
+          (balance.reactStamina * (input.stamina - balance.staminaPivot)) / balance.staminaSpan +
+          (keepUpOnly ? balance.keepUpAwareness * (input.keepUp?.read ?? 0) : 0),
         balance.minReact,
         balance.maxReact,
-      ) * (onTheBall ? 1 : balance.secondaryReactShare);
+      ) *
+      (onTheBall
+        ? 1
+        : keepUpOnly
+          ? balance.keepUpReactShare
+          : balance.secondaryReactShare);
     return input.random() < reactChance
       ? { pace: "fast", running: true }
       : { pace: null, running: false };

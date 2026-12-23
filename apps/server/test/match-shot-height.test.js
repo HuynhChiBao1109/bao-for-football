@@ -507,7 +507,7 @@ function keeperView(snapshot, previous) {
 }
 
 const shotFrames = [];
-for (const index of [1, 2, 0]) {
+for (const index of [1, 2, 14]) {
   play(index, ({ snapshot, previous, event, history, lineups, replay }) => {
     if (!SHOT_EVENTS.has(snapshot.highlight.event)) return;
     // Shots and headers say which zone of the goal they were aimed at; set kicks do not.
@@ -652,11 +652,11 @@ function findKickInput(index, event, accept, maxFrames) {
   return found;
 }
 
-const penaltySetup = findKickInput(5, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label), 60);
+const penaltySetup = findKickInput(63, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label), 60);
 const penalties = penaltySetup ? kicksAfter(penaltySetup, 400) : [];
 
 test("GK5: a penalty that is saved or missed comes at mid height", () => {
-  assert.ok(penaltySetup, "match 5 has a penalty in its first minute");
+  assert.ok(penaltySetup, "match 63 has a penalty in its first minute");
   const notGoals = penalties.filter((kick) => kick.highlight.event !== EMatchEvent.GOAL);
   assert.ok(notGoals.length >= 20, `${notGoals.length} saved or missed`);
   for (const kick of notGoals) {
@@ -704,11 +704,11 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-const curledSetup = findKickInput(39, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
+const curledSetup = findKickInput(28, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
 const drivenSetup = findKickInput(3, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
-  assert.ok(curledSetup, "match 39 has a curled direct free kick");
+  assert.ok(curledSetup, "match 28 has a curled direct free kick");
   assert.ok(drivenSetup, "match 3 has a driven direct free kick");
   let goals = 0;
   const reasons = { wide: 0, high: 0, power: 0, wrong_way: 0 };

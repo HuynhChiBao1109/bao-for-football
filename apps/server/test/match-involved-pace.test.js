@@ -256,3 +256,126 @@ test("CB4: turning back with the ball costs speed but he does not stop", () => {
   const poor = progress(turning({ stats: dribbling(40) })) / progress(carrier({ stats: dribbling(40) }));
   assert.ok(good > poor, `turn keeps ${good} of his speed vs ${poor}`);
 });
+
+// logic.md 30 BL16: a forward or midfielder whom the play has gone past runs
+// fast to his spot further up, even when his own run is still being held.
+const { getKeepUpWithPlay } = require("../src/modules/match/match-projection.util.ts");
+
+// Home attacks towards y = 4: the ball at y = 40 is 10 units ahead of a man at y = 50.
+const behindThePlay = {
+  role: "ST",
+  direction: -1,
+  position: { x: 50, y: 50 },
+  target: { x: 50, y: 38 },
+  ball: { x: 60, y: 40 },
+  running: false,
+  attackAwareness: 75,
+};
+const heldRun = { aiState: "DELAY_RUN", runTimingState: "PrepareRun", runType: null, ballMeters: 40 };
+
+function startShare(overrides, frames = 4000, seed = 11) {
+  const random = seeded(seed);
+  let starts = 0;
+  for (let index = 0; index < frames; index += 1) {
+    if (getInvolvedPace({ ...base, ...heldRun, ...overrides, running: false, random }).running) starts += 1;
+  }
+  return starts / frames;
+}
+
+test("BL16: who is behind the play, and how well he reads it", () => {
+  const balance = INVOLVED_PACE_BALANCE;
+  assert.deepEqual(getKeepUpWithPlay(behindThePlay), { read: 0.5 });
+  // The keeper and the centre-backs stay: the rest defence is theirs.
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, role: "GK" }), null);
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, role: "CB" }), null);
+  for (const role of ["FB", "DM", "CM", "AM", "W", "ST"])
+    assert.notEqual(getKeepUpWithPlay({ ...behindThePlay, role }), null, role);
+  // Only once the ball is in the other half (depth from his own goal line at y = 96).
+  const ballAt = (y) => getKeepUpWithPlay({ ...behindThePlay, position: { x: 50, y: y + 10 }, target: { x: 50, y: y - 2 }, ball: { x: 60, y } });
+  assert.equal(ballAt(96 - balance.keepUpBallDepth + 1), null);
+  assert.notEqual(ballAt(96 - balance.keepUpBallDepth - 1), null);
+  // The ball level with him or behind him: the play has not gone.
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, ball: { x: 60, y: 50 - balance.keepUpBallAheadUnits + 0.5 } }), null);
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, ball: { x: 60, y: 56 } }), null);
+  // His spot is where he stands: nothing to run to.
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, target: { x: 50, y: 50 - balance.keepUpSpotAheadUnits + 0.5 } }), null);
+  // Away attacks the other way.
+  assert.notEqual(
+    getKeepUpWithPlay({ ...behindThePlay, direction: 1, position: { x: 50, y: 50 }, target: { x: 50, y: 62 }, ball: { x: 40, y: 60 } }),
+    null,
+  );
+  assert.equal(
+    getKeepUpWithPlay({ ...behindThePlay, direction: 1, position: { x: 50, y: 50 }, target: { x: 50, y: 62 }, ball: { x: 40, y: 40 } }),
+    null,
+  );
+  // On his way he keeps the reason until he is nearly at his spot, even when
+  // he has caught the ball up (here it is 4 units behind him).
+  const onHisWay = { ...behindThePlay, running: true, position: { x: 50, y: 40 }, ball: { x: 60, y: 44 } };
+  assert.equal(getKeepUpWithPlay({ ...onHisWay, running: false, target: { x: 50, y: 30 } }), null);
+  assert.notEqual(getKeepUpWithPlay({ ...onHisWay, target: { x: 50, y: 40 - balance.keepUpHoldSpotUnits - 0.5 } }), null);
+  assert.equal(getKeepUpWithPlay({ ...onHisWay, target: { x: 50, y: 40 - balance.keepUpHoldSpotUnits + 0.5 } }), null);
+  // Attack awareness: 55 and below reads nothing extra, 95 and above everything, in between more with each point.
+  let last = -1;
+  for (let awareness = 30; awareness <= 100; awareness += 5) {
+    const { read } = getKeepUpWithPlay({ ...behindThePlay, attackAwareness: awareness });
+    assert.ok(read >= 0 && read <= 1, `read ${read} at ${awareness}`);
+    assert.ok(read >= last, `read falls at ${awareness}`);
+    last = read;
+  }
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, attackAwareness: 55 }).read, 0);
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, attackAwareness: 95 }).read, 1);
+  assert.equal(getKeepUpWithPlay({ ...behindThePlay, attackAwareness: null }).read, 0.38);
+});
+
+test("BL16: a held run jogs; behind the play he sets off with a chance, like a man on the ball", () => {
+  const balance = INVOLVED_PACE_BALANCE;
+  // Without the rule a held run has no reason to run fast.
+  assert.equal(startShare({ keepUp: null }), 0);
+  // Behind the play: the chance of a man directly on the ball (an intended receiver)...
+  const receiver = startShare({ aiState: "HOLD_LINE", runTimingState: null, isIntendedReceiver: true });
+  const keepsUp = startShare({ keepUp: { read: 0 } });
+  assert.ok(Math.abs(keepsUp - receiver) < 0.03, `${keepsUp} vs receiver ${receiver}`);
+  // ...not the small chance of a secondary reason (a planned run).
+  const planned = startShare({ runType: "BOX_RUN", ballMeters: 10, keepUp: null });
+  assert.ok(planned < keepsUp * 0.6, `planned run ${planned} vs keeping up ${keepsUp}`);
+  // It stays a chance: neither never nor always, inside the clamp of every start.
+  for (const [workRate, stamina, read] of [
+    [0.45, 20, 0],
+    [1, 80, 0.5],
+    [1.8, 100, 1],
+  ]) {
+    const share = startShare({ workRate, stamina, keepUp: { read } });
+    assert.ok(share >= balance.minReact - 0.03, `${share} below the floor`);
+    assert.ok(share <= balance.maxReact + 0.03, `${share} above the cap`);
+  }
+  // He only reads the play when attacking.
+  assert.equal(startShare({ onAttack: false, keepUp: { read: 1 } }), 0);
+});
+
+test("BL16: awareness, work rate and stamina make him set off sooner", () => {
+  const tired = { workRate: 0.7, stamina: 45 };
+  const dull = startShare({ ...tired, keepUp: { read: 0 } });
+  const sharp = startShare({ ...tired, keepUp: { read: 1 } });
+  assert.ok(sharp > dull + 0.1, `aware ${sharp} vs not ${dull}`);
+  assert.ok(sharp - dull < INVOLVED_PACE_BALANCE.keepUpAwareness + 0.04, "awareness adds no more than its share");
+  assert.ok(
+    startShare({ workRate: 1.6, stamina: 45, keepUp: { read: 0 } }) > startShare({ workRate: 0.6, stamina: 45, keepUp: { read: 0 } }),
+    "work rate",
+  );
+  assert.ok(
+    startShare({ workRate: 0.7, stamina: 90, keepUp: { read: 0 } }) > startShare({ workRate: 0.7, stamina: 30, keepUp: { read: 0 } }),
+    "stamina",
+  );
+});
+
+test("BL16: once running he runs to his spot, and a spot within a jog needs no run", () => {
+  const paces = simulate({ ...heldRun, keepUp: { read: 0.5 } }, 60);
+  const first = paces.indexOf("fast");
+  assert.ok(first >= 0, "he sets off");
+  assert.ok(paces.slice(first).every((pace) => pace === "fast"), "and does not stop and start");
+  // Nearly there: the run ends.
+  const arriving = getInvolvedPace({ ...base, ...heldRun, keepUp: { read: 1 }, running: true, targetMeters: 1, jogReachMeters: 3 });
+  assert.deepEqual(arriving, { pace: null, running: false });
+  // A spot he reaches jogging in this frame: he never starts.
+  assert.equal(startShare({ keepUp: { read: 1 }, targetMeters: 2, jogReachMeters: 3 }), 0);
+});
