@@ -8,6 +8,7 @@ import {
   MatchReplayLog,
 } from "../match-commands.util";
 import { appendMatchHistory, buildEngineHistory, MatchHistoryFrame } from "../match-history.util";
+import { createKickoffSubstitutions } from "../match-substitution.util";
 import {
   generateNextMatchTick,
   MatchSnapshot,
@@ -61,7 +62,12 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
   const frameHashes: string[] = [];
   let lightHistory: MatchHistoryFrame[] = [];
   let latestSnapshot: MatchSnapshot | null = null;
-  let lineups: MatchLineups = { homeLineup: replay.homeLineup, awayLineup: replay.awayLineup };
+  let lineups: MatchLineups = {
+    homeLineup: replay.homeLineup,
+    awayLineup: replay.awayLineup,
+    // logic.md 7.9 LA4: the benches at kick-off; null = a match without a bench.
+    substitutions: replay.substitutions ?? null,
+  };
   let finished = false;
 
   for (let frameId = 0; frameId < maxFrames; frameId += 1) {
@@ -72,6 +78,7 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
       awayLineup: lineups.awayLineup,
       homeTeamId: replay.homeTeamId,
       simulationSeed: replay.simulationSeed,
+      substitutions: lineups.substitutions ?? null,
     });
     if (!result) break;
 
@@ -80,7 +87,11 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
     if (keepTimeline || useFullHistory) timeline.push(result.snapshot);
     frameHashes.push(hashMatchSnapshot(result.snapshot));
     options.onFrame?.(result.snapshot, frameId);
-    lineups = { homeLineup: result.snapshot.homePlayers, awayLineup: result.snapshot.awayPlayers };
+    lineups = {
+      homeLineup: result.snapshot.homePlayers,
+      awayLineup: result.snapshot.awayPlayers,
+      substitutions: result.snapshot.substitutions ?? null,
+    };
 
     if (result.event.event === EMatchEvent.MATCH_END) {
       finished = true;
@@ -96,6 +107,8 @@ export function createSimReplay(input: {
   away: SimulationTeamInput;
   simulationSeed: number;
   commands?: MatchCommand[];
+  /** logic.md 7.9 HM1: the sides whose substitutions the AI coach makes (default: none). */
+  autoSubstitutions?: { home?: boolean; away?: boolean };
 }): MatchReplayLog {
   const kickoff = prepareMatchKickoffLineups(input.home, input.away);
   return {
@@ -104,6 +117,13 @@ export function createSimReplay(input: {
       homeTeamId: input.home.id,
       homeLineup: kickoff.homeLineup,
       awayLineup: kickoff.awayLineup,
+      // Teams without a bench give null: no field, the match of before (TN1).
+      substitutions: createKickoffSubstitutions({
+        home: input.home,
+        away: input.away,
+        lineups: kickoff,
+        auto: input.autoSubstitutions,
+      }),
     }),
     commands: input.commands ?? [],
   };

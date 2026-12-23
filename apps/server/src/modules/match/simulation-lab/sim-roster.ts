@@ -20,6 +20,7 @@ import {
   SimulationTeamInput,
 } from "../match-simulation.util";
 import { isSkillAllowedForRole } from "../match-skills.util";
+import { SUBSTITUTION_BALANCE } from "../match-substitution.util";
 import { derivePlayerStyle } from "../../player/player-style.util";
 
 /**
@@ -309,7 +310,45 @@ export type SimTeamOptions = {
   playerStyles?: boolean;
   /** Identity prefix of the style draw (default `sim-${seed}`). */
   playerStyleSeed?: string;
+  /** logic.md 7.9 GD5: also build a bench of seven (createSimBench). Default: no bench. */
+  bench?: boolean;
 };
+
+/** logic.md 7.9 GD4 / GD5: one keeper, two defenders, two midfielders, two forwards. */
+const SIM_BENCH_ROLES = ["GK", "CB", "RB", "CM", "CDM", "LW", "ST"] as const;
+/** Bench ids start here after `firstPlayerId` (the XI uses 0–10). */
+const SIM_BENCH_ID_OFFSET = 20;
+
+/**
+ * logic.md 7.9 GD5: the bench of a sim team. Own random stream, so the XI of
+ * a seed is the same with or without a bench. Ordinary players: no skill, no
+ * style; a little weaker than the XI (`benchStrengthDrop`).
+ */
+export function createSimBench(options: SimTeamOptions): SimulationRosterPlayer[] {
+  const random = createSimRandom(options.seed + 0xbe9c);
+  const level = (options.level ?? 75) - SUBSTITUTION_BALANCE.benchStrengthDrop;
+  return SIM_BENCH_ROLES.map((role, index): SimulationRosterPlayer => {
+    const id = options.firstPlayerId + SIM_BENCH_ID_OFFSET + index;
+    const stats = buildStats(random, level, getSimRoleBucket(role));
+    return {
+      userPlayerId: id,
+      playerId: id,
+      teamId: options.teamId,
+      name: `${role}-${id}`,
+      slug: null,
+      aiProfile: DEFAULT_PLAYER_AI_PROFILE,
+      savedSlotId: null,
+      savedPosition: null,
+      savedX: null,
+      savedY: null,
+      positions: [{ position: role, effect: 1 }],
+      skills: [],
+      skillSlugs: [],
+      stats,
+      feet: buildFeet(stats, id, role),
+    };
+  });
+}
 
 export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
   const random = createSimRandom(options.seed);
@@ -374,5 +413,6 @@ export function createSimTeam(options: SimTeamOptions): SimulationTeamInput {
     ...getLegacyTacticRatios(tactics),
     ...tactics,
     players,
+    ...(options.bench ? { bench: createSimBench(options) } : {}),
   };
 }

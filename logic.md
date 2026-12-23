@@ -1493,6 +1493,8 @@ Hôm nay (11.1, 25.10 M14): khi đội mất bóng, tiền đạo đứng theo v
 
 **Lệnh quyết định trực tiếp, không qua xu hướng.** Engine có sẵn công tắc "tiền đạo lười" (`shouldStayHighOutOfPossession`: `stayForwardBias` ≥ 0,45 và `defensiveWorkRate` ≤ 0,55), nhưng nó tắt ngay sau khi mất bóng và khi bóng vào sâu sân nhà, không áp cho CAM. Vì vậy DS1–DS8 đọc thẳng chỉ đạo ở cả hai nhánh mất bóng (AI phòng ngự và AI di chuyển); các xu hướng ở bảng IT chỉ lo phần còn lại (tốc độ lùi, khả năng được chọn áp sát). Nhóm này đo một lần ở bước 40.4, không đo riêng phần xu hướng.
 
+**Hiện thực (2026-12-23):** chỉ cần móc ở AI phòng ngự. Trong bóng sống mọi cầu thủ của đội mất bóng đều nhận việc từ kế hoạch phòng ngự (đo 3 trận: 11 660 khung-cầu thủ, không khung nào thiếu việc), nên nhánh AI di chuyển không chạy tới.
+
 | Mã | Tình huống | `stay_forward` |
 |---|---|---|
 | DS1 | Đối thủ cầm bóng, bóng sống | Đứng cao chờ phản công: ngang hậu vệ áp chót của đối phương (không việt vị), không thấp hơn vạch giữa sân. Chiều ngang: giữ làn của mình, lệch 12 % về phía bóng. Không lùi theo bóng |
@@ -1603,6 +1605,37 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | `dribbling` | Pha rê mỗi lần chạm bóng | + ≥ 12 % / − ≥ 12 % |
 | `passing` | Tỉ lệ chuyền tới; tỉ lệ đường chuyền tiến ≥ 8 m | `safe`: tới cao hơn; `risky`: chuyền tiến nhiều hơn |
 | `crossing` | Số quả tạt | + ≥ 20 % / − ≥ 20 % |
+
+**Kết quả đo (2026-12-23): A/B từng lựa chọn, 60 trận mỗi nhánh; chỉ đọc chiều và cỡ, không cân chỉnh số nào.** Engine được đo: `91aa0b9` cộng lớp B và lớp C (plan.md 40.4, 40.5), **trước** đợt cân bằng của mục 30 và trước tính năng thay người. Lệnh: `sim:batch --matches 60 --instructions <tệp>`; chỉ đạo gắn cho mọi cầu thủ đội nhà đá vị trí ghi trong ngoặc, nhánh đối chứng (`--instructions-control`) là đúng 60 trận ấy không có chỉ đạo. Số sau "±" là sai số chuẩn của chênh lệch theo từng cặp trận. IM1: batch 200 trận không chỉ đạo cho hash mọi trận giống hệt baseline, chạy lại sau lớp B và sau lớp C.
+
+| Lựa chọn (vị trí) | Chỉ số của cầu thủ mang chỉ đạo: đối chứng → có chỉ đạo | Đọc |
+|---|---|---|
+| `stay_forward` (ST) | Độ sâu khi đội mất bóng 63,8 → 65,9 m từ khung thành nhà (+ 2,1 ± 0,5); tỉ lệ khung là người áp sát 0,101 → 0,057; quãng chạy khi mất bóng − 10 %; thể lực cuối trận 62,5 → 66,1 | Đúng chiều. Độ sâu tăng ít vì tiền đạo không lệnh vốn đã đứng cao; chỉ số "bóng ở nửa sân nhà" của bảng trên chưa đo riêng |
+| `come_back` (ST) | Độ sâu khi đội mất bóng 63,8 → 51,7 m (− 12,1 ± 0,5); quãng chạy + 20 %; tỉ lệ khung đang kèm một đối thủ 0 → 0,39 (DS7); thể lực 62,5 → 60,6 | Đúng chiều, đạt cỡ |
+| `man` (CB kèm ST) | Khoảng cách trung vị tới mục tiêu 9,4 → 4,6 đv; mục tiêu có bóng 2,94 → 2,67 lần / trận (− 0,27 ± 0,22); tỉ lệ khung đang kèm một đối thủ 0,47 → 0,84; thể lực 66,3 → 65,3 | Bám sát rõ rệt nhưng chưa tới ≤ 4 đv; số lần mục tiêu có bóng giảm chưa rõ (trong sai số) |
+| `tight` (CB) | Khoảng cách tới đối thủ đang kèm 8,11 → 7,94 đv (− 0,18 ± 0,10); tỉ lệ khung đang kèm 0,467 → 0,481 | Đúng chiều, nhỏ hơn mục tiêu − 0,5 đv |
+| `press_more` / `hold_shape` (CM) | Tỉ lệ khung là người áp sát 0,068 → 0,089 (× 1,31) / 0,029 (× 0,42) | Đúng chiều, đạt cỡ |
+| `hard` / `careful` (CB) | Pha tắc / cầu thủ / trận 0,71 → 0,72 / 0,72; lỗi 0,047 → 0,042 / 0,036 (trong sai số); 57 / 56 trong 60 trận giữ nguyên tỉ số | Chưa thấy tác dụng |
+| `get_forward` / `stay_back` (FB) | Độ cao khi bóng ở 1/3 cuối 51,9 → 52,3 m (+ 0,4 ± 0,9) / 49,5 m (− 2,4 ± 0,9) | `stay_back` đúng chiều; `get_forward` chưa thấy |
+| `into_box` / `edge` (CM) | Lần vào vòng cấm / quả tạt của đội 0,24 → 0,23 (− 0,01 ± 0,03) / 0,22 → 0,20 (− 0,025 ± 0,013) | `edge` đúng chiều, nhỏ; `into_box` chưa thấy |
+| `in_behind` / `come_short` (ST) | Độ cao khi đội cầm bóng 61,8 → 62,6 m (+ 0,8 ± 0,5) / 61,2 m (− 0,6 ± 0,5) | Đúng chiều, nhỏ |
+| `stay_wide` / `cut_inside` (W) | Độ lệch trục giữa khi đội cầm bóng 19,5 → 21,5 m (+ 2,0 ± 0,2) / 18,6 m (− 0,9 ± 0,2); `stay_wide`: tỉ lệ quyết định tạt × 3,75 | Đúng chiều |
+| `shooting: more` / `less` (ST) | Quyết định sút / quyết định khi cầm bóng 0,072 → 0,088 (× 1,22) / 0,072 (× 1,01) | `more` đúng chiều; `less` chưa thấy tác dụng |
+| `dribbling: more` / `less` (W) | Quyết định rê 1 đối 1 / quyết định khi cầm bóng 0,098 → 0,088 / 0,109 (ngược chiều, khoảng 2 sai số chuẩn); phần quyết định dẫn bóng, giữ bóng 0,558 → 0,583 / 0,541 (đúng chiều); pha rê / cầu thủ / trận 13,7 → 13,8 / 13,7 | Chưa rõ: `dribbleBias` của engine tác động chủ yếu vào dẫn bóng, không vào pha rê 1 đối 1 |
+| `passing: safe` / `risky` (CM) | Chuyền xuyên tuyến, dài, bổng / quyết định chuyền 0,355 → 0,350 / 0,377 (+ 0,021 ± 0,014) | `risky` đúng chiều, nhỏ; `safe` chưa thấy |
+| `crossing: more` / `less` (W) | Quả tạt / cầu thủ / trận 0,70 → 2,00 (× 2,9) / 0,60 (− 0,09 ± 0,07) | `more` rất mạnh; `less` đúng chiều, nhỏ |
+
+- **Bàn thắng:** 2,05–2,85 bàn / trận ở 24 nhánh (đối chứng 2,40; batch 200 trận không chỉ đạo 2,57). Batch 200 trận trong đó cả 10 cầu thủ đội nhà mang một bộ chỉ đạo trộn (ST `stay_forward`, W `come_back`, CB `man` + `hard`, CDM `tight`, CM `press_more`, FB `get_forward`, ...): 2,73 bàn / trận, 200 / 200 trận đá hết.
+- **Điểm số (IM3) chưa đọc được cho từng lựa chọn:** nhánh đối chứng là 60 trận đầu của batch, ở đó đội nhà tình cờ chỉ đạt 0,41 điểm / trận trong khi cả 200 trận là 0,495; các nhánh có chỉ đạo nằm trong 0,38–0,55, tức quanh mức của 200 trận. Cần nhiều trận hơn mới so được ± 0,08. Bộ chỉ đạo trộn ở trên, 200 trận: điểm số đội nhà 0,41 so với 0,495 (− 0,08 ± 0,04 theo cặp trận): chỉ đạo dồn dập không phải là lợi thế tự có (PI4).
+- **Di chuyển:** không thấy cầu thủ đứng yên hay nhảy vị trí vì chỉ đạo. Khung "đứng yên khi đích còn xa hơn 4 đv": 0–3 khung trên 28–54 nghìn khung-cầu thủ mỗi nhánh (đối chứng 0–5). Bước dài nhất trong một khung (39–98 đv) có ở cả hai nhánh; soi lại trận có bước dài nhất thì đó là các khung xếp người khi bóng chết (đá phạt, ném biên, phát bóng, phạt đền; mỗi khung 2,3–5,4 giây). Trong bóng sống, 6 trận: tốc độ lớn nhất của trung vệ kèm 1 đối 1 là 10,3 m/s (đối chứng 10,6 m/s). Với ST `stay_forward` cùng W và CAM `come_back`, 6 trận: sáu khung nhanh nhất (tới 15,6 m/s; đối chứng 13,2 m/s) đều là pha rê, nhận bóng hoặc đuổi bóng, loại khung nhanh có ở cả hai nhánh; không khung nào đứng yên.
+- **Chưa thấy tác dụng ở 60 trận:** `shooting: less`, `dribbling` (cả hai chiều), `hard`, `careful`, `into_box`, `get_forward`, `passing: safe`. Đây là các giá trị khởi điểm của bảng IT; để lại cho đợt cân bằng.
+
+**Hiện thực lớp B và C (2026-12-23): những điểm bảng DS và MM chưa nói rõ.**
+
+- `stay_forward`: W và CAM được xếp ra khỏi khối như tiền đạo, nên không làm người kèm theo khu vực (25.10 M14). "Ở lại phía trên" là một việc giữ vị trí có độ ưu tiên `stayForwardJobPriority`; việc chấm điểm hành động vẫn chạy như với mọi việc khác, không có gì bị ép.
+- DS3: anh ta chỉ là người áp sát thứ hai khi bóng trong 9 đv. `come_back` với CAM: nhập hàng tiền vệ và không đứng chờ làm điểm nhận sau khi mất bóng (27.2 R19), nhưng 12 nhịp đầu vẫn chỉ chạy chậm như R19 quy định.
+- MM: việc kèm theo lệnh được giao sau người áp sát, bóng bổng vượt tuyến và người cắt bóng (MM9), trước người bọc lót và kèm theo khu vực (MM10). + 2 đv của MM9 áp cho cả người áp sát thứ hai. MM8: "hàng thủ" là đồng đội lùi sâu nhất trong số những người còn lại (không tính thủ môn), ngưỡng "dưới hàng thủ" là `ignoreOffsideBy` của engine. MM7: "đang bám" đọc từ việc của khung trước. MM14: khi một vị trí bóng chết (hoặc một lệnh khác của khung) đang điều anh ta đi thì việc bám mục tiêu không phải lý do chạy nhanh.
+- Số mới trong `PLAYER_INSTRUCTION_BALANCE`: `stayForwardJobPriority` 0,5; `markJobPriority` 1; `markRunSpeed` 3 (mục tiêu chạy về phía khung thành nhanh hơn mức này thì việc là "theo người chạy"); `markInPlayMeters` 25 (MM5).
 
 #### Giai đoạn 2 (đã liệt kê, chưa làm ở đợt này)
 
@@ -1874,6 +1907,12 @@ Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_p
 | Bàn thắng mỗi trận | Trong 2,2–3,2; tỉ lệ bàn sau phút 75 không tăng quá 3 điểm phần trăm |
 | Sút, chuyền, lỗi, việt vị mỗi trận | Lệch không quá 5 % so với nhánh không thay |
 | RV7 | Mọi trận thủ môn bị đuổi mà đủ ba điều kiện đều có thủ môn dự bị vào ở chính lần dừng đó |
+
+**Đã kiểm 2026-12-23, trên bản sao ngoài repo** (phần server của Phase 44 chưa nằm trong `apps/server`; xem plan.md Phase 44):
+
+- **DT1, DT2:** 8 trận trọn vẹn, seed 20261223 (4 trận cầu thủ thường, 4 trận có skill 0,45 và style), 2 939 khung, so từng khung với code gốc ở commit `91aa0b9`. Không ghế: giống hệt cả 2 939 khung, không khung nào có trường `substitutions`. Có ghế 7 người mỗi đội, HLV máy tắt, không lệnh nào: giống hệt cả 2 939 khung sau khi bỏ trường `substitutions`, không lượt thay nào được dùng. Chưa chạy `sim:batch` 200 trận với baseline.
+- **DT3:** các test phát lại (lệnh của người, HLV máy, trợ lý) ra cùng hash từng khung.
+- **DT4:** chưa chạy.
 
 **Đo thử 2026-12-23** (chưa phải DT4): 6 cặp đấu × 2 nhánh = 12 trận trong một tiến trình, seed 20261223, không skill, hai phe đều do HLV máy thay ở nhánh bật. Ba lượt, mỗi lượt đổi vài con số của `SUBSTITUTION_BALANCE.ai`; lượt 3 là bộ số đang nằm trong code (HM3–HM6). Mẫu 6 trận mỗi nhánh rất nhỏ: chỉ đủ để thấy hướng, không đủ để kết luận về bàn thắng.
 

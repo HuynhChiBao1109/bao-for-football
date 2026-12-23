@@ -8,6 +8,16 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
+import {
+  DISC,
+  PLATE_GAP,
+  PLATE_HEIGHT,
+  RING_REACH,
+  TOKEN_HEIGHT,
+  TOKEN_WIDTH,
+  placeLineupPlates,
+  type PlatePlace,
+} from '@/components/lineupPitchLayout';
 import { useT } from '@/i18n';
 import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
 import { shirtNumberLabel } from '@/lib/kit';
@@ -56,10 +66,6 @@ const STRIPES = 10;
 /** Quiet lines, so the tokens lead, yet strong enough to read on daylight grass. */
 const MARK_OPACITY = 0.45;
 
-const TOKEN_WIDTH = 68;
-const DISC = 34;
-const PLATE_HEIGHT = 15;
-const TOKEN_HEIGHT = DISC + 2 + PLATE_HEIGHT;
 /**
  * logic.md 6.6 UI6: the shirt number is written inside the disc, in an ink band
  * at its foot, so it takes no room outside the token. Tokens stand as close as
@@ -74,6 +80,14 @@ const HOLD_MS = 190;
 const TAP_SLOP = 8;
 
 type Field = { left: number; top: number; width: number; height: number };
+
+/** The centre of a token's disc, in points. The slot is the middle of the token: the disc with its plate under it. */
+function discCentre(token: Pick<PitchToken, 'x' | 'y'>, field: Field) {
+  return {
+    x: field.left + (token.x / 100) * field.width,
+    y: field.top + (token.y / 100) * field.height - (TOKEN_HEIGHT - DISC) / 2,
+  };
+}
 
 function PitchMarkings({ width, height, field }: { width: number; height: number; field: Field }) {
   const stripe = height / STRIPES;
@@ -169,6 +183,8 @@ function ZoneMap({ width, height, field }: { width: number; height: number; fiel
 type TokenProps = {
   token: PitchToken;
   field: Field;
+  /** Where the name plate goes, so that it meets no other token (lineupPitchLayout). */
+  plate: PlatePlace;
   selected: boolean;
   moving: boolean;
   onPress?: (slotId: string) => void;
@@ -180,7 +196,7 @@ type TokenProps = {
 const Token = memo(function Token(props: TokenProps) {
   // Memoised: it reads the language itself, so a change of language draws it again.
   const t = useT();
-  const { token, field, selected, moving } = props;
+  const { token, field, plate, selected, moving } = props;
   const latest = useRef(props);
   latest.current = props;
 
@@ -285,15 +301,20 @@ const Token = memo(function Token(props: TokenProps) {
   const numberText = empty || token.number === undefined ? null : shirtNumberLabel(token.number);
   const hasNumber = numberText !== null && numberText !== NO_NUMBER;
   const interactive = Boolean(props.onPress || props.onMove);
-  const centerX = field.left + (token.x / 100) * field.width;
-  const centerY = field.top + (token.y / 100) * field.height;
+  const disc = discCentre(token, field);
+  // The disc stays on its slot: a plate that sits over it makes the token grow upward.
+  const plateAbove = plate.side === 'above';
 
   return (
     <Tut
       id={token.tut}
       style={[
         styles.token,
-        { left: centerX - TOKEN_WIDTH / 2, top: centerY - TOKEN_HEIGHT / 2, zIndex: moving ? 30 : selected ? 20 : 1 },
+        {
+          left: disc.x - TOKEN_WIDTH / 2,
+          top: disc.y - DISC / 2 - (plateAbove ? PLATE_HEIGHT + PLATE_GAP : 0),
+          zIndex: moving ? 30 : selected ? 20 : 1,
+        },
       ]}
     >
       <View
@@ -313,10 +334,11 @@ const Token = memo(function Token(props: TokenProps) {
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'activate') props.onPress?.(token.slotId);
         }}
-        style={[styles.tokenBody, moving ? styles.tokenMoving : null]}
+        style={[styles.tokenBody, plateAbove ? styles.tokenBodyAbove : null, moving ? styles.tokenMoving : null]}
       >
         <View style={styles.discWrap}>
-          {selected ? <View style={styles.ring} /> : null}
+          {/* At rest the ring is drawn by the pitch, under every token; a dragged token carries its own. */}
+          {selected && moving ? <View style={[styles.ring, styles.ringOwn]} /> : null}
           <View
             style={[
               styles.disc,
@@ -345,15 +367,25 @@ const Token = memo(function Token(props: TokenProps) {
             )}
           </View>
         </View>
-        <View style={[styles.plate, selected ? styles.plateSelected : null]}>
-          <Txt
-            variant="micro"
-            tone={selected ? 'ink' : empty ? 'frost' : 'white'}
-            numberOfLines={1}
-            style={styles.plateText}
-          >
-            {token.name ?? t('squad.empty')}
-          </Txt>
+        <View
+          style={[
+            styles.plateRow,
+            plateAbove ? styles.plateRowAbove : null,
+            { width: plate.left + plate.right, left: (plate.right - plate.left) / 2 },
+          ]}
+        >
+          <View style={[styles.plateSpace, { flexBasis: Math.max(0, plate.left - plate.right) }]} />
+          <View style={[styles.plate, selected ? styles.plateSelected : null]}>
+            <Txt
+              variant="micro"
+              tone={selected ? 'ink' : empty ? 'frost' : 'white'}
+              numberOfLines={1}
+              style={styles.plateText}
+            >
+              {token.name ?? t('squad.empty')}
+            </Txt>
+          </View>
+          <View style={[styles.plateSpace, { flexBasis: Math.max(0, plate.right - plate.left) }]} />
         </View>
       </View>
     </Tut>
@@ -392,6 +424,16 @@ export function LineupPitch({
   const ordered = useMemo(() => [...tokens].sort((a, b) => a.y - b.y), [tokens]);
   const showZones = Boolean(movingSlotId) && movingSlotId !== 'gk';
 
+  const plates = useMemo(
+    () => placeLineupPlates(tokens.map((token) => ({ slotId: token.slotId, ...discCentre(token, field) })), width),
+    [field, tokens, width],
+  );
+  // While a token is dragged no plate makes way for it: they settle when it is dropped.
+  const settledPlates = useRef(plates);
+  if (!movingSlotId) settledPlates.current = plates;
+  const ringed = movingSlotId ? undefined : tokens.find((token) => token.slotId === selectedSlotId);
+  const ringCentre = ringed ? discCentre(ringed, field) : null;
+
   return (
     <View onLayout={handleLayout} style={[styles.pitch, { height }]}>
       {width > 0 ? (
@@ -399,11 +441,22 @@ export function LineupPitch({
           <PitchMarkings width={width} height={height} field={field} />
           {showZones ? <ZoneMap width={width} height={height} field={field} /> : null}
           {children}
+          {/* Under every token: the ring may pass behind a neighbour, it never covers his name or his number. */}
+          {ringCentre ? (
+            <View
+              style={[
+                styles.ring,
+                styles.ringUnder,
+                { left: ringCentre.x - DISC / 2 - RING_REACH, top: ringCentre.y - DISC / 2 - RING_REACH },
+              ]}
+            />
+          ) : null}
           {ordered.map((token) => (
             <Token
               key={token.slotId}
               token={token}
               field={field}
+              plate={settledPlates.current[token.slotId] ?? plates[token.slotId]}
               selected={token.slotId === selectedSlotId}
               moving={token.slotId === movingSlotId}
               onPress={onPressToken}
@@ -425,18 +478,20 @@ const styles = StyleSheet.create({
   zoneLabel: { position: 'absolute', width: 110 },
   token: { position: 'absolute', width: TOKEN_WIDTH, height: TOKEN_HEIGHT },
   tokenBody: { flex: 1, alignItems: 'center' },
+  // The plate over the disc: the disc keeps its place at the foot of the token.
+  tokenBodyAbove: { flexDirection: 'column-reverse' },
   tokenMoving: { transform: [{ scale: 1.18 }] },
   discWrap: { width: DISC, height: DISC },
   ring: {
     position: 'absolute',
-    left: -5,
-    top: -5,
-    right: -5,
-    bottom: -5,
-    borderRadius: (DISC + 10) / 2,
+    width: DISC + RING_REACH * 2,
+    height: DISC + RING_REACH * 2,
+    borderRadius: DISC / 2 + RING_REACH,
     borderWidth: 3,
     borderColor: color.white,
   },
+  ringOwn: { left: -RING_REACH, top: -RING_REACH },
+  ringUnder: { pointerEvents: 'none' },
   disc: {
     width: DISC,
     height: DISC,
@@ -469,10 +524,15 @@ const styles = StyleSheet.create({
   // The figures of the match pitch at its size on a phone (12 points), white on ink. Lifted so
   // the widest pair (44) stays inside the curve of the rim.
   numberText: { fontSize: 12, lineHeight: 15, marginTop: -1.5 },
+  // The room the plate has to the left and to the right of its disc (lineupPitchLayout).
+  plateRow: { flexDirection: 'row', marginTop: PLATE_GAP, height: PLATE_HEIGHT },
+  plateRowAbove: { marginTop: 0, marginBottom: PLATE_GAP },
+  // One on each side: they keep the plate centred on the disc while it fits, and give way
+  // on the side with room when it does not (plateSpan in lineupPitchLayout says the same).
+  plateSpace: { flexGrow: 1, flexShrink: 1 },
   plate: {
-    marginTop: 2,
-    height: PLATE_HEIGHT,
-    maxWidth: TOKEN_WIDTH,
+    flexShrink: 0,
+    maxWidth: '100%',
     paddingHorizontal: 4,
     justifyContent: 'center',
     backgroundColor: color.scrim,

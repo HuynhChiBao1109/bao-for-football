@@ -302,7 +302,8 @@ export class MatchRepository {
 
   async resetMatchProgress(
     matchId: number,
-    lineups?: Pick<MatchEntity, "homeLineup" | "awayLineup">,
+    lineups?: Pick<MatchEntity, "homeLineup" | "awayLineup"> &
+      Partial<Pick<MatchEntity, "homeBench" | "awayBench">>,
   ): Promise<void> {
     await this.matchRepository.manager.transaction(async (manager) => {
       await manager.delete(MatchEventEntity, { matchId });
@@ -321,6 +322,9 @@ export class MatchRepository {
           replayLog: null,
           homeLineup: lineups?.homeLineup ?? null,
           awayLineup: lineups?.awayLineup ?? null,
+          // logic.md 7.9 GD1: the bench is fixed again with the lineups.
+          homeBench: lineups?.homeBench ?? null,
+          awayBench: lineups?.awayBench ?? null,
           endedAt: null,
         },
       );

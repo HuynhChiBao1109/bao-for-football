@@ -8,7 +8,7 @@ import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.en
 import { derivePlayerStyle } from "../player/player-style.util";
 import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../team/team-tactics";
 import { toMatchRole } from "../match/match-roles.util";
-import { createSimRandom, createSimTeam } from "../match/simulation-lab/sim-roster";
+import { createSimBench, createSimRandom, createSimTeam } from "../match/simulation-lab/sim-roster";
 import type { SimulationRosterPlayer, SimulationTeamInput } from "../match/match-simulation.util";
 import type { GeneratedTeamSpec, StoryCustomStar } from "./entities/generated-team.entity";
 import { TOUR_BALANCE, TOUR_COUNTRIES, hashSeed } from "./tour.config";
@@ -129,6 +129,35 @@ export function generateTeamRoster(input: {
   const names = generatePlayerNames(input.seed, input.spec.countrySlug, team.players.length);
   return team.players.map((player, index) => ({ ...player, name: names[index] }));
 }
+
+/**
+ * logic.md 7.9 GD4: the bench of a generated team for one match: a keeper, two
+ * defenders, two midfielders and two forwards, a little weaker than the XI.
+ * Own random stream and ids 20–26 of the team's block, so the XI of the seed
+ * is the same as without a bench. Ordinary players: no skill (8.0 SP1).
+ */
+export function generateTeamBench(input: {
+  generatedTeamId: number;
+  teamId: number;
+  seed: number;
+  spec: GeneratedTeamSpec;
+}): SimulationRosterPlayer[] {
+  const bench = createSimBench({
+    teamId: input.teamId,
+    firstPlayerId: getGeneratedFirstPlayerId(input.generatedTeamId),
+    seed: input.seed,
+    level: input.spec.strength,
+  });
+  // The names continue the XI's list, so nobody on the bench shares one with a starter.
+  const names = generatePlayerNames(
+    input.seed,
+    input.spec.countrySlug,
+    GENERATED_XI_SIZE + bench.length,
+  ).slice(GENERATED_XI_SIZE);
+  return bench.map((player, index) => ({ ...player, name: names[index] ?? player.name }));
+}
+
+const GENERATED_XI_SIZE = 11;
 
 /** Offset of story-star ids inside a generated team's reserved id block. */
 const CUSTOM_STAR_ID_OFFSET = 70;

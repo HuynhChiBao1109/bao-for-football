@@ -12,6 +12,10 @@ enum ESocketEvent {
   MATCH_COMMAND_REJECTED = "match:command_rejected",
   /** To the match room: the command is in effect from this frame. */
   MATCH_COMMAND_APPLIED = "match:command_applied",
+  /** logic.md 7.9 LA3, to the coach (room user:<id>): a queued substitution was taken back. */
+  MATCH_COMMAND_CANCELLED = "match:command_cancelled",
+  /** logic.md 7.9 TH5, to the match room, before the frame's snapshot: one player off, one on. */
+  MATCH_SUBSTITUTION = "match:substitution",
 }
 
 export { ESocketEvent };

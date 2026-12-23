@@ -61,6 +61,16 @@ export class MatchEntity extends AbstractEntity {
   @Column({ name: "away_lineup", type: "json", nullable: true })
   awayLineup: Record<string, unknown>[] | null;
 
+  /**
+   * logic.md 7.9 GD1: the bench of each team, fixed when the match is set up.
+   * NULL (matches created before substitutions): no bench, nobody is substituted.
+   */
+  @Column({ name: "home_bench", type: "json", nullable: true })
+  homeBench: Record<string, unknown>[] | null;
+
+  @Column({ name: "away_bench", type: "json", nullable: true })
+  awayBench: Record<string, unknown>[] | null;
+
   @Column({ name: "latest_snapshot", type: "json", nullable: true })
   latestSnapshot: Record<string, unknown> | null;
 

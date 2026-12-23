@@ -30,6 +30,8 @@
  *   --instructions-control       with --instructions: measure the same players but
  *                      give nobody an instruction (the control arm of an A/B)
  *   --instructions-compare FILE  the report of the other arm: prints the A/B table
+ *   --subs             both teams get a bench of seven and the AI coach makes their
+ *                      substitutions (logic.md 7.9 GD5); without it no team has a bench
  */
 const path = require("node:path");
 const fs = require("node:fs");
@@ -82,6 +84,7 @@ function parseArgs(argv) {
     else if (key === "--instructions") args.instructions = path.resolve(next());
     else if (key === "--instructions-control") args.instructionsControl = true;
     else if (key === "--instructions-compare") args.instructionsCompare = path.resolve(next());
+    else if (key === "--subs") args.subs = true;
     else if (key === "--worker") args.worker = true;
     else throw new Error(`Unknown option ${key}`);
   }
@@ -255,7 +258,8 @@ function printReport(report, diffs, baseline) {
       baseline.config?.skillRate === report.config.skillRate &&
       JSON.stringify(baseline.config?.styles ?? null) === JSON.stringify(report.config.styles ?? null) &&
       (baseline.config?.styleMatrix ?? null) === (report.config.styleMatrix ?? null) &&
-      Boolean(baseline.config?.playerStyles) === Boolean(report.config.playerStyles);
+      Boolean(baseline.config?.playerStyles) === Boolean(report.config.playerStyles) &&
+      Boolean(baseline.config?.subs) === Boolean(report.config.subs);
     const sameHashes =
       sameConfig &&
       JSON.stringify(baseline.finalFrameHashes) === JSON.stringify(report.finalFrameHashes);
@@ -372,6 +376,7 @@ async function main() {
     config.instructions = JSON.parse(fs.readFileSync(args.instructions, "utf8"));
     if (args.instructionsControl) config.instructionsControl = true;
   }
+  if (args.subs) config.subs = true;
   const startedAt = Date.now();
   process.stderr.write(
     `Chạy ${config.matches} trận với ${Math.min(args.workers, config.matches)} worker...\n`,

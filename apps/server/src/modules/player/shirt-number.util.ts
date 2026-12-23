@@ -254,10 +254,15 @@ export type MatchLineupPlayer = { id: number | string; position?: string | null 
  * generated opponent, who has no stored players). Stored numbers are kept; a
  * lineup player without one is numbered by his slot position among the
  * numbers the squad already uses, so nobody on the pitch shares a number.
+ *
+ * `bench` (logic.md 7.9 GD8): the match bench. Its players are numbered after
+ * the whole lineup, like the rest of a squad, so the lineup's numbers are the
+ * same with or without a bench.
  */
 export function numberMatchLineup(
   lineup: readonly MatchLineupPlayer[],
   squad: readonly ShirtNumberPlayer[] = [],
+  bench: readonly MatchLineupPlayer[] = [],
 ): Record<string, number> {
   const players = new Map<number, ShirtNumberPlayer>(squad.map((player) => [player.id, { ...player }]));
   lineup.forEach((item, order) => {
@@ -271,6 +276,12 @@ export function numberMatchLineup(
       lineupOrder: order,
       lineupPosition: item.position ?? known?.position ?? null,
     });
+  });
+  bench.forEach((item) => {
+    const id = Number(item.id);
+    // A squad player has his own entry already; so has a substitute who is in the lineup.
+    if (!Number.isFinite(id) || players.has(id)) return;
+    players.set(id, { id, position: item.position ?? null, number: null });
   });
   const result: Record<string, number> = {};
   for (const [id, number] of resolveShirtNumbers([...players.values()])) {

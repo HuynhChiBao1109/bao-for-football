@@ -427,7 +427,15 @@ export type MatchExpInput = {
   /** Primary position (GK, CB, LB…). */
   position: string | null | undefined;
   seed: number;
+  /**
+   * logic.md 7.9 NR5: minutes on the pitch, for a player who came on or went
+   * off. Missing = the whole match, the EXP of before.
+   */
+  minutesPlayed?: number;
 };
+
+/** logic.md 7.9 NR5: a part-match counts in full from this many minutes. */
+export const FULL_APPEARANCE_MINUTES = 45;
 
 export function computeMatchExp(input: MatchExpInput): number {
   const exp = PLAYER_PROGRESS_BALANCE.exp;
@@ -437,14 +445,22 @@ export function computeMatchExp(input: MatchExpInput): number {
   const profile = toProgressProfile(input.position);
   const isKeeper = profile === "GK";
   const isDefender = profile === "CB" || profile === "FB";
+  // logic.md 7.9 NR5: the appearance and the result are earned by the minute up
+  // to 45; what he did on the pitch counts in full; the clean sheet needs 45.
+  const share =
+    input.minutesPlayed == null
+      ? 1
+      : Math.min(1, Math.max(0, input.minutesPlayed / FULL_APPEARANCE_MINUTES));
+  const cleanSheet = input.cleanSheet && share >= 1;
   const total =
-    exp.played +
-    (input.result === "win" ? exp.win : input.result === "draw" ? exp.draw : 0) +
+    exp.bench +
+    (exp.played - exp.bench) * share +
+    (input.result === "win" ? exp.win : input.result === "draw" ? exp.draw : 0) * share +
     exp.goal * Math.max(0, input.goals) +
     exp.assist * Math.max(0, input.assists) +
     (isKeeper ? Math.min(exp.maxSaveExp, exp.save * Math.max(0, input.saves)) : 0) +
-    (input.cleanSheet && isKeeper ? exp.cleanSheetKeeper : 0) +
-    (input.cleanSheet && isDefender ? exp.cleanSheetDefender : 0);
+    (cleanSheet && isKeeper ? exp.cleanSheetKeeper : 0) +
+    (cleanSheet && isDefender ? exp.cleanSheetDefender : 0);
   return Math.round(total * spreadFactor(input.seed));
 }
 

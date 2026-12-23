@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Param, Patch, Post } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../../common/decorations/currentUser.decoration";
 import { MatchService } from "./match.service";
@@ -48,6 +48,33 @@ export class MatchController {
       type: body?.type,
       payload: body?.payload,
     });
+  }
+
+  /**
+   * logic.md 7.9 LA3: takes back a substitution that is still waiting for a
+   * stoppage. One already applied cannot be undone (404 command_not_found).
+   */
+  @Delete(":matchId/commands/:commandId")
+  async cancelCommand(
+    @Param("matchId") matchId: number,
+    @Param("commandId") commandId: string,
+    @CurrentUser() user: AuthUser,
+  ) {
+    return this.matchService.cancelCommand(matchId, user, commandId);
+  }
+
+  /**
+   * logic.md 7.9 LA: alias of a "substitution" command. Body
+   * `{ offUserPlayerId, onUserPlayerId }`: applied at the next stoppage; or
+   * `{ assistant: true | false }`: the assistant makes the side's substitutions.
+   */
+  @Post(":matchId/substitutions")
+  async submitSubstitution(
+    @Param("matchId") matchId: number,
+    @CurrentUser() user: AuthUser,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.matchService.submitSubstitution(matchId, user, body);
   }
 
   @Post(":matchId/auto-tick/start")

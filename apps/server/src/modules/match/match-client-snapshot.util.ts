@@ -1,4 +1,5 @@
 import type { MatchRenderPlayer, MatchSnapshot } from "./match-simulation.util";
+import { toClientSubstitutions, type ClientMatchSubstitutions } from "./match-substitution.util";
 
 /**
  * Snapshots sent to clients (socket packets and GET /matches/:id).
@@ -45,10 +46,12 @@ export type ClientMatchPlayer = Omit<MatchRenderPlayer, (typeof SERVER_ONLY_PLAY
 
 export type ClientMatchSnapshot = Omit<
   MatchSnapshot,
-  (typeof SERVER_ONLY_SNAPSHOT_FIELDS)[number] | "homePlayers" | "awayPlayers"
+  (typeof SERVER_ONLY_SNAPSHOT_FIELDS)[number] | "homePlayers" | "awayPlayers" | "substitutions"
 > & {
   homePlayers: ClientMatchPlayer[];
   awayPlayers: ClientMatchPlayer[];
+  /** logic.md 7.9 TH6: the benches without ratings, AI profile, skills or stored instructions. */
+  substitutions?: ClientMatchSubstitutions;
 };
 
 export function isMatchSnapshotDebugEnabled() {
@@ -94,6 +97,9 @@ export function withoutCoachOrders<T extends { homeLineup?: unknown; awayLineup?
   return Object.assign(payload, {
     homeLineup: strip(payload.homeLineup),
     awayLineup: strip(payload.awayLineup),
+    // logic.md 7.9 TH6: a stored bench (card data, the coach's orders) never goes out as it is.
+    ...("homeBench" in payload ? { homeBench: undefined } : {}),
+    ...("awayBench" in payload ? { awayBench: undefined } : {}),
   });
 }
 
@@ -112,6 +118,12 @@ export function toClientMatchSnapshot<T extends MatchSnapshot | null | undefined
   if (snapshot.ball?.loose?.offside) {
     const { offside: _pendingOffside, ...loose } = snapshot.ball.loose;
     copy.ball = { ...snapshot.ball, loose };
+  }
+  // logic.md 7.9 TH6: a bench player's card data and stored orders stay on the server.
+  if (snapshot.substitutions) {
+    const substitutions = toClientSubstitutions(snapshot.substitutions);
+    if (substitutions) copy.substitutions = substitutions;
+    else delete copy.substitutions;
   }
   return copy as unknown as ClientMatchSnapshot;
 }

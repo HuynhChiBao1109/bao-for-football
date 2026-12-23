@@ -117,7 +117,7 @@ export const FORMATION_LAYOUTS: Record<number, FormationSlot[]> = {
   ],
 };
 
-const SLOT_POSITION_MAP: Record<string, string[]> = {
+export const SLOT_POSITION_MAP: Record<string, string[]> = {
   GK: ["GK"],
   LB: ["LB"],
   RB: ["RB"],
@@ -724,7 +724,7 @@ function playerFitScore(player: SimulationRosterPlayer, slot: FormationSlot): nu
   );
 }
 
-function shortenName(name: string): string {
+export function shortenName(name: string): string {
   const parts = name.trim().split(/\s+/);
   if (parts.length <= 1) return name;
   return `${parts[0].slice(0, 1)}. ${parts[parts.length - 1]}`;

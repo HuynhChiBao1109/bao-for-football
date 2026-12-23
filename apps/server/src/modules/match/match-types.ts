@@ -419,6 +419,12 @@ export type SimulationTeamInput = {
    */
   playerInstructions?: TeamPlayerInstructions | null;
   players: SimulationRosterPlayer[];
+  /**
+   * logic.md 7.9 GD4 / GD5: an explicit bench (generated and sim teams). Missing:
+   * the bench is picked from `players` outside the XI (GD3). These players are
+   * never candidates for the XI.
+   */
+  bench?: SimulationRosterPlayer[];
 };
 
 export type MatchRenderPlayer = {
@@ -570,6 +576,8 @@ export type MatchSnapshot = {
   };
   matchStats?: MatchSummary;
   restart?: MatchRestart | null;
+  /** logic.md 7.9 TH1: only in matches that have a bench (TN1). */
+  substitutions?: MatchSubstitutions;
   highlight: {
     event: EMatchEvent | null;
     label: string;
@@ -622,6 +630,66 @@ export type MatchKickoffLineups = {
   homeLineup: MatchRenderPlayer[];
   awayLineup: MatchRenderPlayer[];
 };
+
+/**
+ * logic.md 7.9 GD: a player on the bench. His card data is enough to build him
+ * at any slot when he comes on (KH), plus the instructions the coach stored
+ * for him (PI8): they start to work when he enters (KH7).
+ */
+export type MatchBenchPlayer = SimulationRosterPlayer & {
+  instructions?: PlayerInstructions;
+};
+
+/** logic.md 7.9 NR: a player who was substituted off, as the match remembers him. */
+export type MatchDepartedPlayer = {
+  userPlayerId: number;
+  playerId: number;
+  name: string;
+  shortName: string;
+  slug: string | null;
+  /** The slot he left. */
+  role: string;
+  card: TackleCard;
+  stamina: number;
+  frameId: number;
+  offSecond: number;
+};
+
+/** logic.md 7.9 TH2: one substitution, stamped with the frame that applied it. */
+export type MatchSubstitutionRecord = {
+  frameId: number;
+  minute: number;
+  second: number;
+  offId: number;
+  onId: number;
+  role: string;
+  /** Which stoppage of the side it used (1-based); null = half-time (TN5). */
+  window: number | null;
+  by: "coach" | "assistant" | "ai" | "keeper";
+  /** TH4: the walk the app draws for the player going off. */
+  exit: { fromX: number; fromY: number; toX: number; toY: number };
+  /** TH3: where the player coming on stands in this frame. */
+  entry: { x: number; y: number };
+};
+
+export type MatchSubstitutionSide = {
+  /** HM1: the AI coach (or the assistant, LA5) makes this side's substitutions. */
+  auto: boolean;
+  /** LA5: `auto` was switched on by the side's coach; only there once he used the switch. */
+  assistant?: boolean;
+  subsUsed: number;
+  subsAllowed: number;
+  subWindowsUsed: number;
+  subWindowsAllowed: number;
+  /** TN4: the frame of the side's last substitution in a stoppage (not half-time). */
+  lastWindowFrameId: number | null;
+  bench: MatchBenchPlayer[];
+  off: MatchDepartedPlayer[];
+  made: MatchSubstitutionRecord[];
+};
+
+/** logic.md 7.9 TH1: carried from frame to frame in the snapshot, like the lineups. */
+export type MatchSubstitutions = { home: MatchSubstitutionSide; away: MatchSubstitutionSide };
 
 export type FormationSlot = { slotId: string; role: string; label: string; x: number; y: number };
 export type InternalLineupPlayer = MatchRenderPlayer & {

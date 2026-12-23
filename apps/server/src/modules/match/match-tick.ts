@@ -49,8 +49,26 @@ import {
 import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match-tick-action";
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
+import {
+  finishSubstitutionFrame,
+  prepareSubstitutionTick,
+  readSubstitutionState,
+} from "./match-substitution-tick";
 
+/**
+ * logic.md 7.9: a match with a bench runs its substitution steps around the
+ * frame (TN12). A match without one goes straight to the frame, as before (TN1).
+ */
 export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResult | null {
+  const substitutionState = readSubstitutionState(input);
+  if (!substitutionState) return generateMatchFrame(input);
+  const prepared = prepareSubstitutionTick(input, substitutionState);
+  const result = generateMatchFrame(prepared.input);
+  if (result) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
+  return result;
+}
+
+function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {
   const tick = readTickInput(input);
   if (!tick) {
     return null;
@@ -130,7 +148,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
   if (looseBallContest?.winner && looseBallContest.playsFirstTime) {
     // S4 / C2: a rebound in front of goal is hit or cleared without a first
     // touch. The decision code below runs as if he already had the ball.
-    const firstTime = generateNextMatchTick({
+    const firstTime = generateMatchFrame({
       ...input,
       previousTicks: [
         ...previousTicks.slice(0, -1),

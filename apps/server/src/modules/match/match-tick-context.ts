@@ -6,7 +6,7 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import { advanceTackleState } from "./match-tackle.util";
-import type { MatchRenderPlayer, MatchSnapshot } from "./match-types";
+import type { MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
 import { DEBUG_TICK_STEP } from "./match-constants";
 import { findNearestPlayer, distanceToAttackingGoal, normalizeRole } from "./match-geometry.util";
 import { addTickSkillCharge } from "./match-player.util";
@@ -38,6 +38,11 @@ export type MatchTickInput = {
   awayLineup: MatchRenderPlayer[];
   homeTeamId: number | null;
   simulationSeed?: number;
+  /**
+   * logic.md 7.9 TH1: the substitution state the frame starts from. Missing:
+   * the one in the latest snapshot. A match without one has no bench (TN1).
+   */
+  substitutions?: MatchSubstitutions | null;
 };
 
 /** History, latest snapshot, lineups (send-offs applied), position state; null: no lineup. */

@@ -12,6 +12,8 @@ export type MatchAppearanceSide = {
   team: (KitTeamIdentity & { kits?: unknown }) | null;
   /** The stored lineup of the match (home_lineup / away_lineup), as it is. */
   lineup: unknown;
+  /** logic.md 7.9 GD8: the stored bench (home_bench / away_bench); numbered after the whole lineup. */
+  bench?: unknown;
   /** The owner's whole squad with the stored numbers; empty for a generated opponent. */
   squad?: readonly ShirtNumberPlayer[];
 };
@@ -33,8 +35,12 @@ export function readMatchLineup(lineup: unknown): MatchLineupPlayer[] {
     const raw = item as Record<string, unknown>;
     const id = Number(raw.userPlayerId ?? raw.id ?? raw.playerId);
     if (!Number.isFinite(id)) continue;
-    // displayRole is the position (CM); role may be the slot (LCM).
-    const position = raw.displayRole ?? raw.role ?? raw.position;
+    // displayRole is the position (CM); role may be the slot (LCM). A bench
+    // player (logic.md 7.9 GD8) has no slot: the first position of his card.
+    const cardPosition = Array.isArray(raw.positions)
+      ? (raw.positions[0] as { position?: unknown } | undefined)?.position
+      : undefined;
+    const position = raw.displayRole ?? raw.role ?? raw.position ?? cardPosition;
     players.push({ id, position: typeof position === "string" ? position : null });
   }
   return players;
@@ -49,8 +55,17 @@ export function buildMatchAppearance(
     matchId,
     kit: resolveMatchKits(resolveTeamKits(home.team ?? {}), resolveTeamKits(away.team ?? {})),
     shirtNumbers: {
-      home: numberMatchLineup(readMatchLineup(home.lineup), home.squad ?? []),
-      away: numberMatchLineup(readMatchLineup(away.lineup), away.squad ?? []),
+      // logic.md 7.9 GD8: a substitute has his number before he comes on.
+      home: numberMatchLineup(
+        readMatchLineup(home.lineup),
+        home.squad ?? [],
+        readMatchLineup(home.bench),
+      ),
+      away: numberMatchLineup(
+        readMatchLineup(away.lineup),
+        away.squad ?? [],
+        readMatchLineup(away.bench),
+      ),
     },
   };
 }

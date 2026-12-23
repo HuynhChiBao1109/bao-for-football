@@ -49,6 +49,8 @@ export type SimBatchConfig = {
    * measured, nobody gets an instruction (the matches are the plain batch's).
    */
   instructionsControl?: boolean;
+  /** logic.md 7.9 GD5: a bench for both teams and the AI coach on both sides. */
+  subs?: boolean;
 };
 
 export type SimMatchupSummary = {
@@ -131,6 +133,7 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     tactics: createSimTactics(createSimRandom(homeSeed + 13), variety),
     skillRate: config.skillRate,
     ...(config.playerStyles ? { playerStyles: true } : {}),
+    ...(config.subs ? { bench: true } : {}),
   });
   const away = createSimTeam({
     teamId: 2,
@@ -141,6 +144,7 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
     tactics: createSimTactics(createSimRandom(awaySeed + 13), variety),
     skillRate: config.skillRate,
     ...(config.playerStyles ? { playerStyles: true } : {}),
+    ...(config.subs ? { bench: true } : {}),
   });
   if (styles) {
     home.playStyle = styles.home;
@@ -183,6 +187,8 @@ export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRe
       home: matchup.home,
       away: matchup.away,
       simulationSeed: matchup.simulationSeed,
+      // logic.md 7.9 GD5: with --subs the AI coach runs both benches.
+      ...(config.subs ? { autoSubstitutions: { home: true, away: true } } : {}),
     }),
   );
   return {

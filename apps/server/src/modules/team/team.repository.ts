@@ -159,14 +159,18 @@ export class TeamRepository {
     matchId: number,
   ): Promise<{ home: MatchAppearanceSide; away: MatchAppearanceSide } | null> {
     const rows: Array<Record<string, unknown>> = await this.repository.manager.query(
-      "SELECT home_team_id AS homeTeamId, away_team_id AS awayTeamId, home_lineup AS homeLineup, away_lineup AS awayLineup FROM matches WHERE id = ? LIMIT 1",
+      "SELECT home_team_id AS homeTeamId, away_team_id AS awayTeamId, home_lineup AS homeLineup, away_lineup AS awayLineup, home_bench AS homeBench, away_bench AS awayBench FROM matches WHERE id = ? LIMIT 1",
       [matchId],
     );
     const match = rows?.[0];
     if (!match) {
       return null;
     }
-    const readSide = async (teamIdValue: unknown, lineup: unknown): Promise<MatchAppearanceSide> => {
+    const readSide = async (
+      teamIdValue: unknown,
+      lineup: unknown,
+      bench: unknown,
+    ): Promise<MatchAppearanceSide> => {
       const teamId = Number(teamIdValue);
       const team = Number.isInteger(teamId) && teamId > 0 ? await this.getById(teamId) : null;
       // A generated opponent has no owner and no stored players: its lineup is numbered on the fly.
@@ -177,11 +181,17 @@ export class TeamRepository {
             order: { id: "ASC" },
           })
         : [];
-      return { team, lineup: readJsonColumn(lineup), squad: squad.map(toShirtNumberPlayer) };
+      return {
+        team,
+        lineup: readJsonColumn(lineup),
+        // logic.md 7.9 GD8: a substitute has his number before he comes on.
+        bench: readJsonColumn(bench),
+        squad: squad.map(toShirtNumberPlayer),
+      };
     };
     return {
-      home: await readSide(match.homeTeamId, match.homeLineup),
-      away: await readSide(match.awayTeamId, match.awayLineup),
+      home: await readSide(match.homeTeamId, match.homeLineup, match.homeBench),
+      away: await readSide(match.awayTeamId, match.awayLineup, match.awayBench),
     };
   }
 
