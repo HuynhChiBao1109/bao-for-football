@@ -710,7 +710,7 @@ export function PlayerTokens({
           });
           tagShift = Math.round(tag.shift);
           tagAbove = tag.above;
-          if (tagAbove) tagsAbove.add(id);
+          if (tagAbove || tag.aside) tagsAbove.add(id);
           else tagsAbove.delete(id);
         } else if (tagsAbove.size) {
           tagsAbove.delete(id);

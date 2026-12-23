@@ -646,3 +646,36 @@ test("match pitch: a goalkeeper who comes on for the goalkeeper is drawn in goal
   assert.equal(pitchLayout.placeArrivingKeepers(players, undefined, 100), players);
   assert.equal(pitchLayout.placeArrivingKeepers(players, [], 100), players);
 });
+
+test("match pitch: with no room over the disc, the tag of a keeper on the top line steps aside of the ball", () => {
+  const box = PITCH_BOXES[0];
+  const ballSize = 10;
+  for (const [x, name] of [[50, 44], [50, 94], [12, 94], [88, 94], [2, 60], [98, 60]]) {
+    const centre = pitchLayout.tokenPoint({ ...box, x, y: 2, barCount: 1, marked: true, mirrorY: false });
+    const top = centre.y + box.size / 2 + pitchLayout.NAME_TAG_GAP;
+    for (const dx of [-14, -3, 0, 3, 14]) {
+      const ball = { x: Math.min(box.width - 6, Math.max(6, centre.x + dx)), y: top + 8 };
+      const free = pitchLayout.nameTagPlace({ ...box, centre, tagWidth: name, barCount: 1 });
+      const tag = pitchLayout.nameTagPlace({ ...box, centre, tagWidth: name, barCount: 1, ball, ballSize });
+      const where = `keeper at x ${x}, tag ${name} wide, ball ${dx} from him`;
+      assert.equal(free.aside, false, where);
+      assert.equal(tag.above, false, `${where}: there is no room above`);
+      assert.equal(tag.aside, true, where);
+      const left = centre.x + tag.shift - name / 2;
+      const right = centre.x + tag.shift + name / 2;
+      assert.ok(left >= 0 && right <= box.width, `${where}: tag ${left}..${right} in the box`);
+      assert.ok(right <= ball.x - ballSize / 2 || left >= ball.x + ballSize / 2, `${where}: tag ${left}..${right} clear of the ball at ${ball.x}`);
+      // It stays aside while the ball is near, and goes back once the ball has left.
+      const near = { x: ball.x, y: top + pitchLayout.NAME_TAG_HEIGHT + ballSize / 2 + 4 };
+      assert.equal(pitchLayout.nameTagPlace({ ...box, centre, tagWidth: name, barCount: 1, ball: near, ballSize, wasAbove: true }).aside, true, where);
+      const gone = { x: ball.x, y: near.y + 30 };
+      const back = pitchLayout.nameTagPlace({ ...box, centre, tagWidth: name, barCount: 1, ball: gone, ballSize, wasAbove: true });
+      assert.deepEqual({ shift: back.shift, aside: back.aside }, { shift: free.shift, aside: false }, where);
+    }
+  }
+  // Away from the top line the tag goes over the disc, never aside.
+  const centre = pitchLayout.tokenPoint({ ...box, x: 50, y: 40, barCount: 1, marked: true, mirrorY: false });
+  const under = { x: centre.x, y: centre.y + box.size / 2 + pitchLayout.NAME_TAG_GAP + 8 };
+  const tag = pitchLayout.nameTagPlace({ ...box, centre, tagWidth: 80, barCount: 1, ball: under, ballSize });
+  assert.deepEqual({ above: tag.above, aside: tag.aside, shift: tag.shift }, { above: true, aside: false, shift: 0 });
+});

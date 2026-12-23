@@ -116,10 +116,10 @@ export function nameTagPlace({
   ball?: Point | null;
   ballSize?: number;
   wasAbove?: boolean;
-}): { shift: number; above: boolean } {
+}): { shift: number; above: boolean; aside: boolean } {
   const half = size / 2;
   const tagHalf = Math.min(tagWidth, NAME_TAG_MAX_WIDTH, width) / 2;
-  const shift = clamp(centre.x, tagHalf + 1, width - tagHalf - 1) - centre.x;
+  let shift = clamp(centre.x, tagHalf + 1, width - tagHalf - 1) - centre.x;
 
   const overGauge = half + nameTagLift(size, barCount);
   const roomAbove = centre.y - overGauge - NAME_TAG_HEIGHT >= 1;
@@ -135,7 +135,20 @@ export function nameTagPlace({
       ball.y >= top - margin &&
       ball.y <= top + NAME_TAG_HEIGHT + margin;
   }
-  return { shift, above: roomAbove && (crossesBottom || underBall) };
+  // No room over the disc (a keeper on the top goal line with the ball at his feet): the tag
+  // steps to the side of the ball, the side that moves it least, and stays in the box.
+  let aside = false;
+  if (ball && underBall && !roomAbove) {
+    const reach = tagHalf + ballSize / 2 + 3;
+    const left = ball.x - reach - tagHalf >= 1 ? ball.x - reach : null;
+    const right = ball.x + reach + tagHalf <= width - 1 ? ball.x + reach : null;
+    const place = ball.x >= centre.x + shift ? (left ?? right) : (right ?? left);
+    if (place !== null) {
+      shift = place - centre.x;
+      aside = true;
+    }
+  }
+  return { shift, above: roomAbove && (crossesBottom || underBall), aside };
 }
 
 /** How far over the disc's top edge a tag drawn above starts (its bottom edge), in points: clear of the gauge and the caret. */
