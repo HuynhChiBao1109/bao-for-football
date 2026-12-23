@@ -62,6 +62,16 @@ export const GOALKEEPER_COLOURS: readonly string[] = [
 export const KIT_BALANCE = {
   /** KT5: two kits clash when their closest main colours are nearer than this (ΔE CIE76). */
   clashDistance: 40,
+  /**
+   * KT5b: two strong colours of about the same hue (red and maroon, blue and
+   * navy) read as one team on a small token over grass even when they are a
+   * little further apart: they clash up to this distance.
+   */
+  sameToneDistance: 60,
+  /** KT5b: "about the same hue": at most this many degrees apart on the LCh hue circle. */
+  sameToneHueDegrees: 20,
+  /** KT5b: only a colour at least this saturated (LCh chroma) has a hue the eye goes by. */
+  sameToneMinChroma: 25,
   /** KT4: a pattern needs its two colours at least this far apart to be seen. */
   patternDistance: 15,
   /** KT4: contrast ratio the number needs against the primary colour. */
@@ -112,6 +122,30 @@ export function colourDistance(first: string, second: string): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
+/** KT5b: chroma and hue (degrees, 0–360) of a "#RRGGBB" colour in LCh. */
+export function colourChromaHue(colour: string): { chroma: number; hue: number } {
+  const [, a, b] = toLab(colour);
+  return { chroma: Math.hypot(a, b), hue: ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360 };
+}
+
+/** KT5b: two saturated colours of about the same hue (red and maroon, blue and navy). */
+export function coloursShareTone(first: string, second: string): boolean {
+  const a = colourChromaHue(first);
+  const b = colourChromaHue(second);
+  if (Math.min(a.chroma, b.chroma) < KIT_BALANCE.sameToneMinChroma) return false;
+  const gap = Math.abs(a.hue - b.hue);
+  return Math.min(gap, 360 - gap) <= KIT_BALANCE.sameToneHueDegrees;
+}
+
+/** KT5 + KT5b: can two colours be told apart on the pitch? */
+export function coloursClash(first: string, second: string): boolean {
+  const distance = colourDistance(first, second);
+  return (
+    distance < KIT_BALANCE.clashDistance ||
+    (distance < KIT_BALANCE.sameToneDistance && coloursShareTone(first, second))
+  );
+}
+
 function luminance(colour: string): number {
   const [r, g, b] = toLinearRgb(colour);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
@@ -147,11 +181,13 @@ function distanceToColours(colours: readonly string[], others: readonly string[]
   return nearest;
 }
 
-/** KT5. */
+function anyColoursClash(colours: readonly string[], others: readonly string[]): boolean {
+  return colours.some((colour) => others.some((other) => coloursClash(colour, other)));
+}
+
+/** KT5 + KT5b: two kits clash when any main colour of one clashes with a main colour of the other. */
 export function kitsClash(first: KitDesign, second: KitDesign): boolean {
-  return (
-    distanceToColours(getKitMainColours(first), getKitMainColours(second)) < KIT_BALANCE.clashDistance
-  );
+  return anyColoursClash(getKitMainColours(first), getKitMainColours(second));
 }
 
 /** KT4: what is wrong with one shirt, in the server's words; null when it is fine. */
@@ -179,7 +215,7 @@ export function getGoalkeeperKit(avoid: readonly KitDesign[], otherColours: read
   const colours = [...avoid.flatMap((kit) => getKitMainColours(kit)), ...otherColours];
   const gap = (candidate: string) => distanceToColours([candidate], colours);
   const primary =
-    GOALKEEPER_COLOURS.find((candidate) => gap(candidate) >= KIT_BALANCE.clashDistance) ??
+    GOALKEEPER_COLOURS.find((candidate) => !anyColoursClash([candidate], colours)) ??
     GOALKEEPER_COLOURS.reduce((best, candidate) => (gap(candidate) > gap(best) ? candidate : best));
   const number = pickNumberColour(primary);
   return { pattern: 'solid', primary, secondary: number, number };

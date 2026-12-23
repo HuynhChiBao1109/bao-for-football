@@ -22,6 +22,33 @@ export function bannerIsOpen(banner: Pick<GachaBanner, 'status'>): boolean {
   return Number(banner.status) === GachaBannerStatus.Active;
 }
 
+/**
+ * What one spin takes from the budget. Nothing the screen loads carries it before the first spin
+ * (the banner list and the progress do not), so it mirrors the server:
+ * apps/server/src/modules/gacha/gacha.service.ts line 44, `const costDeducted = 360000;`.
+ * After a spin the server's own `costDeducted` is shown instead (useGachaSession `spinCost`).
+ */
+export const GACHA_SPIN_COST = 360000;
+
+/**
+ * A spin picks evenly among the open rows that share the banner's code
+ * (apps/server/src/modules/gacha/gacha.repository.ts `getBannerPlayers`, read by gacha.service.ts
+ * line 35), and the list holds exactly those rows. True when that pool is one player: then every
+ * spin on the banner gives that player, whatever the rarity says.
+ */
+export function bannerGivesOnePlayer(
+  banner: Pick<GachaBanner, 'bannerCode'>,
+  banners: Pick<GachaBanner, 'bannerCode' | 'playerId'>[],
+): boolean {
+  const code = String(banner.bannerCode ?? '').trim().toLowerCase();
+  const pool = new Set<number>();
+  for (const row of banners) {
+    const playerId = Number(row.playerId);
+    if (playerId && String(row.bannerCode ?? '').trim().toLowerCase() === code) pool.add(playerId);
+  }
+  return pool.size === 1;
+}
+
 /** The label of each season code of the server, read from the dictionary on each access. */
 const SEASON_LABELS: Readonly<Record<string, string>> = lazyTexts({
   [PlayerSeason.Normal]: 'market.season.normal',

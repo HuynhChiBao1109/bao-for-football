@@ -53,6 +53,11 @@ export const market = defineLocale({
   bannerSelected: { vi: 'Đã chọn', en: 'Selected' },
   bannerExpires: { vi: 'Hết hạn {date}', en: 'Expires {date}' },
   bannerNoExpiry: { vi: 'Chưa có ngày hết hạn', en: 'No expiry date yet' },
+  /** Only on a banner whose spins can give one player (marketFormat `bannerGivesOnePlayer`). */
+  bannerOnePlayer: {
+    vi: 'Mọi lượt quay đều nhận cùng một cầu thủ.',
+    en: 'Every spin gives the same player.',
+  },
 
   // Gacha: progress on the chosen banner. Pity is a count, not a promise.
   totalSpins: { vi: 'Tổng lượt quay', en: 'Total spins' },
@@ -64,10 +69,8 @@ export const market = defineLocale({
   // Gacha: spinning.
   spinOne: { vi: 'Quay 1 cầu thủ', en: 'Spin for 1 player' },
   spinAgain: { vi: 'Quay tiếp', en: 'Spin again' },
-  lastSpinCost: {
-    vi: 'Lượt vừa rồi trừ {amount} vào ngân sách.',
-    en: 'The last spin took {amount} from your budget.',
-  },
+  /** A label; the figure follows it. It stands under the spin button before and after every spin. */
+  spinPrice: { vi: 'Giá mỗi lượt quay', en: 'Price per spin' },
 
   // Gacha: what one spin gave and cost (GachaResultFacts). Yes and No are `common.yes`, `common.no`.
   resultTitle: { vi: 'Kết quả lượt quay', en: 'Spin result' },

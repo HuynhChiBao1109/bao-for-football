@@ -7,7 +7,7 @@ import { color, radius, space } from '@/theme';
 import type { GachaBanner, GachaResult } from '@/types';
 import { Button, EmptyState, GameImage, hapticTap, Loading, Notice, Txt } from '@/ui';
 import { GachaResultFacts } from './GachaResultFacts';
-import { bannerIsOpen, expiryLine } from './marketFormat';
+import { bannerGivesOnePlayer, bannerIsOpen, expiryLine } from './marketFormat';
 import type { GachaSession } from './useGachaSession';
 
 /** The name the player sees for a banner; the code only when the banner is no longer listed. */
@@ -18,18 +18,21 @@ export function bannerNameOf(banners: GachaBanner[], code: string) {
 type BannerTileProps = {
   banner: GachaBanner;
   selected: boolean;
+  /** Every spin on this banner gives one and the same player. */
+  onePlayer: boolean;
   onSelect: (banner: GachaBanner) => void;
 };
 
-function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
+function BannerTile({ banner, selected, onePlayer, onSelect }: BannerTileProps) {
   const t = useT();
   const open = bannerIsOpen(banner);
   const state = open ? t('market.bannerOpen') : t('market.bannerClosed');
+  const gives = onePlayer ? t('market.bannerOnePlayer') : null;
   return (
     <Pressable
       accessibilityRole="radio"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${banner.bannerName}. ${expiryLine(banner)}. ${state}`}
+      accessibilityLabel={`${banner.bannerName}. ${expiryLine(banner)}. ${gives ? `${gives} ` : ''}${state}`}
       onPress={() => {
         if (selected) return;
         hapticTap();
@@ -54,6 +57,11 @@ function BannerTile({ banner, selected, onSelect }: BannerTileProps) {
         <Txt variant="small" tone="ash">
           {expiryLine(banner)}
         </Txt>
+        {gives ? (
+          <Txt variant="small" tone="ash">
+            {gives}
+          </Txt>
+        ) : null}
         <View style={styles.bannerState}>
           <Txt variant="smallStrong" tone={open ? 'ash' : 'danger'}>
             {state}
@@ -186,6 +194,7 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
             key={banner.id}
             banner={banner}
             selected={activeBanner?.id === banner.id}
+            onePlayer={bannerGivesOnePlayer(banner, banners)}
             onSelect={session.selectBanner}
           />
         ))}
@@ -224,7 +233,6 @@ export function GachaView({ session, onOpenShop }: { session: GachaSession; onOp
 /** Pinned above the dock: the one action of the gacha tab. */
 export function GachaRollBar({ session }: { session: GachaSession }) {
   const t = useT();
-  const lastCost = session.history[0]?.costDeducted;
   return (
     <View style={styles.rollBar}>
       {session.rollError && !session.revealOpen ? <Notice tone="error">{session.rollError}</Notice> : null}
@@ -235,11 +243,13 @@ export function GachaRollBar({ session }: { session: GachaSession }) {
         loading={session.rolling}
         onPress={() => void session.rollOnce()}
       />
-      {lastCost ? (
-        <Txt variant="small" tone="smoke">
-          {t('market.lastSpinCost', { amount: formatMoney(Number(lastCost)) })}
+      {/* The standing price, never a line about the last spin: it reads the same beside a refused spin. */}
+      <Txt variant="small" tone="ash">
+        {t('market.spinPrice')}{' '}
+        <Txt variant="smallStrong" tone="goldInk">
+          {formatMoney(session.spinCost)}
         </Txt>
-      ) : null}
+      </Txt>
     </View>
   );
 }

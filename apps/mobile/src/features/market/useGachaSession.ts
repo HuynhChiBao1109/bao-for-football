@@ -3,7 +3,7 @@ import { useGachaBanners, useGachaProgress, useGachaRoll } from '@/hooks/useGach
 import { t } from '@/i18n';
 import type { GachaBanner, GachaResult } from '@/types';
 import { hapticWarning } from '@/ui';
-import { rollErrorText } from './marketFormat';
+import { GACHA_SPIN_COST, rollErrorText } from './marketFormat';
 
 const HISTORY_LIMIT = 10;
 
@@ -38,13 +38,19 @@ export function useGachaSession(userId: number) {
   const { mutateAsync } = rollMutation;
   const activeCode = activeBanner?.bannerCode ?? null;
   const rollOnce = useCallback(async () => {
+    // A spin that did not happen must not leave the earlier spin looking like its result: the page
+    // drops "Spin result" (that spin stays in the history). The open reveal keeps its card until it closes.
+    const refuse = (message: string) => {
+      setRollError(message);
+      if (!revealOpen) setResult(null);
+    };
     // A short-lived notice: the text is taken in the language of the moment the roll was refused.
     if (!userId) {
-      setRollError(t('market.errorNoAccount'));
+      refuse(t('market.errorNoAccount'));
       return;
     }
     if (!activeCode) {
-      setRollError(t('market.errorNoBanner'));
+      refuse(t('market.errorNoBanner'));
       return;
     }
     setRollError('');
@@ -55,11 +61,15 @@ export function useGachaSession(userId: number) {
       setRevealOpen(true);
     } catch (err) {
       hapticWarning();
-      setRollError(rollErrorText(err as Error));
+      refuse(rollErrorText(err as Error));
     }
-  }, [activeCode, mutateAsync, userId]);
+  }, [activeCode, mutateAsync, revealOpen, userId]);
 
-  const closeReveal = useCallback(() => setRevealOpen(false), []);
+  const closeReveal = useCallback(() => {
+    setRevealOpen(false);
+    // A failed "Spin again" left the earlier card on the stage: it is not the result of the last try.
+    if (rollError) setResult(null);
+  }, [rollError]);
 
   return {
     banners,
@@ -75,6 +85,8 @@ export function useGachaSession(userId: number) {
     revealOpen,
     closeReveal,
     history,
+    /** What one spin costs: the figure the server took for the last spin, the known price before any. */
+    spinCost: Number(history[0]?.costDeducted) || GACHA_SPIN_COST,
     rollError,
     rolling: rollMutation.isPending,
     rollOnce,

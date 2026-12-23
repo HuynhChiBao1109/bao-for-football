@@ -7,7 +7,7 @@
  * It has no scroll view and keeps nothing: the lineup screen and the live
  * match put it in a <Sheet> and decide what a change means there.
  */
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useT, type TKey } from '@/i18n';
 import { displayPosition } from '@/lib/formations';
@@ -45,7 +45,7 @@ type InstructionControlsProps = {
   position: string;
   value: PlayerInstructions | null;
   onChange: (next: PlayerInstructions | null) => void;
-  /** PI10: asked before a change is made. A sentence refuses it and is shown under the control. */
+  /** PI10: asked before a change is made. A sentence refuses it and is shown right under what was tapped. */
   check?: (next: PlayerInstructions | null) => string | null;
   /** In a match: the opponents to choose a target from. Without it: their star or one of their positions. */
   opponents?: readonly MarkOpponent[];
@@ -63,6 +63,19 @@ const SECTIONS: { title: TKey; groups: readonly PlayerInstructionGroupKey[] }[] 
   { title: 'instructions.section.movement', groups: ['forwardRuns', 'boxRuns', 'runType', 'width'] },
   { title: 'instructions.section.onBall', groups: ['shooting', 'dribbling', 'passing', 'crossing'] },
 ];
+
+/** PI10: a change that was refused, said next to what was tapped. */
+type Refused = {
+  group: PlayerInstructionGroupKey;
+  text: string;
+  /** The target of the picker that was tapped (`markTargetKey`); null when a step was. */
+  targetKey: string | null;
+  /** Counts the refusals: the same sentence is a new message, read out again. */
+  turn: number;
+};
+
+/** A refused target, for the picker: shown under the row of the target that was tapped. */
+export type MarkTargetRefusal = Pick<Refused, 'text' | 'turn'> & { targetKey: string };
 
 const LEGEND: { kind: InstructionMarkKind; label: TKey }[] = [
   { kind: 'man', label: 'instructions.legendMan' },
@@ -84,7 +97,7 @@ export function InstructionControls({
   const t = useT();
   /** "Man-mark" was tapped and waits for its target: nothing is stored yet. */
   const [pickingTarget, setPickingTarget] = useState(false);
-  const [refusal, setRefusal] = useState<{ group: PlayerInstructionGroupKey; text: string } | null>(null);
+  const [refusal, setRefusal] = useState<Refused | null>(null);
 
   const available = getInstructionGroupsForPosition(position);
   const inactive = getInactiveInstructions(value, position);
@@ -95,7 +108,12 @@ export function InstructionControls({
     const refused = check?.(next) ?? null;
     if (refused) {
       hapticWarning();
-      setRefusal({ group, text: refused });
+      setRefusal((last) => ({
+        group,
+        text: refused,
+        targetKey: target ? markTargetKey(target) : null,
+        turn: (last?.turn ?? 0) + 1,
+      }));
       return;
     }
     hapticTap();
@@ -148,12 +166,20 @@ export function InstructionControls({
               const stored = getInstructionOption(group, value?.[group.key])?.value ?? null;
               const chosen = waiting ? 'man' : stored;
               const option = getInstructionOption(group, chosen);
+              // PI10: a refusal is said next to what was tapped. A step: right under the steps.
+              // A target of the picker: under its row, by the picker itself.
+              const refused = refusal?.group === group.key ? refusal : null;
+              const refusedTarget: MarkTargetRefusal | null =
+                refused?.targetKey && group.key === 'marking' && chosen === 'man'
+                  ? { text: refused.text, turn: refused.turn, targetKey: refused.targetKey }
+                  : null;
               return (
                 <View key={group.key} style={styles.group}>
                   <Txt variant="smallStrong" tone="ash">
                     {group.label}
                   </Txt>
                   <Steps group={group} chosen={chosen} disabled={disabled} onChoose={(choice) => choose(group.key, choice)} />
+                  {refused && !refusedTarget ? <Refusal key={refused.turn} text={refused.text} /> : null}
                   {option ? (
                     <View style={styles.lines}>
                       <Txt variant="small">
@@ -174,10 +200,10 @@ export function InstructionControls({
                       opponents={opponents}
                       resolvedTargetId={waiting ? null : resolvedTargetId}
                       disabled={disabled}
+                      refusal={refusedTarget}
                       onPick={(target) => apply('marking', 'man', target)}
                     />
                   ) : null}
-                  {refusal?.group === group.key ? <Notice tone="error">{refusal.text}</Notice> : null}
                 </View>
               );
             })}
@@ -220,13 +246,31 @@ export function InstructionControls({
           {LEGEND.map((entry) => (
             <View key={entry.kind} style={styles.legendRow}>
               <View style={styles.legendBand}>
-                <InstructionMark kind={entry.kind} size={8} />
+                <InstructionMark kind={entry.kind} size={10} />
               </View>
               <Txt variant="small">{t(entry.label)}</Txt>
             </View>
           ))}
         </View>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * PI10: why a change was refused. It stands right under what was tapped and is read out
+ * as an alert (<Notice>). Where the sheet has to move to show all of it, it moves.
+ */
+function Refusal({ text }: { text: string }) {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    // The web build: the element scrolls just far enough to be whole. A native view has no such method.
+    const node = ref.current as unknown as { scrollIntoView?: (options: { block: 'nearest' }) => void } | null;
+    node?.scrollIntoView?.({ block: 'nearest' });
+  }, []);
+  return (
+    <View ref={ref}>
+      <Notice tone="error">{text}</Notice>
     </View>
   );
 }
@@ -250,14 +294,17 @@ function Steps({
     { value: group.options[1].value, label: group.options[1].label },
   ];
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={group.label} style={styles.steps}>
+    <View role="radiogroup" accessibilityRole="radiogroup" accessibilityLabel={group.label} style={styles.steps}>
       {steps.map((step) => {
         const active = step.value === chosen;
         return (
           <Pressable
             key={step.value ?? 'default'}
+            role="radio"
             accessibilityRole="radio"
             accessibilityState={{ checked: active, disabled }}
+            aria-checked={active}
+            aria-disabled={disabled}
             accessibilityLabel={step.label}
             disabled={disabled}
             onPress={() => {
@@ -290,6 +337,7 @@ export function MarkTargetPicker({
   opponents,
   resolvedTargetId,
   disabled,
+  refusal,
   onPick,
 }: {
   position: string;
@@ -297,10 +345,15 @@ export function MarkTargetPicker({
   opponents?: readonly MarkOpponent[];
   resolvedTargetId?: number | null;
   disabled: boolean;
+  /** PI10: the pick that was refused. Said under the row that holds the target that was tapped. */
+  refusal?: MarkTargetRefusal | null;
   onPick: (target: MarkTarget) => void;
 }) {
   const t = useT();
   const currentKey = current ? markTargetKey(current) : null;
+  /** The refusal, under the row of targets that holds the one that was tapped. */
+  const refusedAmong = (keys: readonly string[]) =>
+    refusal && keys.includes(refusal.targetKey) ? <Refusal key={refusal.turn} text={refusal.text} /> : null;
 
   if (opponents) {
     // In a match the opponents are known by name. A stored "their star" shows as the player it became.
@@ -310,39 +363,50 @@ export function MarkTargetPicker({
         <Txt variant="smallStrong" tone="ash">
           {t('instructions.targetTitle')}
         </Txt>
-        <Txt variant="small" tone="ash">
-          {current ? t('instructions.targetOpponentsNote') : t('instructions.targetPick')}
-        </Txt>
-        <View accessibilityRole="radiogroup" accessibilityLabel={t('instructions.targetTitle')}>
+        {current ? (
+          <Txt variant="small" tone="ash">
+            {t('instructions.targetOpponentsNote')}
+          </Txt>
+        ) : (
+          <Txt variant="small" tone="ash" role="status" accessibilityLiveRegion="polite">
+            {t('instructions.targetPick')}
+          </Txt>
+        )}
+        <View role="radiogroup" accessibilityRole="radiogroup" accessibilityLabel={t('instructions.targetTitle')}>
           {opponents.map((opponent) => {
             const active = named
               ? markTargetKey(opponent.target) === currentKey
               : current !== null && opponent.id === resolvedTargetId;
             const code = displayPosition(opponent.position);
             return (
-              <Pressable
-                key={opponent.id}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: active, disabled }}
-                accessibilityLabel={`${code} ${opponent.name}`}
-                disabled={disabled}
-                onPress={() => {
-                  if (!active) onPick(opponent.target);
-                }}
-                style={({ pressed }) => [
-                  styles.opponent,
-                  active ? styles.opponentActive : null,
-                  pressed && !active ? styles.pressed : null,
-                ]}
-              >
-                <Txt variant="figureSm" tone={active ? 'ink' : 'ash'} style={styles.opponentCode}>
-                  {code}
-                </Txt>
-                <Txt variant="body" numberOfLines={1} style={styles.opponentName}>
-                  {opponent.name}
-                </Txt>
-                {active ? <Icon name="check" size={20} tone="cyanInk" /> : null}
-              </Pressable>
+              <Fragment key={opponent.id}>
+                <Pressable
+                  role="radio"
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: active, disabled }}
+                  aria-checked={active}
+                  aria-disabled={disabled}
+                  accessibilityLabel={`${code} ${opponent.name}`}
+                  disabled={disabled}
+                  onPress={() => {
+                    if (!active) onPick(opponent.target);
+                  }}
+                  style={({ pressed }) => [
+                    styles.opponent,
+                    active ? styles.opponentActive : null,
+                    pressed && !active ? styles.pressed : null,
+                  ]}
+                >
+                  <Txt variant="figureSm" tone={active ? 'ink' : 'ash'} style={styles.opponentCode}>
+                    {code}
+                  </Txt>
+                  <Txt variant="body" numberOfLines={1} style={styles.opponentName}>
+                    {opponent.name}
+                  </Txt>
+                  {active ? <Icon name="check" size={20} tone="cyanInk" /> : null}
+                </Pressable>
+                {refusedAmong([markTargetKey(opponent.target)])}
+              </Fragment>
             );
           })}
         </View>
@@ -355,22 +419,25 @@ export function MarkTargetPicker({
   const other = flank ? markTargetPositionsOnFlank(flank === 'left' ? 'right' : 'left') : [];
   const central = MARK_TARGET_POSITIONS.filter((code) => !same.includes(code) && !other.includes(code));
   const chips = (codes: readonly string[]) => (
-    <View style={styles.chips}>
-      {codes.map((code) => {
-        const target: MarkTarget = { by: 'position', position: code };
-        return (
-          <Chip
-            key={code}
-            label={displayPosition(code)}
-            accessibilityLabel={t('instructions.target.position', { position: displayPosition(code) })}
-            active={markTargetKey(target) === currentKey}
-            disabled={disabled}
-            figure
-            onPress={() => onPick(target)}
-          />
-        );
-      })}
-    </View>
+    <>
+      <View style={styles.chips}>
+        {codes.map((code) => {
+          const target: MarkTarget = { by: 'position', position: code };
+          return (
+            <Chip
+              key={code}
+              label={displayPosition(code)}
+              accessibilityLabel={t('instructions.target.position', { position: displayPosition(code) })}
+              active={markTargetKey(target) === currentKey}
+              disabled={disabled}
+              figure
+              onPress={() => onPick(target)}
+            />
+          );
+        })}
+      </View>
+      {refusedAmong(codes.map((code) => markTargetKey({ by: 'position', position: code })))}
+    </>
   );
 
   return (
@@ -379,11 +446,16 @@ export function MarkTargetPicker({
         {t('instructions.targetTitle')}
       </Txt>
       {current ? null : (
-        <Txt variant="small" tone="cyanInk">
+        <Txt variant="small" tone="cyanInk" role="status" accessibilityLiveRegion="polite">
           {t('instructions.targetPick')}
         </Txt>
       )}
-      <View accessibilityRole="radiogroup" accessibilityLabel={t('instructions.targetTitle')} style={styles.targetGroups}>
+      <View
+        role="radiogroup"
+        accessibilityRole="radiogroup"
+        accessibilityLabel={t('instructions.targetTitle')}
+        style={styles.targetGroups}
+      >
         <View style={styles.chips}>
           <Chip
             label={t('instructions.target.star')}
@@ -392,6 +464,7 @@ export function MarkTargetPicker({
             onPress={() => onPick({ by: 'star' })}
           />
         </View>
+        {refusedAmong([markTargetKey({ by: 'star' })])}
         <Txt variant="small" tone="ash">
           {t('instructions.targetStarNote')}
         </Txt>
@@ -442,8 +515,11 @@ function Chip({
 }) {
   return (
     <Pressable
+      role="radio"
       accessibilityRole="radio"
       accessibilityState={{ checked: active, disabled }}
+      aria-checked={active}
+      aria-disabled={disabled}
       accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled}
       onPress={() => {

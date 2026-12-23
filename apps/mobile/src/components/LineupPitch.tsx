@@ -6,11 +6,15 @@
  * Coordinates are the web's: x 0-100 across, y 0-100 goal to goal.
  */
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
 import { InstructionMark } from '@/components/instructions/InstructionMark';
 import {
   DISC,
+  MARK_OFFSET_X,
+  MARK_OFFSET_Y,
+  MARK_PAD,
+  MARK_SIZE,
   PLATE_GAP,
   PLATE_HEIGHT,
   RING_REACH,
@@ -43,7 +47,8 @@ export type PitchToken = {
   number?: number | null;
   /**
    * logic.md 7.8 IU3: the player has instructions that work at this slot. Shown
-   * as small marks in the ink band at the foot of the disc, beside his number.
+   * as marks on ink pads at the two ends of the band at the foot of the disc,
+   * beside his number.
    */
   marks?: InstructionMarks | null;
   /** Guided-tour names of this token. */
@@ -80,16 +85,19 @@ const MARK_OPACITY = 0.45;
  * cover the name plate of the player in front.
  */
 const NUMBER_BAND = 13;
+/** The ink edge of a filled disc: what stands in the disc is placed inside it. */
+const DISC_EDGE = 1;
 /**
- * logic.md 7.8 IU3: the instruction marks stand in the same band, left and
- * right of the number, where the round disc still has room beside two figures.
- * Inside the disc they change nothing of the token's footprint: no plate, disc
- * or ring of a neighbour is nearer to them than to the disc itself.
+ * logic.md 7.8 IU3: the instruction marks stand at the two ends of the same band, left
+ * and right of the number, each on a round ink pad that rises over the band into the
+ * cyan. That gives a shape eight points of room, where five fitted between the number
+ * and the rim. Their size and place are lineupPitchLayout's, which keeps them inside
+ * the disc: they change nothing of the token's footprint, and no plate, disc or ring
+ * of a neighbour is nearer to them than to the disc itself.
  */
-const MARK_SIZE = 5;
-/** From the side of the band and from its top: the mark's corners stay inside the rim. */
-const MARK_INSET_X = 3.5;
-const MARK_INSET_Y = 1.5;
+/** The pad of a mark, from the side of the band and from its top (under 0: it rises over the band). */
+const MARK_INSET_X = DISC / 2 - DISC_EDGE - MARK_OFFSET_X - MARK_PAD / 2;
+const MARK_INSET_Y = MARK_OFFSET_Y - MARK_PAD / 2 - (DISC / 2 - DISC_EDGE - NUMBER_BAND);
 /** What a player without a number shows, as everywhere else. */
 const NO_NUMBER = shirtNumberLabel(null);
 
@@ -97,6 +105,18 @@ const HOLD_MS = 190;
 const TAP_SLOP = 8;
 
 type Field = { left: number; top: number; width: number; height: number };
+
+/**
+ * How a token says that it is the chosen slot, beside `accessibilityState`, which the web
+ * build does not read. On a phone `aria-selected` is the selected state. On the web a
+ * button is not read as selected: one that can be pressed says `aria-pressed` (a prop
+ * react-native-web takes and React Native's types do not list), and a token that is only
+ * shown says nothing.
+ */
+function chosenProps(selected: boolean, interactive: boolean): object | null {
+  if (Platform.OS !== 'web') return { 'aria-selected': selected };
+  return interactive ? { 'aria-pressed': selected } : null;
+}
 
 /** The centre of a token's disc, in points. The slot is the middle of the token: the disc with its plate under it. */
 function discCentre(token: Pick<PitchToken, 'x' | 'y'>, field: Field) {
@@ -341,6 +361,7 @@ const Token = memo(function Token(props: TokenProps) {
         {...(interactive ? responder.panHandlers : null)}
         accessible
         accessibilityRole={interactive ? 'button' : 'text'}
+        role={interactive ? 'button' : undefined}
         accessibilityLabel={
           token.accessibilityLabel ??
           (token.name === null
@@ -350,6 +371,7 @@ const Token = memo(function Token(props: TokenProps) {
               : `${token.label}: ${token.name}`)
         }
         accessibilityState={{ selected }}
+        {...chosenProps(selected, interactive)}
         accessibilityActions={props.onPress ? [{ name: 'activate' }] : undefined}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'activate') props.onPress?.(token.slotId);
@@ -388,12 +410,12 @@ const Token = memo(function Token(props: TokenProps) {
                 {/* Left: who he marks, or a dot for other instructions. Right: he stays forward. */}
                 {marks && (marks.man || marks.other) ? (
                   <View style={[styles.mark, styles.markLeft]}>
-                    <InstructionMark kind={marks.man ? 'man' : 'other'} size={MARK_SIZE} />
+                    <InstructionMark kind={marks.man ? 'man' : 'other'} size={MARK_SIZE} pad={MARK_PAD} />
                   </View>
                 ) : null}
                 {marks?.forward ? (
                   <View style={[styles.mark, styles.markRight]}>
-                    <InstructionMark kind="forward" size={MARK_SIZE} />
+                    <InstructionMark kind="forward" size={MARK_SIZE} pad={MARK_PAD} />
                   </View>
                 ) : null}
               </View>
@@ -533,7 +555,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Cyan sits close to the grass: a thin ink edge keeps the disc crisp.
-  discFilled: { backgroundColor: color.cyan, borderWidth: 1, borderColor: color.ink },
+  discFilled: { backgroundColor: color.cyan, borderWidth: DISC_EDGE, borderColor: color.ink },
   discEmpty: {
     backgroundColor: color.scrim,
     borderWidth: 1.5,

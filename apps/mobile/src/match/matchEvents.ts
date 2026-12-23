@@ -8,6 +8,9 @@
 import { EPlayerSkill } from '@/enums/skill';
 import { t, withTexts, type TKey } from '@/i18n';
 import type { MatchGoalReason, MatchPitchPlayer, MatchSnapshot } from '@/types';
+import { cleanEventLabel, foulLine, offsideLine } from './serverLabels';
+
+export { cleanEventLabel };
 
 export const MATCH_EVENT = {
   FIRST_HALF_START: 2,
@@ -177,9 +180,44 @@ export const WHISTLED_RESTARTS: ReadonlySet<number> = new Set([
 
 export type StoppageInfo = { title: string; detail: string };
 
-/** "Tick 12: ..." is engine bookkeeping, not something to read. */
-export function cleanEventLabel(label: string | null | undefined) {
-  return String(label ?? '').replace(/^Tick \d+:\s*/, '');
+/** The name of a player of the frame, '' when the frame has nobody with this id. */
+function playerNameOf(snapshot: MatchSnapshot, id: string | number | null | undefined) {
+  if (id === null || id === undefined || id === '') return '';
+  const wanted = String(id);
+  const isHim = (player: MatchPitchPlayer) => String(player.id) === wanted;
+  return (snapshot.homePlayers.find(isHim) ?? snapshot.awayPlayers.find(isHim))?.name?.trim() ?? '';
+}
+
+/**
+ * The line under the goal card when the engine gives no reason for the goal:
+ * the scorer's name, from the frame's own player (the goal's frame and its
+ * celebration both name him as the actor). The engine's line is never shown:
+ * it is unaccented bookkeeping (see serverLabels.ts).
+ */
+export function getGoalLine(snapshot: MatchSnapshot) {
+  if (!isGoalEvent(snapshot) && !isGoalCelebration(snapshot)) return '';
+  return playerNameOf(snapshot, snapshot.highlight?.actorPlayerId);
+}
+
+/** The second line of the foul banner, in the app's words; '' when the frame does not say who fouled. */
+function foulDetail(snapshot: MatchSnapshot) {
+  // The engine's foul frames name the fouled player as the actor and the offender as the second player.
+  const line = foulLine(snapshot.highlight?.label, {
+    offender: playerNameOf(snapshot, snapshot.highlight?.secondaryPlayerId),
+    fouled: playerNameOf(snapshot, snapshot.highlight?.actorPlayerId),
+  });
+  if (!line) return '';
+  const said = t(line.key, line.params);
+  if (line.card === 'yellow') return t('match.foul.withYellow', { line: said });
+  if (line.card === 'red') return t('match.foul.withRed', { line: said });
+  return said;
+}
+
+/** The second line of the offside banner, in the app's words; '' when the frame does not say who was offside. */
+function offsideDetail(snapshot: MatchSnapshot) {
+  // logic.md 25.39: the offside player is the frame's second player; the actor takes the free kick.
+  const line = offsideLine(snapshot.highlight?.label, playerNameOf(snapshot, snapshot.highlight?.secondaryPlayerId));
+  return line ? t(line.key, line.params) : '';
 }
 
 /**
@@ -196,13 +234,13 @@ export function getStoppageInfo(snapshot: MatchSnapshot & { whistlePending?: boo
 
   const side = snapshot.highlight?.teamSide;
   const given = side === 'home' || side === 'away' ? side : null;
-  // The server's own line, shown as it arrives when the side is not known.
-  const detail = cleanEventLabel(snapshot.highlight?.label);
+  // The engine's own line is never shown (serverLabels.ts): a banner the app has no words for keeps its title only.
+  const detail = '';
   switch (event) {
     case MATCH_EVENT.FOUL:
-      return { title: t('match.stoppage.FOUL.title'), detail };
+      return { title: t('match.stoppage.FOUL.title'), detail: foulDetail(snapshot) };
     case MATCH_EVENT.OFFSIDE:
-      return { title: t('match.stoppage.OFFSIDE.title'), detail };
+      return { title: t('match.stoppage.OFFSIDE.title'), detail: offsideDetail(snapshot) };
     case MATCH_EVENT.FREE_KICK:
       return {
         title: t('match.stoppage.FREE_KICK.title'),
@@ -257,6 +295,9 @@ export const OUTCOME_VIEWS: Record<string, EventView> = {
   A3: view('defense', 'match.event.A3'),
   A4: view('defense', 'match.event.A4'),
   A6: view('defense', 'match.event.A6'),
+  AD4: view('pass', 'match.event.AD4'),
+  AD5: view('defense', 'match.event.AD5'),
+  AD7: view('standard', 'match.event.AD7'),
   C1: view('defense', 'match.event.C1'),
   C2: view('defense', 'match.event.C2'),
   C3: view('defense', 'match.event.C3'),
@@ -273,7 +314,9 @@ export function getEventView(eventCode: number | null | undefined, outcome?: str
   if (eventCode === MATCH_EVENT.DRIBBLE && outcome === 'B7') {
     return { title: t('match.event.DRIBBLE_B7'), kind: 'pass' };
   }
-  const outcomeView = outcome && eventCode !== MATCH_EVENT.GOAL ? OUTCOME_VIEWS[outcome] : null;
+  // A goal and a foul keep their own title, whatever case the play was that led to them.
+  const outcomeView =
+    outcome && eventCode !== MATCH_EVENT.GOAL && eventCode !== MATCH_EVENT.FOUL ? OUTCOME_VIEWS[outcome] : null;
   if (outcomeView) return outcomeView;
 
   switch (eventCode) {

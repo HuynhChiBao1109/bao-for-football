@@ -3,7 +3,8 @@
  *  - a position code is written one way on every screen (apps/mobile/src/i18n/GLOSSARY.md: CAM, CDM);
  *  - a player has one overall (OVR), the server's (logic.md 5.8 G1);
  *  - an image whose address failed stays on its fallback, whatever object carries the address;
- *  - on the lineup pitch no name plate meets another token, in any default formation.
+ *  - on the lineup pitch no name plate meets another token, in any default formation;
+ *  - an instruction mark of a token lies inside its disc: it meets no role, number, plate or neighbour.
  *
  * No database and no React Native: the mobile files are loaded with helpers/mobile-module.
  *
@@ -260,4 +261,82 @@ test("lineup pitch: two strikers side by side keep whole plates, moved apart", (
   const long = plates.plateSpan(st, places.st, 68);
   assert.ok(Math.abs(long.right - (st.x + places.st.right)) < 0.001);
   assert.ok(Math.abs(long.right - long.left - 68) < 0.001);
+});
+
+// ─── Lineup pitch: instruction marks (logic.md 7.8 IU3) ─────────────────────
+
+const MARK_SIDES = ["left", "right"];
+
+/** How far a circle is from a rectangle; 0 or less = they meet. */
+function circleClearOfBox(circle, box) {
+  const nx = Math.max(box.left, Math.min(circle.x, box.right));
+  const ny = Math.max(box.top, Math.min(circle.y, box.bottom));
+  return Math.hypot(nx - circle.x, ny - circle.y) - circle.radius;
+}
+
+/** Where the role and the shirt number are written on the disc at `point` (lineupPitchLayout). */
+function discRole(point) {
+  const { halfWidth, bottom } = plates.DISC_ROLE;
+  return { left: point.x - halfWidth, right: point.x + halfWidth, top: point.y - plates.DISC / 2, bottom: point.y + bottom };
+}
+function discNumber(point) {
+  const { halfWidth, top } = plates.DISC_NUMBER;
+  return { left: point.x - halfWidth, right: point.x + halfWidth, top: point.y + top, bottom: point.y + plates.DISC / 2 };
+}
+
+test("lineup pitch: an instruction mark is legible and lies inside its disc, clear of the role and the number", () => {
+  // Eight points of shape where there were five, on an ink pad that edges it all round.
+  assert.ok(plates.MARK_SIZE >= 8, `mark of ${plates.MARK_SIZE} points`);
+  assert.ok(plates.MARK_PAD >= plates.MARK_SIZE + 2, `pad of ${plates.MARK_PAD} points`);
+
+  // The shape stays inside the ink rim of the disc. The pad ends at the edge of the disc, which cuts it there.
+  const reach = Math.hypot(plates.MARK_OFFSET_X, plates.MARK_OFFSET_Y);
+  assert.ok(reach + plates.MARK_SIZE / 2 <= plates.DISC / 2 - 0.5, `the shape reaches ${(reach + plates.MARK_SIZE / 2).toFixed(2)} from the centre`);
+  assert.ok(reach + plates.MARK_PAD / 2 <= plates.DISC / 2 + 0.25, `the pad reaches ${(reach + plates.MARK_PAD / 2).toFixed(2)} from the centre`);
+
+  const disc = { x: 0, y: 0 };
+  const [left, right] = MARK_SIDES.map((side) => plates.markPad(disc, side));
+  assert.ok(left.x < 0 && right.x > 0 && left.y === right.y, "one mark on each side of the number");
+  for (const pad of [left, right]) {
+    const shape = { ...pad, radius: plates.MARK_SIZE / 2 };
+    // The pad is ink, as the letters of the role are: half a point of cyan stays between them.
+    assert.ok(circleClearOfBox(pad, discRole(disc)) >= 0.5 - 1e-9, `the pad is ${circleClearOfBox(pad, discRole(disc)).toFixed(2)} from the role`);
+    // The shape is a point from the widest number (44); the pad under it is the ink of the band.
+    assert.ok(circleClearOfBox(shape, discNumber(disc)) >= 1 - 1e-9, `the shape is ${circleClearOfBox(shape, discNumber(disc)).toFixed(2)} from the number`);
+  }
+});
+
+test("lineup pitch: no instruction mark meets a name plate, a neighbour's disc or number, or the edge, in any default formation", () => {
+  let checked = 0;
+  for (const [formation, slots] of Object.entries(formations.FORMATION_SLOTS)) {
+    for (const pitch of PITCHES) {
+      const where = `${formation} at ${pitch[0]}x${pitch[1]}`;
+      const points = discPoints(slots, pitch);
+      // Every plate at its widest, the token's own too (under its disc, or over it).
+      const drawn = widestPlates(points, pitch[0]);
+      points.forEach((point, i) => {
+        for (const side of MARK_SIDES) {
+          const pad = plates.markPad(point, side);
+          const mark = `${where}: the ${side} mark of ${point.slotId}`;
+          assert.ok(
+            pad.x - pad.radius >= 0 && pad.x + pad.radius <= pitch[0] && pad.y - pad.radius >= 0 && pad.y + pad.radius <= pitch[1],
+            `${mark} leaves the pitch`,
+          );
+          for (const plate of drawn) {
+            const clear = circleClearOfBox(pad, plate);
+            assert.ok(clear > 0.001, `${mark} is on the plate of ${plate.slotId} (${clear.toFixed(1)})`);
+          }
+          points.forEach((other, j) => {
+            if (i === j) return;
+            const fromDisc = Math.hypot(other.x - pad.x, other.y - pad.y) - plates.DISC / 2 - pad.radius;
+            assert.ok(fromDisc > 0.001, `${mark} is on the disc of ${other.slotId} (${fromDisc.toFixed(1)})`);
+            assert.ok(circleClearOfBox(pad, discNumber(other)) > 0.001, `${mark} is on the number of ${other.slotId}`);
+          });
+          checked += 1;
+        }
+      });
+    }
+  }
+  // Six formations, six pitches, eleven tokens, two marks each.
+  assert.equal(checked, Object.keys(formations.FORMATION_SLOTS).length * PITCHES.length * 11 * 2);
 });

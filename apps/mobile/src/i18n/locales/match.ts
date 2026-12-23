@@ -30,6 +30,73 @@ export const match = defineLocale({
   'stoppage.PENALTY.home': { vi: 'Phạt đền cho đội nhà', en: 'Penalty to the home team' },
   'stoppage.PENALTY.away': { vi: 'Phạt đền cho đội khách', en: 'Penalty to the away team' },
 
+  // serverLabels.ts: the second line of the offside banner (logic.md 25.39), by the pass the
+  // offside player was running onto. {name} is the player, as the engine names him.
+  'offside.plain': { vi: '{name} việt vị', en: '{name} is offside' },
+  'offside.short': { vi: '{name} việt vị khi nhận đường chuyền ngắn', en: '{name} is offside from a short pass' },
+  'offside.one_two': { vi: '{name} việt vị khi nhận bóng ban bật', en: '{name} is offside from a one-two' },
+  'offside.one_touch': {
+    vi: '{name} việt vị khi nhận đường chuyền một chạm',
+    en: '{name} is offside from a first-time pass',
+  },
+  'offside.over_the_top': {
+    vi: '{name} việt vị khi nhận bóng chọc khe qua đầu hậu vệ',
+    en: '{name} is offside from a ball over the top',
+  },
+  'offside.lofted': { vi: '{name} việt vị khi nhận bóng bổng', en: '{name} is offside from a high ball' },
+  'offside.long': { vi: '{name} việt vị khi nhận đường chuyền dài', en: '{name} is offside from a long pass' },
+  'offside.switch': {
+    vi: '{name} việt vị khi nhận đường chuyển cánh',
+    en: '{name} is offside from a switch of play',
+  },
+  'offside.through': { vi: '{name} việt vị khi nhận đường chọc khe', en: '{name} is offside from a through ball' },
+  'offside.space': {
+    vi: '{name} việt vị khi nhận đường chuyền vào khoảng trống',
+    en: '{name} is offside from a pass into space',
+  },
+  'offside.cross': { vi: '{name} việt vị khi nhận quả tạt', en: '{name} is offside from a cross' },
+  'offside.cut_back': { vi: '{name} việt vị khi nhận đường trả ngược', en: '{name} is offside from a cut-back' },
+  'offside.back': { vi: '{name} việt vị khi nhận đường chuyền về', en: '{name} is offside from a back pass' },
+
+  // serverLabels.ts: the second line of the foul banner (logic.md 25.9 T9), by how the foul was
+  // committed. {offender} and {fouled} are players. The `Alone` forms name the offender only.
+  'foul.plain': { vi: '{offender} phạm lỗi với {fouled}', en: '{offender} fouls {fouled}' },
+  'foul.plainAlone': { vi: '{offender} phạm lỗi', en: 'Foul by {offender}' },
+  'foul.tackle': {
+    vi: '{offender} tắc bóng phạm lỗi với {fouled}',
+    en: '{offender} fouls {fouled} with a tackle',
+  },
+  'foul.tackleAlone': { vi: '{offender} tắc bóng phạm lỗi', en: 'Foul by {offender} with a tackle' },
+  'foul.slide': {
+    vi: '{offender} xoạc bóng phạm lỗi với {fouled}',
+    en: '{offender} fouls {fouled} with a sliding tackle',
+  },
+  'foul.slideAlone': { vi: '{offender} xoạc bóng phạm lỗi', en: 'Foul by {offender} with a sliding tackle' },
+  'foul.tactical': {
+    vi: '{offender} kéo người {fouled}: phạm lỗi chiến thuật',
+    en: '{offender} pulls {fouled} back: a tactical foul',
+  },
+  'foul.tacticalAlone': { vi: '{offender} kéo người: phạm lỗi chiến thuật', en: 'Tactical foul by {offender}' },
+  'foul.looseBall': {
+    vi: '{offender} phạm lỗi với {fouled} khi tranh bóng',
+    en: '{offender} fouls {fouled} going for a loose ball',
+  },
+  'foul.firstTouch': {
+    vi: '{offender} phạm lỗi với {fouled} ở chạm bóng đầu tiên',
+    en: '{offender} fouls {fouled} on the first touch',
+  },
+  'foul.aerialPush': {
+    vi: '{offender} đẩy {fouled} khi tranh chấp trên không',
+    en: '{offender} pushes {fouled} in an aerial duel',
+  },
+  'foul.aerial': {
+    vi: '{offender} phạm lỗi với {fouled} khi tranh chấp trên không',
+    en: '{offender} fouls {fouled} in an aerial duel',
+  },
+  /** The foul's line with the card it brought: {line} is one of the sentences above. */
+  'foul.withYellow': { vi: '{line}. Thẻ vàng.', en: '{line}. Yellow card.' },
+  'foul.withRed': { vi: '{line}. Thẻ đỏ.', en: '{line}. Red card.' },
+
   // matchEvents.ts: the title of a line of commentary, by the case id of logic.md section 25.
   'event.B7': { vi: 'Giành bóng', en: 'Ball won' },
   'event.B8': { vi: 'Tranh chấp', en: 'Duel' },
@@ -53,6 +120,10 @@ export const match = defineLocale({
   'event.A3': { vi: 'Đánh đầu phá bóng', en: 'Headed clearance' },
   'event.A4': { vi: 'Đánh đầu ra ngoài', en: 'Headed out of play' },
   'event.A6': { vi: 'Đấm bóng', en: 'Punch' },
+  // logic.md 25.21: the aerial duel where a lofted pass comes down.
+  'event.AD4': { vi: 'Thắng tranh chấp trên không', en: 'Aerial duel won' },
+  'event.AD5': { vi: 'Hậu vệ thắng tranh chấp trên không', en: 'Defender wins the aerial duel' },
+  'event.AD7': { vi: 'Tranh chấp trên không, bóng rơi ra', en: 'Aerial duel, ball drops loose' },
   'event.C1': { vi: 'Phá bóng', en: 'Clearance' },
   'event.C2': { vi: 'Phá bóng', en: 'Clearance' },
   'event.C3': { vi: 'Phá bóng', en: 'Clearance' },

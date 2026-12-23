@@ -16,6 +16,28 @@ export const TOKEN_HEIGHT = DISC + PLATE_GAP + PLATE_HEIGHT;
 /** How far the selection ring reaches outside its disc. */
 export const RING_REACH = 5;
 
+/**
+ * logic.md 7.8 IU3: an instruction mark of a token, the round space its shape is drawn in.
+ * It stands on a round ink pad, one on each side of the shirt number, where the ink band at
+ * the foot of the disc is widest; the pad rises a little over the band into the cyan.
+ *
+ * The marks lie inside their disc, so they add nothing to the footprint of a token and the
+ * plates need no rule for them: a plate that clears a disc clears its marks.
+ */
+export const MARK_SIZE = 8;
+export const MARK_PAD = 10;
+/** From the centre of the disc to the centre of a mark: to the side, and down. */
+export const MARK_OFFSET_X = 10.5;
+export const MARK_OFFSET_Y = 6;
+
+/**
+ * What is written on a disc, measured from its centre in the figure face of the app: the
+ * role over the middle (RWB, the widest, at 14 points) and the shirt number under it (44,
+ * the widest pair, at 12 points). LineupPitch draws them; a mark stays clear of both.
+ */
+export const DISC_ROLE = { halfWidth: 11.5, bottom: 0.5 };
+export const DISC_NUMBER = { halfWidth: 5.5, top: 4.5 };
+
 const HALF = TOKEN_WIDTH / 2;
 /** A plate pushed aside still lies along the whole of its own disc. */
 const MAX_REACH = TOKEN_WIDTH - DISC / 2;
@@ -47,6 +69,18 @@ export type PlatePlace = {
 
 type Band = { top: number; bottom: number };
 type Reach = { left: number; right: number };
+
+/** Left of the number: who he marks, or that he has other instructions. Right: he stays forward. */
+export type MarkSide = 'left' | 'right';
+
+/** The pad of a mark of the token at `point`: a circle, in points. */
+export function markPad(point: Pick<TokenPoint, 'x' | 'y'>, side: MarkSide): { x: number; y: number; radius: number } {
+  return {
+    x: point.x + (side === 'left' ? 0 - MARK_OFFSET_X : MARK_OFFSET_X),
+    y: point.y + MARK_OFFSET_Y,
+    radius: MARK_PAD / 2,
+  };
+}
 
 /** The strip a plate of `point` fills, top to bottom. */
 export function plateBand(point: Pick<TokenPoint, 'y'>, side: PlatePlace['side']): Band {

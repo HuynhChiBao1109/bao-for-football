@@ -179,6 +179,46 @@ test("KT5: kits clash by their closest main colours", () => {
   assert.ok(Math.abs(kit.colourContrast(C.white, "#000000") - 21) < 0.01);
 });
 
+test("KT5b: strong colours of the same hue clash a little further apart", () => {
+  // Before KT5b these passed by 1–2 points (41 and 42) and looked like one team on the pitch.
+  assert.ok(kit.colourDistance(C.red, C.maroon) >= kit.KIT_BALANCE.clashDistance);
+  assert.equal(kit.coloursShareTone(C.red, C.maroon), true);
+  assert.equal(kit.kitsClash(solid(C.maroon), solid(C.red)), true);
+  assert.equal(kit.kitsClash(solid(C.blue), solid(C.navy)), true);
+  // Red hoops on white: the red is a main colour, so a maroon shirt clashes with it.
+  const hoops = { pattern: "hoops", primary: C.red, secondary: C.white, number: C.ink };
+  assert.equal(kit.kitsClash(solid(C.maroon), hoops), true);
+  // Near-grey colours have no hue to go by; far-apart hues never share a tone.
+  assert.equal(kit.coloursShareTone(C.ink, C.teal), false);
+  assert.equal(kit.coloursShareTone(C.maroon, C.pink), false);
+  assert.equal(kit.kitsClash(solid(C.red), solid(C.pink)), false);
+  assert.equal(kit.kitsClash(solid(C.lime), solid(C.green)), false);
+  // Same hue but far apart (beyond sameToneDistance) is still two teams.
+  assert.equal(kit.coloursClash("#FFD6D6", C.maroon), false);
+  // Over the 16 colours the rule adds exactly red–maroon and blue–navy.
+  const palette = Object.entries(C);
+  const added = [];
+  for (let i = 0; i < palette.length; i += 1) {
+    for (let j = i + 1; j < palette.length; j += 1) {
+      const [a, first] = palette[i];
+      const [b, second] = palette[j];
+      const byDistance = kit.colourDistance(first, second) < kit.KIT_BALANCE.clashDistance;
+      if (kit.coloursClash(first, second) && !byDistance) added.push(`${a}/${b}`);
+    }
+  }
+  assert.deepEqual(added.sort(), ["blue/navy", "red/maroon"]);
+  // A match between them: the visitors change shirt.
+  const maroons = { home: solid(C.maroon), away: solid(C.white) };
+  const reds = { home: solid(C.red), away: solid(C.ink) };
+  const worn = kit.resolveMatchKits(maroons, reds);
+  assert.notEqual(worn.away.variant, "home");
+  assert.equal(kit.kitsClash(worn.home.shirt, worn.away.shirt), false);
+  // An away kit of the same tone as the home kit is refused.
+  const refused = kit.validateTeamKits({ home: solid(C.maroon), away: solid(C.red) });
+  assert.equal(refused.ok, false);
+  assert.equal(refused.message, kit.KIT_CLASH_MESSAGE);
+});
+
 test("KT6: the away team changes shirt when the two home kits clash", () => {
   const reds = { home: solid(C.red), away: solid(C.white) };
   const blues = { home: solid(C.blue), away: solid(C.gold) };
@@ -885,6 +925,7 @@ test("client copy (apps/mobile/src/lib/kit.ts) has the server's colours, rules a
     assert.equal(mobile.pickNumberColour(first), kit.pickNumberColour(first), first);
     for (const second of palette) {
       assert.equal(mobile.colourDistance(first, second), kit.colourDistance(first, second));
+      assert.equal(mobile.coloursClash(first, second), kit.coloursClash(first, second), `${first} ${second}`);
       assert.equal(mobile.colourContrast(first, second), kit.colourContrast(first, second));
       assert.equal(
         mobile.numberReadsOn(first, second),

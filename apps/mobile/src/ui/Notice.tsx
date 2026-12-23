@@ -9,10 +9,14 @@ type NoticeTone = 'error' | 'ok' | 'info' | 'gold';
 
 const BAR: Record<NoticeTone, ColorName> = { error: 'danger', ok: 'ok', info: 'ash', gold: 'gold' };
 
-/** A message in the flow of the page: what happened and what to do next. */
+/**
+ * A message in the flow of the page: what happened and what to do next. Read out when it
+ * appears: an error at once (an alert), the others when the reader is free (a status).
+ */
 export function Notice({ tone = 'info', children }: { tone?: NoticeTone; children: ReactNode }) {
   return (
     <View
+      role={tone === 'error' ? 'alert' : 'status'}
       accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'}
       style={[styles.notice, { borderLeftColor: color[BAR[tone]] }]}
     >
