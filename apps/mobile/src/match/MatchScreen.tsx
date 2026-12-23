@@ -39,6 +39,8 @@ const AUTO_START_ATTEMPTS = 3;
 const AUTO_START_RETRY_MS = 650;
 /** How long a failed control keeps its message on screen. */
 const CONTROL_ERROR_MS = 8000;
+/** A socket that stays down this long is said to be lost: the first connect of a cold start says nothing. */
+const CONNECTION_LOST_AFTER_MS = 1500;
 
 type LiveStageProps = {
   snapshot: MatchSnapshot | null;
@@ -151,6 +153,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     snapshot,
     events,
     status,
+    isConnected,
     isLoading,
     error,
     ackActiveTick,
@@ -158,6 +161,18 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     campaignCompletion,
     playerProgress,
   } = useMatchSocket(matchId);
+  // The frames come over the socket: while it is down the match stands still on screen, so the
+  // screen says so. The socket retries by itself and joins the match again; the notice goes
+  // the moment it is back, before the next frame is drawn.
+  const [connectionLost, setConnectionLost] = useState(false);
+  useEffect(() => {
+    if (isConnected) {
+      setConnectionLost(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setConnectionLost(true), CONNECTION_LOST_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [isConnected]);
   // logic.md 6.6 KT8: kits and shirt numbers come once per match, never in the frames.
   const { data: appearance } = useMatchAppearance(matchId);
   const { data: sessionData, isLoading: isSessionLoading } = useSession();
@@ -419,6 +434,11 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           onWhistle={playOffsideWhistle}
           onClose={handleClose}
         />
+        {connectionLost && !isMatchEnded ? (
+          <View style={styles.notice}>
+            <Notice tone="error">{t('match.connectionLost')}</Notice>
+          </View>
+        ) : null}
         {controlError ? (
           <View style={styles.notice}>
             <Notice tone="error">{controlError}</Notice>

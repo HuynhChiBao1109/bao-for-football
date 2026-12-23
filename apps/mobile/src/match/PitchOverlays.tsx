@@ -427,7 +427,7 @@ export const GoalOverlay = memo(function GoalOverlay({
 
 const RING = 86;
 
-function WhistleRing({ width, height, delay }: Box & { delay: number }) {
+function WhistleRing({ width, height, lift, delay }: Box & { lift: number; delay: number }) {
   const ring = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -446,7 +446,7 @@ function WhistleRing({ width, height, delay }: Box & { delay: number }) {
         styles.whistleRing,
         {
           left: (width - RING) / 2,
-          top: (height - RING) / 2,
+          top: (height - RING) / 2 - lift,
           opacity: ring.interpolate({ inputRange: [0, 1], outputRange: [0.82, 0] }),
           transform: [{ scale: ring.interpolate({ inputRange: [0, 1], outputRange: [0.42, 2.3] }) }],
         },
@@ -455,10 +455,17 @@ function WhistleRing({ width, height, delay }: Box & { delay: number }) {
   );
 }
 
-function KickoffStamp({ width, height }: Box) {
+/** The stamp's column: the whistle (40), the title (38) and the line under it (18), 4 points apart. */
+const KICKOFF_STACK = 40 + 4 + 38 + 4 + 18;
+
+function KickoffStamp({ width, height, tokenSize }: Box & { tokenSize: number }) {
   const t = useT();
   const run = useOnce(2000, { easing: Easing.linear });
   const disc = Math.min(width * 0.7, 240);
+  // The kicker and the partner he passes to stand within 4% of the pitch's length of the centre
+  // spot, each with his name under his shirt. The stamp is printed above them, clear of their
+  // shirts and the bars over them, so it never covers a name.
+  const lift = KICKOFF_STACK / 2 + height * 0.04 + tokenSize * 1.6 + 2;
 
   return (
     <Animated.View
@@ -467,6 +474,8 @@ function KickoffStamp({ width, height }: Box) {
         styles.cover,
         styles.kickoff,
         {
+          // Centres the column `lift` above the centre spot; the disc and the rings follow it.
+          paddingBottom: lift * 2,
           opacity: run.interpolate({ inputRange: [0, 0.12, 0.76, 1], outputRange: [0, 1, 1, 0] }),
           transform: [{ scale: run.interpolate({ inputRange: [0, 0.12, 0.76, 1], outputRange: [0.88, 1, 1, 1.04] }) }],
         },
@@ -476,11 +485,17 @@ function KickoffStamp({ width, height }: Box) {
         style={[
           styles.part,
           styles.kickoffDisc,
-          { left: (width - disc) / 2, top: (height - disc) / 2, width: disc, height: disc, borderRadius: disc / 2 },
+          {
+            left: (width - disc) / 2,
+            top: (height - disc) / 2 - lift,
+            width: disc,
+            height: disc,
+            borderRadius: disc / 2,
+          },
         ]}
       />
-      <WhistleRing width={width} height={height} delay={0} />
-      <WhistleRing width={width} height={height} delay={420} />
+      <WhistleRing width={width} height={height} lift={lift} delay={0} />
+      <WhistleRing width={width} height={height} lift={lift} delay={420} />
       <Icon name="whistle" size={40} tone="white" />
       <Txt variant="h2" tone="white" center>
         {t('match.kickoff')}
@@ -493,9 +508,14 @@ function KickoffStamp({ width, height }: Box) {
 }
 
 /** The referee blows for the kickoff: shown for two seconds, then gone. */
-export const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({ show, width, height }: Box & { show: boolean }) {
+export const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({
+  show,
+  width,
+  height,
+  tokenSize,
+}: Box & { show: boolean; /** Diameter of a shirt on this pitch. */ tokenSize: number }) {
   if (!show) return null;
-  return <KickoffStamp width={width} height={height} />;
+  return <KickoffStamp width={width} height={height} tokenSize={tokenSize} />;
 });
 
 /**

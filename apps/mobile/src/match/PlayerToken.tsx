@@ -4,6 +4,7 @@ import Svg, { Circle } from 'react-native-svg';
 import { EPlayerSkill, skillName } from '@/enums/skill';
 import { getDiveDirection } from '@/hooks/useMatchMotion';
 import { useT } from '@/i18n';
+import { displayPosition } from '@/lib/formations';
 import { pickNumberColour } from '@/lib/kit';
 import { color } from '@/theme';
 import type { KitDesign, KitPattern, MatchPitchPlayer, MatchSideKit } from '@/types';
@@ -643,6 +644,8 @@ export function PlayerTokens({
         const number = numbers?.[id] ?? player.jerseyNumber;
         const keeper = player.position === 'GK';
         const shirt = keeper ? keeperShirt : outfieldShirt;
+        // The man the frame is about (he has just shot, passed or tackled) wears a name tag.
+        const highlighted = Boolean(highlightedPlayerId && id === String(highlightedPlayerId));
 
         return (
           <View
@@ -652,7 +655,8 @@ export function PlayerTokens({
               {
                 width: size,
                 height: size,
-                zIndex: casting ? 11 : player.hasBall ? 9 : slide ? 7 : 4,
+                // Whoever wears a name tag stands over his neighbours, of either side, so the tag stays readable.
+                zIndex: casting ? 11 : player.hasBall ? 9 : highlighted ? 8 : slide ? 7 : 4,
                 transform: [
                   { translateX: (clampPercent(player.x) / 100) * width - half },
                   { translateY: (clampPercent(mirrorY ? 100 - player.y : player.y) / 100) * height - half },
@@ -671,9 +675,9 @@ export function PlayerTokens({
               figure={shirt.figure}
               outline={shirt.outline}
               fullName={player.name}
-              position={player.position}
+              position={displayPosition(player.position)}
               hasBall={player.hasBall}
-              highlight={Boolean(highlightedPlayerId && id === String(highlightedPlayerId))}
+              highlight={highlighted}
               celebrating={Boolean(celebratingSide && side === celebratingSide)}
               slide={slide}
               casting={casting}

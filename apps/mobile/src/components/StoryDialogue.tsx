@@ -286,15 +286,18 @@ function DialogueLayer({
   };
 
   const nextLabel = !complete ? t('modes.dialogueShowAllA11y') : isLast ? lastLabel : t('common.continue');
+  // The row lets touches through to the stage's tap target under it; only the button takes its own.
   const next = (
-    <View style={styles.next}>
+    <View style={[styles.next, styles.through]}>
       {!complete ? null : isLast ? (
         <Button label={lastLabel} onPress={onDone} style={styles.nextButton} />
       ) : (
-        // Under a scene card the picture is veiled; without a picture the line stands on the white page.
-        <Txt variant="smallStrong" tone={step.kind === 'scene' && background ? 'white' : 'cyanInk'}>
-          {t('common.continue')}
-        </Txt>
+        <View aria-hidden style={styles.untouched}>
+          {/* Under a scene card the picture is veiled; without a picture the line stands on the white page. */}
+          <Txt variant="smallStrong" tone={step.kind === 'scene' && background ? 'white' : 'cyanInk'}>
+            {t('common.continue')}
+          </Txt>
+        </View>
       )}
     </View>
   );
@@ -351,26 +354,32 @@ function DialogueLayer({
           ) : null}
         </View>
 
-        {/* Everything under the bar is one target: tap anywhere to go on. */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={announce}
-          accessibilityHint={nextLabel}
-          onPress={advance}
-          style={styles.stage}
-        >
+        {/* Everything under the bar is one target: tap anywhere to go on. The target lies under what
+            is drawn on the stage and takes the touches that fall through it, so the last line's
+            button is its neighbour and not its child (on the web a button may not hold a button).
+            A screen reader reads the target's own label; what is drawn is hidden from it. */}
+        <View style={styles.stage}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={announce}
+            accessibilityHint={nextLabel}
+            onPress={advance}
+            style={StyleSheet.absoluteFill}
+          />
           {step.kind === 'scene' ? (
-            <View style={[styles.sceneStage, { paddingBottom: insets.bottom + space.lg }]}>
-              <Slab shape="drop" drop={SCENE_DROP} fill={color.cyan} style={styles.sceneCard}>
-                <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="ink">
-                  {step.text}
-                </Txt>
-              </Slab>
-              <View style={styles.sceneNext}>{next}</View>
+            <View style={[styles.sceneStage, styles.through, { paddingBottom: insets.bottom + space.lg }]}>
+              <View aria-hidden style={styles.untouched}>
+                <Slab shape="drop" drop={SCENE_DROP} fill={color.cyan} style={styles.sceneCard}>
+                  <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="ink">
+                    {step.text}
+                  </Txt>
+                </Slab>
+              </View>
+              <View style={[styles.sceneNext, styles.through]}>{next}</View>
             </View>
           ) : (
             <>
-              <View style={styles.backdrop}>
+              <View aria-hidden style={[styles.backdrop, styles.untouched]}>
                 {portrait ? (
                   <Image
                     key={step.kind === 'line' ? step.speaker : undefined}
@@ -400,20 +409,21 @@ function DialogueLayer({
               <View
                 style={[
                   styles.panel,
+                  styles.through,
                   step.kind === 'narration' ? styles.panelNarration : null,
                   { paddingBottom: insets.bottom + space.sm },
                 ]}
               >
                 {step.kind === 'line' ? (
                   <>
-                    {portrait ? (
-                      <View style={styles.portrait}>
+                    <View aria-hidden style={[styles.portrait, styles.untouched]}>
+                      {portrait ? (
                         <FaceBadge name={step.speaker} source={portrait} size={PORTRAIT} />
-                      </View>
-                    ) : (
-                      <SpeakerBadge name={step.speaker} size={PORTRAIT} lean style={styles.portrait} />
-                    )}
-                    <View style={styles.speaker}>
+                      ) : (
+                        <SpeakerBadge name={step.speaker} size={PORTRAIT} lean />
+                      )}
+                    </View>
+                    <View aria-hidden style={[styles.speaker, styles.untouched]}>
                       <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                         {step.speaker}
                       </Txt>
@@ -427,17 +437,21 @@ function DialogueLayer({
                   style={{ height: step.kind === 'line' ? speechHeight : speechHeight + SPEAKER_ROW }}
                   contentContainerStyle={styles.speechBox}
                 >
-                  <Txt tone={step.kind === 'narration' ? 'ash' : 'ink'} style={styles.speech}>
-                    {chars.slice(0, shown).join('')}
-                    {/* Not typed yet: holds the lines so words do not reflow while typing. */}
-                    <Txt style={[styles.speech, styles.ghost]}>{chars.slice(shown).join('')}</Txt>
-                  </Txt>
+                  {/* The scrolling box keeps its own touches (a long text is dragged), so a tap on it
+                      goes on from here. It fills the box and is no second button for a screen reader. */}
+                  <Pressable aria-hidden accessible={false} tabIndex={-1} onPress={advance} style={styles.speechTap}>
+                    <Txt tone={step.kind === 'narration' ? 'ash' : 'ink'} style={styles.speech}>
+                      {chars.slice(0, shown).join('')}
+                      {/* Not typed yet: holds the lines so words do not reflow while typing. */}
+                      <Txt style={[styles.speech, styles.ghost]}>{chars.slice(shown).join('')}</Txt>
+                    </Txt>
+                  </Pressable>
                 </ScrollView>
                 {next}
               </View>
             </>
           )}
-        </Pressable>
+        </View>
       </View>
     </Animated.View>
   );
@@ -525,6 +539,11 @@ const styles = StyleSheet.create({
   skip: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.55 },
   stage: { flex: 1 },
+  // What is drawn on the stage lies over its tap target. `untouched`: touches fall through it to
+  // the target. `through`: the same for the box itself, while a child (the button, the text
+  // that scrolls) still takes its own.
+  untouched: { pointerEvents: 'none' },
+  through: { pointerEvents: 'box-none' },
   // A scene is the cyan card: where and when the next lines happen.
   sceneStage: { flex: 1, justifyContent: 'center', gap: space.sm },
   sceneCard: {
@@ -558,7 +577,8 @@ const styles = StyleSheet.create({
   panelNarration: { borderTopColor: color.line },
   portrait: { position: 'absolute', left: space.xl, top: -PORTRAIT / 2 },
   speaker: { height: SPEAKER_ROW, paddingLeft: PORTRAIT + space.md, justifyContent: 'center' },
-  speechBox: { paddingTop: space.sm },
+  speechBox: { flexGrow: 1 },
+  speechTap: { flexGrow: 1, paddingTop: space.sm },
   // The one reading size of the app: larger than body so a line reads at arm's length.
   speech: { fontSize: 18, lineHeight: 28 },
   ghost: { color: 'transparent' },

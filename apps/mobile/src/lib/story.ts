@@ -1,5 +1,6 @@
 import { t } from '../i18n';
 import type { StoryStep } from '../types';
+import { displayPosition } from './formations';
 
 /**
  * logic.md 1.8 S11: helpers of the story dialogue (fill the user's team name
@@ -78,10 +79,7 @@ export function speakerTone(name: string) {
   return hash % SPEAKER_TONES;
 }
 
-/** Stored "AM" / "DM" are written CAM / CDM on screen. */
+/** Stored "AM" / "DM" are written CAM / CDM on screen: the app's one display mapping, under its older name. */
 export function storyPositionLabel(position?: string | null) {
-  const value = String(position ?? '').trim().toUpperCase();
-  if (value === 'AM') return 'CAM';
-  if (value === 'DM') return 'CDM';
-  return value;
+  return displayPosition(position);
 }

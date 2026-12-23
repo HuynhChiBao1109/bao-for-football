@@ -3,18 +3,8 @@
  * LineupPopup (pages/ClubPage.tsx).
  */
 import { t } from '@/i18n';
-import { normalizePositionCode, roleToPosition, type LineupSlot } from '@/lib/formations';
-import { lineupPositionScore } from '@/lib/lineupRating';
+import { displayPosition, normalizePositionCode, roleToPosition, type LineupSlot } from '@/lib/formations';
 import type { UserPlayerCard } from '@/types';
-
-/**
- * logic.md 5.8 G1: OVR = the position-weighted score of the primary position,
- * the same OVR that levelling up raises by +10 at level 30.
- */
-export function playerOverall(card: UserPlayerCard) {
-  const primary = normalizePositionCode(String(card.positions?.[0]?.position || 'CM').toUpperCase());
-  return lineupPositionScore(card, primary);
-}
 
 /** How much of his rating a player keeps at a role: 1 at his own position, less elsewhere. */
 export function positionFit(card: UserPlayerCard, role: string) {
@@ -72,8 +62,7 @@ export function shortName(value: string): string {
   return `${parts[0].slice(0, 1)}. ${parts[parts.length - 1]}`;
 }
 
-/** His first listed position, as shown on a row (a stored AM is written CAM). */
+/** His first listed position, as shown on a row: written as on every other screen (displayPosition). */
 export function primaryPosition(card: UserPlayerCard) {
-  const code = normalizePositionCode(String(card.positions?.[0]?.position ?? '').trim().toUpperCase());
-  return code || 'ANY';
+  return displayPosition(card.positions?.[0]?.position) || 'ANY';
 }

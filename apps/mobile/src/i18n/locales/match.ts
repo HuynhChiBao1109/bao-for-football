@@ -105,6 +105,11 @@ export const match = defineLocale({
   closeMatch: { vi: 'Đóng trận đấu', en: 'Close match' },
   homeTeam: { vi: 'Đội nhà', en: 'Home team' },
   awayTeam: { vi: 'Đội khách', en: 'Away team' },
+  /** The socket that brings the frames is down: the match stands still on screen until it is back. */
+  connectionLost: {
+    vi: 'Mất kết nối với máy chủ. Đang kết nối lại… Nếu chờ lâu, hãy kiểm tra mạng.',
+    en: 'Connection to the server lost. Reconnecting… If this stays, check your connection.',
+  },
 
   // MatchScreen.tsx, MatchControls.tsx: the bar under the pitch.
   'control.barA11y': { vi: 'Điều khiển trận đấu', en: 'Match controls' },

@@ -1,6 +1,7 @@
 import { Image, type ImageStyle } from 'expo-image';
 import { useState } from 'react';
 import type { StyleProp } from 'react-native';
+import { imageSourceKey, pickImageSource, type ImageSourceKey } from '@/lib/imageSource';
 import type { ImageSource } from '@/lib/referenceImage';
 
 type GameImageProps = {
@@ -18,8 +19,10 @@ type GameImageProps = {
 
 /** Crests, flags, avatars and skill icons: bundled or from the game server. */
 export function GameImage({ source, fallback, size, width, label, fit = 'contain', style }: GameImageProps) {
-  const [failedFor, setFailedFor] = useState<ImageSource | null>(null);
-  const shown = source && failedFor !== source ? source : fallback;
+  // Remembered by address: callers hand over a new source object on every render (resolveMedia),
+  // and a failure kept by object would be forgotten at once, so the image would be tried again for ever.
+  const [failedKey, setFailedKey] = useState<ImageSourceKey>(null);
+  const shown = pickImageSource(source, fallback, failedKey);
 
   return (
     <Image
@@ -29,7 +32,8 @@ export function GameImage({ source, fallback, size, width, label, fit = 'contain
       contentFit={fit}
       transition={120}
       onError={() => {
-        if (source) setFailedFor(source);
+        // Only the source can be given up: an error of the fallback itself changes nothing.
+        if (shown !== fallback) setFailedKey(imageSourceKey(source));
       }}
       style={[{ width: width ?? size, height: size }, style]}
     />

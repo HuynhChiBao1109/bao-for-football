@@ -7,6 +7,7 @@ import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useT } from '@/i18n';
+import { playerOverall } from '@/lib/lineupRating';
 import { DEFAULT_PLAYER_SOURCE } from '@/lib/referenceImage';
 import { color, DOCK_HEIGHT, radius, space } from '@/theme';
 import type { UserPlayerCard } from '@/types';
@@ -23,7 +24,7 @@ import {
   Slab,
   Txt,
 } from '@/ui';
-import { overallOf, playerImage, positionLabels, storedPosition } from './playerDisplay';
+import { playerImage, positionLabels, storedPosition } from './playerDisplay';
 
 const ROW_MIN_HEIGHT = 68;
 
@@ -36,7 +37,8 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
   // A memoised row shows text, so it follows the language by itself.
   const t = useT();
   const position = positionLabels(card)[0] ?? '—';
-  const total = overallOf(card);
+  // logic.md 5.8 G1: the same overall as on the lineup screen.
+  const total = Math.round(playerOverall(card));
   const points = Number(card.currentPoints ?? 0);
   const facts = { name: card.name, position, total, level: card.level };
   const row = card.shirtNumber

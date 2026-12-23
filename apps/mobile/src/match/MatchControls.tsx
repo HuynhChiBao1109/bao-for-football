@@ -95,7 +95,10 @@ const styles = StyleSheet.create({
   },
   group: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   control: { height: 56, alignItems: 'center', justifyContent: 'center', gap: 2, paddingHorizontal: 4 },
-  wide: { flex: 1 },
+  // As wide as its own label needs, plus an even share of what is left: three equal thirds
+  // of a 360-point bar (88 points of text each) cut "Restart match" and "Đang tiếp tục…".
+  // On the web a label does not shrink to fit, so it must be given its width.
+  wide: { flexGrow: 1, flexShrink: 1 },
   narrow: { width: 68 },
   pressed: { backgroundColor: color.fog },
   rule: { width: StyleSheet.hairlineWidth, height: 28, backgroundColor: color.line },

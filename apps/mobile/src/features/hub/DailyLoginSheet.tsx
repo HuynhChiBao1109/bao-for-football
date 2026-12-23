@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { useClaimDailyLogin, type DailyLoginReward, type DailyLoginStatus } from '@/hooks/useDailyLogin';
 import { formatNumber, useT, type TFunction } from '@/i18n';
+import { displayPosition } from '@/lib/formations';
 import { color, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { Button, hapticSuccess, Icon, Loading, Notice, Sheet, Slab, Txt } from '@/ui';
@@ -28,7 +29,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
   const isPlayer = reward.type === 'player';
   const name = isPlayer ? (reward.player?.name ?? reward.label) : rewardMoney(t, reward.amount ?? 0);
   const detail = isPlayer
-    ? t('hub.dailyPlayerDetail', { position: String(reward.player?.position ?? 'CF').toUpperCase() })
+    ? t('hub.dailyPlayerDetail', { position: displayPosition(reward.player?.position ?? 'CF') })
     : t('hub.dailyMoneyDetail');
   // Ink on the cyan plane of today and on the white rows still to come.
   const ink = claimed ? 'ash' : 'ink';

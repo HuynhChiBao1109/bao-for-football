@@ -177,7 +177,12 @@ export function MatchPitch({
               width={width}
               height={height}
             />
-            <KickoffWhistleOverlay show={Boolean(highlight?.kickoffWhistle)} width={width} height={height} />
+            <KickoffWhistleOverlay
+              show={Boolean(highlight?.kickoffWhistle)}
+              width={width}
+              height={height}
+              tokenSize={tokenSize}
+            />
             {stoppage ? (
               <StoppageOverlay key={frameKey} title={stoppage.title} detail={stoppage.detail} height={height} />
             ) : null}

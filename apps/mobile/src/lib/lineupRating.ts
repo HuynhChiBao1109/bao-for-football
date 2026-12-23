@@ -144,3 +144,34 @@ export function lineupPositionScore(card: UserPlayerCard, role: string): number 
   const score = profile.reduce((sum, item) => sum + Number(stats[item.key] ?? 0) * item.weight, 0);
   return Number(score.toFixed(2));
 }
+
+/**
+ * The weight profile of a primary position, as the server picks it
+ * (player-progress.util.ts toProgressProfile): keep both in step.
+ */
+function overallProfile(position: string | null | undefined): string {
+  const code = String(position ?? '')
+    .trim()
+    .toUpperCase();
+  if (code === 'GK') return 'GK';
+  if (['LB', 'RB', 'LWB', 'RWB', 'FB', 'WB'].includes(code)) return 'LB';
+  if (['CB', 'LCB', 'RCB'].includes(code)) return 'CB';
+  if (['CDM', 'DM', 'LDM', 'RDM', 'DMF'].includes(code)) return 'CDM';
+  if (['LCM', 'RCM'].includes(code)) return 'LCM';
+  if (['CAM', 'AM', 'LAM', 'RAM', 'AMF'].includes(code)) return 'CAM';
+  if (['LM', 'RM', 'LMF', 'RMF'].includes(code)) return 'LM';
+  if (['LW', 'RW', 'LF', 'RF'].includes(code)) return 'LW';
+  if (code === 'SS') return 'SS';
+  if (['ST', 'CF', 'LST', 'RST', 'ST2', 'FW'].includes(code)) return 'ST';
+  return 'CM';
+}
+
+/**
+ * logic.md 5.8 G1: a player's overall (OVR) = the position-weighted score of
+ * his primary position, the first one he lists. It is the server's computeOvr
+ * and the OVR that levelling up raises by 10 at level 30. Every screen that
+ * shows a player's overall reads it here and rounds it for display.
+ */
+export function playerOverall(card: UserPlayerCard): number {
+  return lineupPositionScore(card, overallProfile(card.positions?.[0]?.position));
+}

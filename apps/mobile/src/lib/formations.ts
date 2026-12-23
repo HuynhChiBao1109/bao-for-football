@@ -199,9 +199,18 @@ export function normalizePositionCode(position: string) {
   return position === 'AM' ? 'CAM' : position;
 }
 
-/** A position code as shown on screen: upper case, a stored AM written CAM. */
+/** Stored codes that are written another way (i18n/GLOSSARY.md): the attacking midfielder is CAM, the defensive one CDM. */
+const DISPLAY_POSITION_CODES: Record<string, string> = { AM: 'CAM', DM: 'CDM' };
+
+/**
+ * A position code as shown on screen, the one way for every screen: upper
+ * case, a stored AM written CAM and a stored DM written CDM. For display
+ * only: what is stored, what is sent to the server and the role groups of the
+ * fit rules keep their own codes.
+ */
 export function displayPosition(position: string | null | undefined) {
-  return normalizePositionCode(String(position ?? '').trim().toUpperCase());
+  const code = String(position ?? '').trim().toUpperCase();
+  return DISPLAY_POSITION_CODES[code] ?? code;
 }
 
 /**

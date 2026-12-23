@@ -85,11 +85,6 @@ export function average(values: number[]): number {
   return Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
 }
 
-/** The "Tổng" of the web profile: the mean of every stat on the card. */
-export function overallOf(card: UserPlayerCard): number {
-  return average(Object.values(card.totalStats ?? {}).map(Number));
-}
-
 export function rankOf(value: number): string {
   if (value >= 90) return 'S';
   if (value >= 80) return 'A';

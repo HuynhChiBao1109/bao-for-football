@@ -20,12 +20,12 @@ import {
   type LineupSlot,
   type LineupSlotOverride,
 } from '@/lib/formations';
-import { lineupPositionScore } from '@/lib/lineupRating';
+import { lineupPositionScore, playerOverall } from '@/lib/lineupRating';
 import { findIdentityClash, identityOf, splitBenchAndWaiting } from '@/lib/squadIdentity';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { emitTutorialSignal } from '@/tutorial/tutorialSignals';
 import type { Tactics, UserPlayerCard } from '@/types';
-import { canPlaceCardInSlot, getSlotRejectMessage, playerOverall, positionFit } from './lineupRules';
+import { canPlaceCardInSlot, getSlotRejectMessage, positionFit } from './lineupRules';
 
 type Lineup = Record<string, number | null>;
 type SlotOverrides = Record<string, LineupSlotOverride>;

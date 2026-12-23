@@ -7,6 +7,7 @@ import { SKILL_META, skillName, type EPlayerSkill } from '@/enums/skill';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useShop } from '@/hooks/useShop';
 import { useT } from '@/i18n';
+import { playerOverall } from '@/lib/lineupRating';
 import { preferredFootLabel, weakFootLabel } from '@/lib/playerFoot';
 import { MAX_PLAYER_LEVEL } from '@/lib/playerProgress';
 import {
@@ -40,7 +41,6 @@ import {
 import { AllocateSheet } from './AllocateSheet';
 import { LevelBar } from './LevelBar';
 import {
-  overallOf,
   playerImage,
   positionLabels,
   radarOf,
@@ -61,7 +61,8 @@ function DetailMark() {
 
 function Identity({ card }: { card: UserPlayerCard }) {
   const t = useT();
-  const total = overallOf(card);
+  // logic.md 5.8 G1: the same overall as on the lineup screen and in the players list.
+  const total = Math.round(playerOverall(card));
   const grade = rankOf(total);
   const positions = positionLabels(card);
   const primary = positions[0] ?? '—';
