@@ -11,6 +11,7 @@ import type { KitDesign, KitPattern, MatchPitchPlayer, MatchSideKit } from '@/ty
 import { Txt } from '@/ui';
 import { clampPercent, getPlayerDisplayName, getPlayerInitials } from './matchEvents';
 import { NATIVE, turn, useLoop, useOnce } from './motion';
+import { NAME_TAG_GAP, NAME_TAG_MAX_WIDTH, nameTagLift, nameTagPlace, tokenGauge, tokenPoint } from './pitchLayout';
 import { skillCode, type SkillTone } from './skills';
 
 /*
@@ -277,6 +278,11 @@ type TokenBodyProps = TokenShirt & {
   keeperAction: KeeperAction | null;
   dive: DiveDirection;
   diveDelayMs: number;
+  /** logic.md 25.40 GK7: the keeper was sent the wrong way: his dive is drawn long, so it is seen to go away from the ball. */
+  longDive: boolean;
+  /** The name tag moved sideways to stay in the pitch box (points), and put over the gauge instead of under the disc. */
+  tagShift: number;
+  tagAbove: boolean;
 };
 
 const TokenBody = memo(function TokenBody({
@@ -305,6 +311,9 @@ const TokenBody = memo(function TokenBody({
   keeperAction,
   dive,
   diveDelayMs,
+  longDive,
+  tagShift,
+  tagAbove,
 }: TokenBodyProps) {
   // The body is memoised and draws only when the player's state changes, so it reads the language itself.
   const t = useT();
@@ -374,10 +383,19 @@ const TokenBody = memo(function TokenBody({
       case 'dive-left':
       case 'dive-right': {
         const way = pose === 'dive-left' ? -1 : 1;
+        // An ordinary dive is under half a shirt; one the wrong way is a whole shirt and more, towards the far post.
+        const stretch = longDive ? 30 : 10;
+        const rest = longDive ? 26 : 7;
+        const lean = longDive ? 38 : 22;
         return [
-          { translateX: drive.interpolate({ inputRange: steps, outputRange: [0, way * 10 * reach, way * 7 * reach] }) },
+          { translateX: drive.interpolate({ inputRange: steps, outputRange: [0, way * stretch * reach, way * rest * reach] }) },
           { translateY: drive.interpolate({ inputRange: steps, outputRange: [0, -2 * reach, 0] }) },
-          { rotate: drive.interpolate({ inputRange: steps, outputRange: ['0deg', `${way * 22}deg`, `${way * 14}deg`] }) },
+          {
+            rotate: drive.interpolate({
+              inputRange: steps,
+              outputRange: ['0deg', `${way * lean}deg`, `${way * (lean - 8)}deg`],
+            }),
+          },
           { scale: drive.interpolate({ inputRange: steps, outputRange: [1, 1.08, 1.02] }) },
         ];
       }
@@ -389,14 +407,11 @@ const TokenBody = memo(function TokenBody({
       default:
         return casting ? [{ scale: 1.12 }] : undefined;
     }
-  }, [casting, drive, pose, size]);
+  }, [casting, drive, longDive, pose, size]);
 
   const hasStamina = stamina >= 0;
-  const barHeight = Math.max(2.5, size * 0.11);
   const barCount = (hasStamina ? 1 : 0) + bars.length;
-  const barsHeight = barCount > 0 ? barCount * (barHeight + 1) + 1 : 0;
-  const barsWidth = size * 1.18;
-  const barsLift = Math.max(2, size * 0.12);
+  const { barHeight, barsHeight, barsWidth, barsLift } = tokenGauge(size, barCount);
   const ringTone = RING_TONE[activeSkill];
   const holding = keeperAction === 'catch' || keeperAction === 'hold';
   const named = hasBall || highlight || casting;
@@ -558,7 +573,13 @@ const TokenBody = memo(function TokenBody({
       ) : null}
 
       {named ? (
-        <View style={[styles.nameRow, { top: size + 3, left: size / 2 - NAME_WIDTH / 2 }]}>
+        <View
+          style={[
+            styles.nameRow,
+            tagAbove ? { bottom: size + nameTagLift(size, barCount) } : { top: size + NAME_TAG_GAP },
+            { left: size / 2 - NAME_WIDTH / 2 + tagShift },
+          ]}
+        >
           <View style={[styles.nameTag, hasBall ? styles.nameTagBall : null]}>
             <Txt variant="micro" tone={hasBall ? 'ink' : 'white'} numberOfLines={1}>
               {getPlayerDisplayName(fullName)}
@@ -589,7 +610,17 @@ type PlayerTokensProps = {
   kit?: MatchSideKit | null;
   /** logic.md 6.6 SN7: shirt number by player id. */
   numbers?: Record<string, number> | null;
+  /** The centre of the ball as drawn (points in the pitch box): a name tag does not lie under it. */
+  ball?: { x: number; y: number } | null;
+  ballSize?: number;
+  /** logic.md 25.40 GK7: this frame's goal sent the keeper the wrong way. */
+  wrongWayGoal?: boolean;
 };
+
+/** The width of a name tag before it is drawn: the letters of the smallest type, and its padding. */
+function nameTagWidth(name: string) {
+  return Math.min(NAME_TAG_MAX_WIDTH, getPlayerDisplayName(name).length * 6.8 + 12);
+}
 
 function quantise(value: number, step: number) {
   return Math.round(clampPercent(value) / step) * step;
@@ -613,9 +644,14 @@ export function PlayerTokens({
   castTone,
   kit,
   numbers,
+  ball = null,
+  ballSize = 0,
+  wrongWayGoal = false,
 }: PlayerTokensProps) {
   const half = size / 2;
   const away = side === 'away';
+  // Whose name tag is over his gauge: it stays there until the ball is well clear of it.
+  const tagsAbove = useRef(new Set<string>()).current;
   const outfieldShirt = useMemo(() => (kit ? kitShirt(kit, false) : plainShirt(away, false)), [away, kit]);
   const keeperShirt = useMemo(() => (kit ? kitShirt(kit, true) : plainShirt(away, true)), [away, kit]);
 
@@ -646,6 +682,39 @@ export function PlayerTokens({
         const shirt = keeper ? keeperShirt : outfieldShirt;
         // The man the frame is about (he has just shot, passed or tackled) wears a name tag.
         const highlighted = Boolean(highlightedPlayerId && id === String(highlightedPlayerId));
+        const barCount = (stamina >= 0 ? 1 : 0) + skillCharges.length;
+        // Whole inside the pitch box, with everything he carries (a substitute stands on the touchline).
+        const centre = tokenPoint({
+          x: player.x,
+          y: player.y,
+          width,
+          height,
+          size,
+          barCount,
+          marked: player.hasBall || highlighted,
+          mirrorY,
+        });
+        let tagShift = 0;
+        let tagAbove = false;
+        if (player.hasBall || highlighted || casting) {
+          const tag = nameTagPlace({
+            centre,
+            width,
+            height,
+            size,
+            tagWidth: nameTagWidth(player.name),
+            barCount,
+            ball,
+            ballSize,
+            wasAbove: tagsAbove.has(id),
+          });
+          tagShift = Math.round(tag.shift);
+          tagAbove = tag.above;
+          if (tagAbove) tagsAbove.add(id);
+          else tagsAbove.delete(id);
+        } else if (tagsAbove.size) {
+          tagsAbove.delete(id);
+        }
 
         return (
           <View
@@ -657,10 +726,7 @@ export function PlayerTokens({
                 height: size,
                 // Whoever wears a name tag stands over his neighbours, of either side, so the tag stays readable.
                 zIndex: casting ? 11 : player.hasBall ? 9 : highlighted ? 8 : slide ? 7 : 4,
-                transform: [
-                  { translateX: (clampPercent(player.x) / 100) * width - half },
-                  { translateY: (clampPercent(mirrorY ? 100 - player.y : player.y) / 100) * height - half },
-                ],
+                transform: [{ translateX: centre.x - half }, { translateY: centre.y - half }],
               },
             ]}
           >
@@ -690,6 +756,9 @@ export function PlayerTokens({
               keeperAction={keeperAction}
               dive={getDiveDirection(player)}
               diveDelayMs={Math.round(player.diveDelayMs ?? 0)}
+              longDive={wrongWayGoal && keeperAction === 'dive'}
+              tagShift={tagShift}
+              tagAbove={tagAbove}
             />
           </View>
         );
@@ -698,7 +767,7 @@ export function PlayerTokens({
   );
 }
 
-const NAME_WIDTH = 132;
+const NAME_WIDTH = NAME_TAG_MAX_WIDTH;
 
 const styles = StyleSheet.create({
   slot: { position: 'absolute', left: 0, top: 0 },

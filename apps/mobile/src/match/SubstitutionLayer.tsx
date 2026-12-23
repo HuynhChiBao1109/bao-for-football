@@ -1,13 +1,18 @@
 /**
  * logic.md 7.9 GT4 / TH4: a substitution on the pitch, either side's.
  *
- * - A notice at the foot of the pitch names who comes on and who goes off
- *   (the referee's stoppage is announced at the top in the same frame).
+ * - A notice names who comes on and who goes off. It stands in the empty band
+ *   over the pitch when the screen has one tall enough, else across the middle
+ *   of the pitch: never over a goal or a penalty area, where the restart is
+ *   played and the keepers stand (the referee's stoppage is announced at the
+ *   top of the pitch in the same frame).
  * - The player who went off is no longer in the frames: the app walks his
  *   shirt from where he stood to the touchline, then lets it fade (TH4).
  * - The player who came on is a player of the frame like any other: the
- *   engine puts him on the touchline and he runs in. He carries a mark for
- *   as long as the other walks off.
+ *   engine puts him on the touchline and he runs in. He carries a mark, on
+ *   the side of his shirt that faces the pitch, for as long as the other
+ *   walks off. A goalkeeper who replaces the goalkeeper is drawn in goal from
+ *   the start (pitchLayout.ts, placeArrivingKeepers).
  *
  * It reads the frame's own list of substitutions (TH6), so what it shows is in
  * step with the frame on screen; a substitution made at half-time has nobody
@@ -21,8 +26,9 @@ import { listSubstitutions, SUBSTITUTION_WALK_OFF_MS, type SubstitutionLine } fr
 import { color, radius, space } from '@/theme';
 import type { MatchAppearance, MatchPitchPlayer } from '@/types';
 import { Icon, Txt } from '@/ui';
-import { clampPercent, getPlayerInitials } from './matchEvents';
+import { getPlayerInitials } from './matchEvents';
 import { EASE_OUT, NATIVE, useOnce } from './motion';
+import { tokenPoint } from './pitchLayout';
 import { kitShirt, plainShirt, ShirtPattern, type TokenShirt } from './PlayerToken';
 
 /** How long the notice stays, between sliding in and fading out. */
@@ -34,22 +40,42 @@ const FADE_MS = 400;
 
 type Shown = { key: string; lines: SubstitutionLine[] };
 
+/** Where the notice stands: in the band over the pitch box, or across the middle of the pitch. */
+export type SubstitutionNoticePlace = 'above' | 'middle';
+
+/** Free points the notice leaves between itself and the pitch box when it stands over it. */
+const NOTICE_GAP = 6;
+
+/**
+ * The height of the notice for these changes, before it is drawn: every text
+ * in it is one line. The pitch asks, to know whether the band over it is tall enough.
+ */
+export function substitutionNoticeHeight(lines: readonly Pick<SubstitutionLine, 'side' | 'by'>[]) {
+  const sides = new Set(lines.map((line) => line.side)).size;
+  if (!sides) return 0;
+  const changes = lines.reduce(
+    (sum, line) => sum + 2 + 18 + (line.by === 'assistant' || line.by === 'keeper' ? 14 : 0),
+    0,
+  );
+  return space.sm * 2 + sides * 18 + changes + (sides - 1) * space.sm + NOTICE_GAP;
+}
+
 function frameIdOf(snapshot: RenderedMatchSnapshot) {
   return Number(snapshot.frameId ?? snapshot.tick ?? -1);
 }
 
 /** The notice: one team after the other, each change with who comes on and who goes off. */
-const SubstitutionNotice = memo(function SubstitutionNotice({
+export const SubstitutionNotice = memo(function SubstitutionNotice({
   noticeKey,
   lines,
-  height,
+  place,
   homeTeamName,
   awayTeamName,
   onDone,
 }: {
   noticeKey: string;
   lines: SubstitutionLine[];
-  height: number;
+  place: SubstitutionNoticePlace;
   homeTeamName: string;
   awayTeamName: string;
   onDone: (key: string) => void;
@@ -89,8 +115,8 @@ const SubstitutionNotice = memo(function SubstitutionNotice({
       accessibilityLabel={spoken}
       style={[
         styles.banner,
+        place === 'above' ? styles.bannerAbove : styles.bannerMiddle,
         {
-          paddingBottom: height * 0.06,
           opacity: value,
           transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
         },
@@ -195,30 +221,11 @@ function findPlayer(players: MatchPitchPlayer[], id: string) {
 }
 
 /**
- * Drawn by the pitch on every animation frame, like the players: the notice
- * and the walking shirts inside it only draw when a substitution starts or ends.
+ * What a substitution shows and for how long: the notice, and who is walking.
+ * The pitch calls it on every animation frame; it only changes when a
+ * substitution starts or ends.
  */
-export function SubstitutionLayer({
-  snapshot,
-  appearance,
-  width,
-  height,
-  tokenSize,
-  mirrorY,
-  homeTeamName,
-  awayTeamName,
-}: {
-  snapshot: RenderedMatchSnapshot;
-  appearance?: MatchAppearance | null;
-  /** Size of the pitch box, in points. */
-  width: number;
-  height: number;
-  /** Diameter of a shirt. */
-  tokenSize: number;
-  mirrorY: boolean;
-  homeTeamName: string;
-  awayTeamName: string;
-}) {
+export function useSubstitutionShow(snapshot: RenderedMatchSnapshot) {
   const frameId = frameIdOf(snapshot);
   const runId = snapshot.simulationRunId ?? null;
   const latest = useRef(snapshot);
@@ -251,28 +258,63 @@ export function SubstitutionLayer({
     setNotice((current) => (current?.key === key ? null : current));
   }, []);
 
-  if (!notice && !moving) return null;
+  return { notice, moving, closeNotice };
+}
 
+/**
+ * The shirts walking off and the marks of the players who came on. Drawn by
+ * the pitch inside its box, on every animation frame, like the players.
+ */
+export function SubstitutionWalkers({
+  moving,
+  snapshot,
+  appearance,
+  width,
+  height,
+  tokenSize,
+  mirrorY,
+}: {
+  moving: Shown;
+  /** The frame as the pitch draws it. */
+  snapshot: Pick<RenderedMatchSnapshot, 'homePlayers' | 'awayPlayers'>;
+  appearance?: MatchAppearance | null;
+  /** Size of the pitch box, in points. */
+  width: number;
+  height: number;
+  /** Diameter of a shirt. */
+  tokenSize: number;
+  mirrorY: boolean;
+}) {
   const half = tokenSize / 2;
-  const toX = (x: number) => (clampPercent(x) / 100) * width;
-  const toY = (y: number) => (clampPercent(mirrorY ? 100 - y : y) / 100) * height;
+  // The same place a shirt of the frame is drawn at: whole inside the pitch box.
+  const place = (x: number, y: number, barCount: number) =>
+    tokenPoint({ x, y, width, height, size: tokenSize, barCount, mirrorY });
 
   return (
     <>
-      {moving?.lines.map((line) => {
+      {moving.lines.map((line) => {
         const kit = appearance?.kit[line.side];
         // RV7: the man who makes way for the bench keeper is an outfield player, whatever slot the keeper takes.
         const keeper = line.role.toUpperCase() === 'GK' && line.by !== 'keeper';
         const shirt = kit ? kitShirt(kit, keeper) : plainShirt(line.side === 'away', keeper);
         const number = appearance?.shirtNumbers[line.side]?.[line.offId];
         const arrived = findPlayer(line.side === 'home' ? snapshot.homePlayers : snapshot.awayPlayers, line.onId);
+        const from = place(line.exit.fromX, line.exit.fromY, 0);
+        const to = place(line.exit.toX, line.exit.toY, 0);
+        const at = arrived
+          ? place(
+              arrived.x,
+              arrived.y,
+              (arrived.stamina === null || arrived.stamina === undefined ? 0 : 1) + (arrived.skillCharges?.length ?? 0),
+            )
+          : null;
         return (
           <View key={`${moving.key}:${line.key}`} style={styles.cover}>
             <WalkOff
-              fromX={toX(line.exit.fromX)}
-              fromY={toY(line.exit.fromY)}
-              toX={toX(line.exit.toX)}
-              toY={toY(line.exit.toY)}
+              fromX={from.x}
+              fromY={from.y}
+              toX={to.x}
+              toY={to.y}
               size={tokenSize}
               label={number ? String(number) : getPlayerInitials(line.offName)}
               pattern={shirt.pattern}
@@ -281,14 +323,20 @@ export function SubstitutionLayer({
               figure={shirt.figure}
               outline={shirt.outline}
             />
-            {arrived ? (
+            {at ? (
               <View
                 accessibilityElementsHidden
                 importantForAccessibility="no-hide-descendants"
                 style={[
                   styles.slot,
                   styles.badge,
-                  { transform: [{ translateX: toX(arrived.x) - 8 }, { translateY: toY(arrived.y) - half - 18 }] },
+                  {
+                    transform: [
+                      // Beside the shirt, on the side that faces the pitch: clear of his gauge and inside the box.
+                      { translateX: at.x < width / 2 ? at.x + half + 4 : at.x - half - 4 - BADGE },
+                      { translateY: at.y - BADGE / 2 },
+                    ],
+                  },
                 ]}
               >
                 <Icon name="arrow-up-bold" size={14} tone="ok" />
@@ -297,20 +345,12 @@ export function SubstitutionLayer({
           </View>
         );
       })}
-      {notice ? (
-        <SubstitutionNotice
-          key={notice.key}
-          noticeKey={notice.key}
-          lines={notice.lines}
-          height={height}
-          homeTeamName={homeTeamName}
-          awayTeamName={awayTeamName}
-          onDone={closeNotice}
-        />
-      ) : null}
     </>
   );
 }
+
+/** The side of the white square behind an arrow. */
+const BADGE = 16;
 
 const styles = StyleSheet.create({
   cover: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, pointerEvents: 'none' },
@@ -320,8 +360,8 @@ const styles = StyleSheet.create({
   shirt: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   badge: {
     position: 'absolute',
-    width: 16,
-    height: 16,
+    width: BADGE,
+    height: BADGE,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 2,
@@ -331,13 +371,16 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     right: 0,
-    bottom: 0,
     zIndex: 12,
     alignItems: 'center',
     pointerEvents: 'none',
   },
+  // In the empty band over the pitch box.
+  bannerAbove: { bottom: '100%', paddingBottom: NOTICE_GAP },
+  // Across the middle of the pitch: clear of both penalty areas.
+  bannerMiddle: { top: 0, bottom: 0, justifyContent: 'center' },
   panel: {
-    maxWidth: '86%',
+    maxWidth: '92%',
     gap: space.sm,
     paddingVertical: space.sm,
     paddingHorizontal: space.md,

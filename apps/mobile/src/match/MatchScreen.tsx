@@ -108,6 +108,8 @@ const LiveStage = memo(function LiveStage({
     0,
     Math.floor(Math.min(stage.width - space.sm * 2, (stage.height - space.md * 2) * PITCH_ASPECT)),
   );
+  // The pitch is centred in the stage: half of what is left stands empty over it.
+  const roomAbove = pitchWidth > 0 ? Math.max(0, (stage.height - pitchWidth / PITCH_ASPECT) / 2) : 0;
 
   return (
     <>
@@ -129,6 +131,7 @@ const LiveStage = memo(function LiveStage({
                 marking={marking}
                 homeTeamName={homeTeamName}
                 awayTeamName={awayTeamName}
+                roomAbove={roomAbove}
               />
             </View>
           ) : null
@@ -344,6 +347,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const openTactics = () => {
     setTacticsApplied(false);
     updateMatchTactics.reset();
+    // What the substitutions tab said about the last order has been read.
+    matchSubstitutions.acknowledge();
     setLiveTactics(savedTactics ?? DEFAULT_TACTICS);
     setIsTacticsOpen(true);
   };
@@ -464,14 +469,13 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           onWhistle={playOffsideWhistle}
           onClose={handleClose}
         />
-        {connectionLost && !isMatchEnded ? (
-          <View style={styles.notice}>
-            <Notice tone="error">{t('match.connectionLost')}</Notice>
-          </View>
-        ) : null}
-        {controlError ? (
-          <View style={styles.notice}>
-            <Notice tone="error">{controlError}</Notice>
+        {(connectionLost && !isMatchEnded) || controlError ? (
+          // Laid over the foot of the stage from a row without height: the pitch does not move when a notice comes or goes.
+          <View style={styles.noticeAnchor}>
+            <View style={styles.notices}>
+              {connectionLost && !isMatchEnded ? <Notice tone="error">{t('match.connectionLost')}</Notice> : null}
+              {controlError ? <Notice tone="error">{controlError}</Notice> : null}
+            </View>
           </View>
         ) : null}
         <EventTicker events={events} onOpen={openInsights} />
@@ -497,8 +501,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
         visible={isTacticsOpen}
         onClose={() => setIsTacticsOpen(false)}
         title={t('match.tactics.title')}
-        hint={t('match.tactics.hint')}
-        tall
+        // A substitution waits for a dead ball; the other two tabs apply at the next tick.
+        hint={tacticsTab === 'subs' ? t('substitutions.sheetHint') : t('match.tactics.hint')}
         footer={
           tacticsTab === 'players' ? (
             <Button label={t('common.close')} variant="quiet" full onPress={() => setIsTacticsOpen(false)} />
@@ -559,6 +563,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           <MatchSubstitutionPanel
             state={matchSubstitutions}
             shirtNumbers={ownSide ? appearance?.shirtNumbers[ownSide] : null}
+            paused={isPaused && !isAutoTicking}
           />
         ) : isTacticsLoading ? (
           <Txt tone="ash">{t('match.tactics.loading')}</Txt>
@@ -647,7 +652,16 @@ const styles = StyleSheet.create({
   content: { paddingBottom: 0 },
   stage: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { alignSelf: 'stretch', paddingHorizontal: space.xl },
-  notice: { paddingHorizontal: space.md, paddingBottom: space.sm },
+  noticeAnchor: { height: 0, zIndex: 2 },
+  notices: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    gap: space.sm,
+    paddingHorizontal: space.md,
+    paddingBottom: space.sm,
+  },
   sheetFooter: { gap: space.sm },
   sheetActions: { flexDirection: 'row', gap: space.sm },
   sheetAction: { flex: 1 },

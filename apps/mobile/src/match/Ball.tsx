@@ -4,8 +4,8 @@ import Svg, { Circle, ClipPath, Defs, G, Line, Polygon } from 'react-native-svg'
 import { EPlayerSkill } from '@/enums/skill';
 import { useT } from '@/i18n';
 import { color } from '@/theme';
-import { clampPercent } from './matchEvents';
 import { EASE_IN_OUT, EASE_OUT, turn, useLoop, useOnce } from './motion';
+import { ballFlight, ballPoint } from './pitchLayout';
 import type { SkillTone } from './skills';
 
 /*
@@ -348,6 +348,9 @@ export function Ball({
   const shadowWidth = size * 1.15;
   const shadowHeight = size * 0.7;
   const ringTone = charging ? castTone : glow;
+  // Whole inside the pitch box, on the grass and in the air: a ball that has gone out lies in the margin.
+  const centre = ballPoint({ x, y, width, height, size, mirrorY });
+  const flight = ballFlight({ centreX: centre.x, centreY: centre.y, width, size, metres: up });
 
   return (
     <View
@@ -360,10 +363,7 @@ export function Ball({
           width: size,
           height: size,
           zIndex: glow ? 14 : 12,
-          transform: [
-            { translateX: (clampPercent(x) / 100) * width - size / 2 },
-            { translateY: (clampPercent(mirrorY ? 100 - y : y) / 100) * height - size / 2 },
-          ],
+          transform: [{ translateX: centre.x - size / 2 }, { translateY: centre.y - size / 2 }],
         },
       ]}
     >
@@ -389,7 +389,7 @@ export function Ball({
       {tackle ? <DustRing key={frameKey} size={size} /> : null}
       {glow ? <SkillDecal skill={skill} size={size} /> : null}
       {charging ? <ChargeGlow size={size} tone={castTone} /> : null}
-      <View style={{ transform: [{ translateY: -up * size * 0.55 }, { scale: 1 + up * 0.05 }] }}>
+      <View style={{ transform: [{ translateY: -flight.rise }, { scale: flight.scale }] }}>
         {ringTone ? (
           <View
             style={[

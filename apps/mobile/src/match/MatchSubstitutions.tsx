@@ -19,6 +19,7 @@ import { displayPosition, normalizePositionCode } from '@/lib/formations';
 import {
   addAcceptedOrder,
   addWaitingOrders,
+  benchFitNote,
   canTakeSlot,
   checkSubstitutionOrder,
   describeRefusal,
@@ -30,6 +31,7 @@ import {
   refusalCodeOf,
   settleSubstitutionOrders,
   sharesPlayer,
+  slotFitNote,
   type SubstitutionOrderState,
   type SubstitutionRefusal,
 } from '@/lib/substitutions';
@@ -58,7 +60,7 @@ const EMPTY_DRAFT: Draft = { offId: null, onId: null };
 
 /** A fact, not its sentence: the notice is worded when it is shown. */
 type Outcome =
-  | { kind: 'sent'; off: string; on: string; halfTime: boolean }
+  | { kind: 'sent'; commandId: string; off: string; on: string; halfTime: boolean }
   | { kind: 'cancelled' }
   | { kind: 'refused'; refusal: SubstitutionRefusal }
   | null;
@@ -267,7 +269,25 @@ export function useMatchSubstitutions({
     : null;
   const replaces = pair ? waiting.some((order) => sharesPlayer(order, pair)) : false;
   const isBusy = submitOrder.isPending;
-  const canSend = Boolean(side && pair && !issue && !ended && !isBusy);
+  /** GT7: nothing more can be ordered (no substitution left, no stoppage left, the match is over): no pair is picked. */
+  const canPick = Boolean(side) && hasBench && !ended && !budget.closed && budget.subsLeft > 0;
+  const canSend = Boolean(canPick && pair && !issue && !isBusy);
+
+  // A pair picked before the last substitution was spent is no longer a pair to send.
+  const hasDraft = Boolean(draft.offId || draft.onId);
+  useEffect(() => {
+    if (!canPick && hasDraft) setDraft(EMPTY_DRAFT);
+  }, [canPick, hasDraft]);
+
+  // GT2: "order queued" is true for as long as that order waits. Once it is made,
+  // refused or cancelled, the list of orders says what became of it.
+  useEffect(() => {
+    if (outcome?.kind !== 'sent') return;
+    const waits = orders.some(
+      (order) => order.commandId === outcome.commandId && order.status === 'waiting' && !order.made,
+    );
+    if (!waits) setOutcome(null);
+  }, [orders, outcome]);
 
   function pickOff(id: string) {
     setOutcome(null);
@@ -291,7 +311,13 @@ export function useMatchSubstitutions({
       receipt.replacedCommandIds.forEach((id) => closedIds.current.add(id));
       setOrders((previous) => addAcceptedOrder(previous, { ...pair, ...receipt }, Date.now()));
       setDraft(EMPTY_DRAFT);
-      setOutcome({ kind: 'sent', off: offPlayer.name, on: onPlayer.name, halfTime: budget.waitsForHalfTime });
+      setOutcome({
+        kind: 'sent',
+        commandId: receipt.commandId,
+        off: offPlayer.name,
+        on: onPlayer.name,
+        halfTime: budget.waitsForHalfTime,
+      });
       hapticSuccess();
     } catch (cause) {
       hapticWarning();
@@ -331,6 +357,11 @@ export function useMatchSubstitutions({
     setOrders((previous) => previous.filter((order) => order.commandId !== commandId));
   }
 
+  /** The sheet is opened again: what the footer said about the last action has been read. */
+  function acknowledge() {
+    setOutcome(null);
+  }
+
   /** LA5: hands substitutions to the assistant, or takes them back. */
   async function setAssistant(value: boolean) {
     setOutcome(null);
@@ -356,10 +387,13 @@ export function useMatchSubstitutions({
     orders,
     names,
     budget,
+    /** The orders that wait are made at half-time, where no stoppage is used. */
+    halfTimeOrders: budget.waitsForHalfTime || phase === 'half_time',
     offPlayer,
     onPlayer,
     issue,
     replaces,
+    canPick,
     canSend,
     isSending: isBusy,
     pickOff,
@@ -368,6 +402,7 @@ export function useMatchSubstitutions({
     cancel,
     cancellingId,
     dismiss,
+    acknowledge,
     assistant: {
       on: wanted ? wanted.value : auto,
       /** The server has not made the frames say it yet. */
@@ -395,18 +430,36 @@ function PickMark({ picked, blocked }: { picked: boolean; blocked?: boolean }) {
 }
 
 /** GT6: a flat switch. The kit has none; the track is ink when on, so the sheet keeps its one cyan plane. */
-function AssistantSwitch({ state, disabled }: { state: MatchSubstitutionsState; disabled: boolean }) {
+function AssistantSwitch({
+  state,
+  disabled,
+  paused,
+}: {
+  state: MatchSubstitutionsState;
+  disabled: boolean;
+  /** The match is stopped: no frame comes to say the switch has changed. */
+  paused: boolean;
+}) {
   const t = useT();
   const { on, changing, busy, set } = state.assistant;
   const blocked = disabled || busy;
-  const status = changing
-    ? t(on ? 'substitutions.assistantTurningOn' : 'substitutions.assistantTurningOff')
-    : t(on ? 'substitutions.assistantOn' : 'substitutions.assistantOff');
+  // While the match is paused the server holds the change: it is queued, not in progress.
+  const queued = changing && paused && !busy;
+  const status = queued
+    ? t(on ? 'substitutions.assistantQueuedOn' : 'substitutions.assistantQueuedOff')
+    : changing
+      ? t(on ? 'substitutions.assistantTurningOn' : 'substitutions.assistantTurningOff')
+      : t(on ? 'substitutions.assistantOn' : 'substitutions.assistantOff');
+  const working = changing && !queued;
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={t('substitutions.assistantTitle')}
-      accessibilityState={{ checked: on, disabled: blocked, busy: changing }}
+      accessibilityState={{ checked: on, disabled: blocked, busy: working }}
+      // react-native-web reads the aria props, not accessibilityState.
+      aria-checked={on}
+      aria-disabled={blocked}
+      aria-busy={working}
       accessibilityValue={{ text: status }}
       disabled={blocked}
       onPress={() => {
@@ -448,6 +501,8 @@ function SectionTitle({ title, hint }: { title: string; hint?: string }) {
 /** GT3: what was made, what waits (with its cancel) and what was not made. */
 function Orders({ state }: { state: MatchSubstitutionsState }) {
   const t = useT();
+  // The substitutions already made are history: one folded row, so the orders that wait and the two lists stay in view.
+  const [showMade, setShowMade] = useState(false);
   const { made, orders, names, budget, cancellingId } = state;
   if (!made.length && !orders.length) return null;
   const nameOf = (id: string) => names.get(id) ?? '';
@@ -455,24 +510,7 @@ function Orders({ state }: { state: MatchSubstitutionsState }) {
 
   return (
     <View>
-      <SectionTitle title={t('substitutions.ordersTitle')} />
-      {made.map((record) => (
-        <View key={`${record.frameId}:${record.offId}:${record.onId}`} style={styles.orderRow}>
-          <View style={styles.who}>
-            <Txt variant="title">
-              {t('substitutions.orderPair', { off: nameOf(record.offId), on: nameOf(record.onId) })}
-            </Txt>
-            <Txt variant="small" tone="ok">
-              {t('substitutions.orderApplied', { minute: Math.floor(record.minute) })}
-            </Txt>
-            {record.by === 'assistant' || record.by === 'keeper' ? (
-              <Txt variant="small" tone="ash">
-                {t(`substitutions.by.${record.by}`)}
-              </Txt>
-            ) : null}
-          </View>
-        </View>
-      ))}
+      {orders.length ? <SectionTitle title={t('substitutions.ordersTitle')} /> : null}
       {orders.map((order) => {
         const pairNames = { off: nameOf(order.offId), on: nameOf(order.onId) };
         const cancelling = cancellingId === order.commandId;
@@ -510,10 +548,57 @@ function Orders({ state }: { state: MatchSubstitutionsState }) {
           </View>
         );
       })}
-      {waitingCount > 1 ? (
+      {waitingCount > 1 && !state.halfTimeOrders ? (
         <Txt variant="small" tone="ash" style={styles.note}>
           {t('substitutions.sameWindowNote')}
         </Txt>
+      ) : null}
+      {made.length ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showMade }}
+            aria-expanded={showMade}
+            onPress={() => {
+              hapticTap();
+              setShowMade((shown) => !shown);
+            }}
+            style={({ pressed }) => [
+              styles.madeToggle,
+              orders.length ? null : styles.madeToggleFirst,
+              pressed ? styles.rowPressed : null,
+            ]}
+          >
+            <Txt variant="bodyStrong" style={styles.who}>
+              {t('substitutions.madeTitle', { count: made.length })}
+            </Txt>
+            <Icon name={showMade ? 'chevron-up' : 'chevron-down'} size={22} tone="ash" />
+          </Pressable>
+          {showMade
+            ? made.map((record) => {
+                const pairNames = { off: nameOf(record.offId), on: nameOf(record.onId) };
+                const minute = Math.floor(record.minute);
+                return (
+                  <View
+                    key={`${record.frameId}:${record.offId}:${record.onId}`}
+                    accessible
+                    accessibilityLabel={t('substitutions.madeRowA11y', { ...pairNames, minute })}
+                    style={styles.madeRow}
+                  >
+                    <Txt variant="figureSm" tone="ash" style={styles.madeMinute}>{`${minute}'`}</Txt>
+                    <View style={styles.who}>
+                      <Txt variant="small">{t('substitutions.orderPair', pairNames)}</Txt>
+                      {record.by === 'assistant' || record.by === 'keeper' ? (
+                        <Txt variant="micro" tone="ash">
+                          {t(`substitutions.by.${record.by}`)}
+                        </Txt>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })
+            : null}
+        </>
       ) : null}
     </View>
   );
@@ -523,10 +608,13 @@ function Orders({ state }: { state: MatchSubstitutionsState }) {
 export function MatchSubstitutionPanel({
   state,
   shirtNumbers,
+  paused = false,
 }: {
   state: MatchSubstitutionsState;
   /** logic.md 6.6: the shirt numbers of the coach's side, bench included, as given at kick-off. */
   shirtNumbers: Record<string, number> | null | undefined;
+  /** The coach has stopped the match: what he sets now takes effect when play resumes. */
+  paused?: boolean;
 }) {
   const t = useT();
   const { players, bench, departed, made, orders, budget, offPlayer, onPlayer } = state;
@@ -537,7 +625,8 @@ export function MatchSubstitutionPanel({
   const waiting = orders.filter((order) => order.status === 'waiting');
   const cameOn = new Map(made.map((record) => [record.onId, record]));
   const wentOff = new Map(made.map((record) => [record.offId, record]));
-  const locked = state.ended || state.isSending;
+  // GT7: with nothing left to order, no row can be picked.
+  const locked = !state.canPick || state.isSending;
 
   // GT7: why nothing more can be ordered, or when an order sent now is made.
   const limit = state.ended
@@ -579,11 +668,14 @@ export function MatchSubstitutionPanel({
       </View>
       {limit ? <Notice>{limit}</Notice> : null}
 
-      <AssistantSwitch state={state} disabled={state.ended} />
+      <AssistantSwitch state={state} disabled={state.ended} paused={paused} />
 
       <Orders state={state} />
 
-      <SectionTitle title={t('substitutions.onPitchTitle')} hint={t('substitutions.onPitchHint')} />
+      <SectionTitle
+        title={t('substitutions.onPitchTitle')}
+        hint={state.canPick ? t('substitutions.onPitchHint') : undefined}
+      />
       {players.map((player) => {
         const id = String(player.id);
         const position = displayPosition(player.position);
@@ -606,18 +698,22 @@ export function MatchSubstitutionPanel({
           arrival ? t('substitutions.cameOnNote', { minute: Math.floor(arrival.minute) }) : '',
           queued ? t('substitutions.queuedOffNote') : '',
         ].filter(Boolean);
-        const facts = [stamina, ...notes].filter(Boolean).join(', ');
+        // GT8: the figure is the picked substitute's, so the line names him.
+        const fitNote = fit !== null && onPlayer ? slotFitNote(onPlayer.name, fit) : '';
+        const facts = [stamina, fitNote, ...notes].filter(Boolean).join(', ');
         return (
           <Pressable
             key={id}
-            accessibilityRole="button"
+            accessibilityRole="radio"
             accessibilityLabel={
               number
                 ? t('substitutions.rowNumberedA11y', { name: player.name, number, position, facts })
                 : t('substitutions.rowA11y', { name: player.name, position, facts })
             }
-            accessibilityHint={t('substitutions.pickOffHintA11y')}
-            accessibilityState={{ selected: picked, disabled: blocked }}
+            accessibilityHint={blocked ? undefined : t('substitutions.pickOffHintA11y')}
+            accessibilityState={{ checked: picked, disabled: blocked }}
+            aria-checked={picked}
+            aria-disabled={blocked}
             disabled={blocked}
             onPress={() => {
               hapticTap();
@@ -625,7 +721,7 @@ export function MatchSubstitutionPanel({
             }}
             style={({ pressed }) => [styles.row, picked || pressed ? styles.rowPressed : null]}
           >
-            <PickMark picked={picked} blocked={sentOff} />
+            <PickMark picked={picked} blocked={sentOff || !state.canPick} />
             <Txt variant="figure" tone={sentOff ? 'smoke' : 'ink'} numberOfLines={1} style={styles.position}>
               {position}
             </Txt>
@@ -641,14 +737,16 @@ export function MatchSubstitutionPanel({
                 </View>
                 {player.card ? <Card card={player.card} /> : null}
               </View>
-              <Txt variant="small" tone="ash">
-                {stamina}
-                {fit !== null ? (
-                  <Txt variant="small" tone={fit >= GOOD_FIT ? 'ash' : 'smoke'}>
-                    {`${stamina ? ', ' : ''}${t('substitutions.fit', { fit })}`}
-                  </Txt>
-                ) : null}
-              </Txt>
+              {stamina ? (
+                <Txt variant="small" tone="ash">
+                  {stamina}
+                </Txt>
+              ) : null}
+              {fitNote ? (
+                <Txt variant="small" tone={fit !== null && fit >= GOOD_FIT ? 'ash' : 'smoke'}>
+                  {fitNote}
+                </Txt>
+              ) : null}
               {notes.length ? (
                 <Txt variant="small" tone={sentOff ? 'danger' : queued ? 'cyanInk' : 'ash'}>
                   {notes.join(', ')}
@@ -659,7 +757,10 @@ export function MatchSubstitutionPanel({
         );
       })}
 
-      <SectionTitle title={t('substitutions.benchTitle')} hint={bench.length ? t('substitutions.benchHint') : undefined} />
+      <SectionTitle
+        title={t('substitutions.benchTitle')}
+        hint={bench.length && state.canPick ? t('substitutions.benchHint') : undefined}
+      />
       {bench.length ? null : <Txt tone="ash">{t('substitutions.benchEmpty')}</Txt>}
       {bench.map((player) => {
         const position = displayPosition(player.position);
@@ -685,18 +786,22 @@ export function MatchSubstitutionPanel({
           slot === 'keeper_required' ? t('substitutions.keeperNeededNote') : '',
           queued ? t('substitutions.queuedOnNote') : '',
         ].filter(Boolean);
-        const facts = [figures, fit !== null ? t('substitutions.fit', { fit }) : '', ...notes].filter(Boolean).join(', ');
+        // GT8: his own fit, at the slot of the player picked to go off.
+        const fitNote = fit !== null && offPlayer ? benchFitNote(displayPosition(offPlayer.position), fit) : '';
+        const facts = [figures, fitNote, ...notes].filter(Boolean).join(', ');
         return (
           <Pressable
             key={player.id}
-            accessibilityRole="button"
+            accessibilityRole="radio"
             accessibilityLabel={
               number
                 ? t('substitutions.rowNumberedA11y', { name: player.name, number, position, facts })
                 : t('substitutions.rowA11y', { name: player.name, position, facts })
             }
-            accessibilityHint={t('substitutions.pickOnHintA11y')}
-            accessibilityState={{ selected: picked, disabled: blocked }}
+            accessibilityHint={blocked ? undefined : t('substitutions.pickOnHintA11y')}
+            accessibilityState={{ checked: picked, disabled: blocked }}
+            aria-checked={picked}
+            aria-disabled={blocked}
             disabled={blocked}
             onPress={() => {
               hapticTap();
@@ -704,20 +809,22 @@ export function MatchSubstitutionPanel({
             }}
             style={({ pressed }) => [styles.row, picked || pressed ? styles.rowPressed : null]}
           >
-            <PickMark picked={picked} blocked={slot !== 'ok'} />
+            <PickMark picked={picked} blocked={slot !== 'ok' || !state.canPick} />
             <Txt variant="figure" tone={slot === 'ok' ? 'ink' : 'smoke'} numberOfLines={1} style={styles.position}>
               {position}
             </Txt>
             <View style={styles.who}>
               <NumberedName number={number} name={player.name} tone={slot === 'ok' ? 'ink' : 'smoke'} />
-              <Txt variant="small" tone="ash">
-                {figures}
-                {fit !== null ? (
-                  <Txt variant="small" tone={fit >= GOOD_FIT ? 'ash' : 'smoke'}>
-                    {`${figures ? ', ' : ''}${t('substitutions.fit', { fit })}`}
-                  </Txt>
-                ) : null}
-              </Txt>
+              {figures ? (
+                <Txt variant="small" tone="ash">
+                  {figures}
+                </Txt>
+              ) : null}
+              {fitNote ? (
+                <Txt variant="small" tone={fit !== null && fit >= GOOD_FIT ? 'ash' : 'smoke'}>
+                  {fitNote}
+                </Txt>
+              ) : null}
               {notes.length ? (
                 <Txt variant="small" tone={slot === 'ok' ? 'cyanInk' : 'ash'}>
                   {notes.join(', ')}
@@ -810,9 +917,8 @@ export function MatchSubstitutionFooter({ state, onClose }: { state: MatchSubsti
   }
 
   const halfTime = budget.waitsForHalfTime;
-
-  return (
-    <View style={styles.footer}>
+  const said = (
+    <>
       {outcome?.kind === 'sent' ? (
         <Notice tone="ok">
           {t(outcome.halfTime ? 'substitutions.sentHalfTime' : 'substitutions.sent', {
@@ -823,11 +929,25 @@ export function MatchSubstitutionFooter({ state, onClose }: { state: MatchSubsti
       ) : null}
       {outcome?.kind === 'cancelled' ? <Notice tone="ok">{t('substitutions.orderCancelled')}</Notice> : null}
       {outcome?.kind === 'refused' ? <Notice tone="error">{describeRefusal(outcome.refusal)}</Notice> : null}
-      {state.ended ? null : (
-        <Txt variant={pairNames ? 'bodyStrong' : 'small'} tone={pairNames ? 'ink' : 'ash'}>
-          {prompt}
-        </Txt>
-      )}
+    </>
+  );
+
+  // GT7: nothing more can be ordered. The notice at the top of the tab says why; the footer asks for no pair.
+  if (!state.canPick) {
+    return (
+      <View style={styles.footer}>
+        {said}
+        <Button label={t('common.close')} variant="quiet" full onPress={onClose} />
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.footer}>
+      {said}
+      <Txt variant={pairNames ? 'bodyStrong' : 'small'} tone={pairNames ? 'ink' : 'ash'}>
+        {prompt}
+      </Txt>
       {issue ? <Notice tone="error">{describeRefusal({ reason: issue })}</Notice> : null}
       {warnings.map((warning) => (
         <Notice key={warning} tone="gold">
@@ -872,6 +992,18 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
+  madeToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    minHeight: 48,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+  },
+  // Nothing waits: the row stands by itself under the switch.
+  madeToggleFirst: { marginTop: space.md, borderTopWidth: 0 },
+  madeRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 32, paddingVertical: space.xs },
+  madeMinute: { width: 28 },
   mark: { width: 28, alignItems: 'center' },
   position: { width: 40 },
   who: { flex: 1, gap: 2 },

@@ -1,8 +1,8 @@
-import { memo } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { memo, useState } from 'react';
+import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
 import { useT } from '@/i18n';
-import { color, LEAN, space } from '@/theme';
+import { color, LEAN, space, type ColorName } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { KitDesign, MatchSnapshot } from '@/types';
 import { Slab, Txt } from '@/ui';
@@ -14,6 +14,39 @@ const FACE_HEIGHT = 56;
 const SHIRT_SIZE = 30;
 /** The white cut between the two sides, in points. */
 const CUT = 3;
+
+/** The display face is condensed: a letter of a team's name takes about this share of the type size. */
+const NAME_LETTER = 0.45;
+const NAME_SIZE = 22;
+
+/**
+ * A team's name beside its score. Where the room is too narrow for it on one
+ * line (a phone 360 points wide leaves about 70), it is set smaller on two
+ * lines instead of being cut; a name that fits keeps the one large line.
+ */
+const TeamName = memo(function TeamName({ name, tone, right }: { name: string; tone: ColorName; right?: boolean }) {
+  const [room, setRoom] = useState(0);
+  const tight = room > 0 && name.length * NAME_SIZE * NAME_LETTER > room;
+
+  function handleLayout(event: LayoutChangeEvent) {
+    const { width } = event.nativeEvent.layout;
+    if (Math.abs(width - room) > 0.5) setRoom(width);
+  }
+
+  return (
+    <Txt
+      variant="h3"
+      tone={tone}
+      numberOfLines={tight ? 2 : 1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.72}
+      onLayout={handleLayout}
+      style={[styles.name, right ? styles.awayName : null, tight ? styles.nameTight : null]}
+    >
+      {name}
+    </Txt>
+  );
+});
 
 /** Names and score. It only draws again when a goal goes in. */
 const ScoreFace = memo(function ScoreFace({
@@ -42,16 +75,7 @@ const ScoreFace = memo(function ScoreFace({
         {homeKit ? (
           <KitShirt kit={homeKit} size={SHIRT_SIZE} label={t('match.scoreboard.kitA11y', { team: homeTeamName })} />
         ) : null}
-        <Txt
-          variant="h3"
-          tone="ink"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.72}
-          style={styles.name}
-        >
-          {homeTeamName}
-        </Txt>
+        <TeamName name={homeTeamName} tone="ink" />
         <Txt variant="h1" tone="ink" style={styles.score}>
           {homeScore}
         </Txt>
@@ -60,16 +84,7 @@ const ScoreFace = memo(function ScoreFace({
         <Txt variant="h1" tone="white" style={styles.score}>
           {awayScore}
         </Txt>
-        <Txt
-          variant="h3"
-          tone="white"
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.72}
-          style={[styles.name, styles.awayName]}
-        >
-          {awayTeamName}
-        </Txt>
+        <TeamName name={awayTeamName} tone="white" right />
         {awayKit ? (
           <KitShirt
             kit={awayKit}
@@ -177,6 +192,8 @@ const styles = StyleSheet.create({
   },
   name: { flex: 1 },
   awayName: { textAlign: 'right' },
+  // Two lines inside the 56 points of the face.
+  nameTight: { fontSize: 16, lineHeight: 19 },
   score: { minWidth: 24, textAlign: 'center', fontVariant: ['tabular-nums'] },
   strip: {
     height: 30,

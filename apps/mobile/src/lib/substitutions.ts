@@ -405,6 +405,22 @@ export function describeRefusal(refusal: SubstitutionRefusal | null | undefined)
   return message || t('substitutions.refusal.unknown');
 }
 
+// ─── Fit (GT8) ───────────────────────────────────────────────────────────────
+
+/**
+ * GT8: how well a substitute fits a slot, on the row of the player who holds
+ * that slot now. It names the substitute, so the figure is not read as the
+ * fit of the player the row is about.
+ */
+export function slotFitNote(incomingName: string, fit: number) {
+  return t('substitutions.fitOfIncoming', { name: incomingName, fit: Math.round(fit) });
+}
+
+/** GT8: the same figure on the substitute's own row: it names the slot (a position code). */
+export function benchFitNote(slotPosition: string, fit: number) {
+  return t('substitutions.fitAtSlot', { position: slotPosition, fit: Math.round(fit) });
+}
+
 // ─── What happened (TH2, NR3, GT4, GT9) ──────────────────────────────────────
 
 type SubstitutionFrame = Pick<MatchSnapshot, 'substitutions' | 'homePlayers' | 'awayPlayers'>;

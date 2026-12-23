@@ -25,6 +25,8 @@ export function Segmented<T extends string>({
             key={option.value}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
+            // react-native-web reads the aria prop, not accessibilityState.
+            aria-selected={selected}
             onPress={() => {
               if (selected) return;
               hapticTap();
@@ -47,6 +49,7 @@ export function Segmented<T extends string>({
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 2 },
   item: { flex: 1 },
-  face: { height: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
+  // A touch target is at least 44 points high.
+  face: { height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
   label: { fontFamily: font.displayBold, fontSize: 19, lineHeight: 24 },
 });

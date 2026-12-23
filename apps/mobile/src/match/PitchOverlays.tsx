@@ -275,7 +275,7 @@ const SLAM = Easing.out(Easing.back(1.8));
 
 /** What the goal card says under its slab. */
 type GoalWords = {
-  /** The server's line of the frame. */
+  /** The scorer's name, when the engine gave no reason; '' for no line. */
   label: string;
   /** logic.md 25.40: how the goal beat the keeper, or null when the engine did not say. */
   reason: MatchGoalReason | null;
@@ -286,7 +286,8 @@ type GoalWords = {
 /**
  * The goal card slams down: the one big cyan moment of the match.
  * A goal with a reason says who scored and how it beat the keeper, in the
- * app's own words; any other goal shows the server's line as it arrives.
+ * app's own words; any other goal names the scorer. The words stand on an ink
+ * panel, so the players under the card do not show through them.
  */
 function GoalCard({ label, reason, scorer, width }: GoalWords & { width: number }) {
   const t = useT();
@@ -347,6 +348,7 @@ const CELEBRATION_HOLD_MS = 5000;
 export const GoalOverlay = memo(function GoalOverlay({
   show,
   celebrating,
+  cut = false,
   label,
   reason = null,
   scorer = '',
@@ -358,6 +360,9 @@ export const GoalOverlay = memo(function GoalOverlay({
   /** The ball is in the net. */
   show: boolean;
   celebrating: boolean;
+  /** Another announcement takes the pitch (the kick-off stamp): the card goes at once instead of fading under it. */
+  cut?: boolean;
+  /** The line under the slab when the engine gave no reason: the scorer's name, or '' for none. */
   label: string;
   /** logic.md 25.40: how this frame's goal beat the keeper; only the goal's own frame says. */
   reason?: MatchGoalReason | null;
@@ -403,7 +408,7 @@ export const GoalOverlay = memo(function GoalOverlay({
     hapticImpact();
   }, [goalKey, visible]);
 
-  if (!mounted) return null;
+  if (!mounted || (cut && !visible)) return null;
 
   return (
     <Animated.View
@@ -599,7 +604,13 @@ const styles = StyleSheet.create({
   goalShade: { backgroundColor: color.ink, opacity: 0.5 },
   goalStack: { alignItems: 'center', gap: space.md, maxWidth: '92%' },
   goalSlab: { paddingLeft: space.xl, paddingRight: space.xl + 4, paddingTop: 6, paddingBottom: 2 },
-  goalNote: { maxWidth: '86%' },
+  goalNote: {
+    maxWidth: '86%',
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    backgroundColor: color.ink,
+  },
   paper: { position: 'absolute', top: 0, width: 7, height: 16, borderRadius: 1 },
 
   kickoff: { zIndex: 12, alignItems: 'center', justifyContent: 'center', gap: 4 },

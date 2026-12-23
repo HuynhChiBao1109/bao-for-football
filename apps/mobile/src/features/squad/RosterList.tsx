@@ -272,7 +272,8 @@ const styles = StyleSheet.create({
   rowPressed: { backgroundColor: color.mist },
   position: { width: 46 },
   who: { flex: 1, gap: 2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  // On a narrow phone the style's name does not fit beside the note: it takes a line of its own, whole.
+  meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm, rowGap: 2 },
   note: { flexShrink: 0 },
   noteAlone: { flexShrink: 1 },
   badge: { flexShrink: 1, minWidth: 0 },

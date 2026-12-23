@@ -590,3 +590,23 @@ test("GT3 / TH7: the coach's orders as the app follows them", () => {
   assert.equal(ended[0].status, "refused");
   assert.equal(mobile.describeRefusal(ended[0].refusal), texts["refusal.match_ended"].vi);
 });
+
+test("GT8: the fit of a picked substitute is worded so it cannot be read as the fit of the player in the slot", () => {
+  try {
+    setMobileLanguage("vi");
+    // On the row of the player on the pitch: the substitute is named.
+    assert.equal(mobile.slotFitNote("Oren Kastell", 62.4), "Oren Kastell hợp ô này 62%");
+    // On the substitute's own row: the slot is named.
+    assert.equal(mobile.benchFitNote("CAM", 62), "Hợp ô CAM 62%");
+    setMobileLanguage("en");
+    assert.equal(mobile.slotFitNote("Oren Kastell", 62.4), "Oren Kastell would be a 62% fit here");
+    assert.equal(mobile.benchFitNote("CAM", 62), "62% fit at CAM");
+  } finally {
+    setMobileLanguage("vi");
+  }
+  for (const key of ["fitOfIncoming", "fitAtSlot", "sheetHint", "madeTitle", "madeRowA11y", "assistantQueuedOn", "assistantQueuedOff"]) {
+    assert.ok(texts[key]?.vi && texts[key]?.en, `substitutions.${key} has both languages`);
+  }
+  // The bare "hợp 62%" that read as the row's own player is gone.
+  assert.equal(texts.fit, undefined);
+});

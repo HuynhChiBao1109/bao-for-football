@@ -11,8 +11,8 @@ import {
   MATCH_EVENT,
   activeSkillOf,
   ballSkillOf,
-  cleanEventLabel,
   getGoalCall,
+  getGoalLine,
   getStoppageInfo,
   hasBallReachedGoal,
   isGoalCelebration,
@@ -21,12 +21,18 @@ import {
   isTackleEvent,
   isTunnelEvent,
 } from './matchEvents';
+import { ballPoint, placeArrivingKeepers } from './pitchLayout';
 import { GoalOverlay, KickoffWhistleOverlay, SkillOverlay, StoppageOverlay } from './PitchOverlays';
 import { PitchSurface, Tunnel } from './PitchSurface';
 import { PlayerTokens } from './PlayerToken';
 import { SkillCastLayer } from './SkillCast';
 import { skillCastTone } from './skills';
-import { SubstitutionLayer } from './SubstitutionLayer';
+import {
+  SubstitutionNotice,
+  substitutionNoticeHeight,
+  SubstitutionWalkers,
+  useSubstitutionShow,
+} from './SubstitutionLayer';
 
 /** Width over height of the pitch: 68 m across, 105 m goal to goal. */
 export const PITCH_ASPECT = 68 / 105;
@@ -44,6 +50,11 @@ export const PITCH_ASPECT = 68 / 105;
  * while it is without the ball each marker is tied to his target by a dashed line.
  * `homeTeamName` / `awayTeamName` name the teams in the substitution notice
  * (logic.md 7.9 GT4); without them it says "home team" and "away team".
+ * `roomAbove` is the empty height the caller leaves over the pitch box: a
+ * substitution notice that fits there stands there, off the pitch.
+ *
+ * Nothing of the match is drawn outside the pitch box: the players and the
+ * ball are kept whole inside it (pitchLayout.ts) and their layer is cut at its edge.
  *
  * This component renders on every animation frame. The grass is drawn once;
  * each player is a slot moved by a transform around a body that only renders
@@ -55,6 +66,7 @@ export function MatchPitch({
   marking,
   homeTeamName,
   awayTeamName,
+  roomAbove = 0,
   children,
 }: {
   snapshot: RenderedMatchSnapshot;
@@ -62,6 +74,8 @@ export function MatchPitch({
   marking?: MatchMarking | null;
   homeTeamName?: string;
   awayTeamName?: string;
+  /** Free points over the pitch box, on the caller's screen. */
+  roomAbove?: number;
   children?: ReactNode;
 }) {
   // Once per render: the pitch reads one label of its own, the announcements read theirs.
@@ -100,16 +114,29 @@ export function MatchPitch({
   const celebratingSide = goalCelebration ? (highlight?.teamSide ?? null) : null;
   const slideTackleActorId = highlight?.event === MATCH_EVENT.SLIDE_TACKLE ? highlightedPlayerId : null;
 
+  // logic.md 7.9 TH3: a goalkeeper who has just come on for the goalkeeper is drawn in goal.
+  const engineFrameId = Number(snapshot.frameId ?? snapshot.tick ?? -1);
+  const homePlayers = placeArrivingKeepers(snapshot.homePlayers, snapshot.substitutions?.home.made, engineFrameId);
+  const awayPlayers = placeArrivingKeepers(snapshot.awayPlayers, snapshot.substitutions?.away.made, engineFrameId);
+  const substitution = useSubstitutionShow(snapshot);
+
   const skillCast = snapshot.skillCast ?? null;
   const charging = skillCast?.phase === 'charge';
   const castingPlayerId = charging ? (skillCast?.actorId ?? null) : null;
   const castTone = skillCastTone(skillCast?.skill ?? activeSkill);
   const castingActor = skillCast?.actorId
-    ? (snapshot.homePlayers.find((player) => String(player.id) === skillCast.actorId) ??
-      snapshot.awayPlayers.find((player) => String(player.id) === skillCast.actorId) ??
+    ? (homePlayers.find((player) => String(player.id) === skillCast.actorId) ??
+      awayPlayers.find((player) => String(player.id) === skillCast.actorId) ??
       null)
     : null;
   const stoppage = getStoppageInfo(snapshot);
+  // Where the ball is drawn: a name tag keeps out from under it.
+  const ballAt = measured
+    ? ballPoint({ x: snapshot.ball.x, y: snapshot.ball.y, width, height, size: ballSize, mirrorY })
+    : null;
+  // The second-half kick-off is given in the frame that walks both teams out of the tunnel:
+  // the stamp would be printed over an empty pitch, so that frame has the whistle only.
+  const kickoffStamp = Boolean(highlight?.kickoffWhistle) && !isTunnelEvent(snapshot);
   // IU6: only in open play, and only while the other side has the ball.
   const showMarking =
     Boolean(marking?.pairs.length) &&
@@ -123,20 +150,20 @@ export function MatchPitch({
       <View style={styles.pitch} onLayout={handleLayout} accessibilityLabel={t('match.pitchA11y')}>
         <View style={styles.surface}>{measured ? <PitchSurface width={width} height={height} /> : null}</View>
         {measured ? (
-          <>
+          <View style={styles.play}>
             <Tunnel width={width} height={height} active={isTunnelEvent(snapshot)} />
             {marking && showMarking ? (
               <MarkingLines
                 marking={marking}
-                homePlayers={snapshot.homePlayers}
-                awayPlayers={snapshot.awayPlayers}
+                homePlayers={homePlayers}
+                awayPlayers={awayPlayers}
                 width={width}
                 height={height}
                 mirrorY={mirrorY}
               />
             ) : null}
             <PlayerTokens
-              players={snapshot.homePlayers}
+              players={homePlayers}
               side="home"
               width={width}
               height={height}
@@ -149,9 +176,12 @@ export function MatchPitch({
               castTone={castTone}
               kit={appearance?.kit.home}
               numbers={appearance?.shirtNumbers.home}
+              ball={ballAt}
+              ballSize={ballSize}
+              wrongWayGoal={goalCall?.reason === 'wrong_way'}
             />
             <PlayerTokens
-              players={snapshot.awayPlayers}
+              players={awayPlayers}
               side="away"
               width={width}
               height={height}
@@ -164,17 +194,19 @@ export function MatchPitch({
               castTone={castTone}
               kit={appearance?.kit.away}
               numbers={appearance?.shirtNumbers.away}
+              ball={ballAt}
+              ballSize={ballSize}
+              wrongWayGoal={goalCall?.reason === 'wrong_way'}
             />
-            {snapshot.substitutions ? (
-              <SubstitutionLayer
-                snapshot={snapshot}
+            {substitution.moving ? (
+              <SubstitutionWalkers
+                moving={substitution.moving}
+                snapshot={{ homePlayers, awayPlayers }}
                 appearance={appearance}
                 width={width}
                 height={height}
                 tokenSize={tokenSize}
                 mirrorY={mirrorY}
-                homeTeamName={homeTeamName ?? t('match.homeTeam')}
-                awayTeamName={awayTeamName ?? t('match.awayTeam')}
               />
             ) : null}
             <SkillCastLayer
@@ -210,7 +242,9 @@ export function MatchPitch({
             <GoalOverlay
               show={hasBallReachedGoal(snapshot)}
               celebrating={goalCelebration}
-              label={cleanEventLabel(highlight?.label)}
+              // One announcement at a time: the card is gone the moment the kick-off is stamped.
+              cut={kickoffStamp}
+              label={getGoalLine(snapshot)}
               reason={goalCall?.reason ?? null}
               scorer={goalCall?.scorer ?? ''}
               frameKey={frameKey}
@@ -219,7 +253,7 @@ export function MatchPitch({
               height={height}
             />
             <KickoffWhistleOverlay
-              show={Boolean(highlight?.kickoffWhistle)}
+              show={kickoffStamp}
               width={width}
               height={height}
               tokenSize={tokenSize}
@@ -227,7 +261,18 @@ export function MatchPitch({
             {stoppage ? (
               <StoppageOverlay key={frameKey} title={stoppage.title} detail={stoppage.detail} height={height} />
             ) : null}
-          </>
+          </View>
+        ) : null}
+        {measured && substitution.notice ? (
+          <SubstitutionNotice
+            key={substitution.notice.key}
+            noticeKey={substitution.notice.key}
+            lines={substitution.notice.lines}
+            place={roomAbove >= substitutionNoticeHeight(substitution.notice.lines) ? 'above' : 'middle'}
+            homeTeamName={homeTeamName ?? t('match.homeTeam')}
+            awayTeamName={awayTeamName ?? t('match.awayTeam')}
+            onDone={substitution.closeNotice}
+          />
         ) : null}
         {children ? <View style={styles.extras}>{children}</View> : null}
       </View>
@@ -238,7 +283,7 @@ export function MatchPitch({
 const styles = StyleSheet.create({
   shell: { alignSelf: 'stretch', aspectRatio: PITCH_ASPECT },
   pitch: { flex: 1 },
-  // Only the grass is clipped: a name under a player on the touchline may run past it.
+  // The grass, cut to the rounded corners of the box.
   surface: {
     position: 'absolute',
     left: 0,
@@ -248,6 +293,17 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderRadius: radius.sm,
     backgroundColor: color.grass,
+  },
+  // Everything that plays on the grass, in one layer cut at the edge of the box.
+  play: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    overflow: 'hidden',
+    borderRadius: radius.sm,
+    pointerEvents: 'box-none',
   },
   extras: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 20, pointerEvents: 'box-none' },
 });

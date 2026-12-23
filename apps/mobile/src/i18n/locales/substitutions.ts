@@ -15,6 +15,11 @@ import { defineLocale } from '../define';
 export const substitutions = defineLocale({
   /** The third tab of the in-match sheet, beside "Đội" and "Cá nhân". */
   tab: { vi: 'Thay người', en: 'Subs' },
+  /** Under the sheet's title while this tab is open: when a substitution is made (the other tabs say when a change applies). */
+  sheetHint: {
+    vi: 'Lệnh thay người được thực hiện ở lần bóng chết tới hoặc ở giờ nghỉ giữa hiệp.',
+    en: 'A substitution is made at the next dead ball or at half-time.',
+  },
 
   // GT1: what is used and what is left.
   usedSubs: { vi: 'Lượt thay đã dùng', en: 'Substitutions used' },
@@ -58,6 +63,15 @@ export const substitutions = defineLocale({
   assistantOff: { vi: 'Đang tắt: chỉ bạn thay người.', en: 'Off: only you make substitutions.' },
   assistantTurningOn: { vi: 'Đang giao cho trợ lý…', en: 'Handing over to the assistant…' },
   assistantTurningOff: { vi: 'Đang lấy lại việc thay người…', en: 'Taking substitutions back…' },
+  // The match is paused: the server holds the change and makes it when play resumes.
+  assistantQueuedOn: {
+    vi: 'Đã ghi nhận: trợ lý nhận việc thay người khi trận đấu tiếp tục.',
+    en: 'Queued: the assistant takes over when the match resumes.',
+  },
+  assistantQueuedOff: {
+    vi: 'Đã ghi nhận: bạn lấy lại việc thay người khi trận đấu tiếp tục.',
+    en: 'Queued: you take substitutions back when the match resumes.',
+  },
 
   // GT2 / GT3: the orders and their state.
   ordersTitle: { vi: 'Lệnh thay người', en: 'Substitution orders' },
@@ -70,6 +84,12 @@ export const substitutions = defineLocale({
   orderCancelling: { vi: 'Đang huỷ…', en: 'Cancelling…' },
   orderDismissA11y: { vi: 'Bỏ thông báo về lệnh {off} ra, {on} vào', en: 'Dismiss the note on {off} off, {on} on' },
   orderCancelled: { vi: 'Đã huỷ lệnh.', en: 'Order cancelled.' },
+  /** The substitutions already made, folded into one row under the orders that wait. */
+  madeTitle: { vi: 'Đã thay ({count})', en: 'Substitutions made ({count})' },
+  madeRowA11y: {
+    vi: 'Phút {minute}: {on} vào sân, {off} rời sân',
+    en: 'Minute {minute}: {on} comes on, {off} goes off',
+  },
   sameWindowNote: {
     vi: 'Các cặp được thay trong cùng một lần bóng chết chỉ tính 1 lần dừng.',
     en: 'Pairs made at the same dead ball use one stoppage only.',
@@ -85,7 +105,10 @@ export const substitutions = defineLocale({
   factsStamina: { vi: 'Thể lực {stamina}', en: 'Stamina {stamina}' },
   factsOverallStamina: { vi: 'Tổng {overall}, thể lực {stamina}', en: 'Overall {overall}, stamina {stamina}' },
   factsOverall: { vi: 'Tổng {overall}', en: 'Overall {overall}' },
-  fit: { vi: 'hợp {fit}%', en: '{fit}% fit' },
+  /** On a player on the pitch, once a substitute is picked: how well that substitute ({name}) would fit this slot. */
+  fitOfIncoming: { vi: '{name} hợp ô này {fit}%', en: '{name} would be a {fit}% fit here' },
+  /** On a substitute, once a player on the pitch is picked: how well he fits the slot of that player. */
+  fitAtSlot: { vi: 'Hợp ô {position} {fit}%', en: '{fit}% fit at {position}' },
   yellowNote: { vi: 'Đang có thẻ vàng', en: 'On a yellow card' },
   sentOffNote: { vi: 'Đã nhận thẻ đỏ: không thay được', en: 'Sent off: cannot be replaced' },
   cameOnNote: { vi: 'Vào sân phút {minute}', en: 'Came on in minute {minute}' },

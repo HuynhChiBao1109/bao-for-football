@@ -340,3 +340,309 @@ test("lineup pitch: no instruction mark meets a name plate, a neighbour's disc o
   // Six formations, six pitches, eleven tokens, two marks each.
   assert.equal(checked, Object.keys(formations.FORMATION_SLOTS).length * PITCHES.length * 11 * 2);
 });
+
+// ─── The engine's lines on the pitch (apps/mobile/src/match/serverLabels.ts) ─
+
+const { setMobileLanguage } = require("./helpers/mobile-module");
+const serverLabels = loadMobileModule("match/serverLabels.ts");
+const matchEvents = loadMobileModule("match/matchEvents.ts");
+const { match: matchTexts } = loadMobileModule("i18n/locales/match.ts");
+const serverMatchSource = (file) => fs.readFileSync(path.join(root, "src/modules/match", file), "utf8");
+
+/** A frame as the pitch reads it: only what the banners look at. */
+function stoppageFrame(event, label, extra = {}) {
+  return {
+    highlight: { event, label, teamSide: "home", actorPlayerId: "7", secondaryPlayerId: "9", ...extra },
+    homePlayers: [{ id: "7", name: "Kairo" }],
+    awayPlayers: [{ id: "9", name: "Loki" }],
+    homeScore: 0,
+    awayScore: 0,
+    ball: { x: 50, y: 50 },
+  };
+}
+
+function inBothLanguages(check) {
+  try {
+    for (const language of ["vi", "en"]) {
+      setMobileLanguage(language);
+      check(language);
+    }
+  } finally {
+    setMobileLanguage("vi");
+  }
+}
+
+test("offside banner: the engine's line is said in the app's words, with diacritics, in both languages", () => {
+  // The line of the report: "Loki viet vi khi nhan cang ngang".
+  assert.deepEqual(serverLabels.offsideLine("Tick 412: Loki viet vi khi nhan cang ngang"), {
+    key: "match.offside.cross",
+    params: { name: "Loki" },
+  });
+  // Every pass style the engine can name has its own entry (getPassStyleLabel, match-pass.util.ts).
+  const passSource = serverMatchSource("match-pass.util.ts");
+  const body = passSource.slice(passSource.indexOf("export function getPassStyleLabel"));
+  const styles = [...body.slice(0, body.indexOf("\n}\n")).matchAll(/"([a-z][a-z -]+ [a-z -]+)"/g)].map((item) => item[1]);
+  assert.ok(styles.length >= 12, `pass style labels read from the server: ${styles.length}`);
+  for (const style of styles) {
+    const line = serverLabels.offsideLine(`Tick 3: Crimson Akio viet vi khi nhan ${style}`);
+    assert.notEqual(line.key, "match.offside.plain", `"${style}" has its own offside entry`);
+    assert.deepEqual(line.params, { name: "Crimson Akio" });
+    const entry = matchTexts[line.key.replace(/^match\./, "")];
+    assert.ok(entry?.vi && entry?.en, `${line.key} has both languages`);
+  }
+  // The server still builds the line this way.
+  assert.match(serverMatchSource("match-tick-offside.ts"), /\$\{offender\.shortName\} viet vi khi nhan \$\{getPassStyleLabel\(/);
+
+  // A pass the table does not know: who was offside is still said. Nobody named: no line.
+  assert.deepEqual(serverLabels.offsideLine("Tick 9: Loki viet vi khi nhan mot kieu chuyen moi"), {
+    key: "match.offside.plain",
+    params: { name: "Loki" },
+  });
+  assert.deepEqual(serverLabels.offsideLine("", "Loki"), { key: "match.offside.plain", params: { name: "Loki" } });
+  assert.equal(serverLabels.offsideLine("Tick 9: something else"), null);
+  assert.equal(serverLabels.offsideLine(null), null);
+
+  const frame = stoppageFrame(matchEvents.MATCH_EVENT.OFFSIDE, "Tick 412: Loki viet vi khi nhan cang ngang");
+  inBothLanguages((language) => {
+    const info = matchEvents.getStoppageInfo(frame);
+    assert.equal(info.title, matchTexts["stoppage.OFFSIDE.title"][language]);
+    assert.equal(info.detail, language === "vi" ? "Loki việt vị khi nhận quả tạt" : "Loki is offside from a cross");
+    assert.doesNotMatch(info.detail, /viet vi|cang ngang|Tick/);
+  });
+  // While the whistle is pending the frame shows nothing (logic.md 25.39 OF3).
+  assert.equal(matchEvents.getStoppageInfo({ ...frame, whistlePending: true }), null);
+});
+
+test("foul banner: every form of the engine's line has words, the four of the loose-ball challenge included", () => {
+  const looseBall = serverMatchSource("match-loose-ball.util.ts");
+  // The four forms logic.md 30 BL5 added, as the server writes them today.
+  for (const form of [
+    "pham loi voi ${fouled.shortName} khi tranh bong",
+    "pham loi voi ${winner.shortName} o cham bong dau tien",
+    "day nguoi khi tranh chap tren khong voi ${defender.shortName}",
+    "pham loi khi tranh chap tren khong voi ${receiver.shortName}",
+  ]) {
+    assert.ok(looseBall.includes(form), `the server still writes "${form}"`);
+  }
+  const cases = [
+    ["Tick 5: Akio pham loi voi Loki khi tranh bong", "match.foul.looseBall", null],
+    ["Tick 5: Akio pham loi voi Loki khi tranh bong, nhan the yellow", "match.foul.looseBall", "yellow"],
+    ["Tick 5: Akio pham loi voi Loki o cham bong dau tien, nhan the red", "match.foul.firstTouch", "red"],
+    ["Tick 5: Akio day nguoi khi tranh chap tren khong voi Loki", "match.foul.aerialPush", null],
+    ["Tick 5: Akio pham loi khi tranh chap tren khong voi Loki", "match.foul.aerial", null],
+    ["Tick 5: Akio tac bong pham loi voi Loki", "match.foul.tackle", null],
+    ["Tick 5: Akio xoac bong pham loi, nhan the yellow voi Loki", "match.foul.slide", "yellow"],
+    ["Tick 5: Akio keo nguoi pham loi chien thuat, nhan the yellow voi Loki", "match.foul.tactical", "yellow"],
+    ["Tick 5: Akio pham loi voi Loki", "match.foul.plain", null],
+  ];
+  for (const [label, key, card] of cases) {
+    assert.deepEqual(serverLabels.foulLine(label), { key, params: { offender: "Akio", fouled: "Loki" }, card }, label);
+    const entry = matchTexts[key.replace(/^match\./, "")];
+    assert.ok(entry?.vi && entry?.en, `${key} has both languages`);
+  }
+  // A name of two words on either side.
+  assert.deepEqual(serverLabels.foulLine("Tick 5: Crimson Akio tac bong pham loi voi Vu Gia Bao").params, {
+    offender: "Crimson Akio",
+    fouled: "Vu Gia Bao",
+  });
+  // The line names only the offender: the frame's own player is the fouled one, else the short form.
+  assert.deepEqual(serverLabels.foulLine("Tick 5: Akio xoac bong pham loi", { fouled: "Kairo" }), {
+    key: "match.foul.slide",
+    params: { offender: "Akio", fouled: "Kairo" },
+    card: null,
+  });
+  assert.deepEqual(serverLabels.foulLine("Tick 5: Akio xoac bong pham loi"), {
+    key: "match.foul.slideAlone",
+    params: { offender: "Akio" },
+    card: null,
+  });
+  // A form the table does not know: the frame's two players, or nothing. Never the raw line.
+  assert.deepEqual(serverLabels.foulLine("Tick 5: mot dong moi", { offender: "Loki", fouled: "Kairo" }), {
+    key: "match.foul.plain",
+    params: { offender: "Loki", fouled: "Kairo" },
+    card: null,
+  });
+  assert.equal(serverLabels.foulLine("Tick 5: mot dong moi"), null);
+
+  // On a foul frame the engine names the fouled player as the actor and the offender second.
+  const frame = stoppageFrame(matchEvents.MATCH_EVENT.FOUL, "Tick 5: Loki pham loi voi Kairo khi tranh bong, nhan the yellow");
+  inBothLanguages((language) => {
+    const info = matchEvents.getStoppageInfo(frame);
+    assert.equal(
+      info.detail,
+      language === "vi"
+        ? "Loki phạm lỗi với Kairo khi tranh bóng. Thẻ vàng."
+        : "Loki fouls Kairo going for a loose ball. Yellow card.",
+    );
+    const unknown = matchEvents.getStoppageInfo(stoppageFrame(matchEvents.MATCH_EVENT.FOUL, "Tick 5: mot dong moi"));
+    assert.equal(unknown.detail, language === "vi" ? "Loki phạm lỗi với Kairo" : "Loki fouls Kairo");
+    // Nobody known: the title stands alone.
+    const bare = matchEvents.getStoppageInfo(
+      stoppageFrame(matchEvents.MATCH_EVENT.FOUL, "Tick 5: mot dong moi", { actorPlayerId: null, secondaryPlayerId: null }),
+    );
+    assert.equal(bare.detail, "");
+    // A restart whose side the frame does not give shows no raw line either.
+    const corner = matchEvents.getStoppageInfo(
+      stoppageFrame(matchEvents.MATCH_EVENT.CORNER_KICK, "Tick 6: Akio treo bong phat goc cho Loki", { teamSide: null }),
+    );
+    assert.equal(corner.detail, "");
+  });
+});
+
+test("commentary: every case id the engine publishes has a title, and a foul keeps its own", () => {
+  const source = serverMatchSource("match-rebound.util.ts");
+  const union = source.slice(source.indexOf("export type MatchOutcomeCode"), source.indexOf("export const REBOUND_BALANCE"));
+  const codes = [...union.matchAll(/"([A-Z]+\d+)"/g)].map((item) => item[1]);
+  assert.ok(codes.length >= 34, `case ids read from the server: ${codes.length}`);
+  for (const code of codes) {
+    assert.ok(matchEvents.OUTCOME_VIEWS[code], `case ${code} has a title`);
+    const entry = matchTexts[`event.${code}`];
+    assert.ok(entry?.vi && entry?.en, `event.${code} has both languages`);
+  }
+  inBothLanguages((language) => {
+    // A foul in a 50/50 (case B8) is a foul in the feed, not a duel.
+    assert.equal(matchEvents.getEventView(matchEvents.MATCH_EVENT.FOUL, "B8").title, matchTexts["event.FOUL"][language]);
+    assert.equal(matchEvents.getEventView(matchEvents.MATCH_EVENT.TACKLE, "B8").title, matchTexts["event.B8"][language]);
+    assert.equal(matchEvents.getEventView(matchEvents.MATCH_EVENT.PASS, "AD4").title, matchTexts["event.AD4"][language]);
+  });
+});
+
+test("goal card: the line under it is the scorer's name, never the engine's line", () => {
+  const goal = stoppageFrame(matchEvents.MATCH_EVENT.GOAL, "Tick 88: Kairo sut cang ghi ban");
+  assert.equal(matchEvents.getGoalLine(goal), "Kairo");
+  const celebration = { ...stoppageFrame(matchEvents.MATCH_EVENT.GOAL_RESET, "Tick 89: Kairo an mung ban thang"), matchStep: "goal_celebration" };
+  assert.equal(matchEvents.getGoalLine(celebration), "Kairo");
+  assert.equal(matchEvents.getGoalLine(stoppageFrame(matchEvents.MATCH_EVENT.GOAL, "Tick 88: x", { actorPlayerId: "404" })), "");
+  assert.equal(matchEvents.getGoalLine(stoppageFrame(matchEvents.MATCH_EVENT.PASS, "Tick 90: Kairo chuyen ngan")), "");
+});
+
+// ─── Nothing outside the pitch box (apps/mobile/src/match/pitchLayout.ts) ────
+
+const pitchLayout = loadMobileModule("match/pitchLayout.ts");
+/** The pitch box on a phone 360 points wide, and on a wide one. */
+const PITCH_BOXES = [
+  { width: 344, height: 531, size: 21 },
+  { width: 420, height: 648, size: 26 },
+  { width: 260, height: 401, size: 18 },
+];
+
+test("match pitch: a shirt anywhere on the engine's pitch is drawn whole inside the box, gauge and caret included", () => {
+  for (const box of PITCH_BOXES) {
+    const half = box.size / 2;
+    for (const barCount of [0, 1, 3]) {
+      const gauge = pitchLayout.tokenGauge(box.size, barCount);
+      for (const mirrorY of [false, true]) {
+        for (const x of [-5, 0, 1.5, 4, 50, 96, 98.5, 100, 140]) {
+          for (const y of [-5, 0, 4, 8, 50, 92, 96, 100, 140]) {
+            const at = pitchLayout.tokenPoint({ ...box, x, y, barCount, marked: true, mirrorY });
+            const where = `x ${x}, y ${y}, ${barCount} bars, ${box.width} wide`;
+            assert.ok(at.x - Math.max(half + 5, gauge.barsWidth / 2) >= 0, `${where}: left`);
+            assert.ok(at.x + Math.max(half + 5, gauge.barsWidth / 2) <= box.width, `${where}: right`);
+            const top = at.y - half - (barCount ? gauge.barsLift + gauge.barsHeight : 0) - pitchLayout.TOKEN_CARET;
+            assert.ok(top >= 0, `${where}: top ${top}`);
+            assert.ok(at.y + half + 5 <= box.height, `${where}: bottom`);
+          }
+        }
+      }
+    }
+    // Away from the edges nothing is moved, and the ends change at half-time.
+    const middle = pitchLayout.tokenPoint({ ...box, x: 30, y: 40, barCount: 2, mirrorY: false });
+    assert.deepEqual(middle, { x: 0.3 * box.width, y: 0.4 * box.height });
+    const mirrored = pitchLayout.tokenPoint({ ...box, x: 30, y: 40, barCount: 2, mirrorY: true });
+    assert.deepEqual(mirrored, { x: 0.3 * box.width, y: 0.6 * box.height });
+  }
+});
+
+test("match pitch: the ball is drawn inside the box on the grass and in the air", () => {
+  for (const box of PITCH_BOXES) {
+    const size = Math.max(9, Math.round(box.size * 0.46)) * 1.24;
+    for (const x of [-10, 0, 2, 50, 98, 100, 130]) {
+      for (const y of [-10, 0, 1, 50, 99, 100, 130]) {
+        const at = pitchLayout.ballPoint({ ...box, x, y, size, mirrorY: false });
+        assert.ok(at.x - size / 2 >= 0 && at.x + size / 2 <= box.width, `ball x ${x}: ${at.x}`);
+        assert.ok(at.y - size / 2 >= 0 && at.y + size / 2 <= box.height, `ball y ${y}: ${at.y}`);
+        for (const metres of [0, 0.5, 3, 12, 40]) {
+          const flight = pitchLayout.ballFlight({ centreX: at.x, centreY: at.y, width: box.width, size, metres });
+          const radius = (size / 2) * flight.scale;
+          assert.ok(flight.rise >= 0 && flight.scale >= 1);
+          assert.ok(at.y - flight.rise - radius >= 0, `a ball ${metres} m up at y ${y} leaves the top`);
+          assert.ok(at.x - radius >= 0 && at.x + radius <= box.width, `a ball ${metres} m up at x ${x} leaves a side`);
+        }
+      }
+    }
+    // In the middle of the pitch a high ball rises and grows as before.
+    const free = pitchLayout.ballFlight({ centreX: box.width / 2, centreY: box.height / 2, width: box.width, size, metres: 4 });
+    assert.ok(Math.abs(free.rise - 4 * size * 0.55) < 1e-9 && Math.abs(free.scale - 1.2) < 1e-9);
+  }
+});
+
+test("match pitch: a name tag stays in the box and out from under the ball", () => {
+  const box = PITCH_BOXES[0];
+  const tagWidth = 88;
+  const place = (x, y, extra = {}) => {
+    const centre = pitchLayout.tokenPoint({ ...box, x, y, barCount: 1, marked: true, mirrorY: false });
+    return { centre, ...pitchLayout.nameTagPlace({ ...box, centre, tagWidth, barCount: 1, ...extra }) };
+  };
+  // On either touchline the tag is moved in, whole.
+  for (const x of [0, 2, 98, 100]) {
+    const tag = place(x, 50);
+    assert.ok(tag.centre.x + tag.shift - tagWidth / 2 >= 0, `left edge at x ${x}`);
+    assert.ok(tag.centre.x + tag.shift + tagWidth / 2 <= box.width, `right edge at x ${x}`);
+    assert.notEqual(tag.shift, 0);
+  }
+  assert.deepEqual({ shift: place(50, 50).shift, above: place(50, 50).above }, { shift: 0, above: false });
+  // On the bottom goal line it goes over the gauge; on the top one it stays under the disc.
+  assert.equal(place(50, 99).above, true);
+  assert.equal(place(50, 1).above, false);
+
+  // A kick-off: the ball on the spot, the kicker just above it. The tag would lie under the ball.
+  const kicker = place(50, 47.5);
+  const ball = pitchLayout.ballPoint({ ...box, x: 50, y: 50, size: 10, mirrorY: false });
+  assert.ok(ball.y > kicker.centre.y + box.size / 2, "the ball is under the kicker's disc");
+  const moved = place(50, 47.5, { ball, ballSize: 10 });
+  assert.equal(moved.above, true);
+  // It comes back only when the ball is well clear, not at the first point of daylight.
+  const near = { x: ball.x, y: kicker.centre.y + box.size / 2 + pitchLayout.NAME_TAG_GAP + pitchLayout.NAME_TAG_HEIGHT + 8 };
+  assert.equal(place(50, 47.5, { ball: near, ballSize: 10 }).above, false);
+  assert.equal(place(50, 47.5, { ball: near, ballSize: 10, wasAbove: true }).above, true);
+  const far = { x: ball.x, y: near.y + 20 };
+  assert.equal(place(50, 47.5, { ball: far, ballSize: 10, wasAbove: true }).above, false);
+});
+
+test("match pitch: a goalkeeper who comes on for the goalkeeper is drawn in goal, and follows the engine once there", () => {
+  const players = [
+    { id: "1", x: 98.5, y: 92, name: "new keeper" },
+    { id: "4", x: 40, y: 70, name: "defender" },
+  ];
+  const arrival = { frameId: 100, onId: "1", role: "GK", by: "coach", window: 1, entry: { x: 98.5, y: 92 } };
+  // The substitution's frame: the engine has him by the corner flag, the pitch draws him in goal.
+  const first = pitchLayout.placeArrivingKeepers(players, [arrival], 100);
+  assert.notEqual(first, players);
+  assert.ok(Math.abs(first[0].x - 50) < 1e-9 && Math.abs(first[0].y - 92) < 1e-9);
+  assert.equal(first[1], players[1]);
+  assert.deepEqual(players[0], { id: "1", x: 98.5, y: 92, name: "new keeper" });
+  // While the engine runs him across, he stays in goal; the drawing never jumps.
+  let last = first[0];
+  for (let step = 1; step <= 20; step += 1) {
+    const x = 98.5 - (48.5 * step) / 20;
+    const drawn = pitchLayout.placeArrivingKeepers([{ ...players[0], x }, players[1]], [arrival], 100 + step)[0];
+    assert.ok(Math.abs(drawn.x - 50) < 1e-6, `step ${step}: drawn at ${drawn.x}`);
+    assert.ok(Math.hypot(drawn.x - last.x, drawn.y - last.y) < 0.5);
+    last = drawn;
+  }
+  // In goal, he is where the engine has him: the same array comes back.
+  const home = [{ ...players[0], x: 50, y: 92 }, players[1]];
+  assert.equal(pitchLayout.placeArrivingKeepers(home, [arrival], 125), home);
+  // And wherever the engine takes him near his goal, the drawing is close to the engine.
+  const out = pitchLayout.placeArrivingKeepers([{ ...players[0], x: 53, y: 88 }, players[1]], [arrival], 126)[0];
+  assert.ok(Math.hypot(out.x - 53, out.y - 88) < 6);
+
+  // Not moved: an outfield substitute, a half-time change, the bench keeper who already starts on his line (RV7),
+  // an old substitution, a match without substitutions.
+  assert.equal(pitchLayout.placeArrivingKeepers(players, [{ ...arrival, role: "LB" }], 100), players);
+  assert.equal(pitchLayout.placeArrivingKeepers(players, [{ ...arrival, window: null }], 100), players);
+  assert.equal(pitchLayout.placeArrivingKeepers(players, [{ ...arrival, by: "keeper", entry: { x: 50, y: 92 } }], 100), players);
+  assert.equal(pitchLayout.placeArrivingKeepers(players, [arrival], 400), players);
+  assert.equal(pitchLayout.placeArrivingKeepers(players, undefined, 100), players);
+  assert.equal(pitchLayout.placeArrivingKeepers(players, [], 100), players);
+});
