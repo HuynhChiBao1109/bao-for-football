@@ -51,6 +51,8 @@ type LiveStageProps = {
   failed: boolean;
   /** The frame has been played to its end: the next one may come. */
   onTickComplete: (completedSnapshot: MatchSnapshot) => void;
+  /** logic.md 25.39 OF3: the offside player has touched the ball on the pitch: the whistle goes now. */
+  onWhistle: () => void;
   onClose: () => void;
 };
 
@@ -80,9 +82,10 @@ const LiveStage = memo(function LiveStage({
   isLoading,
   failed,
   onTickComplete,
+  onWhistle,
   onClose,
 }: LiveStageProps) {
-  const rendered = useMatchMotion(snapshot, { onTickComplete, skillCharge: true });
+  const rendered = useMatchMotion(snapshot, { onTickComplete, skillCharge: true, onWhistle });
   const [stage, setStage] = useState({ width: 0, height: 0 });
 
   function handleLayout(event: LayoutChangeEvent) {
@@ -168,6 +171,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const playWhistle = useWhistlePlayer();
   useKickoffWhistle(snapshot, playWhistle);
   useRefereeWhistles(snapshot, playWhistle);
+  // logic.md 25.39 OF3: the offside whistle is timed by the pitch, at the touch.
+  const playOffsideWhistle = useCallback(() => playWhistle('stoppage'), [playWhistle]);
   const {
     mutate: startAutoTick,
     isPending: isStartingAutoTick,
@@ -411,6 +416,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           isLoading={isLoading}
           failed={Boolean(error)}
           onTickComplete={ackActiveTick}
+          onWhistle={playOffsideWhistle}
           onClose={handleClose}
         />
         {controlError ? (

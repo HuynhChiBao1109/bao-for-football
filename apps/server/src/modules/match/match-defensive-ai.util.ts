@@ -1,8 +1,20 @@
 import { ownGoalCenter } from "./match-pitch.util";
 import {
+  applyInstructionBlockSlots,
+  assignManMarkJobs,
   canInstructionSecondPress,
+  comesBackToDefend,
+  getDefensiveSupportShape,
+  getInstructionLineDrop,
+  getInstructionMarkDistance,
+  getInstructionMarkTightness,
+  getInstructionMarkerCost,
   getInstructionPresserCost,
+  getInstructionSecondPressCost,
   getInstructionSecondPressReach,
+  getInstructionSupportCost,
+  getStayForwardJob,
+  joinsSecondPress,
 } from "./match-player-instruction.util";
 import { toCoreMatchRole, toMatchRole } from "./match-roles.util";
 import type { PlayerInstructions } from "../team/player-instructions";
@@ -65,6 +77,8 @@ export type DefensiveAiPlayer = {
   instructions?: PlayerInstructions;
   /** logic.md 7.8 MM1: the opponent his man-marking order points at (null = no target). */
   markTargetId?: number | null;
+  /** logic.md 7.8 MM7: that order was his job in the last frame (the leash's hysteresis). */
+  markWasActive?: boolean;
 };
 
 export type DefensiveAttacker = {
@@ -458,6 +472,8 @@ export function assignDefensiveResponsibilities(
       .filter((player) => !responsibilities.has(player.id))
       .sort(
         (left, right) =>
+          // logic.md 7.8 DS2: `stay_forward` far from the ball is the last choice (+ 0 without it).
+          getInstructionSupportCost(left, situation) - getInstructionSupportCost(right, situation) +
           distance(left.position, situation.predictedBall) -
             distance(right.position, situation.predictedBall) ||
           right.stats.awareness - left.stats.awareness,
@@ -473,6 +489,13 @@ export function assignDefensiveResponsibilities(
       });
     }
   }
+
+  // logic.md 7.8 MM3 – MM12: the coach's man-marking orders, after the ball's own jobs (MM9)
+  // and before the cover and the zones (MM10). Without such an order nothing is written.
+  const orderMarked = assignManMarkJobs(situation, responsibilities, {
+    roll: seededUnit,
+    offsideMargin: DEFENSIVE_ZONE_BALANCE.ignoreOffsideBy,
+  });
 
   const coverPlayer = primaryPresser
     ? chooseCoverPlayer(situation, outfield, new Set(responsibilities.keys()))
@@ -502,6 +525,8 @@ export function assignDefensiveResponsibilities(
   const markable = threats
     .map((threat) => ({ threat, job: getMarkingJob(situation, threat) }))
     .filter((item) => item.job != null)
+    // logic.md 7.8 MM10: an opponent marked by order is not marked by the zones as well.
+    .filter((item) => !orderMarked.has(item.threat.attackerId))
     // The deepest forwards of a counter-attack come first, then by danger.
     .sort(
       (left, right) =>
@@ -560,6 +585,11 @@ export function assignDefensiveResponsibilities(
   for (const defender of situation.defenders) {
     if (responsibilities.has(defender.id)) continue;
     const role = normalizeRole(defender.role);
+    // logic.md 7.8 DS1 / DS3 / DS5: told to stay forward, he waits up the pitch whatever the phase.
+    if (defender.instructions?.defensiveSupport === "stay_forward") {
+      responsibilities.set(defender.id, getStayForwardJob(defender, getShapeTarget(situation, defender)));
+      continue;
+    }
     // R19: a free DM / AM recovers his own way when the team is countered.
     const recovery = getMidfieldRecovery(situation, defender);
     if (recovery) {
@@ -936,7 +966,7 @@ function choosePrimaryPresser(situation: DefensiveSituation, defenders: Defensiv
           ? base
           : base - (player.stylePressScale - 1) * STYLE_PRESS_UNITS;
       // logic.md 7.8 IT: the coach's instructions move the cost too (+ 0 without any).
-      return styled + getInstructionPresserCost(player);
+      return styled + getInstructionPresserCost(player, situation);
     };
     return score(left) - score(right) || left.id - right.id;
   });
@@ -974,10 +1004,16 @@ function chooseSecondaryPresser(
             (counterPressing && role ? MIDFIELD_ROLE_DEFENDING.counterPressReach[role] : 0),
           player.stamina,
         );
-        const cost = gap + getMidfieldPressCost(situation, player, counterPressing);
+        // logic.md 7.8 MM9: leaving the man he marks by order costs 2 units (+ 0 without one).
+        const cost =
+          gap +
+          getMidfieldPressCost(situation, player, counterPressing) +
+          getInstructionSecondPressCost(player, situation);
         return { player, gap, reach, cost };
       })
       .filter((item) => item.gap <= item.reach)
+      // logic.md 7.8 DS3: `stay_forward` joins the hunt only with the ball within 9 units.
+      .filter((item) => joinsSecondPress(item.player, item.gap, situation))
       .sort(
         (left, right) =>
           left.cost - right.cost ||
@@ -1042,6 +1078,8 @@ function chooseCoverPlayer(
           // R21: an AM in front of the line is the last choice for this line job.
           const inFront = block.slots.get(player.id)?.unit === "attacking";
           return (
+            // logic.md 7.8 DS2: `stay_forward` far from the ball (+ 0 without it).
+            getInstructionSupportCost(player, situation) +
             distance(player.position, getCoverTarget(situation, player)) +
             leavesLine +
             (role === "W" ? 2.5 : 0) +
@@ -1171,7 +1209,8 @@ function chooseMarker(
   // M14: forwards never mark. Everybody else only inside his own zone.
   const inZone = (player: DefensiveAiPlayer) => {
     const slot = block.slots.get(player.id);
-    if (!slot || slot.unit === "forward") return false;
+    // logic.md 7.8 DS7: a forward told to come back marks in his zone like a midfielder.
+    if (!slot || (slot.unit === "forward" && !comesBackToDefend(player))) return false;
     if (cause === "man") return true;
     const aside = Math.abs(slot.x - threat.predictedPosition.x);
     if (slot.unit === "back") {
@@ -1210,6 +1249,8 @@ function chooseMarker(
           const markingQuality =
             normalizeStat(player.stats.marking) + normalizeStat(player.stats.awareness);
           return (
+            // logic.md 7.8 IT: `tight` is picked as the marker sooner (+ 0 without it).
+            getInstructionMarkerCost(player) +
             distance(player.position, threat.predictedPosition) * 0.6 +
             Math.abs(slot.x - threat.predictedPosition.x) * 0.5 +
             (cause === "counter" && role === "CB" ? -5 : 0) +
@@ -1236,7 +1277,11 @@ function getZonalMarkTarget(
   const target = getGoalSideMarkTarget(
     situation,
     threat.predictedPosition,
-    cause === "counter" ? balance.counterMarkDistance : DEFENSIVE_AI_CONFIG.markDistance,
+    // logic.md 7.8 IT: `tight` stands closer (the same distance without it).
+    getInstructionMarkDistance(
+      defender,
+      cause === "counter" ? balance.counterMarkDistance : DEFENSIVE_AI_CONFIG.markDistance,
+    ),
   );
   if (!slot || cause === "man") return target;
   const depth = getDepth(situation, target);
@@ -1262,7 +1307,12 @@ function getZonalMarkTarget(
         )
       : clamp(depth, zoneStart, block.midfieldDepth + balance.midfieldZoneDepth);
   const shape = getShapeTarget(situation, defender);
-  const commitment = lerp(balance.looseMarking, 1, job.tightness);
+  // logic.md 7.8 IT: `tight` leaves his zone further for the opponent (unchanged without it).
+  const commitment = lerp(
+    balance.looseMarking,
+    1,
+    getInstructionMarkTightness(defender, job.tightness),
+  );
   return {
     x: lerp(shape.x, target.x, commitment),
     y: lerp(shape.y, depthToY(situation, limited), commitment),
@@ -2074,6 +2124,9 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
   const centralMidfield = byRole("DM", "CM").filter((player) => getMidfieldRole(player) !== "AM");
   const attackingMidfield = byRole("CM").filter((player) => getMidfieldRole(player) === "AM");
   const amDrops = (player: DefensiveAiPlayer) => {
+    // logic.md 7.8 DS1 / DS6: `come_back` puts him in the line, `stay_forward` never (null without either).
+    const ordered = getInstructionLineDrop(player);
+    if (ordered != null) return ordered;
     if (centralMidfield.length >= midfieldRules.amDropLineMinimum) return false;
     const inLine =
       Math.abs(getDepth(situation, player.position) - midfieldDepth) <
@@ -2109,6 +2162,8 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
   byRole("ST").forEach((player, index) => {
     slots.set(player.id, { unit: "forward", index, x: player.homePosition.x, depthError: 0 });
   });
+  // logic.md 7.8 DS1: a winger or CAM told to stay forward is out of the block like a striker.
+  applyInstructionBlockSlots(outfield, slots);
 
   const block: DefensiveBlock = {
     ballDepth,
@@ -2136,6 +2191,18 @@ function depthToY(situation: DefensiveSituation, depth: number) {
 }
 
 function getShapeTarget(situation: DefensiveSituation, defender: DefensiveAiPlayer) {
+  // logic.md 7.8 DS1 / DS6 / DS8: `stay_forward` / `come_back` decide his spot (only with one of them).
+  if (defender.instructions?.defensiveSupport) {
+    const block = getDefensiveBlock(situation);
+    return getDefensiveSupportShape(defender, {
+      normal: getShapeTarget(situation, { ...defender, instructions: undefined }),
+      ball: situation.predictedBall,
+      onsideY: keepOnsideForCounter(situation, 100 - situation.ownGoal.y),
+      midfieldDepth: block.midfieldDepth,
+      slotX: block.slots.get(defender.id)?.x,
+      attackingAhead: MIDFIELD_ROLE_DEFENDING.amAheadOfLine,
+    });
+  }
   const role = normalizeRole(defender.role);
   const ballSideShift =
     (situation.predictedBall.x - 50) * (0.18 + situation.tactics.compactness * 0.24);
@@ -2258,6 +2325,8 @@ function getMidfieldRecovery(
   defender: DefensiveAiPlayer,
 ): DefensiveResponsibility | null {
   const role = getMidfieldRole(defender);
+  // logic.md 7.8 DS6: a CAM told to come back does not wait up the pitch as the outlet.
+  if (comesBackToDefend(defender)) return null;
   if ((role !== "DM" && role !== "AM") || !isCountered(situation)) return null;
   const balance = MIDFIELD_ROLE_DEFENDING;
   const block = getDefensiveBlock(situation);

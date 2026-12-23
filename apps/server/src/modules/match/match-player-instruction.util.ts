@@ -23,7 +23,15 @@ import type {
   PlayerInstructionGroupKey,
   PlayerInstructions,
 } from "../team/player-instructions";
-import { PITCH } from "./match-pitch.util";
+import type {
+  DefensiveAiPlayer,
+  DefensiveAssignment,
+  DefensiveAttacker,
+  DefensiveResponsibility,
+  DefensiveSituation,
+  DefensiveSlot,
+} from "./match-defensive-ai.util";
+import { PITCH, metersBetween } from "./match-pitch.util";
 import { PLAYER_STYLE_BALANCE, playerStyleQuality } from "./match-player-style.util";
 import { toMatchRole } from "./match-roles.util";
 import type { MatchRenderPlayer } from "./match-types";
@@ -181,6 +189,8 @@ export const PLAYER_INSTRUCTION_BALANCE = deepFreeze({
   stayForwardMinDepth: 46,
   /** DS6: a striker who comes back stands this far ahead of the midfield line. */
   comeBackStrikerAhead: 6,
+  /** DS1: waiting up the pitch ranks like holding the shape does in the defensive AI (11.2). */
+  stayForwardJobPriority: 0.5,
 
   // MM: `man`.
   /** MM4: goal side of the target at markDistance − markDistanceQuality × Qm. */
@@ -205,6 +215,12 @@ export const PLAYER_INSTRUCTION_BALANCE = deepFreeze({
   markLeaveTargetUnits: 2,
   /** MM12: the second marker stands this far from the target, on the ball's side. */
   doubleMarkBallSide: 2.2,
+  /** MM3: an order's job ranks like the primary presser's in the defensive AI (11.2). */
+  markJobPriority: 1,
+  /** MM5: a target running at the marker's goal this fast (units / s) is a run to go with (as 25.10 M15). */
+  markRunSpeed: 3,
+  /** MM5: with the target this close to the ball (m) keeping up with him is "on the ball" (25.36). */
+  markInPlayMeters: 25,
 
   // `tight`: zonal marking as before, closer.
   tightTightness: 0.25,
@@ -347,13 +363,19 @@ export function getInstructionStaminaScale(
  * for this frame. 1 without instructions and during a dead ball (PI1, PI11).
  */
 export function getPlayerInstructionStaminaScale(
-  player: Pick<MatchRenderPlayer, "instructions" | "stamina">,
-  context: { liveBall: boolean; outOfPossession: boolean; manActive?: boolean },
+  player: Pick<MatchRenderPlayer, "instructions" | "stamina" | "markTargetId">,
+  context: {
+    liveBall: boolean;
+    outOfPossession: boolean;
+    manActive?: boolean;
+    /** His job in the defensive plan of this frame: tells whether his man order works (MM3). */
+    assignment?: Pick<DefensiveAssignment, "opponentId"> | null;
+  },
 ): number {
   if (!player.instructions || !context.liveBall) return 1;
   return getInstructionStaminaScale(player.instructions, {
     outOfPossession: context.outOfPossession,
-    manActive: context.manActive,
+    manActive: context.manActive ?? isManMarkWorking(player, context.assignment),
     stamina: player.stamina,
   });
 }
@@ -399,23 +421,37 @@ export function getInstructionSecondPressReach(
 /**
  * The engine's call (defensive AI, choosePrimaryPresser): what the
  * instructions add to a defender's cost of being sent to the ball carrier, in
- * pitch units (negative = sent sooner). 0 without instructions.
+ * pitch units (negative = sent sooner). 0 without instructions. With the
+ * situation: `stay_forward` far from the ball counts too (DS2), and a working
+ * man-marking order (MM6: − 6 when his man has the ball; MM9: + 2 otherwise).
  */
 export function getInstructionPresserCost(
-  defender: { instructions?: PlayerInstructions; stamina?: number | null },
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina"> &
+    Partial<Pick<DefensiveAiPlayer, "id" | "position">>,
+  situation?: InstructionSituation,
 ): number {
   if (!defender.instructions) return 0;
-  return getInstructionPressUnits(defender.instructions, defender.stamina);
+  const press = getInstructionPressUnits(defender.instructions, defender.stamina);
+  if (!situation || !defender.position) return press;
+  const placed = defender as SupportingDefender;
+  return (
+    press + getInstructionSupportCost(placed, situation) + getManMarkPressUnits(placed, situation)
+  );
 }
 
-/** What the defensive AI reads of an instructed lineup player (no key without instructions). */
+/**
+ * What the defensive AI reads of an instructed lineup player (no key without
+ * instructions). `markWasActive` (MM7): the lineup player still carries his
+ * job of the last frame, and it was his man.
+ */
 export function getDefenderInstructionFields(
-  player: Pick<MatchRenderPlayer, "instructions" | "markTargetId">,
-): { instructions?: PlayerInstructions; markTargetId?: number | null } {
+  player: Pick<MatchRenderPlayer, "instructions" | "markTargetId" | "defensiveAssignment">,
+): { instructions?: PlayerInstructions; markTargetId?: number | null; markWasActive?: boolean } {
   if (!player.instructions) return {};
   return {
     instructions: player.instructions,
     ...(player.markTargetId !== undefined ? { markTargetId: player.markTargetId } : {}),
+    ...(isManMarkWorking(player, player.defensiveAssignment) ? { markWasActive: true } : {}),
   };
 }
 
@@ -613,6 +649,206 @@ export function blendComeBackSpot(
   };
 }
 
+// The defensive AI's calls for DS (match-defensive-ai, 11.1). Each one leaves a
+// defender without that instruction exactly as he was.
+
+type SupportingDefender = Pick<DefensiveAiPlayer, "id" | "instructions" | "stamina" | "position">;
+
+/** What these calls read of the engine's situation. */
+type InstructionSituation = Pick<DefensiveSituation, "predictedCarrier" | "carrier"> &
+  MarkingSituation;
+
+/**
+ * DS2 / DS3, the engine's call: what `stay_forward` adds to his cost of being
+ * picked as the presser, the cover or the interceptor (units): 0 with the ball
+ * within 9 units of him, + 8 beyond. 0 for everybody else, and while his
+ * man-marking order works (MM15).
+ */
+export function getInstructionSupportCost(
+  defender: SupportingDefender,
+  situation: InstructionSituation,
+): number {
+  if (defender.instructions?.defensiveSupport !== "stay_forward") return 0;
+  return getStayForwardPressUnits(
+    defender.instructions,
+    Math.hypot(
+      defender.position.x - situation.predictedCarrier.x,
+      defender.position.y - situation.predictedCarrier.y,
+    ),
+    getManMarkOrder(defender, situation) != null,
+  );
+}
+
+/**
+ * DS3, the engine's call: whether he may be the second presser from `gap`
+ * units away. `stay_forward` joins the hunt only with the ball within 9 units
+ * ("chỉ tham gia khi bóng trong 9 đv"); everybody else: yes, and he too while
+ * his man-marking order works (MM15).
+ */
+export function joinsSecondPress(
+  defender: Pick<DefensiveAiPlayer, "id" | "instructions">,
+  gap: number,
+  situation?: InstructionSituation,
+): boolean {
+  if (defender.instructions?.defensiveSupport !== "stay_forward") return true;
+  if (situation && getManMarkOrder(defender, situation)) return true;
+  return gap <= PLAYER_INSTRUCTION_BALANCE.stayForwardNearBall;
+}
+
+/**
+ * DS6 – DS8: `come_back` is extra work, so it is on only while he has the legs
+ * for some of it (PI6: none at stamina ≤ 25; he is then a player without it).
+ */
+export function comesBackToDefend(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina">,
+): boolean {
+  return (
+    defender.instructions?.defensiveSupport === "come_back" &&
+    getInstructionEffort(defender.stamina) > 0
+  );
+}
+
+/**
+ * DS1 / DS6 for a CAM, the engine's call where it decides whether he drops
+ * into the midfield line (27.2 R21): true = `come_back` ("nhập hẳn vào hàng
+ * tiền vệ"), false = `stay_forward` never does, null = no order: the engine's
+ * own rule.
+ */
+export function getInstructionLineDrop(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina">,
+): boolean | null {
+  if (defender.instructions?.defensiveSupport === "stay_forward") return false;
+  return comesBackToDefend(defender) ? true : null;
+}
+
+/**
+ * DS1, the engine's call after it has given everybody his slot in the block: a
+ * winger or a CAM told to stay forward is out of the block like a striker: no
+ * slot in a line and no zone to mark in (25.10 M14), which is the price of the
+ * instruction ("khối phòng ngự thiếu một người"). Nobody else is touched.
+ */
+export function applyInstructionBlockSlots(
+  defenders: readonly Pick<DefensiveAiPlayer, "id" | "instructions" | "homePosition">[],
+  slots: Map<number, DefensiveSlot>,
+): void {
+  for (const defender of defenders) {
+    if (defender.instructions?.defensiveSupport !== "stay_forward") continue;
+    const slot = slots.get(defender.id);
+    if (!slot || slot.unit === "forward" || slot.unit === "back") continue;
+    slots.set(defender.id, {
+      unit: "forward",
+      index: slot.index,
+      x: defender.homePosition.x,
+      depthError: 0,
+    });
+  }
+}
+
+/** What the engine hands over for his spot while the opponents have the ball (depths: units from his own goal line). */
+export type DefensiveSupportContext = {
+  /** Where the block puts him without the instruction. */
+  normal: InstructionPoint;
+  /** The ball as the block reads it. */
+  ball: InstructionPoint;
+  /** DS1: the highest y he may wait at: level with the opposition's second-last player, onside (25.24). */
+  onsideY: number;
+  /** DS6: the midfield line, and his own slot in the block across the pitch (when he has one). */
+  midfieldDepth: number;
+  slotX?: number | null;
+  /** DS8 for a CAM: how far in front of that line he stands without the instruction (27.2 R21). */
+  attackingAhead: number;
+};
+
+/**
+ * DS1 / DS6 / DS8, the engine's call: where `stay_forward` or `come_back`
+ * puts him while the opponents have the ball.
+ *
+ * - `stay_forward` (DS1): level with their second-last player and never deeper
+ *   than the halfway line; his own lane, 12 % of the way toward the ball. The
+ *   ball's depth is not read at all: he does not drop with it (DS3, DS5).
+ * - `come_back` (DS6): a striker 6 units in front of the midfield line, a
+ *   winger level with it on his own flank whichever side the ball is on, a
+ *   CAM in the line itself (the block has him there, getInstructionLineDrop).
+ *   Never higher than his normal spot. Tired (DS8), the spot between the
+ *   normal one and this one by effort.
+ *
+ * Without either instruction `normal` comes back as it is.
+ */
+export function getDefensiveSupportShape(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina" | "role" | "side" | "homePosition">,
+  context: DefensiveSupportContext,
+): InstructionPoint {
+  const support = defender.instructions?.defensiveSupport;
+  if (!support) return context.normal;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  const ownGoalY = PITCH.ownGoalLineY[defender.side];
+  const upPitch = defender.side === "home" ? -1 : 1;
+  const yAt = (depth: number) => ownGoalY + upPitch * depth;
+
+  if (support === "stay_forward") {
+    const lane = defender.homePosition.x;
+    return {
+      x: clamp(lane + (context.ball.x - lane) * balance.stayForwardBallShift, 7, 93),
+      y: clamp(
+        yAt(
+          Math.max(
+            getDepthFromOwnGoal({ x: lane, y: context.onsideY }, defender.side),
+            balance.stayForwardMinDepth,
+          ),
+        ),
+        8,
+        92,
+      ),
+    };
+  }
+
+  if (!comesBackToDefend(defender)) return context.normal;
+  const normalDepth = getDepthFromOwnGoal(context.normal, defender.side);
+  const role = toMatchRole(defender.role);
+  if (role === "ST") {
+    const depth = Math.min(normalDepth, context.midfieldDepth + balance.comeBackStrikerAhead);
+    return blendComeBackSpot(
+      context.normal,
+      { x: context.normal.x, y: clamp(yAt(depth), 8, 92) },
+      defender.stamina,
+    );
+  }
+  if (role === "W") {
+    const depth = Math.min(normalDepth, context.midfieldDepth);
+    return blendComeBackSpot(
+      context.normal,
+      { x: context.slotX ?? context.normal.x, y: clamp(yAt(depth), 8, 92) },
+      defender.stamina,
+    );
+  }
+  // A CAM: `normal` is already his slot in the line; tired, he hangs in front of it.
+  return blendComeBackSpot(
+    { x: context.normal.x, y: clamp(yAt(normalDepth + context.attackingAhead), 8, 92) },
+    context.normal,
+    defender.stamina,
+  );
+}
+
+/**
+ * DS1 / DS3 / DS5, the engine's call for a defender with no other job this
+ * frame: told to stay forward, he holds his spot up the pitch whatever the
+ * phase (a retreating team, a lead to protect, the ball in his own box): he is
+ * never sent back. `spot` is his shape target (getDefensiveSupportShape).
+ */
+export function getStayForwardJob(
+  defender: Pick<DefensiveAiPlayer, "id">,
+  spot: InstructionPoint,
+): DefensiveResponsibility {
+  return {
+    defenderId: defender.id,
+    preferredState: "HoldShape",
+    target: spot,
+    opponentId: null,
+    priority: PLAYER_INSTRUCTION_BALANCE.stayForwardJobPriority,
+    reason: "coach's order: stays forward for the counter",
+  };
+}
+
 // ─── MM: man marking, and `tight` ────────────────────────────────────────────
 
 /**
@@ -731,6 +967,314 @@ export function getMarkOffsideReadChance(awareness: number): number {
     0,
     1,
   );
+}
+
+// The defensive AI's calls for MM and `tight` (match-defensive-ai, 11.1). A
+// team without a man order and a defender without `tight` are left as they were.
+
+/** One man-marking order that works in a situation (MM3). */
+export type ManMarkOrder = {
+  markerId: number;
+  targetId: number;
+  /** MM12: the second of two markers on this target (lineup order). */
+  second: boolean;
+};
+
+/** What the man-marking calls read of a situation (`markWasActive`: MM7, from getDefenderInstructionFields). */
+type MarkingSituation = {
+  defenders: readonly (DefensiveAiPlayer & { markWasActive?: boolean })[];
+  attackers: readonly DefensiveAttacker[];
+};
+
+const NO_MAN_MARKS: ReadonlyMap<number, ManMarkOrder> = new Map();
+const NO_ORDER_MARKED: ReadonlySet<number> = new Set();
+const manMarksBySituation = new WeakMap<object, ReadonlyMap<number, ManMarkOrder>>();
+
+/**
+ * MM3 / MM7 / MM13: the man-marking orders that work in this situation, by
+ * marker id. An order works while its target is on the pitch (he is one of the
+ * situation's attackers) and inside the marker's leash; the situation exists
+ * only while the opponents have the ball or it is loose. Two markers on one
+ * target at most (MM2). Read once per situation.
+ */
+export function getActiveManMarks(situation: MarkingSituation): ReadonlyMap<number, ManMarkOrder> {
+  const cached = manMarksBySituation.get(situation);
+  if (cached) return cached;
+  let orders: Map<number, ManMarkOrder> | null = null;
+  for (const defender of situation.defenders) {
+    if (defender.instructions?.marking !== "man" || defender.markTargetId == null) continue;
+    const target = situation.attackers.find((attacker) => attacker.id === defender.markTargetId);
+    if (!target) continue;
+    const inLeash = isMarkTargetInLeash({
+      targetDepth: getDepthFromOwnGoal(target.position, defender.side),
+      role: defender.role,
+      wasActive: Boolean(defender.markWasActive),
+    });
+    if (!inLeash) continue;
+    orders ??= new Map();
+    let markers = 0;
+    for (const order of orders.values()) if (order.targetId === target.id) markers += 1;
+    if (markers >= 2) continue;
+    orders.set(defender.id, { markerId: defender.id, targetId: target.id, second: markers === 1 });
+  }
+  const result = orders ?? NO_MAN_MARKS;
+  manMarksBySituation.set(situation, result);
+  return result;
+}
+
+/** His working man order in this situation, if he has one (the situation is not read without a man order). */
+function getManMarkOrder(
+  defender: Pick<DefensiveAiPlayer, "id" | "instructions">,
+  situation: MarkingSituation,
+): ManMarkOrder | null {
+  if (defender.instructions?.marking !== "man") return null;
+  return getActiveManMarks(situation).get(defender.id) ?? null;
+}
+
+/**
+ * MM6 / MM9: what a working man order adds to his cost of being the primary
+ * presser (units): − 6 when his man has the ball (he is the first candidate,
+ * the costs are still compared), + 2 when the ball is with somebody else (he
+ * may still leave his man for it). 0 without a working order.
+ */
+export function getManMarkPressUnits(
+  defender: Pick<DefensiveAiPlayer, "id" | "instructions">,
+  situation: MarkingSituation & Pick<DefensiveSituation, "carrier">,
+): number {
+  const order = getManMarkOrder(defender, situation);
+  if (!order) return 0;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  return situation.carrier?.id === order.targetId
+    ? 0 - balance.markCarrierPressUnits
+    : balance.markLeaveTargetUnits;
+}
+
+/**
+ * MM9, the engine's call (chooseSecondaryPresser): leaving his man to be the
+ * second presser costs the same + 2 units; 0 when his man is the carrier and
+ * for everybody without a working order.
+ */
+export function getInstructionSecondPressCost(
+  defender: Pick<DefensiveAiPlayer, "id" | "instructions">,
+  situation: MarkingSituation & Pick<DefensiveSituation, "carrier">,
+): number {
+  const order = getManMarkOrder(defender, situation);
+  if (!order || situation.carrier?.id === order.targetId) return 0;
+  return PLAYER_INSTRUCTION_BALANCE.markLeaveTargetUnits;
+}
+
+/** What the engine hands over for the man-marking jobs. */
+export type ManMarkContext = {
+  /** The engine's pure roll for (tick, id, salt), 0–1: nothing is drawn from a random stream. */
+  roll: (tick: number, id: number, salt: number) => number;
+  /** 25.10 X9: an opponent this far beyond the line is in an offside position. */
+  offsideMargin: number;
+};
+
+/** MM8: the salt of the offside-read roll (the defensive AI uses 17 – 59). */
+const MARK_OFFSIDE_SALT = 61;
+
+/**
+ * MM4 / MM5 / MM8 / MM12: the job of one working order.
+ *
+ * - He reads where his man will be `getMarkReadAheadSeconds` from now (MM5:
+ *   a poor reader is a beat late when the man turns).
+ * - The first marker stands goal side of that point at `getManMarkDistance`
+ *   (MM4: 1.6 – 2.6 units by Qm, further off when tired). The second marker
+ *   (MM12) stands 2.2 units on the ball's side, on the pass to him.
+ * - MM8: a man standing beyond the rest of the line, who is neither the
+ *   carrier nor the receiver of a pass on its way: the marker reads the offside
+ *   line with a chance from his awareness. A good read holds him level with the
+ *   line; a bad one follows the man and plays him onside.
+ *
+ * TrackRunner while the man runs at goal, MarkOpponent otherwise. Whether he
+ * keeps up is his own pace and the utility scoring: nothing here sticks him to
+ * the man.
+ */
+export function getManMarkJob(
+  situation: DefensiveSituation,
+  marker: DefensiveAiPlayer,
+  target: DefensiveAttacker,
+  order: ManMarkOrder,
+  context: ManMarkContext,
+): DefensiveResponsibility {
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  const side = marker.side;
+  const awareness = clamp(Number(marker.stats.awareness ?? 50) / 100, 0, 1);
+  const seconds = getMarkReadAheadSeconds(awareness);
+  const read = {
+    x: target.position.x + target.velocity.x * seconds,
+    y: target.position.y + target.velocity.y * seconds,
+  };
+  const stepToward = (point: InstructionPoint, length: number): InstructionPoint | null => {
+    const gap = Math.hypot(point.x - read.x, point.y - read.y);
+    if (!(gap > 0)) return null;
+    return {
+      x: read.x + ((point.x - read.x) / gap) * length,
+      y: read.y + ((point.y - read.y) / gap) * length,
+    };
+  };
+  const ball = situation.predictedBall;
+  const ballSide =
+    order.second && Math.hypot(ball.x - read.x, ball.y - read.y) > balance.doubleMarkBallSide
+      ? stepToward(ball, balance.doubleMarkBallSide)
+      : null;
+  let spot =
+    ballSide ??
+    stepToward(
+      situation.ownGoal,
+      getManMarkDistance(getMarkingQuality(marker.stats.marking), marker.stamina),
+    ) ??
+    read;
+  let reason = ballSide
+    ? "coach's order: second marker, on the ball's side of his man"
+    : "coach's order: man-marks his target, goal side";
+
+  const onTheBall =
+    situation.carrier?.id === target.id || situation.ball.intendedReceiverId === target.id;
+  if (!onTheBall) {
+    const lineDepth = Math.min(
+      ...situation.defenders
+        .filter((player) => player.id !== marker.id && toMatchRole(player.role) !== "GK")
+        .map((player) => getDepthFromOwnGoal(player.position, side)),
+    );
+    const beyondLine =
+      Number.isFinite(lineDepth) &&
+      getDepthFromOwnGoal(target.position, side) < lineDepth - context.offsideMargin;
+    if (
+      beyondLine &&
+      context.roll(situation.tick, marker.id * 31 + target.id, MARK_OFFSIDE_SALT) <
+        getMarkOffsideReadChance(awareness)
+    ) {
+      const depth = Math.max(getDepthFromOwnGoal(spot, side), lineDepth);
+      spot = { x: spot.x, y: PITCH.ownGoalLineY[side] + (side === "home" ? -1 : 1) * depth };
+      reason = "coach's order: holds the offside line instead of following his man beyond it";
+    }
+  }
+
+  const goalwardSpeed = target.velocity.y * (side === "home" ? 1 : -1);
+  return {
+    defenderId: marker.id,
+    preferredState: goalwardSpeed >= balance.markRunSpeed ? "TrackRunner" : "MarkOpponent",
+    target: { x: clamp(spot.x, 3, 97), y: clamp(spot.y, 3, 97) },
+    opponentId: target.id,
+    priority: balance.markJobPriority,
+    reason,
+  };
+}
+
+/**
+ * MM3 / MM9 / MM10, the engine's call (assignDefensiveResponsibilities, after
+ * the pressers, the ball over the top and the loose ball, before the cover and
+ * the zones): every working order whose marker has no job yet becomes his job.
+ * A marker the ball has already taken (MM9) keeps that job and his man is
+ * left to the zones. Returns the opponents marked by order: zonal marking
+ * skips them (MM10). Without a working order: nothing is written, an empty set.
+ */
+export function assignManMarkJobs(
+  situation: DefensiveSituation,
+  responsibilities: Map<number, DefensiveResponsibility>,
+  context: ManMarkContext,
+): ReadonlySet<number> {
+  const orders = getActiveManMarks(situation);
+  if (!orders.size) return NO_ORDER_MARKED;
+  const marked = new Set<number>();
+  for (const order of orders.values()) {
+    if (responsibilities.has(order.markerId)) continue;
+    const marker = situation.defenders.find((player) => player.id === order.markerId);
+    const target = situation.attackers.find((player) => player.id === order.targetId);
+    if (!marker || !target) continue;
+    responsibilities.set(marker.id, getManMarkJob(situation, marker, target, order, context));
+    marked.add(target.id);
+  }
+  return marked;
+}
+
+/**
+ * `tight`, the engine's call (chooseMarker): his cost of being picked as the
+ * zonal marker: − 1.5 units × effort (PI6). 0 for everybody else.
+ */
+export function getInstructionMarkerCost(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina">,
+): number {
+  if (defender.instructions?.marking !== "tight") return 0;
+  return 0 - PLAYER_INSTRUCTION_BALANCE.tightMarkerUnits * getInstructionEffort(defender.stamina);
+}
+
+/**
+ * `tight`, the engine's call (getZonalMarkTarget): how far goal side of the
+ * opponent he stands. `distance` is the engine's own and comes back unchanged
+ * without the instruction; with it: − 0.8 × Qm × effort.
+ */
+export function getInstructionMarkDistance(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina" | "stats">,
+  distance: number,
+): number {
+  if (defender.instructions?.marking !== "tight") return distance;
+  return getTightMarkDistance(distance, getMarkingQuality(defender.stats.marking), defender.stamina);
+}
+
+/**
+ * `tight`, the engine's call (getZonalMarkTarget): how far he leaves his zone
+ * for the opponent (0–1). Unchanged without the instruction; with it + 0.25 × effort.
+ */
+export function getInstructionMarkTightness(
+  defender: Pick<DefensiveAiPlayer, "instructions" | "stamina">,
+  tightness: number,
+): number {
+  if (defender.instructions?.marking !== "tight") return tightness;
+  return getTightMarkTightness(tightness, defender.stamina);
+}
+
+// The projection's calls for MM (match-projection, 18 and 25.36).
+
+/**
+ * MM3 for a lineup player: his man order is the job he has in the defensive
+ * plan of a frame (`assignment`: this frame's for the projection, the last
+ * frame's on the lineup player for the leash's hysteresis, MM7).
+ */
+export function isManMarkWorking(
+  player: Pick<MatchRenderPlayer, "instructions" | "markTargetId">,
+  assignment: Pick<DefensiveAssignment, "opponentId"> | null | undefined,
+): boolean {
+  return (
+    player.instructions?.marking === "man" &&
+    player.markTargetId != null &&
+    assignment?.opponentId === player.markTargetId
+  );
+}
+
+/**
+ * MM5, the engine's call (projection, getInvolvedPace): keeping up with the
+ * man he marks by order is a reason to run fast (25.36): "primary" (on the
+ * ball) while the man is within 25 m of the ball or runs at the marker's goal,
+ * "secondary" otherwise. null without a working order, when the frame's job
+ * is not the marking itself, and when something else moves him this frame
+ * (MM14 / PI11: a set-piece spot, a chase, the wall: `moveTarget` is then not
+ * the job's spot).
+ */
+export function getManMarkChase(
+  player: Pick<MatchRenderPlayer, "instructions" | "markTargetId" | "side">,
+  context: {
+    assignment: Pick<DefensiveAssignment, "opponentId" | "state" | "target"> | null | undefined;
+    /** Where the frame really sends him. */
+    moveTarget: InstructionPoint;
+    opponents: readonly Pick<MatchRenderPlayer, "userPlayerId" | "x" | "y" | "vy">[];
+    ball: InstructionPoint;
+  },
+): "primary" | "secondary" | null {
+  if (!isManMarkWorking(player, context.assignment)) return null;
+  const state = context.assignment?.state;
+  if (state !== "MarkOpponent" && state !== "TrackRunner") return null;
+  const spot = context.assignment?.target;
+  if (!spot || spot.x !== context.moveTarget.x || spot.y !== context.moveTarget.y) return null;
+  const target = context.opponents.find((opponent) => opponent.userPlayerId === player.markTargetId);
+  if (!target) return null;
+  const balance = PLAYER_INSTRUCTION_BALANCE;
+  const goalwardSpeed = Number(target.vy ?? 0) * (player.side === "home" ? 1 : -1);
+  const inPlay =
+    metersBetween({ x: target.x, y: target.y }, context.ball) <= balance.markInPlayMeters;
+  return inPlay || goalwardSpeed >= balance.markRunSpeed ? "primary" : "secondary";
 }
 
 // ─── The match lineup: instructions, mark targets, in-match orders (IA, PI9) ─

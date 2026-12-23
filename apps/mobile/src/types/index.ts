@@ -628,8 +628,9 @@ export type MatchPitchPlayer = {
   /** logic.md 25.37 LB6: presentation only: when his save dive starts (ms into the frame). */
   diveDelayMs?: number;
   /**
-   * logic.md 25.40 GK7: presentation only: the sideways part of a keeper's own
-   * drawn movement in this frame, -1 (left) to 1 (right). His dive leans this way.
+   * logic.md 25.40 GK7: presentation only: the side a keeper is drawn to move to
+   * in this frame, -1 (left) or 1 (right); his dive leans this way. Absent when
+   * he is not seen to move sideways.
    */
   diveLean?: number;
 };

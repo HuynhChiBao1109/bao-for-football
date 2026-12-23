@@ -238,6 +238,13 @@ export const match = defineLocale({
   skill: { vi: 'Kỹ năng', en: 'Skill' },
   skillActivated: { vi: 'Kích hoạt kỹ năng', en: 'Skill activated' },
   goalBanner: { vi: 'Bàn thắng!', en: 'Goal!' },
+  // How a goal beat the keeper (logic.md 25.40 GK6, GK7), by the engine's `goalReason`.
+  // Each line says what the pitch has just drawn; it stands under the scorer's name.
+  'goalReason.high': { vi: 'Vào góc cao, vượt tầm tay thủ môn', en: "Into the top corner, beyond the keeper's reach" },
+  'goalReason.chip': { vi: 'Lốp qua đầu thủ môn', en: 'Lobbed over the keeper' },
+  'goalReason.wide': { vi: 'Sát cột, ngoài tầm với thủ môn', en: "Inside the post, out of the keeper's reach" },
+  'goalReason.power': { vi: 'Sút căng, vượt tầm tay thủ môn', en: "A firm shot that rises past the keeper's hands" },
+  'goalReason.wrong_way': { vi: 'Thủ môn đổ sai hướng', en: 'The keeper went the wrong way' },
   kickoff: { vi: 'Giao bóng', en: 'Kick-off' },
   kickoffWhistle: { vi: 'Trọng tài thổi còi', en: 'The referee blows the whistle' },
 

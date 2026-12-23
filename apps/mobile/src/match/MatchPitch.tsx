@@ -11,6 +11,7 @@ import {
   activeSkillOf,
   ballSkillOf,
   cleanEventLabel,
+  getGoalCall,
   getStoppageInfo,
   hasBallReachedGoal,
   isGoalCelebration,
@@ -68,8 +69,17 @@ export function MatchPitch({
   const ballSize = Math.max(9, Math.round(tokenSize * 0.46));
 
   const highlight = snapshot.highlight;
-  const actorId = highlight?.actorPlayerId;
+  // logic.md 25.39 OF3: until the offside whistle play looks live, so the man to
+  // watch is the one running onto the pass, not the one who will take the free kick.
+  const actorId = snapshot.whistlePending
+    ? (highlight?.secondaryPlayerId ?? highlight?.actorPlayerId)
+    : highlight?.actorPlayerId;
   const highlightedPlayerId = actorId === undefined || actorId === null ? null : String(actorId);
+  // OF3: once the whistle has gone the ball lies where he touched it.
+  const ballStopped =
+    highlight?.event === MATCH_EVENT.OFFSIDE && Boolean(highlight.whistleAtMs) && !snapshot.whistlePending;
+  // logic.md 25.40: how this frame's goal beat the keeper, when the engine says.
+  const goalCall = getGoalCall(snapshot);
   // Teams change ends at half-time; the engine keeps its own coordinates.
   const mirrorY = snapshot.phase === 'second_half';
   const frameKey = snapshot.frameId ?? snapshot.tick ?? 0;
@@ -148,7 +158,7 @@ export function MatchPitch({
               shot={isShotEvent(snapshot)}
               pass={isPassEvent(snapshot)}
               tackle={isTackleEvent(snapshot)}
-              owned={Boolean(snapshot.ball.ownerPlayerId)}
+              owned={Boolean(snapshot.ball.ownerPlayerId) || ballStopped}
               charging={charging}
               castTone={castTone}
               frameKey={frameKey}
@@ -160,6 +170,8 @@ export function MatchPitch({
               show={hasBallReachedGoal(snapshot)}
               celebrating={goalCelebration}
               label={cleanEventLabel(highlight?.label)}
+              reason={goalCall?.reason ?? null}
+              scorer={goalCall?.scorer ?? ''}
               frameKey={frameKey}
               goalKey={`${snapshot.homeScore}-${snapshot.awayScore}`}
               width={width}

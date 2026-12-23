@@ -159,15 +159,21 @@ export function createBatchMatchup(config: SimBatchConfig, index: number) {
   };
   // logic.md 7.8 IM2: the plan's instructions for the home XI, by lineup role.
   let trackedIds: number[] | null = null;
+  // MM1: the men the plan's man-marking orders point at, resolved as at kick-off in both arms.
+  const markTargets: Record<number, number> = {};
   if (config.instructions) {
     const planned = buildPlanInstructions(
       config.instructions,
       prepareMatchKickoffLineups(home, away).homeLineup,
     );
     trackedIds = Object.keys(planned).map(Number);
+    for (const player of prepareMatchKickoffLineups({ ...home, playerInstructions: planned }, away)
+      .homeLineup) {
+      if (player.markTargetId != null) markTargets[player.userPlayerId] = player.markTargetId;
+    }
     if (!config.instructionsControl) home.playerInstructions = planned;
   }
-  return { home, away, simulationSeed, summary, trackedIds };
+  return { home, away, simulationSeed, summary, trackedIds, markTargets };
 }
 
 export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRecord {
@@ -187,7 +193,12 @@ export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRe
     ...(getBatchStyles(config, index) ? { styleMetrics: computeStyleSideMetrics(result.timeline) } : {}),
     ...(matchup.trackedIds
       ? {
-          instructionMetrics: computeInstructionMetrics(result.timeline, "home", matchup.trackedIds),
+          instructionMetrics: computeInstructionMetrics(
+            result.timeline,
+            "home",
+            matchup.trackedIds,
+            matchup.markTargets,
+          ),
         }
       : {}),
   };

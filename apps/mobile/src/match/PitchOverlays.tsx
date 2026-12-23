@@ -4,6 +4,7 @@ import { EPlayerSkill, skillName } from '@/enums/skill';
 import { useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { color, radius, space, type ColorName } from '@/theme';
+import type { MatchGoalReason } from '@/types';
 import { GameImage, hapticImpact, Icon, Slab, Txt } from '@/ui';
 import { EASE_IN_OUT, EASE_OUT, NATIVE, turn, useLoop, useOnce, usePresence } from './motion';
 import { skillAnnounceTone, skillIcon } from './skills';
@@ -272,8 +273,22 @@ const Confetti = memo(function Confetti({ width, height }: Box) {
 
 const SLAM = Easing.out(Easing.back(1.8));
 
-/** The goal card slams down: the one big cyan moment of the match. */
-function GoalCard({ label, width }: { label: string; width: number }) {
+/** What the goal card says under its slab. */
+type GoalWords = {
+  /** The server's line of the frame. */
+  label: string;
+  /** logic.md 25.40: how the goal beat the keeper, or null when the engine did not say. */
+  reason: MatchGoalReason | null;
+  /** The scorer's name, shown with the reason. */
+  scorer: string;
+};
+
+/**
+ * The goal card slams down: the one big cyan moment of the match.
+ * A goal with a reason says who scored and how it beat the keeper, in the
+ * app's own words; any other goal shows the server's line as it arrives.
+ */
+function GoalCard({ label, reason, scorer, width }: GoalWords & { width: number }) {
   const t = useT();
   const slam = useOnce(460, { easing: SLAM });
   const note = useOnce(260, { delay: 240 });
@@ -296,16 +311,29 @@ function GoalCard({ label, width }: { label: string; width: number }) {
           </Txt>
         </Slab>
       </Animated.View>
-      {label ? (
+      {reason || label ? (
         <Animated.View
           style={[
             styles.goalNote,
             { opacity: note, transform: [{ translateY: note.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
           ]}
         >
-          <Txt variant="bodyStrong" tone="white" center numberOfLines={2}>
-            {label}
-          </Txt>
+          {reason ? (
+            <>
+              {scorer ? (
+                <Txt variant="bodyStrong" tone="white" center numberOfLines={1}>
+                  {scorer}
+                </Txt>
+              ) : null}
+              <Txt variant="body" tone="white" center numberOfLines={2}>
+                {t(`match.goalReason.${reason}`)}
+              </Txt>
+            </>
+          ) : (
+            <Txt variant="bodyStrong" tone="white" center numberOfLines={2}>
+              {label}
+            </Txt>
+          )}
         </Animated.View>
       ) : null}
     </View>
@@ -320,6 +348,8 @@ export const GoalOverlay = memo(function GoalOverlay({
   show,
   celebrating,
   label,
+  reason = null,
+  scorer = '',
   frameKey,
   goalKey,
   width,
@@ -329,6 +359,10 @@ export const GoalOverlay = memo(function GoalOverlay({
   show: boolean;
   celebrating: boolean;
   label: string;
+  /** logic.md 25.40: how this frame's goal beat the keeper; only the goal's own frame says. */
+  reason?: MatchGoalReason | null;
+  /** The scorer's name, on the same frame. */
+  scorer?: string;
   /** Changes with every engine frame. */
   frameKey: string | number;
   /** Changes with every goal (the score), so the phone knocks once a goal. */
@@ -345,9 +379,22 @@ export const GoalOverlay = memo(function GoalOverlay({
   const visible = show && expiredFor !== frameKey;
   const { mounted, value } = usePresence(visible, 160, 360);
 
+  // The reason is said on the goal's frame and kept through that goal's
+  // celebration, whose own frame carries none; any other frame forgets it.
+  const call = useRef<{ goalKey: string; reason: MatchGoalReason; scorer: string } | null>(null);
+  if (reason) call.current = { goalKey, reason, scorer };
+  else if (!celebrating || call.current?.goalKey !== goalKey) call.current = null;
+
   // What it said last, so the words do not change while it leaves.
-  const shown = useRef({ label, celebrating });
-  if (visible) shown.current = { label, celebrating };
+  const shown = useRef<GoalWords & { celebrating: boolean }>({ label, celebrating, reason: null, scorer: '' });
+  if (visible) {
+    shown.current = {
+      label,
+      celebrating,
+      reason: call.current?.reason ?? null,
+      scorer: call.current?.scorer ?? '',
+    };
+  }
 
   const knockedFor = useRef<string | null>(null);
   useEffect(() => {
@@ -366,7 +413,12 @@ export const GoalOverlay = memo(function GoalOverlay({
     >
       <View style={[styles.cover, styles.goalShade]} />
       {shown.current.celebrating ? <Confetti width={width} height={height} /> : null}
-      <GoalCard label={shown.current.label} width={width} />
+      <GoalCard
+        label={shown.current.label}
+        reason={shown.current.reason}
+        scorer={shown.current.scorer}
+        width={width}
+      />
     </Animated.View>
   );
 });

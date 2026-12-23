@@ -188,6 +188,9 @@ const SHOT_HEIGHT_AT_GOAL_M = { low: 0, mid: 1, high: 2.2, over: 3.2, chip: 1.8 
 const GOAL_LINE_NEAR_Y = 4.2;
 const GOAL_LINE_FAR_Y = 95.8;
 
+/** A shot the keeper catches comes down into his arms from this share of its flight on. */
+const CATCH_GATHER_FROM_SHARE = 0.8;
+
 /**
  * logic.md 25.40 GK6: how high a shot of this kind is `share` of its way to
  * the goal (0 at the kick, 1 at the goal); `flightMetres` is that whole way.
@@ -205,7 +208,8 @@ function getShotHeightAt(height: MatchShotHeight, share: number, flightMetres: n
 /**
  * logic.md 25.40 GK2 / GK6: a shot the keeper saves or a defender blocks keeps
  * its height too. It climbs as far as it would have by the place where it is
- * stopped, then comes down off him; a catch stays in the keeper's hands.
+ * stopped, then comes down off him; a catch is pulled down into the keeper's
+ * arms over the last part of its flight.
  */
 function getStoppedShotHeight(
   snapshot: MatchSnapshot,
@@ -225,8 +229,14 @@ function getStoppedShotHeight(
     const climbing = getShotHeightAt(height, (share / contactShare) * reach, flightMetres);
     const inHands =
       Boolean(snapshot.ball.ownerPlayerId) && snapshot.highlight?.event === GOALKEEPER_SAVE_EVENT;
+    if (inHands) {
+      // Held: the next frame draws the ball at his feet, so it is down there
+      // when it reaches him; until the last stretch it flies at its own height.
+      const gather = Math.max(0, (share - CATCH_GATHER_FROM_SHARE) / (1 - CATCH_GATHER_FROM_SHARE));
+      return climbing * (1 - gather * gather);
+    }
     // Kept at a defender's feet, or a path with no turn in it: down on the grass at its end.
-    return contact.point || inHands ? climbing : climbing * (1 - share * share * share);
+    return contact.point ? climbing : climbing * (1 - share * share * share);
   }
   const after = (share - contactShare) / Math.max(0.01, 1 - contactShare);
   const reboundPeak = clamp(metresBetween(point, end) * 0.1, 0.2, 1.2);
@@ -772,7 +782,7 @@ function withContactTiming(
           }
         : { x: from.x, y: from.y }
       : { x: to.x, y: to.y };
-    const moved = metresBetween(from, place);
+    const sideMetres = ((place.x - from.x) * PITCH_WIDTH_M) / 100;
     return {
       ...player,
       // He stays there until the frame ends; the next frame starts from here.
@@ -781,19 +791,21 @@ function withContactTiming(
       diveDelayMs: Math.max(0, contactTimeMs - KEEPER_DIVE_LEAD_MS),
       // logic.md 25.40 GK7: a dive leans the way he is drawn to move, so a
       // keeper sent the wrong way dives away from the ball.
-      diveLean:
-        moved > DIVE_LEAN_MIN_MOVE_M ? ((place.x - from.x) * PITCH_WIDTH_M) / 100 / moved : 0,
+      diveLean: Math.abs(sideMetres) >= DIVE_LEAN_MIN_SIDE_M ? Math.sign(sideMetres) : undefined,
     };
   });
 }
 
-/** A keeper who moves less than this in a frame (m) goes straight up, not to a side. */
-const DIVE_LEAN_MIN_MOVE_M = 0.3;
+/**
+ * A keeper drawn to move less than this to a side in a frame (m) is not seen
+ * to move: which way he leans is then left to the engine's own direction.
+ */
+const DIVE_LEAN_MIN_SIDE_M = 0.5;
 
 /**
  * Which way a keeper's dive leans on screen. logic.md 25.40 GK7: the way he is
- * drawn to move in the frame (`diveLean`); in a frame that does not time his
- * dive, the way the engine has him moving.
+ * drawn to move in the frame (`diveLean`); when that is too little to see, or
+ * in a frame that does not time his dive, the way the engine has him moving.
  */
 export function getDiveDirection(player: MatchPitchPlayer): 'left' | 'right' | 'center' {
   const lean = Number(player.diveLean ?? player.move?.directionX ?? player.vx ?? 0);

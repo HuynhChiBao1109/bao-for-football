@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { EPlayerSkill, skillName } from '@/enums/skill';
+import { getDiveDirection } from '@/hooks/useMatchMotion';
 import { useT } from '@/i18n';
 import { pickNumberColour } from '@/lib/kit';
 import { color } from '@/theme';
@@ -638,7 +639,6 @@ export function PlayerTokens({
               : player.aiState === 'KEEPER_HOLD'
                 ? 'hold'
                 : null;
-        const lean = Number(player.move?.directionX ?? player.vx ?? 0);
         // The number of his shirt (asked once per match); the engine's own number until it arrives.
         const number = numbers?.[id] ?? player.jerseyNumber;
         const keeper = player.position === 'GK';
@@ -684,7 +684,7 @@ export function PlayerTokens({
               stamina={stamina}
               charges={charges}
               keeperAction={keeperAction}
-              dive={lean < -0.08 ? 'left' : lean > 0.08 ? 'right' : 'center'}
+              dive={getDiveDirection(player)}
               diveDelayMs={Math.round(player.diveDelayMs ?? 0)}
             />
           </View>

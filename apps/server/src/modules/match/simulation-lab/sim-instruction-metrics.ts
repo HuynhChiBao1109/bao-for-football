@@ -1,5 +1,6 @@
 import { EMatchEvent } from "../enums";
 import { MatchRenderPlayer, MatchSnapshot } from "../match-simulation.util";
+import { getDepthFromOwnGoal, getMarkLeashDepth } from "../match-player-instruction.util";
 import { getActiveInstructions } from "../../team/player-instructions";
 import type { PlayerInstructions, TeamPlayerInstructions } from "../../team/player-instructions";
 
@@ -26,6 +27,9 @@ const FORWARD_PASS_METERS = 8;
 /** Depth of the ball (units from the own goal line) past which it is in the other half / the final third. */
 const HALF_DEPTH = 46;
 const FINAL_THIRD_DEPTH = 62;
+/** Standing still (less than this step, units) with the target further away than this: stuck. */
+const STUCK_STEP_UNITS = 0.02;
+const STUCK_TARGET_UNITS = 4;
 
 const POSITION_GROUPS: Record<string, string> = {
   GK: "GK",
@@ -123,6 +127,26 @@ export type SimInstructionMetrics = {
   teamTackles: number;
   teamFouls: number;
   teamShots: number;
+  /** `man` (IM): tracked players with a man to mark (the plan's orders resolved as at kick-off, MM1). */
+  markPairs: number;
+  /** Frames × markers while the opponents have the ball and the man is inside the marker's leash (MM7). */
+  markFrames: number;
+  /** The gap marker – man in those frames (units): the sum and the median of the match. */
+  markGapSum: number;
+  markGapMedian: number;
+  /** How often a marked man got the ball (he owns it after a frame in which he did not). */
+  targetReceptions: number;
+  /** `tight`: frames × tracked players marking an opponent (any marking job), and the gap to him (units). */
+  zoneMarkFrames: number;
+  zoneMarkGapSum: number;
+  /**
+   * Sanity of the movement: live-ball frames × tracked players, the longest
+   * step one of them took in a frame (units; a jump shows up here) and the
+   * frames in which he stood still although his target was far away.
+   */
+  liveFrames: number;
+  maxStepUnits: number;
+  stuckFrames: number;
 };
 
 function emptyMetrics(): SimInstructionMetrics {
@@ -159,16 +183,31 @@ function emptyMetrics(): SimInstructionMetrics {
     teamTackles: 0,
     teamFouls: 0,
     teamShots: 0,
+    markPairs: 0,
+    markFrames: 0,
+    markGapSum: 0,
+    markGapMedian: 0,
+    targetReceptions: 0,
+    zoneMarkFrames: 0,
+    zoneMarkGapSum: 0,
+    liveFrames: 0,
+    maxStepUnits: 0,
+    stuckFrames: 0,
   };
 }
 
 const ownGoalY = (side: Side) => (side === "home" ? 96 : 4);
 
-/** The metrics of the tracked players of `side` over one match. */
+/**
+ * The metrics of the tracked players of `side` over one match. `markTargets`:
+ * marker id → the opponent his man-marking order points at, the same in both
+ * arms (the control arm applies no order, so its lineup carries no target).
+ */
 export function computeInstructionMetrics(
   timeline: MatchSnapshot[],
   side: Side,
   trackedIds: readonly number[],
+  markTargets: Readonly<Record<number, number>> = {},
 ): SimInstructionMetrics {
   const result = emptyMetrics();
   const tracked = new Set(trackedIds.map(Number));
@@ -177,7 +216,13 @@ export function computeInstructionMetrics(
   const forward = side === "home" ? -1 : 1;
   const playersOf = (snapshot: MatchSnapshot) =>
     side === "home" ? snapshot.homePlayers : snapshot.awayPlayers;
+  const opponentsOf = (snapshot: MatchSnapshot) =>
+    side === "home" ? snapshot.awayPlayers : snapshot.homePlayers;
   const riskyStyles = new Set(["through", "long", "lob"]);
+  const markedIds = new Set(Object.values(markTargets).map(Number));
+  result.markPairs = Object.keys(markTargets).length;
+  const markGaps: number[] = [];
+  let lastOwnerId: number | null = null;
 
   timeline.forEach((snapshot) => {
     if (snapshot.matchStep !== "play") return;
@@ -186,11 +231,27 @@ export function computeInstructionMetrics(
     const ballDepth = Math.abs(snapshot.ball.y - goalY);
     const ownBall = snapshot.possession === side;
     const mine = playersOf(snapshot).filter((player) => tracked.has(player.userPlayerId));
+    const opponents = opponentsOf(snapshot);
+    const ownerId = snapshot.ball.ownerPlayerId ?? null;
+    if (ownerId != null && ownerId !== lastOwnerId && markedIds.has(ownerId)) {
+      result.targetReceptions += 1;
+    }
+    lastOwnerId = ownerId;
 
     // Where he stands and what he does without the ball.
     const defensive = snapshot.tactical?.defensiveDecision;
     for (const player of mine) {
       const depth = Math.abs(player.y - goalY);
+      if (player.move) {
+        const step = Math.hypot(player.move.toX - player.move.fromX, player.move.toY - player.move.fromY);
+        result.liveFrames += 1;
+        result.maxStepUnits = Math.max(result.maxStepUnits, step);
+        const toTarget = Math.hypot(
+          Number(player.targetX ?? player.x) - player.x,
+          Number(player.targetY ?? player.y) - player.y,
+        );
+        if (step < STUCK_STEP_UNITS && toTarget > STUCK_TARGET_UNITS) result.stuckFrames += 1;
+      }
       if (!ownBall) {
         result.defFrames += 1;
         result.defDepthSum += depth;
@@ -210,6 +271,27 @@ export function computeInstructionMetrics(
             defensive.secondaryPresserIds.includes(player.userPlayerId))
         ) {
           result.pressFrames += 1;
+        }
+        // `man`: how near his man he is while the man is inside his leash.
+        const targetId = markTargets[player.userPlayerId];
+        const man = targetId == null ? null : opponents.find((item) => item.userPlayerId === targetId);
+        if (man && man.card !== "red" && getDepthFromOwnGoal(man, side) <= getMarkLeashDepth(player.role)) {
+          const markGap = Math.hypot(player.x - man.x, player.y - man.y);
+          result.markFrames += 1;
+          result.markGapSum += markGap;
+          markGaps.push(markGap);
+        }
+        // `tight`: how near the opponent he marks this frame he is.
+        const marking = player.defensiveAssignment;
+        if (
+          marking?.opponentId != null &&
+          (marking.state === "MarkOpponent" || marking.state === "TrackRunner")
+        ) {
+          const opponent = opponents.find((item) => item.userPlayerId === marking.opponentId);
+          if (opponent) {
+            result.zoneMarkFrames += 1;
+            result.zoneMarkGapSum += Math.hypot(player.x - opponent.x, player.y - opponent.y);
+          }
         }
       } else if (snapshot.ball.ownerPlayerId !== player.userPlayerId) {
         result.attFrames += 1;
@@ -263,6 +345,13 @@ export function computeInstructionMetrics(
     }
   });
 
+  if (markGaps.length) {
+    markGaps.sort((left, right) => left - right);
+    const middle = Math.floor(markGaps.length / 2);
+    result.markGapMedian =
+      markGaps.length % 2 ? markGaps[middle] : (markGaps[middle - 1] + markGaps[middle]) / 2;
+  }
+
   const last = timeline.at(-1);
   if (last) {
     for (const player of playersOf(last)) {
@@ -307,6 +396,12 @@ export const INSTRUCTION_RATES: readonly Rate[] = [
   { key: "tackles", label: "Pha tắc / cầu thủ / trận", value: (m) => ratio(m.tackles, m.players) },
   { key: "fouls", label: "Lỗi / cầu thủ / trận", value: (m) => ratio(m.fouls, m.players) },
   { key: "boxRunsPerCross", label: "Lần vào vòng cấm / cầu thủ / quả tạt của đội", value: (m) => ratio(m.boxRuns, m.teamCrosses * m.players) },
+  { key: "markGap", label: "Khoảng cách tới mục tiêu kèm 1 đối 1 (đv, trung vị của trận)", value: (m) => (m.markFrames ? m.markGapMedian : null) },
+  { key: "targetReceptions", label: "Số lần mục tiêu kèm 1 đối 1 có bóng / mục tiêu / trận", value: (m) => ratio(m.targetReceptions, m.markPairs) },
+  { key: "zoneMarkShare", label: "Khung đang kèm một đối thủ / khung mất bóng", value: (m) => ratio(m.zoneMarkFrames, m.defFrames) },
+  { key: "zoneMarkGap", label: "Khoảng cách tới đối thủ đang kèm (đv)", value: (m) => ratio(m.zoneMarkGapSum, m.zoneMarkFrames) },
+  { key: "maxStep", label: "Bước dài nhất trong một khung (đv, lớn nhất của trận)", value: (m) => (m.liveFrames ? m.maxStepUnits : null) },
+  { key: "stuckShare", label: "Khung đứng yên khi đích còn xa hơn 4 đv / khung bóng sống", value: (m) => ratio(m.stuckFrames, m.liveFrames) },
   { key: "staminaEnd", label: "Thể lực cuối trận", value: (m) => ratio(m.staminaEndSum, m.players) },
   { key: "teamTackles", label: "Pha tắc của đội / trận", value: (m) => m.teamTackles },
   { key: "teamFouls", label: "Lỗi của đội / trận", value: (m) => m.teamFouls },

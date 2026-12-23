@@ -1297,6 +1297,122 @@ Batch thường (200 trận, seed 20261216, sức mạnh lệch nhau, nửa số
 
 Trong batch thường Overload thấp nhất (0,425 điểm, 67 trận; ma trận cùng sức mạnh 0,504). Chưa tìm nguyên nhân, cần theo dõi khi có nhiều trận hơn.
 
+**Kết quả đo (2026-12-22): ma trận 7 × 7 trên đội hình của batch thường.** Chỉ đo, không sửa gì; các trận chạy trong hai ngày 2026-12-22 và 2026-12-23. Engine được đo là bản chụp commit `338860e`: 48/48 trận "không lối chơi gặp không lối chơi" có hash khung cuối giống hệt baseline (`sim-baseline.json`, ghi 2026-12-22 ở `932aa08`), và 112/112 trận thử trên `91aa0b9` có hash khung cuối giống hệt bản chụp. Đây là số liệu **trước** đợt cân bằng của mục 30.
+
+Cách đo: 7 mục (none = đội không chọn lối chơi, và 6 lối chơi), 28 ô kể cả 7 ô tự gặp mình. Hai đội hình là của batch thường (`createBatchMatchup`, seed 20261216, chỉ số trận 0–23): sơ đồ xoay vòng, sức mạnh hai đội lệch nhau, chỉ số chẵn dùng chiến thuật mặc định, chỉ số lẻ dùng thanh trượt ngẫu nhiên. Mỗi ô trên mỗi chỉ số trận là một **khối 4 trận**: lối chơi của hàng đặt lên đội X (đá sân nhà, rồi sân khách), sau đó đặt lên đội Y (sân nhà, rồi sân khách); bốn seed dùng chung cho mọi ô, nên giữa hai ô chỉ có `playStyle` khác nhau. Mẫu chính: 24 khối = 96 trận mỗi ô, 2 688 trận, trận 4 phút. Điểm: thắng 1, hoà 0,5. Sai số chuẩn tính trên 24 trung bình khối (bốn trận của một khối dùng chung hai đội hình nên không tính là bốn mẫu độc lập). Đo thêm trên 24 cặp đội hình mới (chỉ số 24–47): 6 ô của Out Wide (576 trận) và 7 ô tự gặp mình (672 trận). Tổng 3 936 trận, không trận nào dở dang.
+
+Đối chứng (lối chơi tự gặp mình phải ra 0,5, vì "hàng" là đội X ở hai trận và đội Y ở hai trận của mỗi khối): cả 7 ô, 1 344 trận: 0,503 ±0,010 (mẫu chính 0,495 ±0,014; chỉ số mới 0,511 ±0,014). Từng ô, gộp 192 trận: none 0,456 ±0,029, possession 0,523 ±0,026, quick counter 0,536 ±0,028, lb counter 0,487 ±0,031, out wide 0,516 ±0,025, long ball 0,505 ±0,029, overload 0,497 ±0,027; không ô nào lệch quá 2 sai số chuẩn. Riêng trên mẫu chính, quick counter tự gặp mình ra 0,589 ±0,036; trên chỉ số mới là 0,484 ±0,040. Cách đo không nghiêng về phía nào.
+
+Mẫu này thấy được gì: một ô 96 trận có sai số chuẩn khoảng 0,04, nên chỉ thấy được chênh lệch từ khoảng 0,08 trở lên; thành tích chung của một lối chơi (576 trận) thấy được khoảng 0,035–0,04. Với 21 cặp, khoảng 1 ô lệch quá 2 sai số chuẩn là do ngẫu nhiên.
+
+Ma trận (điểm mỗi trận của hàng gặp cột; ± sai số chuẩn; 96 trận mỗi ô; trong ngoặc = tự gặp mình; **đậm** = lệch 0,5 quá 2 sai số chuẩn):
+
+| | none | possession | quick counter | lb counter | out wide | long ball | overload |
+|---|---|---|---|---|---|---|---|
+| none | (0,443 ±0,045) | 0,505 ±0,043 | 0,484 ±0,035 | 0,500 ±0,051 | 0,573 ±0,038 | 0,484 ±0,033 | 0,516 ±0,037 |
+| possession | 0,495 ±0,043 | (0,536 ±0,042) | 0,490 ±0,037 | 0,500 ±0,041 | 0,500 ±0,039 | 0,469 ±0,030 | 0,516 ±0,046 |
+| quick counter | 0,516 ±0,035 | 0,510 ±0,037 | (0,589 ±0,036) | 0,526 ±0,046 | 0,526 ±0,051 | 0,536 ±0,039 | 0,500 ±0,039 |
+| lb counter | 0,500 ±0,051 | 0,500 ±0,041 | 0,474 ±0,046 | (0,474 ±0,050) | 0,516 ±0,032 | 0,500 ±0,044 | 0,547 ±0,044 |
+| out wide | 0,427 ±0,038 | 0,500 ±0,039 | 0,474 ±0,051 | 0,484 ±0,032 | (0,495 ±0,031) | **0,422** ±0,038 | 0,474 ±0,043 |
+| long ball | 0,516 ±0,033 | 0,531 ±0,030 | 0,464 ±0,039 | 0,500 ±0,044 | **0,578** ±0,038 | (0,469 ±0,036) | 0,542 ±0,037 |
+| overload | 0,484 ±0,037 | 0,484 ±0,046 | 0,500 ±0,039 | 0,453 ±0,044 | 0,526 ±0,043 | 0,458 ±0,037 | (0,458 ±0,039) |
+
+Thành tích chung (gặp sáu mục còn lại, mẫu chính):
+
+| Lối chơi | Trận | Thắng | Hoà | Thua | Điểm / trận ± sai số | Chỉ gặp 5 lối chơi khác | Bàn thắng | Bàn thua |
+|---|---|---|---|---|---|---|---|---|
+| long ball | 576 | 221 | 159 | 196 | 0,522 ±0,017 | 0,523 ±0,019 | 1,38 | 1,29 |
+| quick counter | 576 | 203 | 192 | 181 | 0,519 ±0,018 | 0,520 ±0,021 | 1,39 | 1,23 |
+| none | 576 | 217 | 154 | 205 | 0,510 ±0,020 | – | 1,28 | 1,23 |
+| lb counter | 576 | 207 | 169 | 200 | 0,506 ±0,016 | 0,507 ±0,018 | 1,33 | 1,27 |
+| possession | 576 | 201 | 168 | 207 | 0,495 ±0,017 | 0,495 ±0,017 | 1,15 | 1,23 |
+| overload | 576 | 199 | 160 | 217 | 0,484 ±0,013 | 0,484 ±0,015 | 1,19 | 1,30 |
+| out wide | 576 | 190 | 154 | 232 | 0,464 ±0,019 | 0,471 ±0,021 | 1,17 | 1,32 |
+
+Ma trận nói gì:
+
+- **Không lối chơi nào áp đảo, không lối chơi nào bị áp đảo.** 21 cặp nằm trong 0,422–0,573, không cặp nào ra ngoài 0,35–0,65 (mục tiêu PS11). Ma trận phẳng về mặt thống kê: độ lệch khỏi 0,5 (trung bình bình phương) là 0,032 trong khi sai số chuẩn trung bình của một ô là 0,040; tổng (độ lệch / sai số)² = 14,3, so với khoảng 21 nếu mọi cặp thật sự ngang nhau (15 cặp lối chơi gặp lối chơi: 9,9 so với 15).
+- **Ô duy nhất lệch quá 2 sai số chuẩn không lặp lại trên đội hình mới:** out wide gặp long ball 0,422 ±0,038 (mẫu chính), 0,557 ±0,028 (chỉ số 24–47), gộp 192 trận 0,490 ±0,025.
+- **Out Wide là lối chơi duy nhất có dấu hiệu thấp hơn mức ngang bằng, chưa đủ để kết luận:** 0,464 ±0,019 (mẫu chính), 0,489 ±0,011 (chỉ số mới), gộp 1 152 trận 0,476 ±0,011 (thấp hơn 0,5 là 2,2 sai số chuẩn). Gộp 192 trận mỗi ô: none gặp out wide 0,552 ±0,025, quick counter gặp out wide 0,565 ±0,030, possession gặp out wide 0,503 ±0,023, lb counter gặp out wide 0,513 ±0,027, out wide gặp long ball 0,490 ±0,025, out wide gặp overload 0,500 ±0,031.
+- **Không lối chơi nào khác đội không chọn lối chơi về kết quả:** none 0,510 ±0,020; trên mẫu chính mọi ô none gặp một lối chơi nằm trong 2 sai số chuẩn quanh 0,5, ô sát ngưỡng nhất là none gặp out wide (0,573 ±0,038; gộp 192 trận 0,552 ±0,025, tức 2,1 sai số chuẩn). Khoảng cách giữa lối chơi cao nhất và thấp nhất là 0,058.
+- **Các "điểm yếu" của ma trận 20 trận ở trên không lặp lại:** quick counter gặp long ball 0,536 ±0,039 (trước 0,45), gặp possession 0,510 ±0,037 (trước 0,40); lb counter gặp long ball 0,500 ±0,044 (trước 0,35); overload gặp out wide 0,526 ±0,043, gộp 0,500 ±0,031 (trước 0,40), gặp possession 0,484 ±0,046 (trước 0,425), gặp long ball 0,458 ±0,037 (trước 0,65); out wide gặp possession 0,500 ±0,039 (trước 0,375). Hai lần đo khác điều kiện: ma trận trước dùng hai đội cùng sức mạnh, chiến thuật mặc định, engine của 2026-12-21, sai số ±0,11 mỗi ô.
+- Overload "thấp nhất trong batch thường (0,425, 67 trận)" không lặp lại ở mức đó: 0,484 ±0,013. Possession (mặc định của đội mới, PS12) ở đây là 0,495 ±0,017.
+- Chiến thuật mặc định so với thanh trượt ngẫu nhiên (12 khối mỗi loại): thứ tự các lối chơi như nhau trong dao động (out wide 0,458 / 0,469, long ball 0,519 / 0,524, possession 0,514 / 0,476, quick counter 0,533 / 0,505).
+- Chỉ số batch của mẫu chính, none gặp none (96 trận) → lối chơi gặp lối chơi (2 016 trận): bàn / trận 2,65 → 2,56, cú sút / đội 5,84 → 5,80, chuyền thành công 0,831 → 0,831, lỗi / trận 3,99 → 4,09, tắc bóng / trận 7,66 → 7,52, hoà 0,219 → 0,282, thẻ đỏ / trận 0,063 → 0,060.
+
+Profile khi gặp đội không lối chơi (mỗi đội, mỗi trận; cột none = hai đội của các trận none gặp none; **đậm** = lệch cột none quá 3 sai số chuẩn, hiệu tính theo từng khối: cùng hai đội hình, cùng sân, cùng seed; đo 61 chỉ số × 6 lối chơi, 97 ô lệch quá 3 sai số chuẩn, trong đó khoảng 2 ô là do ngẫu nhiên; bảng dưới là 54 chỉ số chính):
+
+| Chỉ số | none | possession | quick counter | lb counter | out wide | long ball | overload |
+|---|---|---|---|---|---|---|---|
+| Giữ bóng | 0,500 | **0,532** | **0,479** | 0,490 | 0,510 | **0,481** | 0,496 |
+| Đường chuyền (thống kê trận) | 61,8 | **76,6** | **57,5** | 60,5 | 63,6 | **56,4** | **69,9** |
+| Chuyền thành công | 0,831 | **0,874** | 0,814 | **0,811** | 0,823 | **0,789** | **0,854** |
+| Độ dài đường chuyền (m) | 18,1 | **16,1** | 18,4 | **18,8** | **18,8** | **19,9** | **16,2** |
+| Mét tiến lên mỗi đường chuyền | 7,2 | **5,2** | **7,8** | **7,9** | 7,0 | **9,0** | **6,0** |
+| Tỉ lệ chuyền ≤ 15 m | 0,430 | **0,501** | 0,439 | 0,413 | 0,400 | **0,383** | **0,525** |
+| Tỉ lệ chuyền ≥ 30 m | 0,106 | **0,049** | 0,121 | **0,134** | 0,121 | **0,173** | **0,070** |
+| Tỉ lệ quyết định chuyền bổng (long / lob / switch) | 0,160 | **0,077** | 0,172 | **0,177** | **0,187** | **0,213** | **0,109** |
+| Chọc khe + lob (quyết định) | 12,58 | **11,39** | 12,32 | **13,78** | 12,26 | 13,58 | 12,94 |
+| Bật tường (quyết định) | 9,17 | **12,66** | 8,21 | **7,74** | 9,21 | **6,66** | **12,50** |
+| Chuyển cánh (quyết định) | 3,46 | **1,90** | 3,08 | 3,46 | **4,74** | 3,32 | **2,72** |
+| Quyết định dẫn bóng + rê | 36,9 | 36,0 | 35,0 | **32,1** | 36,0 | **31,7** | **33,1** |
+| Rê qua người (quyết định) | 8,07 | 8,68 | **6,44** | 7,24 | 7,48 | 7,15 | 8,28 |
+| Lần đưa bóng vào 1/3 cuối | 11,80 | 11,16 | 12,08 | 12,24 | 11,77 | **13,70** | 10,96 |
+| Vào 1/3 cuối ở cánh (x < 19 hoặc > 81) | 0,292 | 0,254 | 0,248 | **0,234** | **0,353** | **0,223** | **0,217** |
+| Vào 1/3 cuối ở trung lộ (x 41–59) | 0,289 | 0,286 | 0,320 | **0,345** | **0,236** | 0,328 | 0,282 |
+| Điểm vào 1/3 cuối cách trục dọc (m) | 13,9 | 13,3 | **12,8** | **12,3** | **15,3** | **12,5** | 12,8 |
+| Vào 1/3 cuối bằng đường chuyền | 0,658 | 0,655 | 0,672 | **0,708** | 0,639 | 0,682 | 0,671 |
+| Tạt (quyết định) | 2,07 | 2,14 | 2,13 | 2,11 | **3,04** | 2,09 | **1,43** |
+| Tạt đi được (bóng sống) | 1,68 | 1,68 | 1,72 | 1,63 | **2,43** | 1,63 | **1,14** |
+| Cú sút | 5,84 | **5,03** | 6,17 | 5,58 | 5,47 | 6,23 | 5,27 |
+| Sút trúng đích | 3,51 | 3,09 | 3,71 | 3,48 | 3,21 | 3,83 | 3,18 |
+| Khoảng cách sút (m) | 20,8 | 21,2 | 20,8 | 20,9 | 20,7 | 21,0 | 21,3 |
+| Tỉ lệ sút ≤ 16,5 m | 0,312 | 0,286 | 0,292 | 0,308 | 0,305 | 0,308 | 0,292 |
+| Tỉ lệ sút > 25 m | 0,293 | 0,302 | 0,279 | 0,302 | 0,270 | 0,309 | 0,296 |
+| Bàn / cú sút | 0,226 | 0,236 | 0,218 | 0,237 | 0,196 | 0,209 | 0,219 |
+| Bàn thắng | 1,32 | 1,19 | 1,34 | 1,32 | 1,07 | 1,30 | 1,16 |
+| Bàn thua | 1,32 | 1,28 | 1,21 | 1,27 | 1,25 | 1,42 | 1,23 |
+| Hàng thủ cách vạch khung thành (m) | 32,1 | 32,7 | **34,2** | **30,5** | 32,8 | 32,3 | 32,2 |
+| Hàng thủ khi đối thủ cầm bóng ở nửa sân họ (m) | 39,3 | 39,9 | **41,7** | **37,2** | 40,3 | 39,4 | **40,4** |
+| Khung phòng ngự ở trạng thái phản pressing | 0,012 | **0,032** | **0,037** | **0,003** | 0,014 | **0,007** | **0,041** |
+| Khung phòng ngự ở trạng thái lùi về | 0,205 | **0,178** | **0,098** | 0,218 | 0,201 | 0,219 | **0,137** |
+| Người áp sát thứ hai / khung phòng ngự | 0,22 | **0,26** | **0,37** | **0,08** | 0,22 | **0,15** | **0,35** |
+| Hậu vệ gần bóng nhất (m) | 6,27 | 6,23 | 6,15 | 6,40 | 6,24 | 6,34 | 6,15 |
+| Hậu vệ gần bóng nhất, bóng ở nửa sân đối thủ (m) | 6,93 | 6,87 | **6,57** | **7,28** | 6,95 | 7,01 | 6,67 |
+| Tỉ lệ khung người cầm bóng bị áp sát trong 4 m | 0,328 | 0,335 | 0,327 | 0,330 | 0,331 | 0,324 | 0,333 |
+| PPDA (đường chuyền của đối thủ / một hành động phòng ngự, trong 60 % sân phía họ) | 8,49 | 8,46 | 8,16 | 9,14 | 7,78 | 7,95 | 8,91 |
+| Lần đoạt bóng (bóng sống) | 17,44 | 16,35 | 17,45 | 17,89 | 17,18 | 18,26 | 16,73 |
+| Điểm đoạt bóng cách vạch khung thành nhà (m) | 31,5 | 30,7 | 32,5 | 30,7 | 31,8 | 32,7 | 30,1 |
+| Đoạt bóng ở nửa sân đối thủ | 0,239 | 0,225 | 0,260 | 0,214 | 0,242 | 0,259 | 0,220 |
+| Đoạt bóng ở 1/3 sân nhà | 0,542 | 0,556 | 0,525 | 0,579 | 0,538 | 0,535 | 0,579 |
+| Mét tiến lên trong 5 giây sau khi đoạt bóng | 22,90 | **21,14** | 24,36 | **25,44** | 23,03 | **25,27** | 22,48 |
+| Lần đoạt bóng dẫn tới cú sút | 4,41 | **3,73** | 4,66 | 4,22 | 4,25 | 4,83 | 3,82 |
+| Đoạt bóng → sút (giây đồng hồ trận) | 155,3 | 175,3 | 149,0 | 153,8 | 162,1 | 147,3 | 159,1 |
+| Cắt đường chuyền | 3,76 | 3,75 | 3,69 | 4,03 | 4,11 | 3,93 | 3,68 |
+| Tắc bóng thành công | 3,83 | 3,25 | 3,92 | 4,04 | 4,16 | 4,31 | 3,51 |
+| Phạm lỗi | 1,99 | 1,98 | 2,21 | 1,92 | 2,17 | 2,10 | 2,02 |
+| Thẻ vàng | 0,42 | 0,50 | 0,51 | 0,54 | 0,59 | 0,49 | 0,43 |
+| Thẻ đỏ | 0,031 | 0,042 | 0,083 | 0,042 | 0,021 | 0,052 | 0,031 |
+| Việt vị (của mình) | 0,38 | 0,30 | 0,31 | 0,39 | 0,42 | 0,43 | 0,43 |
+| Người phía bóng | 5,85 | **6,02** | 5,85 | 5,89 | 5,85 | 5,84 | **6,18** |
+| Độ rộng khi có bóng (m) | 11,2 | **10,5** | 11,1 | **11,0** | **11,9** | 11,0 | **10,1** |
+| Thể lực cuối trận (trung bình 10 cầu thủ) | 65,8 | 66,0 | **66,1** | 65,8 | 65,7 | 65,7 | 66,0 |
+| Thể lực mất đi | 11,3 | 11,0 | **10,9** | 11,3 | 11,4 | 11,4 | 11,1 |
+
+Profile nói gì so với bảng mô tả ở đầu mục (lối chơi | đội không lối chơi của cùng khối; trong ngoặc là hiệu ± sai số chuẩn):
+
+- **Possession Game: đúng mô tả.** Giữ bóng 0,532 | 0,500 (+0,032 ±0,005), 76,6 | 61,8 đường chuyền, chuyền thành công 0,874 | 0,831, đường chuyền dài 16,1 | 18,1 m, bật tường 12,7 | 9,2, chuyền bổng 0,077 | 0,160, chuyển cánh 1,90 | 3,46, độ rộng 10,5 | 11,2 m, người phía bóng 6,02 | 5,85. "Chuyển trạng thái hơi chậm" có thật: tiến 21,1 | 22,9 m trong 5 giây sau khi đoạt bóng, đoạt bóng → sút chậm hơn 22,6 ±7,8 giây đồng hồ trận. Ít cú sút hơn: 5,03 | 5,84 (−0,81 ±0,25); bàn thắng −0,14 ±0,12, trong dao động. "Khó xuyên phá khối lùi sâu" không thấy ở kết quả: gặp lb counter 0,500 ±0,041.
+- **Quick Counter: cách bố trí đúng mô tả, tác động lên quả bóng thì chưa đo ra.** Hàng thủ 34,2 | 32,1 m (+2,1 ±0,3), khi đối thủ cầm bóng ở nửa sân họ 41,7 | 39,3 m; khung phản pressing 0,037 | 0,012, khung lùi về 0,098 | 0,205; người áp sát thứ hai 0,37 | 0,22; hậu vệ gần bóng nhất khi bóng ở nửa sân đối thủ 6,57 | 6,93 m. Nhưng đội không đoạt bóng cao hơn hay nhiều hơn: số lần đoạt bóng +0,01 ±0,36, điểm đoạt bóng +1,1 ±0,9 m, tỉ lệ đoạt bóng ở nửa sân đối thủ +0,022 ±0,016, PPDA −0,20 ±0,46, tỉ lệ khung người cầm bóng bị áp sát trong 4 m −0,001 ±0,009. Chuyển trạng thái nhanh đi đúng chiều nhưng nằm trong sai số: +1,38 ±0,76 m trong 5 giây sau khi đoạt bóng, đoạt bóng → sút −6,8 ±4,4 giây, lần đoạt bóng dẫn tới cú sút +0,25 ±0,19; dấu hiệu rõ duy nhất khi tấn công là mét tiến lên mỗi đường chuyền +0,6 ±0,2. Đối thủ của nó đoạt bóng sâu hơn (tỉ lệ đoạt bóng ở 1/3 sân nhà của đối thủ +0,037 ±0,011). Điểm yếu "hở sau lưng hậu vệ" không thấy: chọc khe + lob của đối thủ +0,02 ±0,40, việt vị của đối thủ −0,02 ±0,08, bàn của đối thủ −0,11 ±0,14. Pressing không tốn thêm thể lực: cuối trận 66,1 | 65,8 (+0,3 ±0,1), đối thủ còn 65,5. Thẻ đỏ 0,083 | 0,031 (+0,052 ±0,031, 1,7 sai số chuẩn).
+- **Long Ball Counter: khối lùi sâu và những pha đánh thẳng sau khi đoạt bóng đúng mô tả; "thủ chắc" không đo ra.** Hàng thủ 30,5 | 32,1 m (−1,6 ±0,2), 37,2 | 39,3 m khi đối thủ ở nửa sân họ; người áp sát thứ hai 0,08 | 0,22; tiến 25,4 | 22,9 m trong 5 giây sau khi đoạt bóng (+2,51 ±0,79); chọc khe + lob +1,20 ±0,31; chuyền ≥ 30 m 0,134 | 0,106; vào 1/3 cuối qua trung lộ 0,345 | 0,289 và bằng đường chuyền 0,708 | 0,658. Bàn thua −0,05 ±0,16, cú sút của đối thủ −0,06 ±0,24: không thấy lợi về phòng ngự, trong khi đối thủ vào 1/3 cuối nhiều hơn (+0,98 ±0,28 lần). "Ít chủ động cầm bóng" gần như không thấy: giữ bóng −0,010 ±0,006, đường chuyền −1,3 ±0,9.
+- **Out Wide: hình dạng và số quả tạt đúng mô tả; chúng không thành cú sút hay bàn thắng.** Độ rộng 11,9 | 11,2 m, vào 1/3 cuối ở cánh 0,353 | 0,292, điểm vào cách trục dọc 15,3 | 13,9 m, chuyển cánh 4,74 | 3,46, quyết định tạt 3,04 | 2,07 (+0,97 ±0,19), tạt đi được 2,43 | 1,68. Cú sút −0,38 ±0,33, bàn thắng −0,25 ±0,12, bàn / cú sút 0,196 | 0,226 (−0,024 ±0,019). "Dễ mở khoá trung lộ" không thấy: vào 1/3 cuối qua trung lộ 0,236 | 0,289, tỉ lệ sút ≤ 16,5 m không đổi (−0,007 ±0,020). Không rê nhiều hơn đội không lối chơi (−0,59 ±0,26). Thẻ vàng +0,18 ±0,08.
+- **Long Ball: đúng mô tả.** Đường chuyền dài 19,9 | 18,1 m, chuyền ≥ 30 m 0,173 | 0,106, chuyền bổng 0,213 | 0,160, tiến 9,0 | 7,2 m mỗi đường chuyền, chuyền thành công 0,789 | 0,831, giữ bóng 0,481 | 0,500, 56,4 | 61,8 đường chuyền, vào 1/3 cuối 13,7 | 11,8 lần (+1,90 ±0,30). "Bỏ qua vùng pressing giữa sân" thấy được ở đối thủ: họ đoạt bóng sâu hơn 2,3 ±0,7 m, tỉ lệ đoạt bóng của họ ở nửa sân của đội bóng dài giảm từ 0,239 xuống 0,188. Cú sút +0,39 ±0,22, bàn thắng −0,02 ±0,13.
+- **Overload: dồn về phía bóng, đội hình hẹp, ban bật ngắn đúng mô tả; pressing tầm cao không đoạt được bóng ở cao hơn.** Người phía bóng 6,18 | 5,85 (+0,33 ±0,03), độ rộng 10,1 | 11,2 m, chuyền ≤ 15 m 0,525 | 0,430, bật tường 12,5 | 9,2, 69,9 | 61,8 đường chuyền, chuyền thành công 0,854 | 0,831, quyết định tạt 1,43 | 2,07. Trạng thái pressing có (phản pressing 0,041 | 0,012, lùi về 0,137 | 0,205, người áp sát thứ hai 0,35 | 0,22), nhưng điểm đoạt bóng không cao hơn: −1,4 ±0,7 m, đoạt bóng ở nửa sân đối thủ −0,019 ±0,012, ở 1/3 sân nhà +0,038 ±0,014, số lần đoạt bóng −0,71 ±0,40. Ít cú sút hơn (−0,57 ±0,24) và ít lần đoạt bóng dẫn tới cú sút hơn (−0,58 ±0,20). Điểm yếu "phía xa bị bỏ trống" không thấy: chuyển cánh của đối thủ +0,09 ±0,19, bàn của đối thủ −0,09 ±0,13; đối thủ quyết định tạt nhiều hơn một chút (+0,52 ±0,18). "Dễ bị kẹp" có dấu hiệu yếu: tắc bóng thành công của đối thủ +0,43 ±0,24, lỗi của đối thủ +0,39 ±0,20, đường chuyền bị đối thủ cắt +0,52 ±0,24 (mỗi số khoảng 2 sai số chuẩn).
+- **Điều không lối chơi nào làm đổi:** khoảng cách sút (20,7–21,3 m, đội không lối chơi 20,8 m) và tỉ lệ sút gần / sút xa; số lỗi (1,92–2,21, so với 1,99); tỉ lệ khung người cầm bóng bị áp sát trong 4 m (0,324–0,335, so với 0,328); thể lực cuối trận (65,7–66,1, so với 65,8).
+
+Chưa đo: số lần vào bóng và số lần tắc hụt (khung hình chỉ phân biệt tắc thành công với pha rê qua người, nên bảng chỉ có tắc bóng thành công); bẫy việt vị; chênh lệch nhỏ hơn khoảng 0,08 ở một cặp hoặc 0,035 ở thành tích chung; đội hình thật, style cầu thủ, chỉ đạo cá nhân, thay người, đổi lối chơi giữa trận; ma trận hai đội cùng sức mạnh (điều kiện của ma trận 20 trận ở trên) không chạy lại; ma trận đầy đủ trên chỉ số 24–47 (mới có 6 ô của Out Wide và 7 ô tự gặp mình).
+
+Đo lại: runner nằm ngoài repo, `C:\Users\AIO\AppData\Local\Temp\claude\s\334717801126\scratchpad\style-matrix\style-matrix.js`; `NOTES.md` cùng thư mục ghi cách đo, mọi bảng (kể cả hiệu ± sai số của từng chỉ số và profile của đối thủ) và từng lệnh để chạy lại trên một commit khác. Thư mục đó là thư mục tạm, cần sao ra chỗ khác nếu muốn giữ.
+
 ### 7.8 Chỉ đạo cá nhân (`teams.player_instructions`, 2026-12-22)
 
 > Yêu cầu: "thêm chỉnh chiến thuật hóa cá nhân => như chỉ định ai kèm 1vs1 ai, tiền đạo không cần lùi về thủ ... hãy lên kế hoạch liệt kê ra mọi cases có thể rồi tiến hành".
@@ -1510,7 +1626,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 |---|---|
 | TN1 | **Không thay người = đá đúng như cũ.** Trận không có ghế dự bị (đội mô phỏng 11 người, trận tạo trước bản này) không có trường `substitutions` và cho hash giống hệt baseline. Trận có ghế dự bị nhưng không ai thay và HLV máy tắt: mọi kết cục, vị trí, thể lực, sự kiện giống hệt từng khung; khác duy nhất là snapshot có thêm trường `substitutions` (nên hash của khung khác). Phe không được HLV máy điều khiển không bốc thêm số ngẫu nhiên nào |
 | TN2 | **Giới hạn:** mỗi đội 5 lượt thay (`subsAllowed`) trong tối đa 3 lần dừng trận (`subWindowsAllowed`). Thay ở giờ nghỉ giữa hiệp không tính lần dừng, vẫn tính lượt. Hai con số nằm ở `SUBSTITUTION_BALANCE.limits` |
-| TN3 | **Chỉ thay khi bóng chết.** Lần dừng mà engine nhận: bóng ra ngoài (trước ném biên, phát bóng, phạt góc), sau còi phạt lỗi (trước đá phạt), sau còi việt vị, sau bàn thắng (khung ăn mừng và khung đưa bóng về giữa sân), giờ nghỉ. **Không** phải lần dừng: bóng sống, thủ môn ôm bóng, khung đã xếp xong bóng chết (bóng sắp được đá), từ lúc thổi phạt đền tới khi quả phạt đền được đá, trước giao bóng đầu trận, sau còi mãn cuộc. Một hàm thuần `getSubstitutionStoppage(snapshot)` trả lời câu này cho cả hàng đợi lệnh lẫn HLV máy; có test so nó với engine trên mọi khung của nhiều trận |
+| TN3 | **Chỉ thay khi bóng chết.** Lần dừng mà engine nhận: bóng ra ngoài (trước ném biên, phát bóng, phạt góc), sau còi phạt lỗi (trước đá phạt), sau còi việt vị, sau bàn thắng (hai khung liền nhau: khung ăn mừng `GOAL_RESET`, lúc hai đội được xếp lại và bóng về giữa sân, rồi khung giao bóng ngay sau nó), giờ nghỉ. **Không** phải lần dừng: bóng sống, thủ môn ôm bóng, khung đã xếp xong bóng chết (bóng sắp được đá), từ lúc thổi phạt đền tới khi quả phạt đền được đá, trước giao bóng đầu trận, sau còi mãn cuộc. Một hàm thuần `getSubstitutionStoppage(snapshot)` trả lời câu này cho cả hàng đợi lệnh lẫn HLV máy; có test so nó với engine trên mọi khung của nhiều trận |
 | TN4 | **Một lần dừng = một cửa.** Mọi lượt thay của một đội áp trong cùng một lần dừng chỉ tính 1 lần dừng, dù mấy người. Bàn thắng kéo dài hai khung liền nhau: thay ở cả hai khung vẫn là một lần dừng (luật máy: khung áp lệnh cách khung áp lệnh trước của chính đội đó không quá 1 khung). Hai đội cùng thay trong một lần dừng: mỗi đội tính lần dừng của riêng mình |
 | TN5 | **Giờ nghỉ:** lệnh được áp ở khung mở đầu hiệp hai, người mới ra sân cùng đội theo đội hình giao bóng. Không tính lần dừng |
 | TN6 | **Lệnh của HLV nằm chờ tới lần dừng kế tiếp.** Không tua lại, không dừng trận hộ: bóng sống bao lâu thì chờ bấy lâu. Hết lần dừng trong hiệp một: lệnh vẫn được nhận và chờ tới giờ nghỉ |
@@ -1518,7 +1634,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | TN8 | **Đã ra là không vào lại.** Người đã vào sân có thể bị thay ra sau đó (tốn thêm một lượt) |
 | TN9 | **Xét hai lần:** lúc nhận (sai thì từ chối kèm lý do, bảng LA) và lúc áp (trận đã đổi: người ra vừa bị thẻ đỏ, hết lượt, trận kết thúc). Lệnh không còn hợp lệ lúc áp thì bị bỏ, không ghi replay log, HLV nhận `match:command_rejected` kèm lý do; các lệnh khác trong cùng lần dừng vẫn áp |
 | TN10 | **Tất định:** lệnh của người được ghi vào replay log với khung đã áp. Quyết định của HLV máy và việc đổi thủ môn khẩn cấp (RV7) nằm trong engine, dùng số ngẫu nhiên tất định (mục 19). Phát lại từ seed + đội hình + ghế dự bị + log lệnh ra đúng trận đó |
-| TN11 | **Không thêm khung, không cộng giờ, không đổi thời lượng khung bóng chết.** Sự kiện của khung áp lệnh vẫn là sự kiện bóng chết sẵn có (ném biên, đá phạt...), nên dòng sự kiện, thống kê và đồng hồ không lệch. Bù giờ cho thay người để dành tới khi engine có bù giờ |
+| TN11 | **Không thêm khung, không cộng giờ.** Sự kiện của khung áp lệnh vẫn là sự kiện bóng chết sẵn có (ném biên, đá phạt...), nên dòng sự kiện, thống kê và đồng hồ không lệch. Thời lượng khung bóng chết vẫn do engine tính như cũ từ quãng chạy về vị trí, trong khoảng ngắn nhất / dài nhất của từng loại bóng chết (`RESTART_BALANCE.setupMs`); người vào chạy từ đường biên nên khung đó có thể dài hơn một chút, không bao giờ vượt mức dài nhất. Bù giờ cho thay người để dành tới khi engine có bù giờ |
 | TN12 | **Thứ tự trong một lần dừng:** (1) lệnh của HLV người, theo thứ tự nhận; (2) đổi thủ môn khẩn cấp RV7; (3) HLV máy. Xong cả ba mới xếp bóng chết, nên người đá và người đứng chắn được chọn trong số người trên sân sau khi thay |
 
 #### GD – Ghế dự bị
@@ -1532,7 +1648,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | GD5 | **Đội mô phỏng** (`sim:batch`): mặc định không có ghế, baseline không đổi. Cờ `--subs` cho mỗi đội 7 dự bị và bật HLV máy cho cả hai phe |
 | GD6 | **Dự bị bị bán / xoá:** ghế lấy từ danh sách cầu thủ đang sở hữu lúc tạo trận, nên người đã bán trước đó không có mặt. Trận đã tạo thì ghế là bản chụp (như đội hình xuất phát hôm nay): bán sau đó không đổi trận; EXP cuối trận chỉ cộng cho cầu thủ còn thuộc đội |
 | GD7 | Người ngồi ghế không hao thể lực, không nhận thẻ, không tích charge |
-| GD8 | **Số áo:** `GET /matches/:id` (6.6) trả số áo cho cả người ngồi ghế, để người vào sân có số ngay |
+| GD8 | **Số áo:** `GET /matches/:id` (6.6) trả số áo cho cả người ngồi ghế, để người vào sân có số ngay. Người ngồi ghế được đánh số **sau** cả đội hình xuất phát (`numberMatchLineup(lineup, squad, bench)`), nên số của 11 người đá chính giống hệt khi không có ghế. Đối thủ sinh tự động không có số lưu: số được tính từ đội hình lưu của trận, mà sau trận `home_lineup` là đội hình cuối trận, nên app giữ bảng số đã lấy lúc vào trận, không gọi lại sau trận |
 
 #### RV – Ai ra, ai vào
 
@@ -1563,7 +1679,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 | KH10 | Nhiệm vụ bóng chết | Engine chọn người đá phạt, phạt đền, phạt góc ở từng quả theo chỉ số (mục 17); chưa có nhiệm vụ chỉ định (7.8 `duties`, giai đoạn 2), nên không có gì để kế thừa. Người vào được xét như mọi người từ quả kế tiếp, kể cả vai trò khi phòng ngự phạt góc |
 | KH11 | Thẻ | Sạch. Thẻ của người ra đi theo người ra |
 | KH12 | Số áo, tên | Của chính anh ta (6.6), có sẵn nhờ GD8 |
-| KH13 | Vị trí lúc vào | Điểm trên đường biên dọc gần ô nhất, ngang vị trí nhà của ô; từ đó chạy vào vị trí (TH3). Giờ nghỉ và sau bàn thắng: đứng theo đội hình giao bóng như mọi người |
+| KH13 | Vị trí lúc vào | Điểm trên đường biên dọc gần ô nhất, ngang vị trí nhà của ô; từ đó chạy vào vị trí (TH3). Giờ nghỉ và khung ăn mừng sau bàn thắng: engine xếp lại cả hai đội, anh ta đứng theo đội hình giao bóng như mọi người. Khung giao bóng sau bàn thắng: anh ta đứng luôn vào chỗ người ra đang đứng trong đội hình giao bóng (`entry` = chỗ đó), không chạy từ đường biên. Thủ môn vào theo RV7: bắt đầu ở vị trí nhà của ô thủ môn |
 | KH14 | Trạng thái tức thời | Không bóng, vận tốc 0, không skill đang chạy, không trạng thái tắc bóng |
 
 #### NR – Người ra giữ gì
@@ -1572,7 +1688,7 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 |---|---|---|
 | NR1 | Thống kê | Bàn, kiến tạo, cứu thua, lỗi nằm trong dòng sự kiện của trận, không mất. Thống kê đội (mục 22) tính như cũ |
 | NR2 | Thẻ | Ghi trong hồ sơ rời sân `off[]`. Thẻ vàng của người đã ra không liên quan người vào |
-| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra. Phút đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận |
+| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
 | NR4 | Điểm trận | Engine **chưa có** điểm trận cho từng cầu thủ; khi có thì tính trên phút đã đá. Chưa làm ở đợt này |
 | NR5 | EXP (5.8) | Vào sân là "đã đá". EXP ra sân và thưởng kết quả tính theo phút: `tỉ lệ = clamp(phút / 45, 0, 1)`; EXP ra sân = EXP dự bị + (EXP ra sân − EXP dự bị) × tỉ lệ; thưởng thắng / hoà × tỉ lệ; thưởng bàn, kiến tạo, cứu thua giữ đủ; thưởng giữ sạch lưới chỉ cho người đá từ 45 phút. Người đá trọn trận nhận đúng như cũ. Lý do: không để 5 dự bị vào sân phút 89 lấy đủ EXP |
 | NR6 | Mục tiêu story theo tên người ghi bàn | Đọc tên cả ở những người đã rời sân |
@@ -1580,16 +1696,16 @@ Engine: mỗi cầu thủ trong đội hình trận (`MatchRenderPlayer`) mang `
 
 #### HM – HLV máy
 
-Mọi con số nằm ở `SUBSTITUTION_BALANCE.ai`; đây là giá trị khởi điểm, cân lại khi đo (DT).
+Mọi con số nằm ở `SUBSTITUTION_BALANCE.ai`. Các giá trị dưới đây là giá trị sau ba lượt đo thử 12 trận (DT, 2026-12-23); cân lại lần nữa khi chạy batch 200 trận (DT4).
 
 | Mã | Luật |
 |---|---|
 | HM1 | **Điều khiển phe nào:** phe không có người điều khiển (đối thủ sinh tự động, CLB BOT), và phe có người điều khiển đã bật "Trợ lý thay người" (LA5). Mỗi phe mang cờ `auto` trong snapshot. Công tắc tổng `SUBSTITUTION_BALANCE.ai.enabled`: tắt thì không phe máy nào được bật `auto` lúc giao bóng. RV7 không phụ thuộc công tắc này |
-| HM2 | **Xét ở mỗi lần dừng** mà phe đó còn lượt thay và còn lần dừng (hoặc là giờ nghỉ). **Không có ngưỡng:** mỗi cầu thủ trên sân có một xác suất bị thay ở lần dừng này. Luật "thể lực dưới 35 % sau phút 60" của plan 2.2 được viết lại thành HM3–HM5 |
-| HM3 | **Nhu cầu thay** của cầu thủ: `nhu cầu = 1,0 × M^1,6 × T × (1 + 0,5 × V × U) + 0,45 × C`. **M** độ mệt = `1 − (thể lực − sàn) / (trần − sàn)` (sàn, trần ở mục 18). **T** thời điểm = `0,15 + 0,85 × smoothStep(40, 72, phút)`: phút 20 vẫn có thể thay nhưng hiếm. **C** nguy cơ thẻ = 0 nếu không có thẻ vàng; có thì `(0,35 + 0,65 × độ hăng) × smoothStep(25, 70, phút)`, × 1,25 cho CB, FB, CDM. **V × U** thế trận: U = `smoothStep(50, 80, phút)` khi tỉ số không hoà; V = 1 cho ST, W, CAM khi đang thua (cần chân mới ở tuyến trên), 1 cho CB, FB, CDM khi đang dẫn (giữ tỉ số), 0,4 cho CM ở cả hai, còn lại 0 |
-| HM4 | **Người thay thế:** trong số dự bị được phép vào ô đó (RV4), bốc theo trọng số `độ hợp ô² × (OVR / 100)³`: người hợp nhất dễ được chọn nhất, không chắc chắn. **Lợi ích** = `clamp(0,25 + 0,75 × (OVR vào × độ hợp vào) / (OVR ra × độ hợp ra), 0,3, 1,25)`: dự bị kém hơn nhiều thì xác suất thay nhỏ đi nhưng không về 0 |
-| HM5 | **Xác suất thay ở một lần dừng** = `clamp(0,11 × nhu cầu × lợi ích × cửa, 0, 0,85)`. **cửa** = 2,5 ở giờ nghỉ (không tốn lần dừng); 0,6 khi chỉ còn 1 lần dừng mà phút < 75 (giữ cửa cuối); còn lại 1 |
-| HM6 | **Thay đôi, thay ba:** khi lần dừng này đã có ít nhất một người được thay, những người còn lại được xét thêm một lượt với xác suất × 2,5 (cửa đã mở, thay thêm không tốn lần dừng). Không quá số lượt còn lại |
+| HM2 | **Xét ở mỗi lần dừng** mà phe đó còn lượt thay và còn lần dừng (hoặc là giờ nghỉ). **Không có ngưỡng:** mỗi cầu thủ trên sân có một xác suất bị thay ở lần dừng này. Luật "thể lực dưới 35 % sau phút 60" của plan 2.2 được viết lại thành HM3–HM5. Sau bàn thắng HLV máy chỉ xét **một lần**, ở khung ăn mừng; khung giao bóng ngay sau đó chỉ dành cho lệnh của HLV người (TN4) |
+| HM3 | **Nhu cầu thay** của cầu thủ: `nhu cầu = 1,0 × M^1,6 × T × (1 + 0,5 × V × U) + 0,45 × C`. **M** = `clamp(độ mệt / 0,30, 0, 1)` với độ mệt = `1 − (thể lực − sàn) / (trần − sàn)` (sàn, trần ở mục 18). Chia cho `fatigueFull` = 0,30 vì đo trên engine hôm nay một cầu thủ đá trọn trận chỉ mệt tới khoảng 0,25–0,31 (thể lực ~74 xuống ~58–60): HLV máy coi mức đó là "hết sức"; nếu đọc thẳng thang 0–1 thì gần như không bao giờ thay. **T** thời điểm = `0,10 + 0,90 × smoothStep(38, 68, phút)`: phút 20 vẫn có thể thay nhưng hiếm. **C** nguy cơ thẻ = 0 nếu không có thẻ vàng; có thì `(0,35 + 0,65 × độ hăng) × smoothStep(25, 70, phút)`, × 1,25 cho CB, FB, CDM; "độ hăng" là `aiProfile.tendencies.riskTaking` của cầu thủ (0–1, thiếu thì 0,5). **V × U** thế trận: U = `smoothStep(50, 80, phút)` khi tỉ số không hoà; V = 1 cho ST, W, CAM khi đang thua (cần chân mới ở tuyến trên), 1 cho CB, FB, CDM khi đang dẫn (giữ tỉ số), 0,4 cho CM ở cả hai, còn lại 0 |
+| HM4 | **Người thay thế:** trong số dự bị được phép vào ô đó (RV4), bốc theo trọng số `độ hợp ô² × (OVR / 100)³`: người hợp nhất dễ được chọn nhất, không chắc chắn. **Lợi ích** = `clamp(0,25 + 0,75 × (OVR vào × độ hợp vào) / OVR ra, 0,3, 1,25)`, cả hai OVR tính ở vị trí của ô: dự bị kém hơn nhiều thì xác suất thay nhỏ đi nhưng không về 0. Độ hợp ô của người ra coi là 1: đội hình trong trận không mang danh sách vị trí đá được của anh ta (chỉ số của anh ta đã bị trừ sẵn nếu đang đá trái vị trí) |
+| HM5 | **Xác suất thay ở một lần dừng** = `clamp(0,16 × nhu cầu × lợi ích × cửa, 0, 0,85)`. **cửa** = 2,5 ở giờ nghỉ (không tốn lần dừng); 0,6 khi chỉ còn 1 lần dừng mà phút < 75 (giữ cửa cuối); còn lại 1 |
+| HM6 | **Thay đôi, thay ba:** khi lần dừng này đã có ít nhất một người được thay, những người còn lại được xét thêm một lượt với xác suất × 1,6 (cửa đã mở, thay thêm không tốn lần dừng). Không quá số lượt còn lại. Đo với × 2,5 thì hay ra cảnh thay 4 người một lúc, nên hạ xuống |
 | HM7 | **Thủ môn:** nhu cầu × 0,05 và phải có thủ môn dự bị; gần như không bao giờ thay thủ môn vì mệt |
 | HM8 | **Người vừa vào sân** có độ mệt gần 0 nên xác suất gần 0; không có luật cấm riêng |
 | HM9 | **Số ngẫu nhiên:** `createDeterministicSkillRandom(tick + 613, id cầu thủ)` cho từng cầu thủ, thêm dòng riêng cho việc bốc người thay thế. Phe có `auto` tắt không bốc số nào (TN1) |
@@ -1600,6 +1716,7 @@ Mọi con số nằm ở `SUBSTITUTION_BALANCE.ai`; đây là giá trị khởi 
 type MatchSubstitutions = { home: MatchSubstitutionSide; away: MatchSubstitutionSide };
 type MatchSubstitutionSide = {
   auto: boolean;                 // HLV máy / trợ lý đang điều khiển việc thay người
+  assistant?: boolean;           // có khi HLV của phe này đã tự gạt công tắc trợ lý (LA5)
   subsUsed: number;
   subsAllowed: number;           // 5
   subWindowsUsed: number;
@@ -1623,9 +1740,9 @@ type MatchSubstitutionRecord = {
 |---|---|
 | TH1 | Snapshot mang `substitutions` khi trận có ghế dự bị (TN1). Trạng thái đi theo snapshot từ khung này sang khung sau như đội hình, nên server khởi động lại giữa trận không mất |
 | TH2 | **Khung áp lệnh** thêm một bản ghi vào `made[]` có `frameId` của chính khung đó. Không có giá trị `EMatchEvent` mới (TN11) |
-| TH3 | **Người vào không dịch chuyển tức thời:** ở khung áp lệnh anh ta đứng ở `entry` (trên đường biên, vận tốc 0), rồi chạy về vị trí theo luật di chuyển thường; engine lấy vị trí ban đầu từ `entry`, không từ vị trí nhà. Ngoại lệ có sẵn: giờ nghỉ và giao bóng sau bàn thắng xếp lại cả hai đội |
+| TH3 | **Người vào không dịch chuyển tức thời:** anh ta xuất phát ở `entry` (trên đường biên, vận tốc 0) rồi chạy về vị trí theo luật di chuyển thường của khung bóng chết (không nhanh hơn tốc độ chạy về vị trí của mọi người); engine lấy vị trí ban đầu từ `entry`, không từ vị trí nhà. Snapshot của khung áp lệnh là **cuối** khung đó, nên ở đó anh ta đã chạy được một đoạn: app vẽ từ `made[].entry` tới vị trí trong snapshot. Ngoại lệ: giờ nghỉ và khung ăn mừng sau bàn thắng xếp lại cả hai đội; khung giao bóng sau bàn thắng thì `entry` là chỗ của người ra (KH13) |
 | TH4 | **Người ra:** app vẽ anh ta đi từ `exit.from` tới `exit.to` (điểm trên đường biên dọc gần nhất) trong khoảng 2,5 giây rồi mờ dần. Server không mô phỏng đoạn này (NR7) |
-| TH5 | **Socket `match:substitution`**, phát vào phòng trận trước snapshot của khung đó, mỗi lượt thay một tin, cho cả lệnh của người, HLV máy và RV7: `{ matchId, frameId, minute, clockLabel, side, by, window, off: { id, name }, on: { id, name }, subsUsed, subsAllowed, subWindowsUsed, subWindowsAllowed }` |
+| TH5 | **Socket `match:substitution`**, phát vào phòng trận trước snapshot của khung đó, mỗi lượt thay một tin, cho cả lệnh của người, HLV máy và RV7: `{ matchId, simulationRunId, frameId, minute, clockLabel, side, by, window, role, off: { id, name }, on: { id, name }, subsUsed, subsAllowed, subWindowsUsed, subWindowsAllowed }` (`role` = ô mà người vào nhận) |
 | TH6 | **Gửi cho client** (`toClientMatchSnapshot`): giữ `auto`, bốn con số, `made`, `off` (id, tên, ô, thẻ, giây vào / ra) và `bench` rút gọn: `userPlayerId`, `playerId`, tên, `slug`, vị trí, các vị trí đá được, OVR, thể lực. **Bỏ:** chỉ số chi tiết, hồ sơ AI, skill, chỉ đạo đã lưu của người ngồi ghế. Hai đội thấy ghế của nhau, như bảng đội hình trước trận |
 | TH7 | `GET /api/v1/matches/:id` thêm `substitutions` (như TH6) và `pendingSubstitutions` của đội mình: `[{ commandId, offUserPlayerId, onUserPlayerId }]` |
 | TH8 | Tua lại: `made` nằm trong mọi snapshot về sau, nên khung nào cũng biết ai đã ra, ai đã vào |
@@ -1691,7 +1808,7 @@ Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_p
 | 1 | Lệnh gửi khi bóng đang sống | Nằm chờ; áp ở lần dừng kế tiếp | TN6 |
 | 2 | Lệnh gửi đúng lúc bóng chết (khung mới nhất là một lần dừng) | Áp ngay ở khung kế tiếp | TN3 |
 | 3 | Hai, ba lệnh đến hạn trong cùng một lần dừng | Tốn 2, 3 lượt và 1 lần dừng | TN4 |
-| 4 | Sau bàn thắng: một lệnh áp ở khung ăn mừng, lệnh gửi muộn áp ở khung đưa bóng về giữa sân | Vẫn 1 lần dừng | TN4 |
+| 4 | Sau bàn thắng: một lệnh áp ở khung ăn mừng (bóng về giữa sân), lệnh gửi trong lúc ăn mừng áp ở khung giao bóng | Vẫn 1 lần dừng; người vào ở khung giao bóng đứng sẵn trong đội hình (KH13) | TN4 |
 | 5 | Hai đội cùng thay trong một lần dừng | Mỗi đội tốn lần dừng của mình | TN4 |
 | 6 | Lệnh gửi trong hiệp một khi đội đã hết 3 lần dừng | Được nhận, áp ở giờ nghỉ | TN6 |
 | 7 | Lệnh gửi trong hiệp hai khi đội đã hết 3 lần dừng | Từ chối `no_windows_left` | LA |
@@ -1757,6 +1874,31 @@ Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_p
 | Bàn thắng mỗi trận | Trong 2,2–3,2; tỉ lệ bàn sau phút 75 không tăng quá 3 điểm phần trăm |
 | Sút, chuyền, lỗi, việt vị mỗi trận | Lệch không quá 5 % so với nhánh không thay |
 | RV7 | Mọi trận thủ môn bị đuổi mà đủ ba điều kiện đều có thủ môn dự bị vào ở chính lần dừng đó |
+
+**Đo thử 2026-12-23** (chưa phải DT4): 6 cặp đấu × 2 nhánh = 12 trận trong một tiến trình, seed 20261223, không skill, hai phe đều do HLV máy thay ở nhánh bật. Ba lượt, mỗi lượt đổi vài con số của `SUBSTITUTION_BALANCE.ai`; lượt 3 là bộ số đang nằm trong code (HM3–HM6). Mẫu 6 trận mỗi nhánh rất nhỏ: chỉ đủ để thấy hướng, không đủ để kết luận về bàn thắng.
+
+| Chỉ số | Nhánh tắt | Lượt 1 | Lượt 2 | Lượt 3 (đang dùng) |
+|---|---|---|---|---|
+| `perStoppage` · `companionBoost` · T | – | 0,11 · 2,5 · 40–72 | 0,12 · 1,4 · 38–68 | 0,16 · 1,6 · 38–68 |
+| Lượt thay mỗi phe mỗi trận (ít nhất–nhiều nhất) | 0 | 3,33 (0–5) | 2,5 (0–5) | 2,75 (1–5) |
+| Phe không thay lượt nào (trên 12) | 12 | 1 | 2 | 0 |
+| Lần dừng dùng mỗi phe | 0 | 1,67 | 1,42 | 1,5 |
+| Phút thay trung bình | – | 75,8 | 73,1 | 70,6 |
+| Số lượt theo phút: 0–45 · 45–60 · 60–75 · 75–90+ | – | 0 · 3 · 16 · 21 | 0 · 3 · 13 · 14 | 0 · 4 · 13 · 16 |
+| Thay ở giờ nghỉ | – | 0 | 0 | 0 |
+| Thể lực trung bình ngoài thủ môn, phút 75–90 | 67,97 | 69,67 | 69,2 | 69,54 |
+| Độ mệt trung bình, phút 75–90 | 0,224 | 0,178 | 0,184 | 0,177 |
+| Bàn thắng mỗi trận (sau phút 75) | 1,5 (0) | 1,5 (0,17) | 1,83 (0,5) | 1,83 (0,5) |
+| Độ hợp ô trung bình của người vào (số lượt đúng vị trí / tổng) | – | 0,75 (23/40) | 0,73 (17/30) | 0,77 (21/33) |
+| Thể lực của người ra so với đầy bình | – | 88 % | 89 % | 89 % |
+
+Đọc kết quả so với bảng mục tiêu:
+
+- **Lượt thay** 2,75 mỗi phe, dưới mục tiêu 3,0–4,5; **lần dừng** 1,5, dưới mục tiêu 1,8–3,0. Tăng `perStoppage` kéo cả hai lên; chưa tăng tiếp vì mẫu quá nhỏ để cân theo.
+- **Thời điểm:** lượt 3 có 33/33 lượt thay nằm trong phút 55–85 (mục tiêu ≥ 65 %), không lượt nào trước giờ nghỉ (mục tiêu ≤ 8 %); không trận nào quá 5 lượt hay quá 3 lần dừng.
+- **Giờ nghỉ:** 0 lượt trong cả ba lượt đo, mục tiêu 5–20 %. Đã soi riêng 12 phe ở khung giờ nghỉ với bộ số lượt 3: HLV máy có xét, cầu thủ dễ bị thay nhất của mỗi phe có xác suất 0,03–0,10, kỳ vọng 0,23–0,46 lượt mỗi phe (cả 12 phe khoảng 3,6 lượt), nhưng không số ngẫu nhiên nào rơi dưới xác suất. Ba lượt đo dùng chung seed nên số ngẫu nhiên ở giờ nghỉ của ba lượt là một (hiệp một giống hệt nhau), không phải ba mẫu độc lập. Mẫu này chưa nói được gì về giờ nghỉ; xem lại ở DT4 và cân `window.halfTime` (đang 2,5) nếu vẫn thấp.
+- **Thể lực phút 75–90:** chỉ cao hơn nhánh tắt 1,2–1,7 điểm, mục tiêu "≥ 4 điểm" **không đạt được với engine hôm nay**: cả trận một cầu thủ chỉ mất khoảng 15 điểm thể lực (~74 xuống ~58–60), nên thay 3 trong 10 người không thể nâng trung bình 4 điểm. Mục tiêu này cần viết lại theo độ mệt (ví dụ độ mệt trung bình giảm ≥ 0,04; lượt 3 giảm 0,047) hoặc chờ engine hao thể lực mạnh hơn.
+- **DT4 (batch 200 trận) chưa chạy**; công tắc `SUBSTITUTION_BALANCE.ai.enabled` vẫn **tắt** cho tới khi chạy xong.
 
 #### Để sau (đã liệt kê, chưa làm ở đợt này)
 
@@ -4470,6 +4612,8 @@ Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới 
 
 **Kết quả đo (2026-12-22).** 12 trận cùng seed, bản cũ → bản mới: số lần thổi việt vị 14 → 9; người việt vị chạm bóng trước còi 0/14 → 9/9; bóng cách chân anh ta lúc thổi 8,6–38,1 m (trung bình 17,9 m) → 0–0,55 m; còi nằm trong khung chuyền 0/9; 5 đường chuyền việt vị bị cắt ngay ở khung chuyền (OF5), đúng bằng phần giảm 14 → 9. 40 trận (bản mới): 34 lần thổi, 34/34 có người việt vị chạm bóng, 0 lần ở khung chuyền, 11 đường chuyền việt vị bị cắt. Batch 200 trận, trước → sau khi nhập vào repo (seed 20261216): việt vị / trận 1,195 → 0,735 (seed 20261217: 1,2 → 0,81); bàn 2,605 → 2,57, sút 11,43 → 11,355, chuyền thành công 0,832 → 0,832, cắt bóng 22,49 → 22,655, phạm lỗi 4,09 → 4,07: trong dao động. Sàn "Việt vị / trận" của batch (`SIM_TARGETS` trong `sim-metrics.ts`) hạ từ 1 xuống 0,5 theo OF5.
 
+**Kết quả đo trên app (2026-12-23, giai đoạn C).** Chạy mã chuyển động thật của app mobile (`useMatchMotion`) trên 7 khung việt vị của 12 trận (seed 20261216), trước → sau: app giữ `whistleAtMs` ở 0/7 → 7/7 khung; còi và bảng "Việt vị" ở đầu khung, sớm hơn lúc chạm bóng tới 748 ms → vang và hiện cùng một lúc, đúng lúc bóng và mọi cầu thủ dừng (7/7, mỗi khung đúng một tiếng còi); bóng cách chân người việt vị lúc còi 0–3,77 m → 0–0,55 m. Còi đến muộn hơn số `whistleAtMs` của engine 20–72 ms, vì app kéo dài mỗi khung thêm bộ đệm 48–120 ms và giữ nguyên tỉ lệ `whistleAtMs` / thời lượng khung. Ở 2 khung bóng còn lăn (1,15–1,23 m), bóng đi theo đường bóng của khung (lệch ≤ 0,004 m) với tốc độ đều (0,98–1,01 lần tốc độ trung bình; trước 0,29–0,37 ở đầu và cuối quãng). Ở 5 khung còn lại bóng đã nằm ở chỗ chạm từ khung chuyền; 3 khung trong đó người việt vị cũng đã đứng tại chỗ, còi vang 184 ms sau khi khung bắt đầu (`whistleAtMs` 164). Trước còi, cầu thủ được làm nổi trên sân là người nhận bóng chứ không phải người sẽ đá phạt; sau còi quả bóng thôi xoay. Chưa xem trên máy thật.
+
 ### 25.40 Thủ môn bị đánh bại: đổ người đúng lúc, bóng vượt tầm với
 
 > Đặc tả viết trước khi code (2026-12-21). Người dùng: "sút penalty hay sút thường → thấy thủ môn đổ người đúng hướng trái banh → nhưng trái banh vẫn phụt qua và vào → 1. nếu là do hiệu ứng trên UI thủ môn đổ người trên UI trước khi trái banh tới thì hãy sửa 2. nếu là trái banh bay phụt cao thủ môn với không tới thì hãy show UI cho rõ". Đo 40 trận (bản a4ba634), 82 bàn, 77 bàn có thủ môn bay người. Cả hai nguyên nhân đều có thật, cộng thêm một nguyên nhân thứ ba:
@@ -4492,6 +4636,8 @@ Khung nhận bóng dài thêm trung bình ~0,12 s (người nhận chạy tới 
 **Kỳ vọng của GK7:** bàn thắng "đổ sai hướng": tâm thủ môn cuối khung cách đường bóng ≥ 3,0 m và nằm ở phía bên kia so với chỗ anh ta đứng, trong 100 % số lần; bóng giữ độ cao đã nhắm. So từng khung với bản không có phần thủ môn: chỉ khác vị trí thủ môn ở khung bàn thắng (và khung ăn mừng), độ cao, lý do và nhãn. Trên batch 200 trận: bàn "đổ sai hướng" chiếm 10–30 % số bàn; bàn vẽ bóng cao (cao + sút căng + lốp) giảm từ ~83 % xuống 55–70 %. Tỉ lệ nhạy với chỉ số: cùng một đường bóng, người sút dứt điểm 95 gặp thủ môn phản xạ 60 có tỉ lệ đổ sai hướng cao hơn người sút 60 gặp thủ môn 95.
 
 **Kết quả đo (2026-12-22).** GK1: so từng khung 12 trận giữa bản gốc và bản chỉ thêm phần thủ môn (4 355 khung): 18 khung khác, tất cả chỉ khác vị trí của một cầu thủ (thủ môn bị đánh bại ở 9 khung bàn thắng và 9 khung ăn mừng ngay sau); bàn 41, sút 148, cứu thua 53, việt vị 14, chuyền 1 231 / 1 495 giống hệt. 40 trận, 124 bàn, chia theo `goalReason`: cao 41 (33,1 %), sút căng 34 (27,4 %), đổ sai hướng 28 (22,6 %: 25 lần theo GK7 + 3 lần thủ môn đoán sai hướng penalty), sát cột 21 (16,9 %), lốp 0. Bàn vẽ bóng cao (cao + sút căng + lốp): 75 = 60,5 % (trước GK7: 83 %). 49/49 bàn thấp / giữa có tâm thủ môn cách đường bóng ≥ 3,0 m. Riêng GK7: 58 bàn đủ điều kiện (nhắm thấp / giữa, đường bóng trong 3,5 m, không phải penalty), tỉ lệ trung bình 0,44; 25 lần đổ sai hướng (43 %), 33 lần sút căng, trong đó 3 lần trúng tỉ lệ nhưng phải dùng cách (b) (1 thủ môn không bay người, 2 không đủ chỗ để đạt 3,0 m). Ở 25 lần đổ sai hướng: khoảng cách tâm thủ môn – đường bóng nhỏ nhất 3,02 m; quãng bay 1,60–3,45 m (trung bình 2,13 m); 24 lần bay sang phía bên kia đường bóng, lần còn lại bóng đi thẳng vào chỗ anh ta đứng (lệch 0,01 m) nên bên bay lấy từ hàm băm. Chỉ số dùng: `finish` của người sút, `gkReflex` của thủ môn. Nhãn của engine viết không dấu như mọi nhãn khác ("sut cang, vuot tam tay thu mon", "thu mon do sai huong"…); app tự viết chữ từ `highlight.goalReason`.
+
+**Kết quả đo trên app (2026-12-23, giai đoạn C).** Cùng cách đo như 25.39, 12 trận: 30 bàn (28 có thủ môn bay người), 48 cú sút ra ngoài, 60 pha cứu thua, 11 pha chặn bóng. App giữ `goalReason` ở 30/30 bàn (trước 0/30), `shotHeight` ở 149/149 khung sút. **Hướng bay người (GK7):** động tác lấy theo quãng di chuyển ngang được vẽ của thủ môn khi quãng đó ≥ 0,5 m; ngắn hơn thì theo hướng của engine như cũ. Bàn "đổ sai hướng": bay đúng hướng anh ta di chuyển 6/9 → 9/9; 7/9 bay ra xa phía bóng, 2 bàn còn lại là dứt điểm từ sát đường biên ngang, bóng đi dọc vạch vôi sau lưng thủ môn và cách anh ta 3,02–3,24 m. Mọi bàn có quãng ngang ≥ 0,5 m: 13/16 → 16/16; sút ra ngoài 39/39 và cứu thua 55/55 (không đổi); không khung nào đổi tư thế giữa chừng. Bóng lúc qua thủ môn: "đổ sai hướng" cao 0,22–1,24 m, "sát cột" 0,24–0,35 m, "cao" 2,21–2,36 m. **GK3 giữ nguyên:** duỗi hết người − bóng tới, p10 / p50 / p90 = 0 / 5 / 68 ms, 27/28 trong ±100 ms (lần còn lại +212 ms: bóng tới sau 124 ms, nhanh hơn thời gian duỗi người). Cú sút từ ngang hoặc sau lưng thủ môn (2 bàn): trước đây anh ta nhảy tới chỗ cuối trong 28 ms đầu khung, nay tới nơi lúc bóng gần anh ta nhất (260–296 ms). **Độ cao ở khung cứu thua và chặn bóng (GK6), trung vị trước → sau:** bắt dính bóng cao: đỉnh 0 → 2,14 m, rồi hạ xuống tay thủ môn ở 20 % cuối đường bay (hết khung ở 0 m, khớp với khung sau); bắt dính bóng giữa 0 → 1,21 m, bóng thấp 0 → 0,35 m; đẩy bóng cao: lúc chạm tay 0,51 → 2,25 m; chặn bóng cao: đỉnh 0 → 1,18 m. Sút ra ngoài không đổi (cao 2,2 m ở vạch vôi, vọt xà 3,2 m). **Lý do bàn thắng:** thẻ "Bàn thắng!" hiện tên người ghi bàn và một dòng viết từ `goalReason` theo ngôn ngữ đang chọn (`match.goalReason.*`), giữ suốt khung ăn mừng; khi có lý do thì thẻ không hiện nhãn của engine (nhãn đó đã chứa lý do, viết không dấu), bàn không có lý do hiện nhãn của engine như cũ. Lốp: không có lần nào trong 12 trận (0/124 bàn ở 40 trận), nên đường bóng lốp và dòng chữ của nó chưa được đo trên khung thật. Chưa xem trên máy thật.
 
 ### 25.41 Người cầm bóng: đã di chuyển là chạy nhanh
 
@@ -5111,3 +5257,166 @@ Bước nào làm xấu một chỉ số bảo vệ thì chỉnh hằng số c�
 | SE1 | **Màn Cài đặt** (`/(game)/settings`), mở bằng biểu tượng bánh răng ở Sảnh. Màn đăng nhập có nút đổi ngôn ngữ nhỏ, vì người chơi mới chưa vào được Sảnh |
 | SE2 | **Dựng từ một danh sách mục** (mỗi mục: tiêu đề, loại điều khiển, giá trị, hàm lưu), để sau này thêm cài đặt chỉ là thêm một phần tử. Đợt này có: "Ngôn ngữ" (Tiếng Việt / English) và "Phiên bản" (chỉ đọc) |
 | SE3 | Chọn ngôn ngữ: áp ngay (LG3), lưu ngay (LG1), không cần nút "Lưu" |
+
+---
+
+## 30. Cân bằng trận đấu: cú sút, vòng cấm, tranh chấp, dẫn bóng
+
+> Đặc tả viết trước khi code (2026-12-23). Người dùng duyệt bốn việc thành một đợt cân bằng ngay sau Phase 36: (1) ít cú sút mà quá trúng đích, (2) ít lần vào vòng cấm, (3) quá ít tranh chấp (tắc bóng, lỗi, thẻ vàng, phạt góc), (6) dẫn bóng lấn át các tuyến vào 1/3 cuối. Nguyên tắc của người dùng cho mọi luật: "tất cả logic đều là tỉ lệ (không được fix cứng) và 1 vài tình huống dễ thì ai cũng làm được => và dựa theo chỉ số cầu thủ thì việc thực thi nó chuẩn sát hơn". Mã luật: **BL**. Triển khai theo bước ở 30.7 (plan.md Phase 46); mỗi luật ghi rõ đã vào code hay chưa.
+
+### 30.1 Đo trước khi sửa (bước 0)
+
+Batch 200 trận (seed 20261216, baseline 2026-12-22) và bốn probe 30 trận trên bản mã của commit `91aa0b9`. Số "mỗi trận" là hai đội cộng lại. Một trận: 366 khung, 201 quyết định của người có bóng, 39 lượt cầm bóng, 124 đường chuyền.
+
+| Chỉ số (batch 200 trận) | Hiện tại | Khoảng mục tiêu |
+|---|---|---|
+| Bàn / trận | 2,57 | 2,2–3,2 |
+| Cú sút mỗi đội | 5,68 | 9–16 |
+| Tỉ lệ sút trúng đích | 0,615 | 0,30–0,45 |
+| Tỉ lệ chuyền thành công | 0,832 | 0,75–0,88 |
+| Việt vị / trận | 0,735 | 0,5–5 |
+| Phạm lỗi / trận | 4,07 | 10–25 |
+| Thẻ vàng / trận | 0,945 | 2–5 |
+| Thẻ đỏ / trận | 0,05 | 0–0,2 |
+| Tỉ lệ hoà | 0,33 | 0,20–0,32 |
+| Phạt góc / trận | 1,08 | chưa có khoảng (30.5) |
+| Tắc bóng thành công / trận | 7,5 | chưa có khoảng (30.5) |
+
+**Cú sút.** 43 trong 201 quyết định có phương án sút. Theo xG của phương án sút tốt nhất (số quyết định mỗi trận, tỉ lệ chọn sút):
+
+| xG | < 0,008 | 0,008–0,025 | 0,025–0,05 | 0,05–0,10 | 0,10–0,20 | 0,20–0,35 | ≥ 0,35 |
+|---|---|---|---|---|---|---|---|
+| Quyết định / trận | 6,1 | 16,0 | 6,5 | 4,3 | 3,3 | 3,1 | 3,8 |
+| Chọn sút | 2 % | 5 % | 32 % | 48 % | 47 % | 42 % | 58 % |
+
+- Cú sút được chọn có xG trung bình 0,188 (bóng đá thật khoảng 0,10–0,12): AI chỉ sút cơ hội ngon. 16 quyết định mỗi trận ở xG 0,008–0,025 gần như không bao giờ thành cú sút (điểm sút 21 so với phương án thắng 80).
+- Có cơ hội xG ≥ 0,025 mà không sút: 7,4 lần mỗi trận chọn dẫn bóng tiếp (luật S1 chuyển tới 46 điểm từ cú sút sang dẫn bóng), 4,1 lần chọn chuyền.
+- Kết cục cú sút: thủ môn cản 43 %, trượt 26 %, bàn 20 %, bị chắn 7,5 %, cột / xà 3 %. Bóng đá thật: bị chắn khoảng 25 %, trượt khoảng 40 %. Bị chắn ít vì người sút gần như luôn có đường sút trống (AI tránh đường sút bị che), và không có ai lao vào chắn lúc dứt điểm. Trượt ít vì sai số chiều cao chỉ tồn tại ở cú sút căng bị quá lực; mọi sai số khác chỉ theo chiều ngang của khung thành.
+- Bàn thắng **neo vào xG**: P(bàn | trúng đích, không bị chắn) = xG / (P(trúng đích) × P(không bị chắn)) × hệ số chỉ số. Vì vậy thêm cú sút trượt và cú sút bị chắn không đổi số bàn mỗi cú sút, miễn là xác suất mới được đưa vào phép neo.
+- Điều phép đo bác bỏ: "cú sút tốt bị cổng xG tối thiểu loại". Sai: cổng `minimumShotXg` chỉ loại cú sút vô vọng (p50 cách khung thành 32 m).
+
+**Tranh chấp.** 14,5 pha tắc bóng được tung ra mỗi trận: đoạt bóng 3,9, bị vượt qua 3,5, bóng bật ra 3,4, phạm lỗi 3,8 (26 %). Tỉ lệ phạm lỗi mỗi pha đã giống bóng đá; **thiếu là số pha tranh chấp**.
+
+- Mỗi khung chỉ **một** hậu vệ được quyền tranh chấp (người được phân công áp sát, hoặc người đối mặt khi rê bóng), và anh ta chỉ kìm chân khi cách bóng hơn 4,65 m (34 lần đánh giá "kìm chân" mỗi trận so với 14,5 lần vào bóng).
+- Dẫn bóng 75 khung mỗi trận. Hậu vệ gần đường dẫn bóng nhất: ≤ 2,35 m ở 7,7 khung (55 % có pha tắc), 2,35–4,65 m ở 6,5 khung (30 %), 4,65–7 m ở 11,4 khung (3 %), xa hơn ở 50 khung (6 %). Người dẫn bóng chạy trong khoảng trống, hậu vệ đứng cách đường chạy vài mét không bước vào.
+- Chuyền 114 khung mỗi trận. Hậu vệ gần bóng nhất ≤ 1,5 m ở 11,0 khung nhưng chỉ 1,7 pha tranh chấp; 1,5–2,35 m ở 11,5 khung (1,8 pha). Người kèm sát không được vào bóng nếu không phải người được phân công áp sát, và người áp sát chỉ vào với xác suất cố định 0,65.
+- Lỗi theo vùng: 1/3 giữa 1,8; cách khung thành ≤ 30 m 1,2; sân nhà 1,1; trong vòng cấm 0,07. Phạt đền 0,23 / trận. Pha tắc ở chỗ không nguy hiểm 6,2 / trận cho 1,1 lỗi; ở chỗ nguy hiểm 8,3 cho 2,7 lỗi.
+
+**Vào vòng cấm.** 39 lượt cầm bóng, 19 lượt tới 1/3 cuối, 6,8 lượt có người cầm bóng trong vòng cấm.
+
+- Người có bóng ở 1/3 cuối, ngoài vòng cấm (47,6 quyết định mỗi trận): **không có đồng đội nào trong vòng cấm ở 79 % số khung**, không có đồng đội nào đứng trước bóng ở 65 %. Chọn: dẫn bóng 21,6, sút 5,0, tạt 4,7, chuyền về 3,5, chuyền ngắn 3,3.
+- Điểm chiếm chỗ trong vòng cấm **có được chia** (69 % số khung có từ 3 người giữ một điểm), nhưng chỉ 7 % số người ấy đang ở trong vòng cấm; người còn lại cách điểm của mình 19 m (p50). Nguyên nhân: người giữ điểm trong vòng cấm ở trạng thái chờ thời điểm (`PrepareRun`) bị ghi kiểu chạy "giữ vị trí", nên theo 25.36 không có lý do chạy nhanh và chỉ chạy chậm tới điểm, trong khi người dẫn bóng chạy nhanh. Tấn công thành pha một người.
+- Hệ quả: tạt chỉ mở ở 8,6 khung trong 22 khung người có bóng đứng rộng và cao; căng ngang mở ở 1,9 khung, được chọn 0,1 lần mỗi trận. Bóng tới chân người trong vòng cấm bằng: tạt 2,1, dẫn bóng 1,9, chọc khe 0,7, còn lại 1,0.
+- Bóng hai: sau pha đẩy bóng của thủ môn (1,5 / trận) chỉ 2 % có cú sút tiếp trong ba khung; sau cú sút bị chắn bật ra: 0 %.
+- Dẫn bóng chiếm 44,8 % số lần đầu vào 1/3 cuối, entropy tuyến 2,03 bit (đo của Phase 38 sau bước 3; đo lại ở 30.6). Điểm cuối của một pha dẫn bóng ở 1/3 cuối không có hậu vệ nào trong 6 m ở 22 trên 24 khung: người dẫn bóng không lao vào chỗ đông, mà **không ai ra đón**.
+
+**Phạt góc.** 1,17 / trận: cú sút bị chắn ra biên ngang 0,37, thủ môn đẩy ra biên ngang 0,55, phá bóng ra biên ngang 0,07; không có đường tạt nào bị chắn ra biên ngang. Sau một quả phạt góc: 80 % có cú đánh đầu về khung thành, **25,7 % thành bàn** (bóng đá thật khoảng 3 %). Số phạt góc không thể tăng trước khi sửa tỉ lệ này: cú đánh đầu từ phạt góc là cú sút duy nhất không neo vào xG.
+
+**Kết luận:** bốn hiện tượng có chung gốc. Hàng thủ không ra đón người có bóng, nên người dẫn bóng chạy thoát một mình (mục 6), không có tranh chấp (mục 3), đồng đội không kịp lên nên vòng cấm trống (mục 2), và pha bóng kết thúc bằng một cú sút ngon hoặc không có cú sút nào (mục 1).
+
+### 30.2 Luật
+
+Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, không có hạn mức ("ít nhất N cú sút"), không ép lỗi; **việc dễ ai cũng làm được** (sút gần khung thành trống, chuyền khi không ai kèm, dẫn bóng trong khoảng trống); chỉ số làm việc khó **xảy ra thường hơn và chính xác hơn**. Q(chỉ số) = kẹp((chỉ số − 55) / 40; 0; 1) như 7.7. Lần rút ngẫu nhiên mới nào cũng dùng hash tất định riêng (trận phát lại ra cùng kết quả). Mọi con số nằm trong một đối tượng cân bằng có ghi chú đo với cái gì; số dưới đây là **giá trị khởi đầu**, giá trị sau khi đo ghi ở cột trạng thái.
+
+**Nhóm A – tranh chấp với người có bóng (mục 3 và 6)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BL1 | **Đón đường dẫn bóng.** Trong khung dẫn bóng / rê bóng mà người áp sát không vào bóng, một hậu vệ ngoài sân đứng gần **đường dẫn bóng** có thể bước vào chặn. "Kịp tới" = kẹp((tầm với 2,35 m + quãng anh ta chạy được trước khi người dẫn bóng tới điểm gần anh ta nhất − khoảng cách tới đường dẫn bóng) / 2 m; 0; 1); quãng chạy theo tốc độ, tăng tốc và phản xạ (nhận thức phòng ngự). Xác suất bước vào = kịp tới × kẹp(0,42 + 0,30 × mức nguy hiểm + 0,25 × (tắc bóng − 70) / 100 + 0,25 × (nhận thức phòng ngự − 70) / 100 + 0,30 × (độ liều − 0,5) − 0,50 × phần người dẫn bóng trội hơn (rê bóng, thăng bằng, tốc độ, tăng tốc so với tắc bóng, thăng bằng, tốc độ của hậu vệ); 0,05; 0,90). Hậu vệ ở sau lưng người dẫn bóng không thuộc luật này (TF2 giữ nguyên). Kết cục do mô hình tắc bóng sẵn có quyết định như một pha đối mặt (TF3): đoạt bóng, bóng bật ra, phạm lỗi hoặc bị vượt qua. Người dẫn bóng **không chạy chậm lại** (25.36, 25.41) | chưa code |
+| BL2 | **Tranh chấp lúc nhả bóng do người kèm sát.** Hậu vệ ngoài sân gần bóng nhất trong 3,6 đv (không chỉ người được phân công áp sát) có thể vào bóng trước khi đường chuyền rời chân. Xác suất thay cho 0,65 cố định: kẹp(0,34 + 0,30 × độ gần (1 ở ≤ 1,2 m, 0 ở 3,6 m) + 0,25 × (tắc bóng − 70) / 100 + 0,15 × (nhận thức phòng ngự − 70) / 100 − 0,30 × (độ nhả bóng nhanh của người chuyền − 0,6); 0,08; 0,85); nhả bóng nhanh = chuyền sệt 0,4 + rê bóng 0,3 + thăng bằng 0,3. Sau đó TF2 vẫn quyết định anh ta có vào thật không (từ sau lưng 10 %). Bị vượt qua thì đường chuyền đi như thường | chưa code |
+| BL3 | **Người dẫn bóng biết rủi ro.** Điểm của phương án dẫn bóng trừ đi rủi ro bị đón đường của hành lang ấy (xác suất BL1 lớn nhất trên hành lang × xác suất thua pha đối mặt), nên ở hành lang có người đón, chuyền thắng dẫn bóng thường hơn; người rê giỏi bị trừ ít hơn. Không trừ điểm dẫn bóng trong khoảng trống | chưa code |
+| BL4 | **Lỗi và thẻ.** Công thức TF5 (25.22) giữ nguyên; lỗi thêm đến từ số pha tranh chấp thêm. Chỉ thêm hai hạng tử đúng với bóng đá nếu đo thấy còn thiếu: bước vào đường chạy của người nhanh hơn (BL1: + 0,10 × phần tốc độ người dẫn bóng trội hơn) và vào muộn lúc nhả bóng (BL2: + 0,06). Thẻ vàng: `yellowBase` chỉnh theo phép đo để thẻ vàng / lỗi khoảng 0,2. Bảo vệ: phạt đền không quá 0,35 / trận, thẻ đỏ trong khoảng, lỗi "từ sau lưng" không tăng tỉ trọng | chưa code |
+| BL5 | **Tranh bóng 50/50.** Khung giành bóng lỏng có hai người hai đội tới gần như cùng lúc: xác suất một trong hai phạm lỗi 0,04–0,14 theo độ chênh thời điểm tới, tắc bóng và thăng bằng; người tới sau là người phạm lỗi thường hơn | chưa code (chỉ làm nếu BL1–BL4 chưa đưa số lỗi vào khoảng) |
+
+**Nhóm B – phạt góc (mục 3)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BL6 | **Bóng chạm hậu vệ ra biên ngang.** (a) Cú sút bị chắn đi hết biên ngang thường hơn khi chắn gần khung thành; (b) thủ môn đẩy bóng ra biên ngang thường hơn khi cú sút đi vào góc, và thủ môn giỏi chọn đẩy ra ngoài thay vì đẩy về giữa thường hơn; (c) phá bóng dưới áp lực sâu trong vòng cấm đi hết biên ngang thường hơn, người phá bóng kém hơn thì thường hơn; (d) **đường tạt bị chắn**: hậu vệ đứng trong 4 m trên hướng tạt chắn được với xác suất 0,10–0,45 theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta so với chuyền bổng của người tạt; bóng bị chắn đi hết biên ngang, ra biên dọc hoặc bật ra thành bóng hai | chưa code |
+| BL7 | **Phạt góc là một pha tranh chấp theo xác suất.** Bên nào chạm bóng trước là một xác suất theo điểm không chiến (đánh đầu, bật nhảy, thăng bằng, thể hình) thay cho phép so cứng; hai bên ngang nhau thì hàng thủ chạm trước khoảng 65 %. Cú đánh đầu của bên tấn công **neo vào xG của chính nó** như mọi cú sút khác (S-anchor), để mỗi quả phạt góc thành bàn khoảng 3–5 % | chưa code |
+
+**Nhóm C – vào vòng cấm (mục 2)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BL8 | **Người giữ điểm trong vòng cấm chạy thật.** Cầu thủ được chia một điểm chiếm chỗ trong vòng cấm (K5) có kiểu chạy "chạy vào vòng cấm" thay cho "giữ vị trí", nên có lý do chạy nhanh của 25.36. Xác suất lên đường mỗi khung = xác suất phản ứng (theo chăm chỉ, thể lực) × 0,7 (pha chạy khác: 0,3), khi bóng cách khung thành ≤ 45 m. Vẫn không có nước rút (25.41) và vẫn bị kẹp theo đường việt vị | chưa code |
+| BL9 | **Tạt và căng ngang theo xác suất.** Sau BL8, nếu tạt / căng ngang vẫn hiếm: điều kiện "sát biên ngang" của căng ngang đổi thành mức sâu ngang vòng cấm; đồng đội đang chạy vào vòng cấm (chưa tới) được tính là người nhận, độ chính xác theo chuyền bổng / chuyền sệt như hiện tại | chưa code (đo sau BL8) |
+| BL10 | **Bóng hai trước khung thành.** Sau BL8, nếu cú sút tiếp sau pha đẩy bóng / chắn bóng vẫn hiếm: người tấn công trong 12 m phản ứng với bóng bật ra nhanh hơn theo nhận thức tấn công | chưa code (đo sau BL8) |
+
+**Nhóm D – cú sút (mục 1)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BL11 | **Thấy cửa thì có thể sút.** Mỗi quyết định có một phương án sút không bị loại: rút một lần "sút luôn" với xác suất theo xG của cú sút (khoảng 0,06 ở xG 0,01, 0,35 ở 0,05, 0,70 từ 0,15 trở lên), nhân theo thiên hướng sút của cầu thủ, ưu tiên sút của chiến thuật, sút xa (ngoài 20 m: lực sút và dứt điểm), và giảm khi một đồng đội đang ở thế rõ ràng ngon hơn. Trúng thì cú sút không bị S1 chuyển điểm sang dẫn bóng và được cộng điểm để thắng. Cổng xG tối thiểu và tầm sút tối đa giữ nguyên | chưa code |
+| BL12 | **Sút trượt theo chiều cao.** Sai số chiều cao áp cho mọi cú sút (trước chỉ cú sút căng quá lực): cùng bán kính sai số (khoảng cách, áp lực, góc hẹp, độ chính xác của người sút), nên cú sút gần của người dứt điểm tốt không bay vọt xà, cú sút xa hoặc bị áp sát thì có. Xác suất trúng đích dùng cho phép neo xG tính cả chiều cao | chưa code |
+| BL13 | **Lao vào chắn cú sút.** Hậu vệ trong 5 m quanh người sút, ở phía khung thành, có thể lao vào chắn: xác suất theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta, giảm theo độ nhanh của cú dứt điểm (một chạm, dứt điểm tốt). Cộng vào xác suất bị chắn của phép neo xG | chưa code |
+| BL14 | **Cân lại lần cuối.** Sau BL1–BL13, chỉnh các hằng số của chính các luật trên để bàn thắng 2,2–3,2 và tỉ lệ hoà ≤ 0,32; không thêm luật | chưa code |
+
+### 30.3 Chỉ số theo luật
+
+| Luật | Chỉ số làm việc ấy *xảy ra thường hơn / chính xác hơn* | Phía bên kia |
+|---|---|---|
+| BL1 | hậu vệ: nhận thức phòng ngự, tắc bóng, tốc độ, tăng tốc, độ liều | người dẫn bóng: rê bóng, thăng bằng, tốc độ, tăng tốc |
+| BL2 | hậu vệ: tắc bóng, nhận thức phòng ngự | người chuyền: chuyền sệt, rê bóng, thăng bằng |
+| BL3 | người dẫn bóng: rê bóng, thăng bằng (bị trừ ít hơn) | – |
+| BL5 | tắc bóng, thăng bằng | – |
+| BL6 | thủ môn: phản xạ, bắt bóng; hậu vệ chắn tạt: nhận thức phòng ngự, tắc bóng | người tạt: chuyền bổng |
+| BL7 | đánh đầu, bật nhảy, thăng bằng | như bên trái |
+| BL8 | chăm chỉ, thể lực (25.36) | – |
+| BL11 | thiên hướng sút, dứt điểm, lực sút | – |
+| BL12 | dứt điểm, thăng bằng (bán kính sai số) | áp lực của hậu vệ |
+| BL13 | hậu vệ: nhận thức phòng ngự, tắc bóng | người sút: dứt điểm |
+
+### 30.4 Những gì không đổi (BL15)
+
+- Người có bóng đang di chuyển thì chạy nhanh, không có nước rút (25.36, 25.41). Không luật nào làm người dẫn bóng chậm lại để pha tắc trúng; chỉ xác suất và chất lượng của pha tranh chấp đổi.
+- Việt vị thổi lúc chạm bóng (25.39), luật vẽ thủ môn bị đánh bại (25.40), phễu vòng cấm K1–K12, mô hình tắc bóng TF1–TF12 (kể cả việc ít vào bóng từ sau lưng).
+- Phong cách cầu thủ (5.10), lối chơi HLV (7.7), chỉ đạo cá nhân (7.8) vẫn là thiên hướng và vẫn nghiêng cùng chiều: người có thiên hướng sút vẫn sút nhiều hơn, đội đá tạt vẫn tạt nhiều hơn, chỉ đạo "tắc quyết liệt" vẫn chỉ đổi độ liều.
+- Đồng hồ trận 240 giây. Đồng hồ dừng ở khung phạm lỗi, đá phạt, phạt góc như cũ, nên thêm lỗi và phạt góc làm **thời gian xem** một trận dài thêm (ước 10–15 %), không làm ngắn thời gian bóng lăn.
+- Bàn thắng vẫn neo vào xG: thêm cú sút trượt và bị chắn không làm đổi số bàn mỗi cú sút.
+- Tiền vệ tấn công viết **CAM**; dữ liệu lưu "AM" ánh xạ sang CAM.
+
+### 30.5 Mục tiêu
+
+Batch 200 trận, hai seed (20261216 và 20261217); mọi chỉ số phải nằm trong khoảng **cùng lúc**.
+
+| Chỉ số | Khoảng | Ghi chú |
+|---|---|---|
+| Bàn / trận | 2,2–3,2 | `SIM_TARGETS` |
+| Cú sút mỗi đội | 9–16 | `SIM_TARGETS` |
+| Tỉ lệ sút trúng đích | 0,30–0,45 | `SIM_TARGETS` |
+| Tỉ lệ chuyền thành công | 0,75–0,88 | `SIM_TARGETS` |
+| Việt vị / trận | 0,5–5 | `SIM_TARGETS` |
+| Phạm lỗi / trận | 10–25 | `SIM_TARGETS`; nhắm nửa dưới của khoảng (xem ghi chú) |
+| Thẻ vàng / trận | 2–5 | `SIM_TARGETS` |
+| Thẻ đỏ / trận | 0–0,2 | `SIM_TARGETS` |
+| Tỉ lệ hoà | 0,20–0,32 | `SIM_TARGETS`; sai số chuẩn ở 200 trận khoảng 0,033 |
+| Phạt góc / trận | 4–10 | **đề xuất.** Bóng đá thật khoảng 10 / trận với khoảng 25 cú sút và 35–40 đường tạt; trận ở đây có số cú sút như thật nhưng số đường tạt ít hơn nhiều, nên khoảng dưới thấp hơn |
+| Tắc bóng thành công / trận | 12–26 | **đề xuất.** Thống kê `tackles` đếm pha tắc lấy được bóng hoặc làm bóng bật ra. Với 10–25 lỗi và lỗi chiếm 25–30 % số pha tắc, số pha thành công đi kèm là 12–26 |
+| Dẫn bóng trong số lần đầu vào 1/3 cuối | ≤ 45 % | thiết kế phễu 28.7; nhắm ≤ 40 % |
+| Entropy tuyến vào 1/3 cuối | ≥ 2,23 bit | thiết kế phễu 28.7 |
+| Bàn từ phạt góc mỗi quả | 0,02–0,06 | **đề xuất**, để phạt góc tăng mà bàn thắng không tăng theo |
+| Phạt đền / trận | ≤ 0,35 | **đề xuất** (25.22 nhắm 0,2–0,3) |
+
+Ghi chú về số lỗi: 25.22 đã chủ ý hạ lỗi từ 6,6 xuống 4–5 mỗi trận vì "phạm lỗi nhiều, kể cả ở giữa sân khi không có gì căng thẳng", tính theo lỗi trên 100 đường chuyền. Khoảng 10–25 là số của một trận bóng đá thật đặt vào một trận chỉ có 124 đường chuyền, nên mật độ lỗi trên mỗi đường chuyền sẽ cao hơn bóng đá thật. Đợt này làm lỗi tăng bằng **số pha tranh chấp** (BL1, BL2), không bằng cách làm mỗi pha tắc bẩn hơn, giữ nguyên bảo vệ "từ sau lưng" của TF2, và đo riêng phần lỗi ở chỗ không nguy hiểm.
+
+### 30.6 Kết quả từng bước
+
+Điền sau mỗi bước ở 30.7.
+
+### 30.7 Thứ tự triển khai
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 0 | Đo bằng probe và batch | ✅ 30.1 |
+| 1 | BL1 + BL2 + BL3 | |
+| 2 | BL4 (BL5 nếu cần) | |
+| 3 | BL7 rồi BL6 | |
+| 4 | BL8 (BL9, BL10 nếu cần) | |
+| 5 | BL11 | |
+| 6 | BL12 + BL13 | |
+| 7 | BL14, đo seed thứ hai, đo tuyến vào 1/3 cuối | |
+| 8 | Test từng luật, chạy cả bộ test engine, đóng patch | |
+| 9 | Đưa patch vào repo và ghi baseline mới (bước riêng) | |
+
+Mỗi bước đổi một đòn bẩy rồi đo batch 200 trận. Bước nào làm một chỉ số đã đạt rơi ra khỏi khoảng thì chỉnh hằng số của riêng bước đó; không cứu được thì bỏ luật và ghi lại ở đây. Engine được sửa trên một bản sao ngoài repo và giao dưới dạng một patch, vì engine đang được sửa bởi các việc khác.

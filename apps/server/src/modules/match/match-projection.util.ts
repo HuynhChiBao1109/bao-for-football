@@ -14,6 +14,7 @@ import {
 import {
   getCarriedInstructionFields,
   getInstructionShapeTarget,
+  getManMarkChase,
   getPlayerInstructionStaminaScale,
 } from "./match-player-instruction.util";
 import { EMatchEvent } from "./enums";
@@ -778,6 +779,13 @@ export function projectPlayers(input: {
             ballMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, input.ball),
             isIntendedReceiver,
             isPress,
+            // logic.md 7.8 MM5: keeping up with the man he marks by order (null without one).
+            markChase: getManMarkChase(player, {
+              assignment: defensiveAssignment,
+              moveTarget: target,
+              opponents: input.opponentLineup,
+              ball: input.ball,
+            }),
             runType: attackingIntent?.runType ?? null,
             runTimingState: attackingIntent?.timingState ?? attackingIntent?.runTiming?.state ?? null,
             sprintingBack: !onAttack && movementUrgency === "sprint",
@@ -904,6 +912,7 @@ export function projectPlayers(input: {
         getPlayerInstructionStaminaScale(player, {
           liveBall: input.matchStep === "play" && !input.restartRun,
           outOfPossession: !onAttack,
+          assignment: defensiveAssignment,
         }),
     });
 
@@ -1139,6 +1148,8 @@ export function getInvolvedPace(input: {
   jogReachMeters?: number;
   /** MS1: the run-timing state of his run, when he has one. */
   runTimingState?: string | null;
+  /** logic.md 7.8 MM5: he keeps up with the man he marks by order ("primary" = in the play). */
+  markChase?: "primary" | "secondary" | null;
 }): { pace: InvolvedPace | null; running: boolean } {
   const balance = INVOLVED_PACE_BALANCE;
   // MS1: a run counts once it is released; a run being prepared or held does not.
@@ -1152,6 +1163,7 @@ export function getInvolvedPace(input: {
   const hasReason = input.onAttack
     ? input.isIntendedReceiver || releasedRun || plannedRun
     : input.isPress ||
+      input.markChase != null ||
       INVOLVED_DEFEND_STATES.has(input.aiState) ||
       (input.aiState === "PRESS_BALL" && input.ballMeters <= balance.pressBurstMeters) ||
       // A defender getting back has a reason once he is beaten (ball past him).
@@ -1170,7 +1182,9 @@ export function getInvolvedPace(input: {
   // getting back).
   const onTheBall = input.onAttack
     ? input.isIntendedReceiver || releasedRun
-    : input.isPress || INVOLVED_DEFEND_STATES.has(input.aiState);
+    : input.isPress ||
+      input.markChase === "primary" ||
+      INVOLVED_DEFEND_STATES.has(input.aiState);
   // How far his spot is, in frames of jogging (unknown = far).
   const reach =
     input.targetMeters != null && input.jogReachMeters != null
