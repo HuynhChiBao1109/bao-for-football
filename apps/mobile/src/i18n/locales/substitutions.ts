@@ -28,8 +28,8 @@ export const substitutions = defineLocale({
     en: 'Each team has {subs} substitutions in at most {windows} stoppages. Half-time does not count as a stoppage.',
   },
   noBench: {
-    vi: 'Trận này không có ghế dự bị nên không thay người được.',
-    en: 'This match has no bench, so no substitution can be made.',
+    vi: 'Đội bạn không có cầu thủ dự bị trong trận này nên không thay người được. Ghế dự bị lấy từ các cầu thủ ngoài 11 người đá chính.',
+    en: 'Your team has no substitutes in this match, so no substitution can be made. The bench is filled from the players outside the starting eleven.',
   },
   notCoaching: { vi: 'Bạn không dẫn dắt đội nào trong trận này.', en: 'You do not coach a team in this match.' },
   ended: { vi: 'Trận đã kết thúc: không thay người được nữa.', en: 'The match is over: no more substitutions.' },

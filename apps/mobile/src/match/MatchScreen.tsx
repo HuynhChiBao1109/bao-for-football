@@ -503,7 +503,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           tacticsTab === 'players' ? (
             <Button label={t('common.close')} variant="quiet" full onPress={() => setIsTacticsOpen(false)} />
           ) : tacticsTab === 'subs' ? (
-            <MatchSubstitutionFooter state={matchSubstitutions} />
+            <MatchSubstitutionFooter state={matchSubstitutions} onClose={() => setIsTacticsOpen(false)} />
           ) : (
             <View style={styles.sheetFooter}>
               {tacticsApplied ? <Notice tone="ok">{t('match.tactics.applied')}</Notice> : null}

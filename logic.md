@@ -1843,6 +1843,19 @@ Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_p
 | GT8 | Cảnh báo trước khi xếp lệnh | Đá trái vị trí (RV5); ô thủ môn (RV4); người ra đang có thẻ vàng thì ghi chú để HLV biết |
 | GT9 | Cuối trận | Danh sách thay người kèm phút; EXP ghi rõ phần tính theo phút (NR5) |
 
+Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
+
+- GT1: thẻ "Thay người" là thẻ thứ ba của bảng "Chiến thuật" trong trận, cạnh "Đội" và "Cá nhân". Đầu thẻ ghi hai con số riêng, "Lượt thay đã dùng 2/5" và "Lần dừng đã dùng 1/3" (quy tắc giao diện không dùng dấu chấm giữa). Độ hợp tính bằng đúng hàm của trang Đội hình (`positionFit`), không phải `getSlotFit` của HLV máy; dưới 88% thì chữ nhạt như trang Đội hình. Chọn người dự bị trước thì mỗi ô trên sân hiện độ hợp của anh ta. Đội không có ai trên ghế (đội chỉ có 11 thẻ): thẻ chỉ ghi lý do, không có danh sách và công tắc.
+- GT2: nút gửi nằm ở chân bảng, phía trên là cặp đang chọn; chạm lại để bỏ chọn. Đã chọn ô trên sân thì người dự bị không được vào ô đó (RV4) bị mờ kèm lý do.
+- GT3: "Đã vào sân phút N" đọc từ `substitutions.made` của khung đang chiếu, nên khớp với sân và còn đủ khi mở lại app; danh sách gồm cả lượt của trợ lý và RV7 (có ghi chú). `match:command_applied` tới trước khung một nhịp nên app chỉ dùng nó để ẩn nút Huỷ. Lệnh bị bỏ lúc socket rớt: app nhận ra khi lần đọc `GET /matches/:id` sau đó không còn thấy lệnh trong `pendingSubstitutions` lẫn `made`, và ghi "Không thực hiện" với lời chung. Lệnh còn chờ khi hết trận ghi "Không thực hiện" với lý do `match_ended` (TC10).
+- LA / GT3, lời từ chối: app có lời riêng (hai ngôn ngữ) cho từng mã lý do. Bộ lọc lỗi của server trả HTTP dạng `{ status_code, message, data }`, không có `reason`, nên với lỗi HTTP app dò mã theo nguyên văn lời server (`src/i18n/serverRefusals.ts`, test giữ khớp); mã hay lời app không biết thì hiện nguyên văn lời server.
+- GT4: bảng thông báo đọc từ `made` của khung đang chiếu (bản ghi có `frameId` của khung đó), đặt ở chân sân vì đầu sân là bảng của trọng tài trong cùng khung, hiện khoảng 3,5 giây. `match:substitution` chỉ dùng để đọc lại `GET /matches/:id` (KH7: danh sách "Cá nhân" có người mới). Người ra: áo và số của anh ta đi từ `exit.from` tới `exit.to` trong 2,5 giây rồi mờ trong 0,4 giây, kèm mũi tên đỏ. Người vào là cầu thủ của khung, ở vị trí khung đưa, mang mũi tên xanh trong lúc người kia đi ra. Thay ở giờ nghỉ (`window = null`): chỉ có bảng, không ai đi ra hay chạy vào.
+- GT6: công tắc ghi "Đang giao cho trợ lý…" / "Đang lấy lại việc thay người…" cho tới khi khung báo `auto` đúng như vừa đặt.
+- GT7: thêm trường hợp hết lượt vì lệnh đang chờ ("đã dùng X, đang chờ Y; huỷ một lệnh đang chờ để đổi người").
+- GT8: cảnh báo trái vị trí khi độ hợp dưới 88%; thay ô thủ môn khi ghế hết thủ môn thì báo cầu thủ đó sẽ đứng trong khung thành; lệnh trùng cầu thủ với lệnh đang chờ thì báo nó thay cho lệnh kia (TN7).
+- GT9: danh sách của cả hai đội, có dấu màu đội. Phút đã đá = hiệu các phút hiển thị trong `made[].minute`, lệch server (tính theo giây) tối đa 1 phút; ghi chú "EXP tính theo phút" hiện ở người đá dưới 45 phút.
+- Số áo (GD8): lấy một lần khi mở trận (`GET /teams/matches/:id/appearance`), giữ suốt phiên; tắt app mở lại thì hỏi lại.
+
 #### TC – Bảng tình huống
 
 | # | Tình huống | Kết cục | Luật |

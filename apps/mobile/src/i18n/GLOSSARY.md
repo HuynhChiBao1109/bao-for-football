@@ -424,6 +424,14 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Phát bóng | Goal kick | |
 | Thẻ vàng / Thẻ đỏ | Yellow card / Red card | |
 | Thay người | Substitution | |
+| Lượt thay | Substitution (counted) | "Lượt thay đã dùng" is "Substitutions used"; five a match |
+| Lần dừng (để thay người) | Stoppage | a dead ball at which a team substitutes; three a match, half-time not counted |
+| Bóng chết | Dead ball | "Thay ở lần bóng chết tới" is "Substitute at the next dead ball" |
+| Ghế dự bị | Bench | |
+| Vào sân / Rời sân | Comes on / Goes off | of a substitution; "Đã rời sân" is "Substituted off" |
+| Lệnh thay người | Substitution order | "Đang chờ bóng chết" is "Waiting for a dead ball" |
+| Trợ lý tự thay người | Assistant makes substitutions | the switch of the "Thay người" tab |
+| Thay người (thẻ trong trận) | Subs | the tab label only, to fit three tabs; everywhere else "Substitution" |
 | Ăn mừng | Celebration | |
 | Trọng tài | Referee | |
 | Dừng trận | Pause match | |

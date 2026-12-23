@@ -265,6 +265,7 @@ the owner of `common.ts` adds to it.
 | `market.ts` | `market` | `src/features/market`, `src/enums/player.ts` |
 | `modes.ts` | `modes` | `src/features/modes`, `src/hooks/useGameModes.ts`, `src/components/StoryDialogue.tsx`, `src/lib/story.ts` |
 | `match.ts` | `match` | `src/match` |
+| `substitutions.ts` | `substitutions` | `src/lib/substitutions.ts`, `src/match/MatchSubstitutions.tsx`, `src/match/SubstitutionLayer.tsx`, the substitution list of `src/match/MatchResult.tsx` |
 | `kit.ts` | `kit` | `src/features/club`, `src/lib/kit.ts`, `src/components/KitShirt.tsx` |
 
 A new feature gets a new file: create `locales/<name>.ts` with `defineLocale({ … })`, import it in
@@ -282,4 +283,5 @@ check script can load them without React Native.
 | `translate.ts` | `t`, `useT`, `tryT`, the lazy helpers |
 | `format.ts` | Numbers and dates |
 | `locales/` | The dictionaries |
+| `serverRefusals.ts` | Not a dictionary: the server's own words for a refused substitution, by which an HTTP refusal is recognised (`src/lib/substitutions.ts` then shows `substitutions.refusal.<code>`) |
 | `GLOSSARY.md` | The words to use |

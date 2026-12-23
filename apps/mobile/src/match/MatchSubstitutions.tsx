@@ -770,11 +770,14 @@ export function MatchSubstitutionPanel({
 }
 
 /** GT2 / GT7 / GT8: the pair in words, what the coach should know before he sends it, and the button. */
-export function MatchSubstitutionFooter({ state }: { state: MatchSubstitutionsState }) {
+export function MatchSubstitutionFooter({ state, onClose }: { state: MatchSubstitutionsState; onClose: () => void }) {
   const t = useT();
   const { offPlayer, onPlayer, issue, budget, outcome } = state;
 
-  if (!state.side || !state.hasBench) return null;
+  // Nothing to send in this match: the footer only closes the sheet.
+  if (!state.side || !state.hasBench) {
+    return <Button label={t('common.close')} variant="quiet" full onPress={onClose} />;
+  }
 
   const pairNames = offPlayer && onPlayer ? { off: offPlayer.name, on: onPlayer.name } : null;
   const prompt = pairNames
