@@ -277,6 +277,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
 
   /** Back to where the match was started from: the story, the tour, or the club. */
   const returnToCampaign = () => {
+    // Levels, EXP and the match record (logic.md 22.2) have just grown.
+    void queryClient.invalidateQueries({ queryKey: ['playerCards'] });
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
     void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
     void queryClient.invalidateQueries({ queryKey: ['session'] });

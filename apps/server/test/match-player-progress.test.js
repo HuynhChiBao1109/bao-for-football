@@ -173,11 +173,6 @@ function fakeRepository() {
     findMatchById: async () => ({ id: 77, homeTeamId: 1, awayTeamId: 2, homeTeam: teams[1], awayTeam: teams[2] }),
     findTeamById: async (id) => teams[id] ?? null,
     findExpAwards: async (matchId, runId) => state.awards.filter((row) => row.matchId === matchId && row.runId === runId),
-    getMatchEvents: async () => [
-      { id: 1, event: EMatchEvent.PASS, teamId: 1, actorPlayerId: 3, secondaryPlayerId: 1 },
-      { id: 2, event: EMatchEvent.GOAL, teamId: 1, actorPlayerId: 1, secondaryPlayerId: 9 },
-      { id: 3, event: EMatchEvent.GOALKEEPER_SAVE, teamId: 2, actorPlayerId: 4, secondaryPlayerId: 2 },
-    ],
     getUserPlayersByUserId: async (userId) => state.squads[userId] ?? [],
     getPlayersByIds: async (ids) => ids.map((id) => state.templates.get(id)).filter(Boolean),
     saveExpAwards: async (awards, players) => {
@@ -188,7 +183,10 @@ function fakeRepository() {
       state.awards.push(...awards);
       players.forEach((update) => {
         const player = Object.values(state.squads).flat().find((item) => item.id === update.id);
-        Object.assign(player, update);
+        const { totals, ...progress } = update;
+        Object.assign(player, progress);
+        // The database adds them to what is there (MatchRepository.saveExpAwards).
+        Object.entries(totals).forEach(([key, value]) => (player[key] = (player[key] ?? 0) + value));
       });
       return true;
     },
@@ -198,7 +196,22 @@ function fakeRepository() {
 test("awarding: only the user team, once per run, levels up and gives points to spend", async () => {
   const repository = fakeRepository();
   const service = new MatchService(repository, {}, {}, {});
-  const snapshot = { homeScore: 1, awayScore: 0, homePlayers: [{ userPlayerId: 1 }, { userPlayerId: 2 }], awayPlayers: [{ userPlayerId: 4 }] };
+  const tally = (extra) => ({ goals: 0, assists: 0, passes: 0, passesCompleted: 0, dribbles: 0, saves: 0, ...extra });
+  const snapshot = {
+    homeScore: 1,
+    awayScore: 0,
+    homePlayers: [{ userPlayerId: 1 }, { userPlayerId: 2 }],
+    awayPlayers: [{ userPlayerId: 4 }],
+    // logic.md 22.2: the CB (3) made the pass for the goal and was sent off later.
+    matchStats: {
+      players: {
+        1: tally({ goals: 1, passes: 6, passesCompleted: 4, dribbles: 2 }),
+        2: tally({ saves: 1 }),
+        3: tally({ assists: 1, passes: 9, passesCompleted: 8 }),
+        4: tally({ goals: 0, passes: 5 }),
+      },
+    },
+  };
   const first = await service.awardPlayerExp(77, "run-a", snapshot);
   assert.deepEqual(first.map((row) => row.userPlayerId).sort(), [1, 2, 3]);
   const striker = first.find((row) => row.userPlayerId === 1);
@@ -220,9 +233,19 @@ test("awarding: only the user team, once per run, levels up and gives points to 
   // The BOT team's striker gets nothing.
   assert.equal(repository.state.squads[20][0].exp, 0);
 
+  // TK6: what he did joins his totals; a BOT player keeps none.
+  const totalsOf = (id) => {
+    const { goals, assists, passes, passesCompleted, dribbles } = Object.values(repository.state.squads).flat().find((item) => item.id === id);
+    return [goals, assists, passes, passesCompleted, dribbles];
+  };
+  assert.deepEqual(totalsOf(1), [1, 0, 6, 4, 2]);
+  assert.deepEqual(totalsOf(3), [0, 1, 9, 8, 0]);
+  assert.deepEqual(totalsOf(4), [undefined, undefined, undefined, undefined, undefined]);
+
   const expAfterFirst = repository.state.squads[10].map((item) => item.exp);
   const again = await service.awardPlayerExp(77, "run-a", snapshot);
   assert.equal(repository.state.saves, 1);
+  assert.deepEqual(totalsOf(1), [1, 0, 6, 4, 2], "a run is counted once");
   assert.deepEqual(repository.state.squads[10].map((item) => item.exp), expAfterFirst);
   assert.deepEqual(
     again.map((row) => [row.userPlayerId, row.expGained]).sort(),
@@ -232,4 +255,5 @@ test("awarding: only the user team, once per run, levels up and gives points to 
   // A replay of the stage is a new run and earns EXP again.
   await service.awardPlayerExp(77, "run-b", snapshot);
   assert.equal(repository.state.saves, 2);
+  assert.deepEqual(totalsOf(1), [2, 0, 12, 8, 4]);
 });

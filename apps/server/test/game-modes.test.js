@@ -431,7 +431,7 @@ test("S5: every objective must be met", () => {
  * Fake repository with the same "pay only when the level rises" rule as
  * MatchRepository.completeCampaignMatch (checked on its own below).
  */
-function fakeRepository({ mode, stages, chapterKey = null, events = [] }) {
+function fakeRepository({ mode, stages, chapterKey = null, goals = [] }) {
   const campaign = { id: 1, teamId: 10, level: 1, mode, chapterKey, countryId: 166, team: { userId: 5 } };
   const state = { campaign, budget: 0, items: {}, completions: [], players: [] };
   const stageRows = stages.map((stage, index) => ({
@@ -447,7 +447,7 @@ function fakeRepository({ mode, stages, chapterKey = null, events = [] }) {
     state,
     stageRows,
     setMatch(stageIndex, match) {
-      matches.set(stageIndex, { id: 500 + stageIndex, homeTeamId: 10, awayTeamId: 99, status: EMatchStatus.FINISHED, homeTeam: { userId: 5 }, homeLineup: [], ...match });
+      matches.set(stageIndex, { id: 500 + stageIndex, homeTeamId: 10, awayTeamId: 99, status: EMatchStatus.FINISHED, homeTeam: { userId: 5 }, homeLineup: [], latestSnapshot: { matchStats: { goals } }, ...match });
     },
     async findMatchById(matchId) {
       const stageIndex = matchId - 500;
@@ -456,9 +456,6 @@ function fakeRepository({ mode, stages, chapterKey = null, events = [] }) {
     },
     async findCampaignMatchByLevel(campaignId, level) {
       return stageRows.find((row) => row.level === level) ?? null;
-    },
-    async getMatchEvents() {
-      return events;
     },
     async completeCampaignMatch(data) {
       state.completions.push(data);
@@ -561,14 +558,14 @@ test("S5–S8: a story stage is cleared by its objective, with its text and card
       { userPlayerId: 1, name: "Nguyễn Văn A" },
       { userPlayerId: 2, name: "Trần B" },
     ];
-    const goal = (minute, teamId, actorPlayerId) => ({ event: EMatchEvent.GOAL, minute, teamId, actorPlayerId });
+    const goal = (minute, side, playerId) => ({ minute: String(minute), side, playerId, name: "", assistId: null, assistName: null });
 
     // Won 2–1, but the opponent did not score first: not a comeback.
     const notComeback = fakeRepository({
       mode: "story",
       chapterKey: chapter.key,
       stages: chapter.stages.map((stage) => ({ stageKey: `story:${stage.key}`, reward: stage.reward })),
-      events: [goal(10, 10, 1), goal(30, 99, 900), goal(70, 10, 2)],
+      goals: [goal(10, "home", 1), goal(30, "away", 900), goal(70, "home", 2)],
     });
     const service = new MatchService(notComeback, {}, {}, {});
     notComeback.setMatch(0, { homeScore: 2, awayScore: 1, homeLineup: lineup });
@@ -587,7 +584,7 @@ test("S5–S8: a story stage is cleared by its objective, with its text and card
       mode: "story",
       chapterKey: chapter.key,
       stages: chapter.stages.map((stage) => ({ stageKey: `story:${stage.key}`, reward: stage.reward })),
-      events: [goal(5, 99, 900), goal(40, 10, 1), goal(80, 10, 2)],
+      goals: [goal(5, "away", 900), goal(40, "home", 1), goal(80, "home", 2)],
     });
     const storyService = new MatchService(comeback, {}, {}, {});
     comeback.setMatch(0, { homeScore: 2, awayScore: 1, homeLineup: lineup });

@@ -454,7 +454,9 @@ test("TC10 / LA5 / TC30: an order still waiting at the final whistle is dropped;
   assert.equal((await runtime()).commandQueue.pending.length, 0);
   assert.equal(match.status, EMatchStatus.FINISHED);
   // The two assistant switches are the whole command log, and it replays the match.
-  const log = await replayLog();
+  // logic.md 22.2 TK7: once the match is over only the database has it.
+  const log = match.replayLog;
+  assert.equal(await replayLog(), null);
   assert.deepEqual(log.commands.map((command) => command.id), [on.commandId, off.commandId]);
   assert.deepEqual(match.replayLog.commands.map((command) => command.id), [on.commandId, off.commandId]);
   const replayed = replayMatch(log, { keepTimeline: false });
