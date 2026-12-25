@@ -1471,7 +1471,12 @@ Kết quả (2026-12-23):
 | 50.2 | Màn 1–9 của mọi chương không có cầu thủ đặc biệt; nhân vật truyện thành cầu thủ thường (`nhan_vat`) | ✅ |
 | 50.3 | Lên cấp cho điểm thay vì tự tăng chỉ số; cộng bằng tay hoặc tự động, từng người hoặc cả đội | ✅ |
 | 50.4 | Hướng dẫn nâng chỉ số sau Màn 2; Màn 3 chỉ vào được khi đã nâng (`can_nang_chi_so`) | ✅ |
-| 50.5 | Engine: phạm lỗi ở cơ hội rõ ràng, phạt đền chỉ trong 16m, dứt điểm gần khung thành | 🟡 |
+| 50.5 | Engine: phạm lỗi ở cơ hội rõ ràng, phạt đền chỉ trong 16m, dứt điểm gần khung thành | ✅ |
+| 50.6 | Mobile: vòng cấm và chấm phạt đền vẽ đúng kích thước của engine (`PitchSurface.tsx`) | ✅ |
+
+**Phạm lỗi, phạt đền và dứt điểm (50.5).** Phạm lỗi chặn cơ hội ghi bàn rõ ràng ở ngoài vòng cấm giờ gần như luôn là thẻ đỏ (70 trên 77 lỗi trong 500 trận); trong vòng cấm là phạt đền kèm thẻ vàng nếu có ý chơi bóng, thẻ đỏ nếu không. Hậu vệ cân nhắc rủi ro này trước khi vào bóng, tuỳ khả năng đọc tình huống, tắc bóng và độ mạo hiểm. Phạt đền chỉ được thổi khi chỗ phạm lỗi nằm trong vùng 16,5 m (trước đây 26 % số quả nằm ngoài vùng), nên còn khoảng 0,2 quả mỗi trận thay vì 0,41. Khi có cơ hội rõ ràng, cầu thủ dứt điểm ở 92–94 % số pha (trước 77–79 %) và vẫn có thể chuyền khi đồng đội có cơ hội tốt hơn hẳn. Số bàn vẫn khoảng 2,3–2,5 mỗi trận; thẻ đỏ tăng từ khoảng 0,15 lên 0,32 mỗi trận, trên mốc tham khảo 0,2 của bộ đo. Luật ở logic.md 16.3, 16.4 và 25.42; baseline mô phỏng đã ghi lại.
+
+**Còn lại:** engine đặt bóng phạt đền ở y 12 (cách khung thành khoảng 8,4 m thay vì 11 m), nên khi đá phạt đền bóng nằm trước chấm vẽ trên sân.
 
 ## 8. Lộ trình đề xuất
 
