@@ -839,8 +839,10 @@ export class MatchService implements IMatchService {
         (substitutions?.made ?? []).flatMap((record) => [record.offId, record.onId]),
       );
       const result = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
-      // logic.md 6.5 S5: a second version of a footballer who played waits outside
-      // the squad and earns nothing; the bench is one version per footballer.
+      // logic.md 22.2 TK8: the bench of this match, those who never came on.
+      const benched = new Set((substitutions?.bench ?? []).map((player) => Number(player.userPlayerId)));
+      // logic.md 6.5 S5: a second version of a footballer who played (or sat on the
+      // bench) waits outside the squad and earns nothing.
       const matchday = partitionSquadByIdentity(
         squad.flatMap((owned) => {
           const template = templates.get(owned.playerId);
@@ -857,7 +859,10 @@ export class MatchService implements IMatchService {
               ]
             : [];
         }),
-        squad.filter((owned) => played.has(owned.id)).map((owned) => owned.id),
+        [
+          ...squad.filter((owned) => played.has(owned.id)),
+          ...squad.filter((owned) => benched.has(owned.id) && !played.has(owned.id)),
+        ].map((owned) => owned.id),
       );
       const inSquad = new Set([...matchday.starters, ...matchday.bench]);
 
@@ -904,6 +909,8 @@ export class MatchService implements IMatchService {
           exp: gain.totalExp,
           level: gain.levelAfter,
           totals: {
+            // The youth team earns EXP (6.7 SG7) but was not in the match.
+            matches: played.has(owned.id) || benched.has(owned.id) ? 1 : 0,
             goals: tally.goals,
             assists: tally.assists,
             passes: tally.passes,

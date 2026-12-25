@@ -154,8 +154,10 @@ function MatchRecord({ card }: { card: UserPlayerCard }) {
   const passes = totals?.passes ?? 0;
   const completed = totals?.passesCompleted ?? 0;
   const figures = [
+    { label: t('players.detail.recordMatches'), value: formatNumber(totals?.matches ?? 0) },
     { label: t('players.detail.recordGoals'), value: formatNumber(totals?.goals ?? 0) },
     { label: t('players.detail.recordAssists'), value: formatNumber(totals?.assists ?? 0) },
+    { label: t('players.detail.recordPasses'), value: formatNumber(passes) },
     {
       label: t('players.detail.recordPassRate'),
       value: passes > 0 ? `${Math.round((completed / passes) * 100)}%` : '—',
@@ -184,12 +186,7 @@ function MatchRecord({ card }: { card: UserPlayerCard }) {
         ))}
       </View>
       <Txt variant="small" tone="ash">
-        {passes > 0
-          ? t('players.detail.recordPasses', {
-              passes: formatNumber(passes),
-              completed: formatNumber(completed),
-            })
-          : t('players.detail.recordEmpty')}
+        {t(totals?.matches ? 'players.detail.recordNote' : 'players.detail.recordEmpty')}
       </Txt>
     </View>
   );
@@ -547,12 +544,13 @@ const styles = StyleSheet.create({
   sectionTitle: { flex: 1 },
   record: {
     flexDirection: 'row',
-    gap: space.md,
+    flexWrap: 'wrap',
+    rowGap: space.lg,
     paddingTop: space.md,
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  recordCell: { flex: 1, gap: 2 },
+  recordCell: { width: '33.33%', paddingRight: space.md, gap: 2 },
   groups: { gap: space.lg },
   groupTitle: { paddingBottom: space.xs },
   stat: {

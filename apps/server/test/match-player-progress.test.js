@@ -257,3 +257,34 @@ test("awarding: only the user team, once per run, levels up and gives points to 
   assert.equal(repository.state.saves, 2);
   assert.deepEqual(totalsOf(1), [2, 0, 12, 8, 4]);
 });
+
+test("TK8: a match counts for the XI and the bench, not for the youth team", async () => {
+  const repository = fakeRepository();
+  const { state } = repository;
+  // 1 stays on the pitch, 2 goes off for 3, 5 stays on the bench, 6 is in the
+  // youth team. 7 is a better version of the footballer on the bench (6.5 S5).
+  const copy = (id, playerId, exp) => ({ ...state.squads[10][2], id, playerId, exp });
+  state.squads[10].push(copy(5, 105, 0), copy(6, 106, 0), copy(7, 107, 0));
+  [105, 106, 107].forEach((id) => state.templates.set(id, { ...state.templates.get(103), id, name: `P${id}` }));
+  state.templates.get(105).identityKey = "same";
+  Object.assign(state.templates.get(107), { identityKey: "same", tackle: 90, defenseAwareness: 90 });
+  const service = new MatchService(repository, {}, {}, {});
+  const snapshot = {
+    homeScore: 0,
+    awayScore: 0,
+    second: 240,
+    homePlayers: [{ userPlayerId: 1 }, { userPlayerId: 3 }],
+    awayPlayers: [{ userPlayerId: 4 }],
+    substitutions: {
+      home: { bench: [{ userPlayerId: 5 }], off: [{ userPlayerId: 2 }], made: [{ offId: 2, onId: 3, second: 120 }] },
+      away: { bench: [], off: [], made: [] },
+    },
+  };
+  const matchesOf = () => Object.fromEntries(Object.values(state.squads).flat().map((item) => [item.id, item.matches]));
+  await service.awardPlayerExp(77, "run-a", snapshot);
+  assert.deepEqual(matchesOf(), { 1: 1, 2: 1, 3: 1, 4: undefined, 5: 1, 6: 0, 7: undefined });
+  await service.awardPlayerExp(77, "run-a", snapshot);
+  assert.equal(matchesOf()[5], 1, "a run is counted once");
+  await service.awardPlayerExp(77, "run-b", snapshot);
+  assert.equal(matchesOf()[5], 2);
+});

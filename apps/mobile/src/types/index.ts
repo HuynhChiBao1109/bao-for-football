@@ -90,8 +90,9 @@ export type ClubPlayerPreview = {
 
 export type PlayerStats = Record<StatKey, number>;
 
-/** logic.md 22.2 TK6: `dribbles` counts the men he went past. */
+/** logic.md 22.2 TK6, TK8: `matches` counts the bench too, `dribbles` the men he went past. */
 export type PlayerMatchTotals = {
+  matches: number;
   goals: number;
   assists: number;
   passes: number;

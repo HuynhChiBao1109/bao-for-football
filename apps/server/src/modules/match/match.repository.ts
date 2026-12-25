@@ -158,6 +158,7 @@ export class MatchRepository {
             {
               exp: player.exp,
               level: player.level,
+              matches: plus("matches", player.totals.matches),
               goals: plus("goals", player.totals.goals),
               assists: plus("assists", player.totals.assists),
               passes: plus("passes", player.totals.passes),

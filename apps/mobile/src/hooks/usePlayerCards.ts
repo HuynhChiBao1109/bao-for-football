@@ -20,6 +20,7 @@ function normalizeStats(input: unknown) {
 function normalizeMatchTotals(input: unknown): PlayerMatchTotals {
   const source = (input ?? {}) as Record<string, unknown>;
   return {
+    matches: toNumber(source.matches),
     goals: toNumber(source.goals),
     assists: toNumber(source.assists),
     passes: toNumber(source.passes),

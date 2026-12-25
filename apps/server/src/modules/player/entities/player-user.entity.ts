@@ -72,6 +72,10 @@ export class UserPlayerEntity extends AbstractEntity {
   @Column({ type: "int", unsigned: true, default: 0 })
   goals: number;
 
+  /** TK8: matches he was named in, the starting XI or the bench, whether he came on or not. */
+  @Column({ type: "int", unsigned: true, default: 0 })
+  matches: number;
+
   @Column({ type: "int", unsigned: true, default: 0 })
   assists: number;
 
@@ -97,7 +101,7 @@ export class UserPlayerEntity extends AbstractEntity {
 /** logic.md 22.2 TK6: his match totals, or what one match adds to them. */
 export type PlayerMatchTotals = Pick<
   UserPlayerEntity,
-  "goals" | "assists" | "passes" | "passesCompleted" | "dribbles"
+  "matches" | "goals" | "assists" | "passes" | "passesCompleted" | "dribbles"
 >;
 
 @Entity("user_player_skills")

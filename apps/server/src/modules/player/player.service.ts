@@ -496,6 +496,7 @@ export class PlayerService implements IPlayerService {
       // logic.md 6.6 SN1.
       shirtNumber,
       matchTotals: {
+        matches: Number(userPlayer.matches ?? 0),
         goals: Number(userPlayer.goals ?? 0),
         assists: Number(userPlayer.assists ?? 0),
         passes: Number(userPlayer.passes ?? 0),

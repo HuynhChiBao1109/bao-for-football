@@ -117,17 +117,19 @@ export const players = defineLocale({
 
   // What he has done in the finished matches (logic.md 22.2).
   'detail.record': { vi: 'Thành tích', en: 'Match record' },
+  'detail.recordMatches': { vi: 'Số trận', en: 'Matches' },
   'detail.recordGoals': { vi: 'Bàn thắng', en: 'Goals' },
   'detail.recordAssists': { vi: 'Kiến tạo', en: 'Assists' },
   'detail.recordPassRate': { vi: 'Tỉ lệ chuyền', en: 'Pass accuracy' },
   'detail.recordDribbles': { vi: 'Rê qua người', en: 'Dribbles past' },
-  'detail.recordPasses': {
-    vi: 'Chuyền {passes} đường, {completed} đường tới đồng đội.',
-    en: '{completed} of {passes} passes reached a team-mate.',
+  'detail.recordPasses': { vi: 'Đường chuyền', en: 'Passes' },
+  'detail.recordNote': {
+    vi: 'Số trận tính cả những trận ngồi dự bị.',
+    en: 'Matches spent on the bench count too.',
   },
   'detail.recordEmpty': {
-    vi: 'Chưa có số liệu. Các con số được cộng sau mỗi trận cầu thủ này ra sân.',
-    en: 'Nothing here yet. The numbers grow after every match this player takes part in.',
+    vi: 'Chưa có số liệu. Các con số được cộng sau mỗi trận cầu thủ này đá chính hoặc dự bị.',
+    en: 'Nothing here yet. The numbers grow after every match this player starts or sits on the bench for.',
   },
 
   'detail.attributes': { vi: 'Chỉ số', en: 'Attributes' },
