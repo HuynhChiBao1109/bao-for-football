@@ -1491,6 +1491,22 @@ Kết quả (2026-12-23):
 
 **Kiểm tra (51.3):** 277 trận giả lập có khoá `chac_thang` đều đủ cách biệt trước phút 90:00. Hai lần đá Màn 2 qua server thật: thắng 3-0 và 4-0, bảng 2 và 3 phút, hết trận trong khoảng phút 90+4.
 
+## Phase 52 – Lưu thành tích cầu thủ, bỏ dữ liệu thừa (2026-12-25)
+
+> Đặc tả: logic.md 22.2 (TK1–TK7), 20.5.
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 52.1 | Engine: đếm bàn, kiến tạo, chuyền, rê qua người, cứu thua cho từng cầu thủ; danh sách bàn thắng kèm người kiến tạo | ✅ |
+| 52.2 | Hết trận: cộng dồn vào `user_players`, mỗi lượt đá một lần | ✅ |
+| 52.3 | Migration `AddPlayerMatchTotals`: đếm lại trận cũ, bỏ dữ liệu AI trong khung cuối, bỏ bảng `match_events` | ✅ đã chạy trên DB dev |
+| 52.4 | Redis: trận đã xong chỉ giữ 1 giờ | ✅ |
+| 52.5 | Mobile: mục "Thành tích" ở màn chi tiết cầu thủ | ✅ |
+
+**Kết quả:** DB dev từ khoảng 318 MB còn 9,2 MB. Sao lưu trước khi xoá: `apps/server/tmp/backup-2026-12-25-*.jsonl.gz` (git bỏ qua). Thống kê đội cũng được sửa hai lỗi nhỏ: đường chuyền bổng hỏng bị trừ hai lần, và quả phạt góc bị cắt được đếm thành hai đường chuyền. Baseline mô phỏng đã ghi lại.
+
+**Còn lại:** bảng `match_player_stats` vẫn trống, để dành cho điểm trận từng cầu thủ (logic.md 7.9 NR4).
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

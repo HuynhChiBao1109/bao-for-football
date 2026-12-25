@@ -700,7 +700,7 @@ Một bảng duy nhất cho mọi module (không phân biệt hoa thường; mã
 | X6 | Dự bị (trong đội nhưng không ra sân) | 15 |
 | X7 | Dao động ngẫu nhiên có seed (theo trận, lượt đá, cầu thủ) | ×0,9–1,1 |
 
-Kiến tạo = đường chuyền cuối cùng của cùng đội tới đúng người ghi bàn, trong 4 sự kiện trước bàn thắng. Một cầu thủ đá chính thường được khoảng 50–80 EXP mỗi trận, nhiều hơn khi ghi bàn.
+Bàn thắng, kiến tạo và cứu thua đọc từ thống kê từng cầu thủ của trận; thế nào là kiến tạo: 22.2 TK3. Một cầu thủ đá chính thường được khoảng 50–80 EXP mỗi trận, nhiều hơn khi ghi bàn.
 
 **Đường cong cấp (L1–L3):**
 
@@ -728,7 +728,7 @@ Kiến tạo = đường chuyền cuối cùng của cùng đội tới đúng n
 
 **Hiển thị:** thẻ cầu thủ có cấp, thanh EXP (EXP trong cấp / EXP cần), "+N" bên cạnh chỉ số đã tăng, và "N điểm chưa cộng" ở danh sách. Màn kết quả trận liệt kê EXP từng cầu thủ được cộng, ai lên cấp (cấp cũ → cấp mới) và số điểm nhận được.
 
-**Chống cộng hai lần:** bảng `match_exp_awards` có khoá duy nhất (trận, lượt đá, cầu thủ). Lượt đá = `simulationRunId` (mỗi lần đá lại một màn có id mới, và sự kiện của lượt cũ bị xoá khi đá lại).
+**Chống cộng hai lần:** bảng `match_exp_awards` có khoá duy nhất (trận, lượt đá, cầu thủ). Lượt đá = `simulationRunId` (mỗi lần đá lại một màn có id mới). Thành tích cộng dồn của cầu thủ (22.2 TK6) ghi trong cùng transaction nên cũng chỉ cộng một lần.
 
 ### 5.9 Shop và thẻ huấn luyện (2026-12-17)
 
@@ -1777,7 +1777,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 
 | Mã | Thứ | Luật |
 |---|---|---|
-| NR1 | Thống kê | Bàn, kiến tạo, cứu thua, lỗi nằm trong dòng sự kiện của trận, không mất. Thống kê đội (mục 22) tính như cũ |
+| NR1 | Thống kê | Bàn, kiến tạo, chuyền, rê qua người, cứu thua của người đã ra vẫn nằm trong `matchStats.players` (22.2 TK1), không mất. Thống kê đội (mục 22) tính như cũ |
 | NR2 | Thẻ | Ghi trong hồ sơ rời sân `off[]`. Thẻ vàng của người đã ra không liên quan người vào |
 | NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút; bù giờ không tính cho ai). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
 | NR4 | Điểm trận | Engine **chưa có** điểm trận cho từng cầu thủ; khi có thì tính trên phút đã đá. Chưa làm ở đợt này |
@@ -3240,11 +3240,10 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
      - Kết quả giống hệt khi truyền toàn bộ timeline: đã kiểm chứng trên 200 trận, hash trùng baseline.
      - `frameId` mới bằng `frameId` của frame cuối + 1.
   3. Ghi lại Redis gồm snapshot mới, lịch sử nhẹ đã cắt, và `homeLineup` / `awayLineup` = `null` (nghĩa là dùng cầu thủ của snapshot cuối).
-  4. Lưu một dòng `match_events`.
-  5. Emit socket với snapshot gọn (mục 20.3).
+  4. Emit socket với snapshot gọn (mục 20.3). Không lưu từng khung vào DB.
 - Mỗi trận chỉ có 1 tick chạy cùng lúc. `stop` đợi tick hiện tại emit xong. Gặp lỗi thì dừng vòng lặp.
-- **Kết thúc (MATCH_END):** cập nhật DB (FINISHED, tỉ số, snapshot cuối, `endedAt`), xử lý campaign, emit `match:completed`.
-- **Reset:** dừng auto-tick, xoá Redis, xoá event và stats, tạo seed mới và `simulationRunId` mới. Các lệnh reset đồng thời được gộp làm một.
+- **Kết thúc (MATCH_END):** cập nhật DB (FINISHED, tỉ số, snapshot cuối, `endedAt`), xử lý campaign, cộng EXP và thành tích cầu thủ (22.2 TK6), emit `match:completed`.
+- **Reset:** dừng auto-tick, xoá Redis, xoá stats, tạo seed mới và `simulationRunId` mới. Các lệnh reset đồng thời được gộp làm một.
 
 ### 20.3 Socket.IO
 
@@ -3256,6 +3255,7 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
   - Bỏ `tactical`.
   - Với từng cầu thủ, bỏ `aiProfile`, `stats`, `teamTactics`, `defensiveTactics`, `attackingIntent`, `runTiming`, `defensiveAssignment`, `offside`, `tackleState`.
   - Đặt `MATCH_SNAPSHOT_DEBUG=true` để gửi bản đầy đủ.
+  - Bỏ `matchStats.players` và `matchStats.passTrail` (22.2 TK7); app nhận `matchStats.goals`.
   - Áp dụng cho socket, `GET :id` và `POST :id/next-tick`.
 - **Kích thước đo trên một trận thật:**
 
@@ -3289,10 +3289,12 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 
 - **Redis `match:{id}:runtime`:** trạng thái, tỉ số, snapshot cuối, lịch sử nhẹ, seed, runId, và lineup khi khác cầu thủ của snapshot cuối (lúc giao bóng hoặc sau lệnh HLV).
   - Cache kiểu cũ có `timeline` đầy đủ vẫn đọc được: hệ thống tự nâng cấp khi đọc.
-- **Redis `match:{id}:replay`:** replay log gồm seed, lineup giao bóng và lệnh HLV. Chỉ ghi khi giao bóng / reset và khi có lệnh HLV.
+  - Trận kết thúc thì bản này chỉ sống thêm 1 giờ; sau đó trận được đọc từ DB.
+- **Redis `match:{id}:replay`:** replay log gồm seed, lineup giao bóng và lệnh HLV. Chỉ ghi khi giao bóng / reset và khi có lệnh HLV. Trận kết thúc thì xoá, vì DB đã có `replay_log`.
 - **DB `matches`:** `latestSnapshot`, lineup, tỉ số, `replay_log` (ghi khi có lệnh HLV và khi kết thúc trận).
   - ⚠️ Cột `timeline` không được ghi trong lúc đá. Có thể dựng lại toàn bộ timeline từ `replay_log` bằng `replayMatch`.
-- **DB `match_events`:** một dòng cho mỗi tick.
+- **DB `user_players`:** thành tích cộng dồn của từng cầu thủ (22.2 TK6).
+- Bảng `match_events` (một dòng cho mỗi khung, kèm suy luận của AI) đã bỏ ngày 2026-12-25: 14 249 dòng, 310 MB, không màn hình nào đọc.
 - ⚠️ `match_player_stats` không được ghi ở luồng chính.
 
 ---
@@ -3353,6 +3355,24 @@ Thống kê đội được cập nhật trong `snapshot.matchStats` (`updateMat
 - **Kiểm soát bóng** = cộng `durationMs` khi bóng sống và đồng hồ không đóng băng.
 - Điểm cá nhân (`finalizeRatings`: `6 + 1.4·bàn + 0.8·kiến tạo + …`, trong khoảng 5.8–10) chỉ có ở luồng legacy `simulateMatch`, **không chạy trong trận thật**.
 
+### 22.2 Thống kê từng cầu thủ và thành tích cộng dồn (2026-12-25)
+
+File: `match-player-tally.util.ts` (đếm trong trận), `match.service.ts` / `match.repository.ts` (cộng dồn), `PlayerDetailScreen.tsx` (hiển thị). Số liệu được đếm theo từng khung ngay trong `matchStats`, nên không cần giữ nhật ký của trận.
+
+| Mã | Luật |
+|---|---|
+| TK1 | Mọi người đã đặt chân vào sân (cả hai đội, kể cả người vào thay, người đã ra và người bị đuổi) có một dòng: bàn thắng, kiến tạo, đường chuyền, đường chuyền tới đồng đội, rê qua người, cứu thua |
+| TK2 | **Bàn thắng:** danh sách theo thứ tự, mỗi bàn có đội, phút (dạng 90+2'), người ghi và người kiến tạo (có thể không có). Trận cũ chưa có danh sách này thì đọc từ danh sách người ghi bàn, không có người kiến tạo |
+| TK3 | **Kiến tạo** = đường chuyền cuối cùng của đồng đội tới người ghi bàn, miễn là người đó giữ bóng tới lúc sút (rê bao lâu, qua mấy người cũng được). Hết hiệu lực khi có cú sút khác, tiếng còi, đối phương lấy được bóng, hoặc bóng sang một đồng đội khác. Pha tranh bóng mà người ghi bàn vẫn giữ được thì không mất. Phạt đền và đá bồi sau cú sút không có kiến tạo |
+| TK4 | **Đường chuyền:** đếm đúng như thống kê đội ở đầu mục 22, ghi cho người chuyền. Khi một đường chuyền bổng bị sửa lại thành hỏng, trừ ở người chuyền gần nhất của đội. Tổng của các cầu thủ bằng số của đội (97 trận giả lập, không trận nào lệch) |
+| TK5 | **Rê qua người** = vượt qua một đối thủ đang chặn: thắng pha đối đầu 1 đấu 1, làm hậu vệ tắc trượt, hoặc qua người bằng skill rê bóng. Dẫn bóng ở khoảng trống không tính |
+| TK6 | **Cộng dồn:** trận kết thúc thì cộng vào `user_players` của đội người chơi: `goals`, `assists`, `passes`, `passes_completed`, `dribbles`. Ghi trong cùng transaction với EXP, dùng khoá duy nhất của `match_exp_awards` nên mỗi lượt đá chỉ cộng một lần. Đá lại một màn là lượt mới và được cộng tiếp. Trận bị reset giữa chừng không cộng |
+| TK7 | **Lưu và gửi gì:** app nhận danh sách bàn thắng, không nhận bảng từng cầu thủ. DB giữ khung cuối đã bỏ dữ liệu AI. Redis: xem 20.5 |
+
+**Hiển thị:** màn chi tiết cầu thủ có mục "Thành tích" phía trên "Chỉ số": bàn thắng, kiến tạo, tỉ lệ chuyền (đường chuyền tới đồng đội / tổng đường chuyền, làm tròn), rê qua người, và dòng "Chuyền X đường, Y đường tới đồng đội". Chưa chuyền lần nào thì tỉ lệ hiện "–".
+
+**Trận đá trước 2026-12-25** được đếm lại từ `match_events` khi chạy migration `AddPlayerMatchTotals`: bàn thắng đủ, đường chuyền khoảng 99 %, rê qua người thấp hơn thực tế một chút. Chỉ có lượt đá cuối của mỗi màn, vì các lượt trước đã bị xoá khi đá lại.
+
 ---
 
 ## 23. Đối chiếu yêu cầu hành vi AI
@@ -3412,7 +3432,7 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 - ~~Các trường `normalPresserLimit` / `activePressPresserLimit`~~: nằm trong `DEFAULT_DEFENSIVE_TACTICS` không ai đọc, đã xoá cả hằng.
 - **Giữ lại có lý do:**
   - `MatchRepository.savePlayerStats`: bảng `match_player_stats` vẫn được đọc nhưng không có chỗ nào ghi. Đây là phần ghi bị thiếu (thống kê cầu thủ theo trận), không phải code chết.
-  - `FIRST_HALF_STOPPAGE` / `SECOND_HALF_STOPPAGE`: mã sự kiện lưu số trong `match_events`, web vẫn hiển thị được dữ liệu cũ.
+  - `FIRST_HALF_STOPPAGE` / `SECOND_HALF_STOPPAGE`: mã sự kiện lưu số trong snapshot cuối của trận, app vẫn hiển thị được dữ liệu cũ.
 
 ### 24.3 Metagame chưa làm
 
