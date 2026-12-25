@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { useStory, useTour } from '@/hooks/useGameModes';
+import { useLeague } from '@/hooks/useLeague';
 import { useTeam } from '@/hooks/useTeam';
 import { formatMoney, useT } from '@/i18n';
 import { BRAND_NAME } from '@/lib/brand';
@@ -14,7 +15,14 @@ import { Tut } from '@/tutorial/targets';
 import { useTutorialActive } from '@/tutorial/tutorialContext';
 import { Button, Confirm, GameImage, hapticTap, Icon, IconButton, Screen, Slab, Txt } from '@/ui';
 import { DailyLoginSheet } from './DailyLoginSheet';
-import { nextStoryFixture, nextTourFixture, storyProgressLabel, tourProgressLabel, type NextFixture } from './nextFixture';
+import {
+  leagueProgressLabel,
+  nextStoryFixture,
+  nextTourFixture,
+  storyProgressLabel,
+  tourProgressLabel,
+  type NextFixture,
+} from './nextFixture';
 
 type ModeRowProps = {
   name: string;
@@ -112,6 +120,7 @@ export function HubScreen() {
   const team = useTeam();
   const story = useStory(team.teamId);
   const tour = useTour(team.teamId);
+  const league = useLeague(team.teamId);
   const dailyLogin = useDailyLoginStatus(team.teamId > 0);
   const tutorialActive = useTutorialActive();
   const [dailyOpen, setDailyOpen] = useState(false);
@@ -221,6 +230,13 @@ export function HubScreen() {
           status={tour.isError ? t('common.loadFailed') : tourProgressLabel(tour.data?.countries) || t('common.loading')}
           onPress={() => router.push('/tour')}
           tut="hub-card-campaign"
+        />
+        {/* logic.md 1.11: the football league, six divisions. */}
+        <ModeRow
+          name={t('league.title')}
+          status={league.isError ? t('common.loadFailed') : leagueProgressLabel(league.data) || t('common.loading')}
+          onPress={() => router.push('/league')}
+          tut="hub-card-league"
         />
         <ModeRow
           name="PvP"

@@ -1015,6 +1015,8 @@ export type MatchState = {
       mode?: GameMode;
     };
   };
+  /** logic.md 1.11: where a league match belongs; null for every other mode. */
+  league?: LeagueMatchContext | null;
 };
 
 export type MatchStartResponse = {
@@ -1227,6 +1229,135 @@ export type MatchNextTickResponse = {
   event: MatchEventRecord;
   campaignCompletion?: CampaignCompletion | null;
   playerProgress?: PlayerProgressAward[];
+};
+
+// ─── Football league (logic.md 1.11) ─────────────────────────────────────────
+
+/** logic.md 1.11: 5 = the lowest division, 1 = the second highest, 0 = the elite division. */
+export type LeagueDivision = 0 | 1 | 2 | 3 | 4 | 5;
+/** `champion`: first in the elite division, which has nothing above it. */
+export type LeagueOutcome = 'promoted' | 'relegated' | 'champion' | 'stayed';
+export type LeagueResult = 'win' | 'draw' | 'loss';
+
+export type LeagueClub = {
+  clubId: number;
+  teamId: number;
+  name: string;
+  imgUrl: string | null;
+  isUser: boolean;
+  /** Average OVR of the XI, one decimal; null for the user's own club. */
+  rating: number | null;
+};
+
+export type LeagueTableRow = LeagueClub & {
+  rank: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+  /** Last five results, oldest first. */
+  form: LeagueResult[];
+};
+
+export type LeagueGoal = {
+  side: 'home' | 'away';
+  /** "37" or "90+2". */
+  minute: string;
+  playerId: number;
+  name: string;
+  assistId: number | null;
+  assistName: string | null;
+};
+
+export type LeagueFixture = {
+  id: number;
+  round: number;
+  home: LeagueClub;
+  away: LeagueClub;
+  homeScore: number | null;
+  awayScore: number | null;
+  /** `live`: the user's match has been started and is not over. */
+  status: 'scheduled' | 'live' | 'finished';
+  matchId: number | null;
+  /** Only in a round's own list (GET rounds/:round), once it is finished. */
+  goals?: LeagueGoal[];
+};
+
+export type LeaguePlayerRow = {
+  rank: number;
+  playerId: number;
+  name: string;
+  clubId: number;
+  clubName: string;
+  isUser: boolean;
+  goals: number;
+  assists: number;
+};
+
+export type LeagueSeason = {
+  id: number;
+  number: number;
+  division: LeagueDivision;
+  status: 'active' | 'finished';
+  /** 38 */
+  rounds: number;
+  /** The round to play next; stays 38 once the season is over. */
+  currentRound: number;
+  /** Sorted by rank. */
+  table: LeagueTableRow[];
+  /** The user's 38 matches in round order. */
+  fixtures: LeagueFixture[];
+  /** The user's next match; null once the season is over. */
+  next: LeagueFixture | null;
+  topScorers: LeaguePlayerRow[];
+  topAssists: LeaguePlayerRow[];
+  finalRank: number | null;
+  outcome: LeagueOutcome | null;
+};
+
+export type LeagueView = {
+  /** The newest season, running or over; null before the first one. */
+  season: LeagueSeason | null;
+  /** The season that can be entered now; null while one is running. */
+  nextSeason: { number: number; division: LeagueDivision } | null;
+  /** Finished seasons, newest first. */
+  history: { number: number; division: LeagueDivision; rank: number; points: number; outcome: LeagueOutcome }[];
+};
+
+export type LeagueRound = { round: number; fixtures: LeagueFixture[] };
+
+/** What a finished league match changed (match:completed `leagueCompletion`, and GET match `league.completion`). */
+export type LeagueCompletion = {
+  seasonId: number;
+  seasonNumber: number;
+  division: LeagueDivision;
+  round: number;
+  rounds: number;
+  result: LeagueResult;
+  pointsGained: number;
+  points: number;
+  rank: number;
+  /** null after the first round. */
+  previousRank: number | null;
+  seasonFinished: boolean;
+  outcome: LeagueOutcome | null;
+  /** The division of the next season, once this one is over. */
+  nextDivision: LeagueDivision | null;
+};
+
+/** GET /matches/:id → `league`; null for every other mode. */
+export type LeagueMatchContext = {
+  seasonId: number;
+  seasonNumber: number;
+  division: LeagueDivision;
+  round: number;
+  rounds: number;
+  fixtureId: number;
+  completion: LeagueCompletion | null;
 };
 
 // ─── Gacha ────────────────────────────────────────────────────────────────────

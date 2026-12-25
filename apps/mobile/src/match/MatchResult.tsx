@@ -18,6 +18,7 @@ import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { CampaignCompletion, GameMode, MatchSnapshot, PlayerProgressAward } from '@/types';
 import { Button, Icon, Notice, Slab, Txt } from '@/ui';
+import { LeagueResultExtras, useLeagueWhere, type LeagueMatchOutcome } from './LeagueResult';
 import { formatEventMinute } from './matchEvents';
 import { StageResultExtras } from './StageResultExtras';
 
@@ -31,6 +32,7 @@ export function MatchResultOverlay({
   campaignCompletion,
   playerProgress = [],
   mode,
+  league,
   storyTeamName,
   onReplayStory,
   homeTeamName,
@@ -45,6 +47,8 @@ export function MatchResultOverlay({
   campaignCompletion?: CampaignCompletion | null;
   playerProgress?: PlayerProgressAward[];
   mode?: GameMode;
+  /** logic.md 1.11: set for a league match, which is told from the user's side and never replayed. */
+  league?: LeagueMatchOutcome | null;
   /** logic.md 1.8 S11: fills {doi_nha}; replays the "Thắng" / "Thua" dialogue. */
   storyTeamName?: string | null;
   onReplayStory?: () => void;
@@ -54,18 +58,21 @@ export function MatchResultOverlay({
   const t = useT();
   const insets = useSafeAreaInsets();
   const reveal = useRef(new Animated.Value(0)).current;
-  const won = campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore;
+  const won = league
+    ? league.result === 'win'
+    : (campaignCompletion?.stageCleared ?? snapshot.homeScore > snapshot.awayScore);
   const draw = snapshot.homeScore === snapshot.awayScore;
   const rewardGranted = campaignCompletion?.rewardGranted ?? reward;
   // logic.md 1.7 / 1.8: the tour and the story use their own words.
   const modeCopy = getStageModeCopy(campaignCompletion?.mode ?? mode);
+  const leagueWhere = useLeagueWhere(league?.context);
 
   // logic.md 7.9 GT9: the final frame knows every substitution of the match (TH8).
   const substitutions = useMemo(() => listSubstitutions(snapshot), [snapshot]);
   const substituteMinutes = useMemo(() => getSubstituteMinutes(snapshot), [snapshot]);
 
   // The tour reads this to pick its "lost" wording.
-  useTutMark('match-result-retry', !won);
+  useTutMark('match-result-retry', !won && !league);
 
   useEffect(() => {
     Animated.timing(reveal, {
@@ -76,9 +83,11 @@ export function MatchResultOverlay({
     }).start();
   }, [reveal]);
 
-  const title = won
-    ? (modeCopy?.wonTitle ?? t('match.result.wonTitle'))
-    : (modeCopy?.lostTitle ?? t('match.result.lostTitle'));
+  const title = league
+    ? t(`league.result.title.${league.result}`)
+    : won
+      ? (modeCopy?.wonTitle ?? t('match.result.wonTitle'))
+      : (modeCopy?.lostTitle ?? t('match.result.lostTitle'));
   const message = won
     ? campaignCompletion?.campaignCompleted
       ? (modeCopy?.completed ?? t('match.result.campaignCompleted'))
@@ -122,7 +131,7 @@ export function MatchResultOverlay({
               </Txt>
             )}
             <Txt variant="small" tone="ash">
-              {modeCopy?.eyebrow ?? t('match.result.eyebrow')}
+              {leagueWhere ?? modeCopy?.eyebrow ?? t('match.result.eyebrow')}
             </Txt>
           </View>
 
@@ -159,9 +168,13 @@ export function MatchResultOverlay({
             </View>
           </View>
 
-          <Txt variant="body" tone="ash">
-            {message}
-          </Txt>
+          {league?.completion ? (
+            <LeagueResultExtras completion={league.completion} />
+          ) : (
+            <Txt variant="body" tone="ash">
+              {league ? t('league.result.pending') : message}
+            </Txt>
+          )}
 
           <StageResultExtras completion={campaignCompletion} teamName={storyTeamName} onReplayStory={onReplayStory} />
 
@@ -188,12 +201,12 @@ export function MatchResultOverlay({
         </ScrollView>
 
         <View style={styles.actions}>
-          {won ? (
+          {won || league ? (
             <Tut id="match-result-continue">
               <Button
                 size="lg"
                 full
-                label={modeCopy?.continueLabel ?? t('match.result.continue')}
+                label={league ? t('league.result.continue') : (modeCopy?.continueLabel ?? t('match.result.continue'))}
                 onPress={onContinue}
               />
             </Tut>

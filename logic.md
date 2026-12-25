@@ -122,7 +122,7 @@
 | **PvP** | ⛔ Placeholder ("Đang cập nhật"), không có module server | `/match/pvp` |
 | **Shop** | ✅ Hoạt động (5.9) | Club hub, `/shop` |
 | **Tournament** (`tourment`) | ⛔ Module rỗng. Entity chỉ có `id` và bị đặt nhầm tên class `TeamEntity` | — |
-| **League / Championship** | ⛔ Chỉ có hằng số route, chưa đăng ký route nào | — |
+| **Đấu giải** (1.11) | 🆕 6 hạng, mỗi mùa 20 đội, 38 vòng | Mục "Đấu giải" ở Sảnh, `/league` |
 | **Gacha** | ✅ Hoạt động | Club hub, `/gacha` |
 | **Điểm danh 7 ngày** | ✅ Hoạt động. Tự mở khi có thể nhận thưởng | Club hub |
 | **Chọn CLB khởi đầu** | ✅ Bắt buộc khi chưa có đội | `/team-setup` |
@@ -268,6 +268,28 @@ Từ 2026-12-25 (1.9 OB7–OB8) người chơi chọn một trong 10 đội mặ
 | LB4 | Bằng OVR thì đội lập trước (id nhỏ hơn) đứng trên |
 | LB5 | `GET /api/v1/teams/leaderboard` trả `{ total, top, me }`: 10 đội đầu kèm đội hình chính, và hạng của người gọi kể cả khi ngoài top 10 (null khi chưa đủ 11 người). Không trả id hay tên tài khoản của chủ đội. Tính lại ở mỗi lần gọi, chưa có cache |
 | LB6 | App: mục "Bảng xếp hạng" ở Sảnh, màn `/leaderboard`; chạm một đội để xem đội hình của họ trên sân |
+
+### 1.11 Đấu giải (2026-12-25)
+
+> Yêu cầu: "thêm chế độ đấu giải; 1 giải gồm 20 đội (đội người dùng và 19 đội của máy) => hạng nhất lên hạng (default bao gồm 6 giải) giải hạng 5, 4, 3, 2, 1, cấp cao => hạng bét xuống hạng => thắng +3, hòa +1, thua 0 điểm như luật quốc tế. Khi tham gia, đội tham gia sẽ được phân sẵn các vòng đấu và đội đấu tiếp theo (lưu bảng xếp hạng, cầu thủ ghi bàn nhiều nhất, kiến tạo nhiều nhất)".
+
+| Mã | Luật |
+|---|---|
+| LG1 | **6 hạng**, từ thấp lên: Hạng 5, 4, 3, 2, 1, Cấp cao (`division` = 5…1, Cấp cao = 0). Đội mới bắt đầu ở Hạng 5 |
+| LG2 | **Mỗi mùa 20 đội:** đội người chơi và 19 đội máy của hạng đó. Đá vòng tròn hai lượt: **38 vòng**, mỗi vòng 10 trận, gặp mỗi đội một trận sân nhà và một trận sân khách. Toàn bộ 380 trận được xếp ngay khi vào mùa (thứ tự đội xáo theo seed của mùa); không đội nào đá quá 2 trận liền ở cùng một sân trong một lượt |
+| LG3 | **Điểm:** thắng 3, hoà 1, thua 0 |
+| LG4 | **Xếp hạng khi bằng điểm:** hiệu số, số bàn thắng, điểm đối đầu, hiệu số đối đầu, cuối cùng là bốc thăm (cố định theo seed của mùa). Đối đầu tính riêng trong nhóm các đội đang bằng nhau |
+| LG5 | **Đá theo thứ tự vòng.** Người chơi đá trận của mình bằng engine như mọi trận khác (đội hình, dự bị, thay người, chiến thuật). Trận kết thúc thì 9 trận còn lại của vòng có kết quả ngay, bảng xếp hạng cập nhật, vòng kế mở ra. Mỗi vòng chỉ ghi một lần; nếu lúc hết trận chưa ghi được thì vòng được ghi khi mở lại giải |
+| LG6 | **Không đá lại:** kết quả nào cũng được tính, nút đá lại bị ẩn và server từ chối reset. Thoát giữa trận thì vào lại đá tiếp |
+| LG7 | **Trận giữa hai đội máy** không chạy engine mà rút số bàn theo phân phối Poisson từ chênh lệch sức mạnh d: đội mạnh 1,15 × e^(0,04d), đội yếu 1,15 × e^(−0,065d). Hệ số đo từ 450 trận engine thật. Không có lợi thế sân nhà, vì engine cũng không có |
+| LG8 | **Ai ghi bàn, ai kiến tạo ở trận đội máy:** rút trong 11 người của đội đó theo vị trí và chỉ số (dứt điểm / tầm nhìn), 83 % số bàn có kiến tạo, đúng tỉ lệ engine. Vị trí lấy theo số đo: tiền đạo ghi nhiều nhất, tiền vệ cánh và tiền đạo cánh kiến tạo nhiều nhất. Đội máy là một đội cố định, nên khi gặp người chơi vẫn đúng những cầu thủ đó |
+| LG9 | **Sức mạnh đội máy** (mức của bộ sinh đội; OVR đội hình cao hơn khoảng 6–7): trung bình 52, 57, 62, 67, 72, 78 từ Hạng 5 tới Cấp cao; trong một hạng trải đều ±6. Đội khởi đầu của người chơi (OVR khoảng 62) ngang mức 56: ước lượng ở Hạng 5 thường về khoảng thứ 5, khoảng 9 % mùa lên hạng; mức 58 thì 27 %, mức 60 thì 50 %, mức 62 thì 74 % |
+| LG10 | **Hết mùa:** hạng 1 lên một hạng (ở Cấp cao thì là nhà vô địch, ở lại); hạng 20 xuống một hạng (ở Hạng 5 thì ở lại); còn lại đá tiếp hạng cũ. Người chơi bấm để vào mùa mới |
+| LG11 | **Lưu:** `league_seasons` (mùa, hạng, vòng hiện tại, thứ hạng cuối, lên / xuống), `league_clubs` (bảng xếp hạng), `league_fixtures` (lịch, tỉ số, ai ghi bàn và kiến tạo từng trận), `league_player_stats` (bàn và kiến tạo của từng cầu thủ trong mùa). Bảng xếp hạng tính lại từ kết quả ở mỗi vòng, trong cùng transaction với kết quả |
+| LG12 | **Trận của người chơi** là một dòng `matches` không gắn với chiến dịch (`campain_id` NULL). Sang vòng sau thì phần nặng của trận cũ (khung cuối, đội hình, replay) được xoá; tỉ số và người ghi bàn đã nằm ở `league_fixtures` |
+| LG13 | EXP và thành tích cầu thủ (22.2) cộng như mọi trận. Chưa có tiền thưởng |
+| LG14 | **API:** `GET /leagues/team/:teamId` (mùa hiện tại: bảng, lịch của đội, trận kế, 10 người ghi bàn và 10 người kiến tạo nhiều nhất, các mùa trước), `POST /leagues/team/:teamId/seasons` (vào mùa mới; đang có mùa thì trả lại mùa đó), `GET /leagues/seasons/:id/rounds/:round` (10 trận của một vòng), `POST /matches/league/start` `{ fixtureId }`. Tất cả chỉ cho chủ đội |
+| LG15 | **App:** mục "Đấu giải" ở Sảnh, màn `/league`: trận kế, bảng xếp hạng, lịch từng vòng, vua phá lưới, vua kiến tạo, kết thúc mùa |
 
 ---
 
@@ -3439,7 +3461,7 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 
 ### 24.3 Metagame chưa làm
 
-- PvP, Shop, Tournament, League / Championship.
+- PvP, Tournament (đấu cúp).
 - Training Room chưa có nút mở.
 - ~~EXP, cấp và điểm cộng của cầu thủ (thiếu endpoint `allocate`).~~ Đã làm (5.8).
 - Gacha: độ hiếm chưa ảnh hưởng tỉ lệ nhận cầu thủ.

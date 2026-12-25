@@ -4,8 +4,8 @@
  * already loaded (no extra request).
  */
 import type { QueryClient } from '@tanstack/react-query';
-import type { TFunction } from '@/i18n';
-import type { CampaignMatch, StoryView, TourCountryView } from '@/types';
+import { formatNumber, type TFunction } from '@/i18n';
+import type { CampaignMatch, LeagueSeason, StoryView, TourCountryView } from '@/types';
 
 export type PreMatchOpponent = {
   name: string;
@@ -14,7 +14,34 @@ export type PreMatchOpponent = {
   isBoss: boolean;
   /** Where the match belongs, e.g. "Story chương 1, màn 3". */
   context: string;
+  /** logic.md 1.11: average OVR of the opponent's XI, given by the league instead of a strength. */
+  overall?: string | null;
+  /** Which club plays at home: only the league has away matches. */
+  venue?: string;
 };
+
+/** logic.md 1.11: the opponent of a league match, from the season it belongs to. */
+export function leagueOpponent(
+  season: LeagueSeason | null | undefined,
+  fixtureId: string,
+  t: TFunction,
+): PreMatchOpponent | null {
+  const fixture = season?.fixtures.find((item) => String(item.id) === String(fixtureId));
+  if (!season || !fixture) return null;
+  const opponent = fixture.home.isUser ? fixture.away : fixture.home;
+  return {
+    name: opponent.name,
+    strength: null,
+    isBoss: false,
+    context: t('squad.contextLeague', {
+      division: t(`league.division.${season.division}`),
+      round: fixture.round,
+      rounds: season.rounds,
+    }),
+    overall: opponent.rating === null ? null : formatNumber(opponent.rating),
+    venue: t('squad.venue', { home: fixture.home.name, away: fixture.away.name }),
+  };
+}
 
 /**
  * `t` is the caller's (`useT()`): the context line is a text, so a screen that

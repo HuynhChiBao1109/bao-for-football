@@ -11,6 +11,7 @@ import { hub } from './hub';
 import { instructions } from './instructions';
 import { kit } from './kit';
 import { leaderboard } from './leaderboard';
+import { league } from './league';
 import { market } from './market';
 import { match } from './match';
 import { modes } from './modes';
@@ -32,6 +33,7 @@ export const dictionaries = {
   instructions,
   kit,
   leaderboard,
+  league,
   market,
   match,
   modes,

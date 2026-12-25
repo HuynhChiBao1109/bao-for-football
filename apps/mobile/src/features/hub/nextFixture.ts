@@ -1,5 +1,5 @@
 import { t } from '@/i18n';
-import type { StoryView, TourCountryView } from '@/types';
+import type { LeagueView, StoryView, TourCountryView } from '@/types';
 
 /**
  * The match the hub offers first: the next story stage, else the next tour team.
@@ -111,4 +111,17 @@ export function tourProgressLabel(countries: TourCountryView[] | undefined) {
   return current.started
     ? t('hub.tourCountryProgress', { country: current.name, cleared: current.clearedCount, total: current.teamCount })
     : t('hub.tourCountryNotPlayed', { country: current.name });
+}
+
+/** logic.md 1.11: the division, then the place in the table, or the round while nothing has been played. */
+export function leagueProgressLabel(league: LeagueView | undefined) {
+  if (!league) return '';
+  const { season } = league;
+  if (!season) return t('hub.leagueNotJoined');
+  const division = t(`league.division.${season.division}`);
+  if (season.status === 'finished') return t('hub.leagueSeasonOver', { division, number: season.number });
+  const own = season.table.find((row) => row.isUser);
+  return own && own.played > 0
+    ? t('hub.leagueRank', { division, rank: own.rank })
+    : t('hub.leagueRound', { division, round: season.currentRound, rounds: season.rounds });
 }

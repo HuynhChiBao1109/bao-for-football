@@ -267,6 +267,7 @@ the owner of `common.ts` adds to it.
 | `match.ts` | `match` | `src/match` |
 | `substitutions.ts` | `substitutions` | `src/lib/substitutions.ts`, `src/match/MatchSubstitutions.tsx`, `src/match/SubstitutionLayer.tsx`, the substitution list of `src/match/MatchResult.tsx` |
 | `leaderboard.ts` | `leaderboard` | `src/features/leaderboard` |
+| `league.ts` | `league` | `src/features/modes/LeagueScreen.tsx`, `src/features/modes/league`, `src/match/LeagueResult.tsx`; the hub and pre-match read `league.title` and `league.division.*` |
 | `kit.ts` | `kit` | `src/features/club`, `src/lib/kit.ts`, `src/components/KitShirt.tsx` |
 
 A new feature gets a new file: create `locales/<name>.ts` with `defineLocale({ … })`, import it in

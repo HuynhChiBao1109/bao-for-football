@@ -17,6 +17,7 @@ import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { SocketModule } from "../socket/socket.module";
 import { RedisModule } from "../redis/redis.module";
 import { PlayerModule } from "../player/player.module";
+import { LeagueModule } from "../league/league.module";
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { PlayerModule } from "../player/player.module";
     SocketModule,
     RedisModule,
     PlayerModule,
+    LeagueModule,
     TypeOrmModule.forFeature([
       TeamEntity,
       TeamFormationEntity,

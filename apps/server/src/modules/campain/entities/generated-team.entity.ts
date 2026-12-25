@@ -53,14 +53,14 @@ export class GeneratedTeamEntity extends AbstractEntity {
   @PrimaryGeneratedColumn({ type: "int", unsigned: true })
   id: number;
 
-  /** "tour:vietnam:3" or "story:chuong-1/man-2". */
+  /** "tour:vietnam:3", "story:chuong-1/man-2" or "league:5:12". */
   @Column({ name: "key", type: "varchar", length: 96 })
   key: string;
 
   @Column({ name: "team_id", type: "int", unsigned: true })
   teamId: number;
 
-  /** "tour" or "story". */
+  /** "tour", "story" or "league". */
   @Column({ name: "kind", type: "varchar", length: 16 })
   kind: string;
 

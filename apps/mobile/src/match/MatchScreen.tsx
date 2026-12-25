@@ -13,6 +13,7 @@ import { BackHandler, StyleSheet, View, type LayoutChangeEvent } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoryDialogue } from '@/components/StoryDialogue';
 import { TacticsControls } from '@/components/TacticsControls';
+import { resultFromMargin } from '@/features/modes/league/leagueText';
 import { useStory } from '@/hooks/useGameModes';
 import { useMatchAppearance } from '@/hooks/useKit';
 import { useResetMatch, useStartAutoMatchTick, useStopAutoMatchTick, useUpdateMatchTactics } from '@/hooks/useMatch';
@@ -28,6 +29,7 @@ import type { CampaignCompletion, MatchAppearance, MatchPitchPlayer, MatchSnapsh
 import { Button, Confirm, EmptyState, Notice, Screen, Segmented, Sheet, Txt } from '@/ui';
 import type { MatchMarking } from './MarkingLines';
 import { MatchControls, type MatchControl } from './MatchControls';
+import type { LeagueMatchOutcome } from './LeagueResult';
 import { MATCH_EVENT } from './matchEvents';
 import { EventTicker, InsightsSheet } from './MatchInsights';
 import { MatchInstructionEditor, MatchInstructionList, useMatchInstructions } from './MatchInstructions';
@@ -44,6 +46,9 @@ const AUTO_START_RETRY_MS = 650;
 const CONTROL_ERROR_MS = 8000;
 /** A socket that stays down this long is said to be lost: the first connect of a cold start says nothing. */
 const CONNECTION_LOST_AFTER_MS = 1500;
+/** logic.md 1.11: the final whistle can be on screen before the server has settled the round: ask again, a few times. */
+const LEAGUE_RESULT_RETRY_MS = 2000;
+const LEAGUE_RESULT_ATTEMPTS = 5;
 
 type LiveStageProps = {
   snapshot: MatchSnapshot | null;
@@ -181,6 +186,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     ackActiveTick,
     resetLiveState,
     campaignCompletion,
+    leagueCompletion,
     playerProgress,
   } = useMatchSocket(matchId);
   // The frames come over the socket: while it is down the match stands still on screen, so the
@@ -232,6 +238,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   });
   const matchReward = Number(match?.campainMatch?.matchReward ?? 0);
   const matchMode = campaignCompletion?.mode ?? match?.campainMatch?.campain?.mode;
+  const leagueContext = match?.league ?? null;
+  const isLeagueMatch = leagueContext !== null;
   const homeTeamName = match?.homeTeam?.teamName?.trim() || t('match.homeTeam');
   const awayTeamName = match?.awayTeam?.teamName?.trim() || t('match.awayTeam');
 
@@ -275,14 +283,16 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     }
   };
 
-  /** Back to where the match was started from: the story, the tour, or the club. */
+  /** Back to where the match was started from: the league, the story, the tour, or the club. */
   const returnToCampaign = () => {
     // Levels, EXP and the match record (logic.md 22.2) have just grown.
     void queryClient.invalidateQueries({ queryKey: ['playerCards'] });
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
     void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
     void queryClient.invalidateQueries({ queryKey: ['session'] });
-    router.dismissTo(matchMode === 'story' ? '/story' : matchMode === 'tour' ? '/tour' : '/home');
+    router.dismissTo(
+      isLeagueMatch ? '/league' : matchMode === 'story' ? '/story' : matchMode === 'tour' ? '/tour' : '/home',
+    );
   };
 
   const closeMatch = () => {
@@ -292,6 +302,12 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     }
     void queryClient.invalidateQueries({ queryKey: ['campainMatches'] });
     void queryClient.invalidateQueries({ queryKey: ['session'] });
+    if (isLeagueMatch) {
+      // LG6: the match waits there to be resumed.
+      void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
+      router.dismissTo('/league');
+      return;
+    }
     router.dismissTo('/home');
   };
 
@@ -413,6 +429,28 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     void queryClient.invalidateQueries({ queryKey: ['session'] });
   }, [isMatchEnded, queryClient]);
 
+  const awaitingLeagueResult = isLeagueMatch && isMatchEnded && !leagueCompletion;
+  useEffect(() => {
+    if (!awaitingLeagueResult) return undefined;
+    let attempts = 0;
+    const timer = setInterval(() => {
+      attempts += 1;
+      if (attempts >= LEAGUE_RESULT_ATTEMPTS) clearInterval(timer);
+      void queryClient.invalidateQueries({ queryKey: ['match'] });
+    }, LEAGUE_RESULT_RETRY_MS);
+    return () => clearInterval(timer);
+  }, [awaitingLeagueResult, queryClient]);
+
+  // The user's club may be the away side: the score alone does not say who won.
+  const homeMargin = Number(snapshot?.homeScore ?? 0) - Number(snapshot?.awayScore ?? 0);
+  const leagueOutcome: LeagueMatchOutcome | null = leagueContext
+    ? {
+        result: leagueCompletion?.result ?? resultFromMargin(ownSide === 'away' ? -homeMargin : homeMargin),
+        context: leagueContext,
+        completion: leagueCompletion,
+      }
+    : null;
+
   const openInsights = useCallback(() => setIsInsightsOpen(true), []);
 
   const controlsBusy = stopAutoTick.isPending || resetMatch.isPending;
@@ -484,7 +522,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
         <MatchControls
           tactics={tacticsControl}
           flow={flowControl}
-          reset={resetControl}
+          reset={isLeagueMatch ? undefined : resetControl}
           onClose={closeMatch}
           bottomInset={Math.max(insets.bottom, space.xs)}
         />
@@ -597,7 +635,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
       ) : null}
 
       <Confirm
-        visible={isResetConfirmOpen}
+        // A league match is known by its data: the question must not stay open once that has arrived.
+        visible={isResetConfirmOpen && !isLeagueMatch}
         title={t('match.restartConfirmTitle')}
         message={t('match.restartConfirmMessage')}
         confirmLabel={t('match.control.restart')}
@@ -619,6 +658,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           campaignCompletion={campaignCompletion}
           playerProgress={playerProgress}
           mode={matchMode}
+          league={leagueOutcome}
           storyTeamName={storyTeamName}
           onReplayStory={() => setIsStoryReplayOpen(true)}
           homeTeamName={homeTeamName}

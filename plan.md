@@ -1508,6 +1508,22 @@ Kết quả (2026-12-23):
 
 **Còn lại:** bảng `match_player_stats` vẫn trống, để dành cho điểm trận từng cầu thủ (logic.md 7.9 NR4).
 
+## Phase 53 – Đấu giải (2026-12-25)
+
+> Đặc tả: logic.md 1.11 (LG1–LG15).
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 53.1 | Luật thuần: 6 hạng, 19 đội máy mỗi hạng, lịch 38 vòng, bảng xếp hạng và cách xét khi bằng điểm, kết quả trận giữa hai đội máy | ✅ |
+| 53.2 | Lưu: `league_seasons`, `league_clubs`, `league_fixtures`, `league_player_stats`; `matches.campain_id` cho phép NULL; migration `AddLeague` | ✅ đã chạy trên DB dev |
+| 53.3 | Vào mùa, đá trận của vòng hiện tại, hết trận thì chốt cả vòng, hết mùa thì lên / xuống hạng | ✅ |
+| 53.4 | Trận đấu giải không reset được; dữ liệu nặng của trận cũ được xoá sau mỗi vòng | ✅ |
+| 53.5 | Mobile: mục "Đấu giải" ở Sảnh, màn `/league`, trước trận, kết quả trận | ✅ |
+
+**Kết quả:** đá đủ một mùa trên server thật bằng đội mặc định: đứng đầu Hạng 5 với 75 điểm, hơn đội nhì 1 điểm, lên Hạng 4. Cả mùa 380 trận, số bàn ở lịch đấu, bảng xếp hạng và thống kê cầu thủ khớp nhau (868 bàn). Test: `apps/server/test/league.test.js`.
+
+**Còn lại:** chưa có tiền thưởng theo thứ hạng hay cho vua phá lưới, vua kiến tạo.
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

@@ -1,5 +1,5 @@
 /**
- * Before a campaign match: the saved XI on the pitch (read-only), who the
+ * Before a campaign or a league match: the saved XI on the pitch (read-only), who the
  * match is against, and the start button. Mobile shape of the web's
  * TacticsPopup (pages/TacticsPage.tsx).
  */
@@ -9,6 +9,7 @@ import { useMemo } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LineupPitch, type PitchToken } from '@/components/LineupPitch';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
+import { useLeague, useStartLeagueMatch } from '@/hooks/useLeague';
 import { useStartCampaignMatch } from '@/hooks/useMatch';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useTactics } from '@/hooks/useTactics';
@@ -41,7 +42,7 @@ import {
 } from '@/ui';
 import { shortName } from './lineupRules';
 import { MarkingPairs, type MarkingStarter } from './MarkingPairs';
-import { findOpponent } from './opponent';
+import { findOpponent, leagueOpponent } from './opponent';
 
 const NO_CARDS: UserPlayerCard[] = [];
 
@@ -51,7 +52,14 @@ function PreMatchTutMarks() {
   return null;
 }
 
-export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string }) {
+export function PreMatchScreen({
+  campaignMatchId,
+  leagueFixtureId = '',
+}: {
+  campaignMatchId: string;
+  /** logic.md 1.11: the match of a league round, in place of a campaign match. */
+  leagueFixtureId?: string;
+}) {
   const t = useT();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -60,16 +68,25 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
   const { data: loaded, error, refetch, isRefetching } = useTactics(team.tacticsTeamId || undefined);
   const { data: cards = NO_CARDS } = usePlayerCards();
   const startCampaignMatch = useStartCampaignMatch();
+  const startLeagueMatch = useStartLeagueMatch();
+  const starter = leagueFixtureId ? startLeagueMatch : startCampaignMatch;
+  // The league screen has just loaded it; asked again only when this screen is opened on its own.
+  const league = useLeague(leagueFixtureId ? team.teamId : 0);
+  const leagueSeason = league.data?.season;
 
   const opponent = useMemo(
-    () => findOpponent(queryClient, campaignMatchId, t),
-    [campaignMatchId, queryClient, t],
+    () =>
+      leagueFixtureId
+        ? leagueOpponent(leagueSeason, leagueFixtureId, t)
+        : findOpponent(queryClient, campaignMatchId, t),
+    [campaignMatchId, leagueFixtureId, leagueSeason, queryClient, t],
   );
 
   // Two facts, each a sentence of its own: where the match belongs, then the opponent's strength.
   const opponentFacts = opponent
     ? [
         opponent.context,
+        opponent.overall ? t('squad.opponentOverall', { overall: opponent.overall }) : '',
         opponent.strength
           ? opponent.isBoss
             ? t('squad.opponentBossStrength', { strength: opponent.strength })
@@ -153,18 +170,20 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
 
   async function startMatch() {
     try {
-      const response = await startCampaignMatch.mutateAsync({ campainMatchId: campaignMatchId });
+      const response = leagueFixtureId
+        ? await startLeagueMatch.mutateAsync({ fixtureId: leagueFixtureId })
+        : await startCampaignMatch.mutateAsync({ campainMatchId: campaignMatchId });
       hapticImpact();
       router.replace({ pathname: '/match/[id]', params: { id: String(response.matchId) } });
     } catch {
-      // The reason is shown from startCampaignMatch.error.
+      // The reason is shown from starter.error.
       hapticWarning();
     }
   }
 
   const header = <ScreenHeader title={t('squad.preMatchTitle')} hint={t('squad.preMatchHint')} />;
 
-  if (!campaignMatchId) {
+  if (!campaignMatchId && !leagueFixtureId) {
     return (
       <Screen header={header}>
         <EmptyState
@@ -179,7 +198,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
 
   const footer = (
     <View style={styles.footer}>
-      {startCampaignMatch.error ? <Notice tone="error">{startCampaignMatch.error.message}</Notice> : null}
+      {starter.error ? <Notice tone="error">{starter.error.message}</Notice> : null}
       {known && short ? (
         <>
           <Notice tone="error">{t('squad.savedStartersShort', { count: starterCount })}</Notice>
@@ -191,7 +210,7 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
           label={t('squad.startMatch')}
           size="lg"
           full
-          loading={startCampaignMatch.isPending}
+          loading={starter.isPending}
           disabled={short}
           onPress={() => void startMatch()}
         />
@@ -210,6 +229,11 @@ export function PreMatchScreen({ campaignMatchId }: { campaignMatchId: string })
         {opponent ? (
           <Txt variant="bodyStrong" tone="ink">
             {opponentFacts}
+          </Txt>
+        ) : null}
+        {opponent?.venue ? (
+          <Txt variant="body" tone="ink">
+            {opponent.venue}
           </Txt>
         ) : null}
         <Txt variant="small" tone="ink">

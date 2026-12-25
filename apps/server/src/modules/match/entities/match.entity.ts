@@ -20,8 +20,9 @@ export class MatchEntity extends AbstractEntity {
   @PrimaryGeneratedColumn({ type: "int", unsigned: true })
   id: number;
 
-  @Column({ name: "campain_id", type: "int", unsigned: true })
-  campainId!: number;
+  /** The campaign, tour or story stage; NULL for a league match (logic.md 1.11 LG12). */
+  @Column({ name: "campain_id", type: "int", unsigned: true, nullable: true })
+  campainId: number | null;
 
   @Column({ name: "home_team_id", type: "int", unsigned: true, nullable: true })
   homeTeamId: number;
@@ -81,10 +82,11 @@ export class MatchEntity extends AbstractEntity {
   replayLog: MatchReplayLog | null;
 
   @OneToOne(() => CampainMatchEntity, (campainMatch) => campainMatch.match, {
+    nullable: true,
     onDelete: "CASCADE",
   })
   @JoinColumn({ name: "campain_id" })
-  campainMatch: CampainMatchEntity;
+  campainMatch: CampainMatchEntity | null;
 
   @ManyToOne(() => TeamEntity, { nullable: true, onDelete: "CASCADE" })
   @JoinColumn({ name: "home_team_id" })

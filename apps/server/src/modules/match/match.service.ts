@@ -116,6 +116,7 @@ import {
   getTourCountryCard,
   getTourCountryIndex,
 } from "../campain/tour.config";
+import { LeagueService, type LeagueCompletion } from "../league/league.service";
 import { toMatchRole } from "./match-roles.util";
 import {
   getLegacyTacticRatios,
@@ -133,6 +134,8 @@ import {
   readLineupInstructions,
   type ResolvedPlayerInstructions,
 } from "./match-player-instruction.util";
+
+type KickoffLineups = Awaited<ReturnType<MatchService["buildKickoffLineups"]>>;
 
 type MatchStartPayload = {
   matchId: string;
@@ -300,6 +303,7 @@ export class MatchService implements IMatchService {
     private readonly socketService: SocketService,
     private readonly redisService: RedisService,
     private readonly playerAiService: PlayerAiService,
+    private readonly leagueService: LeagueService,
   ) {}
 
   async startCampaignMatch(user: AuthUser, campaignMatchId: number): Promise<MatchStartPayload> {
@@ -340,83 +344,9 @@ export class MatchService implements IMatchService {
     const existingMatch = await this.repository.findMatchByCampaignMatchId(campaignMatchId);
     if (existingMatch) {
       if (existingMatch.status === EMatchStatus.IN_PROGRESS) {
-        const runtimeState = await this.readRuntimeState(existingMatch.id);
-        const persistedTimeline = ((existingMatch.timeline ?? []) as MatchSnapshot[]).filter(
-          Boolean,
+        return this.resumeMatch(existingMatch, homeTeam, awayTeam, (lineups) =>
+          this.assertStageEntry(entryStage, homeTeam, lineups.homeLineup),
         );
-        const hasStarted = Boolean(
-          this.hasRuntimeStarted(runtimeState) ||
-          existingMatch.latestSnapshot ||
-          persistedTimeline.length,
-        );
-
-        if (!hasStarted) {
-          await this.stopAutoTick(existingMatch.id);
-          const settledRuntimeState = await this.readRuntimeState(existingMatch.id);
-          const tickCompletedWhileSettling = this.hasRuntimeStarted(settledRuntimeState);
-
-          if (tickCompletedWhileSettling) {
-            const settledLineups = this.getRuntimeLineups(settledRuntimeState);
-            return {
-              matchId: String(existingMatch.id),
-              homeLineup: settledLineups.homeLineup,
-              awayLineup: settledLineups.awayLineup,
-            };
-          }
-
-          const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
-          await this.assertStageEntry(entryStage, homeTeam, lineups.homeLineup);
-          await this.repository.update(existingMatch.id, {
-            homeLineup: lineups.homeLineup,
-            awayLineup: lineups.awayLineup,
-            homeBench: lineups.homeBench,
-            awayBench: lineups.awayBench,
-            currentMinute: 0,
-            clockSeconds: 0,
-            homeScore: 0,
-            awayScore: 0,
-            latestSnapshot: null,
-            timeline: [],
-            replayLog: null,
-          });
-
-          existingMatch.homeLineup = lineups.homeLineup;
-          existingMatch.awayLineup = lineups.awayLineup;
-          existingMatch.homeBench = lineups.homeBench;
-          existingMatch.awayBench = lineups.awayBench;
-          existingMatch.currentMinute = 0;
-          existingMatch.clockSeconds = 0;
-          existingMatch.homeScore = 0;
-          existingMatch.awayScore = 0;
-          existingMatch.latestSnapshot = null;
-          existingMatch.timeline = [];
-
-          await this.cacheMatchRuntimeState(existingMatch, {
-            simulationSeed:
-              settledRuntimeState?.simulationSeed ??
-              runtimeState?.simulationSeed ??
-              this.createSimulationSeed(existingMatch.id),
-          });
-
-          return {
-            matchId: String(existingMatch.id),
-            homeLineup: lineups.homeLineup,
-            awayLineup: lineups.awayLineup,
-          };
-        }
-
-        if (!runtimeState) {
-          await this.cacheMatchRuntimeState(existingMatch, {
-            simulationSeed: this.createSimulationSeed(existingMatch.id),
-          });
-        }
-
-        const runtimeLineups = runtimeState ? this.getRuntimeLineups(runtimeState) : null;
-        return {
-          matchId: String(existingMatch.id),
-          homeLineup: runtimeLineups?.homeLineup ?? existingMatch.homeLineup ?? [],
-          awayLineup: runtimeLineups?.awayLineup ?? existingMatch.awayLineup ?? [],
-        };
       }
 
       if (existingMatch.status === EMatchStatus.FINISHED) {
@@ -453,8 +383,146 @@ export class MatchService implements IMatchService {
     const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
     await this.assertStageEntry(entryStage, homeTeam, lineups.homeLineup);
 
+    return this.createMatch(campaignMatch.id, homeTeam, awayTeam, lineups);
+  }
+
+  /**
+   * logic.md 1.11 LG5, LG6: plays the user's fixture of the current round, or
+   * goes on with it when he left. His team may be the away side.
+   */
+  async startLeagueMatch(user: AuthUser, fixtureId: number): Promise<MatchStartPayload> {
+    if (!fixtureId) {
+      throw new BadRequestException("fixtureId is required");
+    }
+    const { matchId, homeTeam, awayTeam } = await this.leagueService.openFixture(
+      Number(fixtureId),
+      user,
+    );
+    const existingMatch = matchId ? await this.repository.findMatchById(Number(matchId)) : null;
+    if (existingMatch?.status === EMatchStatus.FINISHED) {
+      // It ended but its round was not written: written now, the match is not played again.
+      await this.leagueService.settleMatch(existingMatch.id);
+      return {
+        matchId: String(existingMatch.id),
+        homeLineup: existingMatch.homeLineup ?? [],
+        awayLineup: existingMatch.awayLineup ?? [],
+      };
+    }
+    if (existingMatch) return this.resumeMatch(existingMatch, homeTeam, awayTeam);
+
+    const started = await this.createMatch(
+      null,
+      homeTeam,
+      awayTeam,
+      await this.buildKickoffLineups(homeTeam, awayTeam),
+    );
+    if (await this.leagueService.attachMatch(Number(fixtureId), Number(started.matchId))) {
+      return started;
+    }
+    // Pressed twice: the other request's match is the one that counts.
+    await this.repository.deleteById(Number(started.matchId));
+    await this.deleteRuntimeState(Number(started.matchId));
+    return this.startLeagueMatch(user, fixtureId);
+  }
+
+  /**
+   * A match that is not over: goes on as it is, or, before its first tick, gets
+   * the lineups of now. `beforeKickoff` may refuse those.
+   */
+  private async resumeMatch(
+    match: MatchEntity,
+    homeTeam: TeamEntity,
+    awayTeam: TeamEntity,
+    beforeKickoff?: (lineups: KickoffLineups) => Promise<void>,
+  ): Promise<MatchStartPayload> {
+    const runtimeState = await this.readRuntimeState(match.id);
+    const persistedTimeline = ((match.timeline ?? []) as MatchSnapshot[]).filter(
+      Boolean,
+    );
+    const hasStarted = Boolean(
+      this.hasRuntimeStarted(runtimeState) ||
+      match.latestSnapshot ||
+      persistedTimeline.length,
+    );
+
+    if (!hasStarted) {
+      await this.stopAutoTick(match.id);
+      const settledRuntimeState = await this.readRuntimeState(match.id);
+      const tickCompletedWhileSettling = this.hasRuntimeStarted(settledRuntimeState);
+
+      if (tickCompletedWhileSettling) {
+        const settledLineups = this.getRuntimeLineups(settledRuntimeState);
+        return {
+          matchId: String(match.id),
+          homeLineup: settledLineups.homeLineup,
+          awayLineup: settledLineups.awayLineup,
+        };
+      }
+
+      const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
+      await beforeKickoff?.(lineups);
+      await this.repository.update(match.id, {
+        homeLineup: lineups.homeLineup,
+        awayLineup: lineups.awayLineup,
+        homeBench: lineups.homeBench,
+        awayBench: lineups.awayBench,
+        currentMinute: 0,
+        clockSeconds: 0,
+        homeScore: 0,
+        awayScore: 0,
+        latestSnapshot: null,
+        timeline: [],
+        replayLog: null,
+      });
+
+      match.homeLineup = lineups.homeLineup;
+      match.awayLineup = lineups.awayLineup;
+      match.homeBench = lineups.homeBench;
+      match.awayBench = lineups.awayBench;
+      match.currentMinute = 0;
+      match.clockSeconds = 0;
+      match.homeScore = 0;
+      match.awayScore = 0;
+      match.latestSnapshot = null;
+      match.timeline = [];
+
+      await this.cacheMatchRuntimeState(match, {
+        simulationSeed:
+          settledRuntimeState?.simulationSeed ??
+          runtimeState?.simulationSeed ??
+          this.createSimulationSeed(match.id),
+      });
+
+      return {
+        matchId: String(match.id),
+        homeLineup: lineups.homeLineup,
+        awayLineup: lineups.awayLineup,
+      };
+    }
+
+    if (!runtimeState) {
+      await this.cacheMatchRuntimeState(match, {
+        simulationSeed: this.createSimulationSeed(match.id),
+      });
+    }
+
+    const runtimeLineups = runtimeState ? this.getRuntimeLineups(runtimeState) : null;
+    return {
+      matchId: String(match.id),
+      homeLineup: runtimeLineups?.homeLineup ?? match.homeLineup ?? [],
+      awayLineup: runtimeLineups?.awayLineup ?? match.awayLineup ?? [],
+    };
+  }
+
+  private async createMatch(
+    /** campain_matches.id; null for a league match (1.11 LG12). */
+    campainId: number | null,
+    homeTeam: TeamEntity,
+    awayTeam: TeamEntity,
+    lineups: KickoffLineups,
+  ): Promise<MatchStartPayload> {
     const match = await this.repository.create({
-      campainId: campaignMatch.id,
+      campainId,
       homeTeamId: homeTeam.id,
       awayTeamId: awayTeam.id,
       status: EMatchStatus.IN_PROGRESS,
@@ -495,6 +563,8 @@ export class MatchService implements IMatchService {
 
     const runtimeState = await this.readRuntimeState(matchId);
     const persistedRunId = (match.latestSnapshot as MatchSnapshot | null)?.simulationRunId;
+    // logic.md 1.11 LG14: which round of which season; null for any other match.
+    const league = (await this.leagueService?.getMatchContext(matchId)) ?? null;
 
     if (runtimeState) {
       const lineups = this.getRuntimeLineups(runtimeState);
@@ -503,6 +573,7 @@ export class MatchService implements IMatchService {
       // field from the same generation prevents a GET spanning Reset from
       // combining an old database snapshot with the new runtime run ID.
       return Object.assign(match, {
+        league,
         simulationRunId: runtimeState.simulationRunId ?? persistedRunId,
         status: runtimeState.status,
         currentMinute: runtimeState.currentMinute,
@@ -536,6 +607,7 @@ export class MatchService implements IMatchService {
     // A stored match sends its lineups whole: only the coach's orders come off.
     return withoutCoachOrders(
       Object.assign(match, {
+        league,
         simulationRunId: persistedRunId,
         latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
         instructions,
@@ -652,6 +724,7 @@ export class MatchService implements IMatchService {
       ? { ...dueQueue, pending: dueQueue.pending.filter((queued) => queued.type !== "substitution") }
       : dueQueue;
     let campaignCompletion: CampaignCompletionResult | null = null;
+    let leagueCompletion: LeagueCompletion | null = null;
     let playerProgress: PlayerProgressAward[] = [];
     const nextRuntimeState: MatchRuntimeState = {
       ...runtimeState,
@@ -715,6 +788,15 @@ export class MatchService implements IMatchService {
       await this.redisService.del(this.getMatchReplayKey(matchId));
 
       campaignCompletion = await this.completeCampaignProgress(matchId);
+      // logic.md 1.11 LG5: the round ends with the user's match. A failure is
+      // made good when the league is read again.
+      try {
+        leagueCompletion = campaignCompletion
+          ? null
+          : ((await this.leagueService?.settleMatch(matchId)) ?? null);
+      } catch (error) {
+        console.error(`League round of match ${matchId} was not written`, error);
+      }
       // logic.md 5.8: EXP must never stop a match from finishing.
       try {
         playerProgress = await this.awardPlayerExp(matchId, simulationRunId, nextTick.snapshot);
@@ -724,6 +806,7 @@ export class MatchService implements IMatchService {
       nextTick.event.payload = {
         ...nextTick.event.payload,
         campaignCompletion,
+        leagueCompletion,
         playerProgress,
       };
     }
@@ -733,8 +816,7 @@ export class MatchService implements IMatchService {
         matchId,
         nextTick.snapshot,
         isFinished,
-        campaignCompletion,
-        playerProgress,
+        { campaignCompletion, leagueCompletion, playerProgress },
         appliedCommands,
       );
       await this.emitDroppedCommands(matchId, runtimeState, droppedCommands);
@@ -743,6 +825,7 @@ export class MatchService implements IMatchService {
     return {
       ...nextTick,
       campaignCompletion,
+      leagueCompletion,
       playerProgress,
       appliedCommands,
       droppedCommands,
@@ -1343,8 +1426,7 @@ export class MatchService implements IMatchService {
           matchId,
           nextTick.snapshot,
           isFinished,
-          nextTick.campaignCompletion,
-          nextTick.playerProgress,
+          nextTick,
           nextTick.appliedCommands,
         );
 
@@ -1425,6 +1507,10 @@ export class MatchService implements IMatchService {
     const match = await this.repository.findMatchById(matchId);
     if (!match) {
       throw new NotFoundException("Match not found");
+    }
+    // logic.md 1.11 LG6: a league match is played once.
+    if (await this.leagueService?.getMatchContext(matchId)) {
+      throw new BadRequestException("Trận đấu giải không thể đá lại");
     }
 
     await this.stopAutoTick(matchId);
@@ -1962,8 +2048,15 @@ export class MatchService implements IMatchService {
     matchId: number | string,
     snapshot: MatchSnapshot,
     isFinished: boolean,
-    campaignCompletion: CampaignCompletionResult | null = null,
-    playerProgress: PlayerProgressAward[] = [],
+    {
+      campaignCompletion = null,
+      leagueCompletion = null,
+      playerProgress = [],
+    }: {
+      campaignCompletion?: CampaignCompletionResult | null;
+      leagueCompletion?: LeagueCompletion | null;
+      playerProgress?: PlayerProgressAward[];
+    } = {},
     appliedCommands: MatchCommand[] = [],
   ) {
     // plan.md 2.1: the coach sees which frame a command took effect in.
@@ -1996,6 +2089,7 @@ export class MatchService implements IMatchService {
           homeScore: snapshot.homeScore,
           awayScore: snapshot.awayScore,
           campaignCompletion,
+          leagueCompletion,
           playerProgress,
         },
       });

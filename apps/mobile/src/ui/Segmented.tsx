@@ -34,7 +34,11 @@ export function Segmented<T extends string>({
             }}
             style={styles.item}
           >
-            <Slab shape="skew" fill={selected ? color.cyan : color.mist} style={styles.face}>
+            <Slab
+              shape="skew"
+              fill={selected ? color.cyan : color.mist}
+              style={[styles.face, options.length > 3 ? styles.faceTight : null]}
+            >
               <Txt tone={selected ? 'ink' : 'ash'} numberOfLines={1} style={styles.label}>
                 {option.label}
               </Txt>
@@ -51,5 +55,7 @@ const styles = StyleSheet.create({
   item: { flex: 1 },
   // A touch target is at least 44 points high.
   face: { height: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
+  // Four views on a 320 point phone: the label needs what the padding would take.
+  faceTight: { paddingHorizontal: space.sm },
   label: { fontFamily: font.displayBold, fontSize: 19, lineHeight: 24 },
 });

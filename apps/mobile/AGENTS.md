@@ -69,14 +69,16 @@ next to a web app that is no longer in this repository; the types, hooks and API
 | `/login`, `/team-setup`, `/admin` | outside the game |
 | `/home`, `/squad`, `/players`, `/market` | the four dock tabs (`market?tab=gacha` or `shop`) |
 | `/story`, `/tour`, `/pvp` | game modes, pushed over the tabs |
+| `/league` | the football league (logic.md 1.11): the next match, the table, the fixtures, the best players; opened from the hub |
 | `/kit` | the club's home and away shirts (logic.md 6.6), opened from the hub |
 | `/leaderboard` | the ten clubs with the best starting XI (logic.md 1.10), opened from the hub |
 | `/settings` | settings, built from a list of items (logic.md 29.3): language, app version; opened from the hub |
-| `/pre-match?campaignMatchId=` | review the saved lineup, then start the match |
+| `/pre-match?campaignMatchId=` or `?leagueFixtureId=` | review the saved lineup, then start the match |
 | `/match/[id]` | the live match |
 | `/player/[id]` | one player card (`id` = `userPlayerId`) |
 
-Leaving a match: `router.dismissTo('/story')`, `router.dismissTo('/tour')` or `router.dismissTo('/home')`.
+Leaving a match: `router.dismissTo('/story')`, `router.dismissTo('/tour')`, `router.dismissTo('/league')` or
+`router.dismissTo('/home')`. A league match left before its end also goes to `/league`, where it is resumed.
 Starting one from pre-match: `router.replace('/match/<id>')`.
 
 ## Design: the home shirt

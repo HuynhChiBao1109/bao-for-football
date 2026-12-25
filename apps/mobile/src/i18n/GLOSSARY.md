@@ -466,6 +466,17 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Đã xong | Finished | |
 | Mở khoá | Unlock | |
 | Chiến dịch | Campaign | |
+| Đấu giải | League | the mode, logic.md 1.11 |
+| Hạng 5 … Hạng 1, Cấp cao | Division 5 … Division 1, Elite Division | "Hạng" with a number is a division, never a place in the table |
+| Mùa, mùa giải | Season | |
+| Vòng, vòng đấu | Round | |
+| Lịch, lịch thi đấu | Fixtures | |
+| Bảng (của giải) | Table | the league table; "Bảng xếp hạng" of all players is "Leaderboard" |
+| Đứng thứ {n}, thứ hạng | Position {n} | a place in the table |
+| Hiệu số | Goal difference | |
+| Lên hạng / Xuống hạng | Promoted / Relegated | |
+| Vô địch, nhà vô địch | Champions | |
+| Phong độ | Form | the last five results |
 | PvP | PvP | |
 | Điểm danh | Daily login | |
 | Nhận quà | Claim reward | |

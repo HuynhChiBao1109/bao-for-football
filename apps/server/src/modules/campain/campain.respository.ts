@@ -113,7 +113,7 @@ export class CampainRepository {
    */
   async ensureGeneratedTeam(input: {
     key: string;
-    kind: "tour" | "story";
+    kind: "tour" | "story" | "league";
     name: string;
     countryId: number | null;
     imgUrl: string | null;

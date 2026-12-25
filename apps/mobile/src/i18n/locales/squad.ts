@@ -197,17 +197,24 @@ export const squad = defineLocale({
   },
   noMatchTitle: { vi: 'Chưa chọn trận đấu', en: 'No match chosen' },
   noMatchHint: {
-    vi: 'Mở Story hoặc Du đấu rồi chọn một trận để bắt đầu.',
-    en: 'Open Story or Tour, then choose a match to start.',
+    vi: 'Mở Story, Du đấu hoặc Đấu giải rồi chọn một trận để bắt đầu.',
+    en: 'Open Story, Tour or League, then choose a match to start.',
   },
   goHome: { vi: 'Về sảnh', en: 'Back to Home' },
   against: { vi: 'Gặp {team}', en: 'Against {team}' },
   readyTitle: { vi: 'Sẵn sàng ra sân', en: 'Ready to play' },
   opponentStrength: { vi: 'Sức mạnh {strength}', en: 'Strength {strength}' },
   opponentBossStrength: { vi: 'Đội trùm, sức mạnh {strength}', en: 'Boss team, strength {strength}' },
+  opponentOverall: { vi: 'OVR {overall}', en: 'OVR {overall}' },
+  /** A league match can be away: the two clubs by their side. */
+  venue: { vi: 'Sân nhà: {home}. Sân khách: {away}.', en: 'Home: {home}. Away: {away}.' },
   /** Where the match belongs. The numbers start at 1. */
   contextStory: { vi: 'Story chương {chapter}, màn {stage}', en: 'Story chapter {chapter}, stage {stage}' },
   contextTour: { vi: 'Du đấu {country}, đội {index}/{total}', en: 'Tour {country}, team {index}/{total}' },
+  contextLeague: {
+    vi: 'Đấu giải {division}, vòng {round}/{rounds}',
+    en: 'League, {division}, round {round} of {rounds}',
+  },
   contextCampaign: { vi: 'Chiến dịch, trận {level}', en: 'Campaign, match {level}' },
   savedLineupNote: {
     vi: 'Trận đấu dùng đúng các cầu thủ và vị trí đã lưu.',

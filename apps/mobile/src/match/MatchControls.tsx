@@ -43,6 +43,7 @@ function ControlButton({
 
 /**
  * The bar under the match: tactics, stop or resume, reset, and the way out.
+ * A league match has no reset: it is played once (logic.md 1.11 LG6).
  * The three match controls are one target of the guided tour; closing is not.
  */
 export function MatchControls({
@@ -55,7 +56,7 @@ export function MatchControls({
   tactics: MatchControl;
   /** Stops the match while it plays, resumes it after a stop. */
   flow: MatchControl;
-  reset: MatchControl;
+  reset?: MatchControl;
   onClose: () => void;
   bottomInset: number;
 }) {
@@ -70,8 +71,12 @@ export function MatchControls({
         <ControlButton {...tactics} />
         <View style={styles.rule} />
         <ControlButton {...flow} />
-        <View style={styles.rule} />
-        <ControlButton {...reset} />
+        {reset ? (
+          <>
+            <View style={styles.rule} />
+            <ControlButton {...reset} />
+          </>
+        ) : null}
       </Tut>
       <View style={styles.rule} />
       <ControlButton

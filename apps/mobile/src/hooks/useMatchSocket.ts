@@ -6,6 +6,7 @@ import { useMatch } from './useMatch';
 import { useSocketSession } from './useSocketSession';
 import type {
   CampaignCompletion,
+  LeagueCompletion,
   MatchSnapshot,
   MatchState,
   PlayerProgressAward,
@@ -51,6 +52,8 @@ type CompletedPacket = {
   homeScore?: number;
   awayScore?: number;
   campaignCompletion?: CampaignCompletion | null;
+  /** logic.md 1.11: what a league match changed in the table. */
+  leagueCompletion?: LeagueCompletion | null;
   /** logic.md 5.8: EXP and level-ups of this match. */
   playerProgress?: PlayerProgressAward[];
 };
@@ -206,6 +209,7 @@ export function useMatchSocket(matchId: string | undefined) {
   const [campaignCompletionState, setCampaignCompletionState] = useState<{
     matchId: string;
     completion: CampaignCompletion | null;
+    leagueCompletion: LeagueCompletion | null;
     playerProgress: PlayerProgressAward[];
   } | null>(null);
 
@@ -281,6 +285,13 @@ export function useMatchSocket(matchId: string | undefined) {
     campaignCompletionState && campaignCompletionState.matchId === matchId
       ? campaignCompletionState.completion
       : null;
+  // logic.md 1.11: from the final packet, or from the match itself when it is opened after the whistle.
+  const leagueCompletion =
+    (campaignCompletionState && campaignCompletionState.matchId === matchId
+      ? campaignCompletionState.leagueCompletion
+      : null) ??
+    data?.league?.completion ??
+    null;
   const playerProgress = useMemo(
     () =>
       campaignCompletionState && campaignCompletionState.matchId === matchId
@@ -384,7 +395,7 @@ export function useMatchSocket(matchId: string | undefined) {
       pendingSocketEventsRef.current = null;
       setLiveEvents({ matchId, events: [] });
       setLiveStatus({ matchId, status: match.status ?? 'in_progress' });
-      setCampaignCompletionState({ matchId, completion: null, playerProgress: [] });
+      setCampaignCompletionState({ matchId, completion: null, leagueCompletion: null, playerProgress: [] });
       setTickBuffer(
         resetSnapshot
           ? {
@@ -494,6 +505,7 @@ export function useMatchSocket(matchId: string | undefined) {
       setCampaignCompletionState({
         matchId,
         completion: packet.campaignCompletion ?? null,
+        leagueCompletion: packet.leagueCompletion ?? null,
         playerProgress: Array.isArray(packet.playerProgress) ? packet.playerProgress : [],
       });
       setTickBuffer((current) => {
@@ -547,6 +559,7 @@ export function useMatchSocket(matchId: string | undefined) {
       ackActiveTick,
       resetLiveState,
       campaignCompletion,
+      leagueCompletion,
       playerProgress,
     }),
     [
@@ -561,6 +574,7 @@ export function useMatchSocket(matchId: string | undefined) {
       snapshot,
       status,
       campaignCompletion,
+      leagueCompletion,
       playerProgress,
     ],
   );

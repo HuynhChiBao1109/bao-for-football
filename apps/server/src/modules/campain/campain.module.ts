@@ -24,5 +24,6 @@ import { GeneratedTeamEntity } from "./entities/generated-team.entity";
   ],
   controllers: [CampainController],
   providers: [CampainService, GameModesService, CampainRepository],
+  exports: [CampainRepository],
 })
 export class CampainModule {}

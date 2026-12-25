@@ -22,6 +22,12 @@ export class MatchController {
     );
   }
 
+  /** logic.md 1.11 LG14: the user's fixture of the current round. */
+  @Post("league/start")
+  async startLeague(@CurrentUser() user: AuthUser, @Body("fixtureId") fixtureId?: number) {
+    return withoutCoachOrders(await this.matchService.startLeagueMatch(user, fixtureId));
+  }
+
   /** logic.md 7.8 IA: `instructions` is the asking coach's own side only. */
   @Get(":matchId")
   async getById(@Param("matchId") matchId: number, @CurrentUser() user: AuthUser) {
