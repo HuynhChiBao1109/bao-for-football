@@ -3,6 +3,7 @@
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
 import { toCoreMatchRole } from "./match-roles.util";
+import { isInPenaltyArea } from "./match-pitch.util";
 import { TrajectoryPoint } from "./match-skills.util";
 import type { Side, InternalLineupPlayer, PositionState } from "./match-types";
 import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS, PITCH_COORDINATE_MAX } from "./match-constants";
@@ -11,10 +12,12 @@ export function oppositeSide(side: Side): Side {
   return side === "home" ? "away" : "home";
 }
 
-export function isPenaltyFoul(possession: Side, spot: TrajectoryPoint) {
-  const inPenaltyWidth = spot.x >= 20 && spot.x <= 80;
-  const inPenaltyDepth = possession === "home" ? spot.y <= 22 : spot.y >= 78;
-  return inPenaltyWidth && inPenaltyDepth;
+/**
+ * logic.md 16.4: a foul is a penalty only when it happened inside the penalty
+ * area (16.5 m deep, 40.32 m wide) that the fouled side attacks.
+ */
+export function isPenaltyFoul(fouledSide: Side, spot: TrajectoryPoint) {
+  return isInPenaltyArea(spot, fouledSide);
 }
 
 export function getPlayerPosition(

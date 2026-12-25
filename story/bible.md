@@ -69,7 +69,7 @@ Tên riêng: mọi nhân vật, đội bóng và địa danh hư cấu dùng **m
 - **Cảnh mở đầu** (`apps/web/src/onboarding/onboardingScript.ts`, OPENING): chung kết Siêu cúp B4F. Đây là cảnh giới thiệu đỉnh cao, không phải một trận của {doi_nha}. Truyện chỉ cần đi tới tấm vé dự giải đó.
 - **Lời dẫn** (PROLOGUE, logic.md OB9): văn phòng tầng mười hai, {hlv} hai mươi tám tuổi, vẽ sơ đồ lên mặt sau tờ hoá đơn. Kenny hỏi "Lại vẽ sơ đồ à? Ông định làm huấn luyện viên chắc?". "Tại sao lại không?". Vài tháng sau, một CLB ở thị trấn nhỏ. C1 M1 nối tiếp ngay sau đó: những tờ hoá đơn là sơ đồ cho đội bóng phong trào của công ty.
 - **Hướng dẫn** (`tutorialSteps.ts`): "Trợ lý Hannah", gọi "thầy {hlv}", xưng "em", là "trợ lý kiêm phân tích". Sảnh CLB và phần hướng dẫn là **hiện tại** của câu chuyện ({hlv} đã là HLV). Chương 1 kể lại anh đã đến đó thế nào.
-- **Cầu thủ đặc biệt thưởng cuối chương** (`cau_thu`, có trong bảng players): C1 Tiago Marlen · C2 Dario Brask · C3 Oren Kastell · C4 Caio Venturim · C5 Isagi Yoichi. Màn 9 mỗi chương cho đối thủ dùng cầu thủ đó (`ngoi_sao`).
+- **Cầu thủ đặc biệt thưởng cuối chương** (`cau_thu`, có trong bảng players): C1 Tiago Marlen · C2 Dario Brask · C3 Oren Kastell · C4 Caio Venturim · C5 Isagi Yoichi. Màn 9 mỗi chương có cầu thủ đó ở đội đối thủ, nhưng đá như một cầu thủ thường (`nhan_vat`, không skill). Chỉ màn 10 có đối thủ đặc biệt (logic.md 1.8 S17).
   - *Riêng C5:* Isagi Yoichi là nhân vật của một bộ truyện khác. Truyện không viết lời thoại hay tiểu sử cho cầu thủ này, chỉ giữ phần thưởng theo cấu hình. Nếu sau này có cầu thủ đặc biệt nguyên bản thì nên thay.
 - **Mã màn** `c1-m01` … `c5-m10` là tiến độ của người chơi. Viết lại nội dung thì giữ nguyên mã.
 - **C1 M1** là trận của phần hướng dẫn: `suc_manh 40`, người chơi luôn thắng (`chac_thang`, logic.md 1.8 S15), nên lời Thua của màn này không còn hiện ra.
@@ -254,8 +254,8 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | Màn | Tên | Đối thủ (sức mạnh) | Mục tiêu | Chuyện chính | Mầm cho sau này |
 |---|---|---|---|---|---|
 | 1 | Trận cuối ở công ty | Harvest Freight Sales (40) | Thắng (chắc thắng) | Thùng các-tông, cái cốc, chị Nora. Tối: chung kết giải phong trào công ty, Kenny hỏi lương | Còi nhựa đỏ của Kenny. Nhóm chat chỉ tắt thông báo. "Học xong thì về nhà mà ở." |
-| 2 | Bài thi cuối khoá | Blue River U19 (43) | Thắng, ghi ≥ 2 bàn, có Hao Steven đá chính | Người duy nhất chưa từng đá chuyên nghiệp. Cầm đội ghép từ học viên, có Kieran | Số dư 121,4 triệu. "Bố hỏi bằng này làm được gì." |
-| 3 | Ba lần gõ cửa | Red Hill Cement (46) | Thắng | Về quê, bố "Về hẳn à?". Ba lần xin, lần thứ ba mang tờ giấy đếm bóng. Hậu cần không lương. Thầy Conrad: "Đừng có mở mồm." Lần đầu viết lên chai | Luke: "Viết nhầm mà đúng thế à." Sổ nợ 380 triệu |
+| 2 | Bài thi cuối khoá | Blue River U19 (43) | Thắng (chắc thắng, cách biệt ≥ 3), ghi ≥ 2 bàn, có Hao Steven đá chính | Người duy nhất chưa từng đá chuyên nghiệp. Cầm đội ghép từ học viên, có Kieran | Số dư 121,4 triệu. "Bố hỏi bằng này làm được gì." |
+| 3 | Ba lần gõ cửa | Red Hill Cement (46) | Thắng, đã nâng chỉ số một cầu thủ | Về quê, bố "Về hẳn à?". Ba lần xin, lần thứ ba mang tờ giấy đếm bóng. Hậu cần không lương. Thầy Conrad: "Đừng có mở mồm." Lần đầu viết lên chai | Luke: "Viết nhầm mà đúng thế à." Sổ nợ 380 triệu |
 | 4 | Người xách nước | Cloud Creek Foresters (48) | Không thua | Thứ Hai, bơm bóng, xếp chai. Năm vòng sân của thầy Conrad. Gặp Hannah: "Anh có còi không?" | Quán chị Flora: không ai bao ai. "Lần sau viết to lên." |
 | 5 | Đường lên Moorland | Moorland Village XI (50) | Thắng | Say xe, kẹo gừng, đôi giày vải. "Lương bao nhiêu ạ?" Thầy Conrad không nhận Sonny | Lệnh chuyển 2 triệu "LUONG CLB". Sonny ở nhà bố mẹ {hlv}. Mẹ biết |
 | 6 | Bên kia sông | Ferryside FC (52) | Thắng | Vòng 1. Băng rôn thiếu dấu, Kenny lên trưởng nhóm, vợ bầu. Thầy Conrad: "phát dài". Luke hỏi riêng ở hành lang | Người ta công kênh thầy Conrad. Trống ông Cuthbert thủng |
@@ -280,7 +280,7 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | 6 | Ngày Kenny làm bố | Con Kenny ra đời đúng ngày có trận. Anh tắt máy khi đá, bỏ lỡ mười hai cuộc gọi. "Không sao. Ông bận." |
 | 7 | Mười một lá thư | Hannah lộ ra: làm không lương, mười một lần bị từ chối. Cô giận, không phải vì thư mà vì anh chưa từng hỏi |
 | 8 | Phút thứ sáu mươi mốt | Trận sáu điểm. {hlv} để Luke đá quá phút 60. Đầu gối Luke gục. Anh phá chính luật của mình |
-| 9 | Người khổng lồ ở nhà thi đấu futsal | Dario Brask (`ngoi_sao`) |
+| 9 | Người khổng lồ ở nhà thi đấu futsal | Dario Brask (`nhan_vat`) |
 | 10 | Lên hạng | Thắng Eastmont Royals. Lên Hạng Nhì. Trống rỗng. Dario gia nhập (`cau_thu`) |
 
 ### Chương 3: Chỗ gãy
@@ -298,7 +298,7 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | 6 | Danh thiếp thứ ba | Tristan Lang mời anh làm HLV, 40 triệu. Kể chuyện ba lần bị loại |
 | 7 | Hannah nhận việc | "Em đi đúng lúc đội cần nhất." Rồi anh nhớ ra chính mình cũng đã đi đúng lúc chị Nora cần người |
 | 8 | Mùa đông ở Silver Rock | {hlv} ngất ở sân tập. "Anh ngủ mấy tiếng một đêm?" Anh nói dối. Luke điều khiển buổi tập |
-| 9 | Người bắt một nghìn quả | Oren Kastell (`ngoi_sao`), gặp gần bệnh viện thành phố |
+| 9 | Người bắt một nghìn quả | Oren Kastell (`nhan_vat`), gặp gần bệnh viện thành phố |
 | 10 | Trận đấu không có thầy | Lên Hạng Nhất, Oren gia nhập (`cau_thu`) |
 
 ### Chương 4: Những việc nhỏ
@@ -316,7 +316,7 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 | 6 | Kenny và đứa bé | Kenny bế con ra sân. "Ngày nào cũng như ngày nào. Thế mà tôi không thấy chán. Lạ không?" |
 | 7 | Trận cuối của Luke | Luke đá hai mươi phút cuối cùng. Chị Flora và Bonnie trên khán đài. Thầy Conrad đứng cạnh băng ghế |
 | 8 | Thầy Silas | Thầy Silas nằm viện. Kể chuyện vợ con, không kèm bài học |
-| 9 | Cánh chim | Caio Venturim (`ngoi_sao`) |
+| 9 | Cánh chim | Caio Venturim (`nhan_vat`) |
 | 10 | Hạng đấu cao nhất | Lên hạng. Caio gia nhập (`cau_thu`). Ở nhà hai ngày |
 
 ### Chương 5: Lại một ngày thứ Hai

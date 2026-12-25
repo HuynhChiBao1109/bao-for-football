@@ -8,6 +8,10 @@
  * side's shots are rolled again until one goes in. Every frame shown is
  * therefore a normal frame of the engine. A match without an assured side never
  * comes through here.
+ *
+ * `by` is the margin that is promised (`chac_thang: 3`). Its goals are due one
+ * after another: the k-th of N from k/N of the minutes below, so a wide win is
+ * built up over the match instead of in its last minutes.
  */
 import { MATCH_CLOCK_SECONDS } from "./match-constants";
 import { EMatchEvent } from "./enums";
@@ -16,7 +20,7 @@ import type { MatchNextTickResult, MatchSnapshot, Side } from "./match-types";
 const MATCH_MINUTE_SECONDS = MATCH_CLOCK_SECONDS / 90;
 
 export const ASSURED_WIN_BALANCE = Object.freeze({
-  /** From here on a shot of the assured side goes in while it is not ahead. */
+  /** From here on a shot of the assured side goes in while it is short of the promised lead. */
   shotsScoreFromMinute: 55,
   /** From here on any frame it has the ball near goal may become the goal. */
   forceGoalFromMinute: 75,
@@ -27,6 +31,18 @@ export const ASSURED_WIN_BALANCE = Object.freeze({
   goalRolls: 80,
   forceGoalRolls: 40,
 });
+
+/** The side that is certain to win, and by at least how many goals. A bare side (stored before `by`): by 1. */
+export type AssuredWin = Side | { side: Side; by: number };
+
+function readAssured(assured: AssuredWin): { side: Side; by: number } {
+  return typeof assured === "string" ? { side: assured, by: 1 } : assured;
+}
+
+/** How many goals of the promised lead are due at `minute` when the last one is due from `lastFrom`. */
+function dueLead(by: number, minute: number, lastFrom: number) {
+  return Math.min(by, Math.floor((minute * by) / lastFrom));
+}
 
 type Roll = (seedOffset: number) => MatchNextTickResult | null;
 
@@ -44,24 +60,25 @@ const SHOT_EVENTS = new Set<EMatchEvent>([
 /** `roll(k)`: the frame with the k-th other roll of the dice; `roll(0)` is the normal frame. */
 export function playAssuredFrame(
   latest: MatchSnapshot | null,
-  side: Side,
+  assured: AssuredWin,
   roll: Roll,
 ): MatchNextTickResult | null {
+  const { side, by } = readAssured(assured);
   const first = roll(0);
   if (!first || !latest) return first;
   const before = leadOf(latest, side);
   const after = leadOf(first.snapshot, side);
+  const minute = Number(latest.second ?? 0) / MATCH_MINUTE_SECONDS;
 
-  // The other side scores: only when the lead survives it.
-  if (after < before && after < 1) {
+  // The other side scores: only when a lead, and the part of the promise already due, survive it.
+  if (after < before && after < Math.max(1, dueLead(by, minute, ASSURED_WIN_BALANCE.forceGoalFromMinute))) {
     return findRoll(roll, ASSURED_WIN_BALANCE.goalRolls, (next) => leadOf(next.snapshot, side) >= before) ?? first;
   }
-  if (before >= 1 || after > before) return first;
+  if (before >= by || after > before) return first;
 
-  const minute = Number(latest.second ?? 0) / MATCH_MINUTE_SECONDS;
   const scores = (next: MatchNextTickResult) => leadOf(next.snapshot, side) > before;
   if (
-    minute >= ASSURED_WIN_BALANCE.shotsScoreFromMinute &&
+    before < dueLead(by, minute, ASSURED_WIN_BALANCE.shotsScoreFromMinute) &&
     SHOT_EVENTS.has(first.event.event) &&
     first.snapshot.highlight?.teamSide === side
   ) {
@@ -70,7 +87,7 @@ export function playAssuredFrame(
   }
   const goalLine = side === "home" ? 4 : 96;
   if (
-    minute >= ASSURED_WIN_BALANCE.forceGoalFromMinute &&
+    before < dueLead(by, minute, ASSURED_WIN_BALANCE.forceGoalFromMinute) &&
     latest.possession === side &&
     Math.abs(Number(latest.ball.y) - goalLine) <= ASSURED_WIN_BALANCE.forceGoalMaxDistance
   ) {
@@ -87,8 +104,10 @@ function findRoll(roll: Roll, rolls: number, accepts: (next: MatchNextTickResult
   return null;
 }
 
-/** Full time waits for the winning goal: the clock stands at 90 and play goes on. */
-export function holdsFullTime(latest: MatchSnapshot, side: Side | null | undefined) {
-  if (!side || leadOf(latest, side) >= 1) return false;
+/** Full time waits for the promised lead: the clock stands at 90 and play goes on. */
+export function holdsFullTime(latest: MatchSnapshot, assured: AssuredWin | null | undefined) {
+  if (!assured) return false;
+  const { side, by } = readAssured(assured);
+  if (leadOf(latest, side) >= by) return false;
   return Number(latest.tick) < ASSURED_WIN_BALANCE.holdUntilTick;
 }

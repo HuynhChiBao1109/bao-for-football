@@ -43,6 +43,27 @@ export function saveTutorialProgress(
   }
 }
 
+const UPGRADE_KEY_PREFIX = 'b4f-tutorial-upgrade:';
+
+/** logic.md 1.9 TU6: the attributes tour was finished or skipped on this device. */
+export function isUpgradeTourDone(userId: number | string | null | undefined): boolean {
+  if (userId === null || userId === undefined || userId === '') return true;
+  try {
+    return kv.getItem(`${UPGRADE_KEY_PREFIX}${userId}`) === 'done';
+  } catch {
+    return false;
+  }
+}
+
+export function saveUpgradeTourDone(userId: number | string | null | undefined) {
+  if (userId === null || userId === undefined || userId === '') return;
+  try {
+    kv.setItem(`${UPGRADE_KEY_PREFIX}${userId}`, 'done');
+  } catch {
+    // Storage blocked: once a point is spent the tour has no reason to come back.
+  }
+}
+
 /** Called once the new team exists: the prologue plays on the hub, then the tour. */
 export function startTutorialForNewTeam(userId: number | string | null | undefined) {
   saveTutorialProgress(userId, { status: 'prologue', step: null });

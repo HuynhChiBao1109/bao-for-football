@@ -123,7 +123,12 @@ export type UserPlayerCard = {
   /** EXP the current level needs; 0 at the max level. */
   expToNextLevel?: number;
   totalExp?: number;
+  /** logic.md 5.8 G7: stat points still to spend. */
   currentPoints: number;
+  /** G8: the stats they may go to, the ones his position uses first. */
+  upgradeStats?: UpgradeStat[];
+  /** G9: where the auto spread would put the free points, per engine stat. */
+  autoSpread?: Record<string, number>;
   baseStats: PlayerStats;
   bonusStats: PlayerStats;
   /** Points gained by levelling up, per card stat. */
@@ -1140,6 +1145,8 @@ export type StoryStageView = {
   winSteps?: StoryStep[];
   loseSteps?: StoryStep[];
   objective: string[];
+  /** S18: a stat point must be spent on a player before this stage. */
+  requiresUpgrade?: boolean;
   reward: number;
   card: string | null;
   /** S13: the special player of the first clear (stage 10 of each chapter). */
@@ -1173,6 +1180,18 @@ export type StoryView = {
   issues: StoryIssue[];
 };
 
+/** logic.md 5.8 G8: one stat a player's points may go to (engine stat key). */
+export type UpgradeStat = {
+  key: string;
+  value: number;
+  /** Points already in it. */
+  added: number;
+  /** Points it can still take. */
+  room: number;
+  /** The overall of his position counts it. */
+  main: boolean;
+};
+
 /** logic.md 5.8: EXP one player got from a finished match. */
 export type PlayerProgressAward = {
   userPlayerId: number;
@@ -1182,8 +1201,10 @@ export type PlayerProgressAward = {
   totalExp: number;
   levelBefore: number;
   levelAfter: number;
-  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
+  /** Points the old automatic growth spread by itself (matches before 2026-12-25), else null. */
   statGains: Record<string, number> | null;
+  /** logic.md 5.8 G4: stat points the new levels gave. */
+  pointsGained?: number;
 };
 
 export type MatchNextTickResponse = {
@@ -1271,8 +1292,8 @@ export type ItemUseResult = {
   totalExp: number;
   levelBefore: number;
   levelAfter: number;
-  /** Engine stat points gained by levelling up (finish, speed, gkReflex…). */
-  statGains: Record<string, number> | null;
+  /** logic.md 5.8 G4: stat points the new levels gave. */
+  pointsGained: number;
   remaining: number;
   level: number;
   maxLevel: number;

@@ -105,6 +105,8 @@ export type StoryStageView = {
   winSteps: StoryStep[];
   loseSteps: StoryStep[];
   objective: string[];
+  /** S18: a stat point must be spent before this stage is played. */
+  requiresUpgrade: boolean;
   reward: number;
   card: string | null;
   rewardPlayer: StoryRewardPlayerView | null;
@@ -361,6 +363,7 @@ export class GameModesService {
       formation: opponent.formation,
       stars: opponent.stars,
       customStars: opponent.customStars,
+      namedPlayers: opponent.namedPlayers,
       coachStyle: pickGeneratedCoachStyle(seed, isBoss),
     };
     const team = await this.repository.ensureGeneratedTeam({
@@ -414,7 +417,8 @@ export class GameModesService {
       introSteps: steps(stage.introSteps),
       winSteps: steps(stage.winSteps),
       loseSteps: steps(stage.loseSteps),
-      objective: describeObjective(stage.objective, stage.requiredPlayer),
+      objective: describeObjective(stage.objective, stage.requiredPlayer, stage.requiresUpgrade),
+      requiresUpgrade: stage.requiresUpgrade,
       reward: stage.reward,
       card: stage.card,
       rewardPlayer: stage.rewardPlayer

@@ -19,8 +19,10 @@
  *   thuong: 1500000
  *   the: training_card_s
  *   cau_thu: Tiago Marlen       (S13: a special player joins on the first clear)
- *   chac_thang: co              (S15: the manager cannot lose this match)
+ *   nhan_vat: Leo Baxter (ST)   (S17: ordinary players of the opponent with a name of their own)
+ *   chac_thang: co              (S15: the manager cannot lose this match; a number: wins by at least that many)
  *   can_cau_thu: Hao Steven     (S16: he must be in the starting XI)
+ *   can_nang_chi_so: co         (S18: a stat point must have been spent on a player)
  *   ```
  *   ```sao                       (0–2 blocks, S10: a star of the opponent)
  *   ten: Leo Baxter
@@ -44,7 +46,7 @@ import { EPlayerSkill, getPlayerSkillSlug } from "../player/enum/player-skill.en
 import { isSkillAllowedForRole } from "../match/match-skills.util";
 import { findShopItem } from "../shop/shop.catalogue";
 import { resolveManagerName, type ManagerNameLanguage } from "../team/team-name.util";
-import type { StoryCustomStar } from "./entities/generated-team.entity";
+import type { StoryCustomStar, StoryNamedPlayer } from "./entities/generated-team.entity";
 import { isFormationLabel } from "./generated-team.util";
 import { TOUR_COUNTRIES, getTourTeamSpecs } from "./tour.config";
 
@@ -77,6 +79,8 @@ export type StoryOpponent =
       formation: string | null;
       stars: string[];
       customStars: StoryCustomStar[];
+      /** S17 */
+      namedPlayers: StoryNamedPlayer[];
     };
 
 export type StoryStage = {
@@ -103,10 +107,12 @@ export type StoryStage = {
    * database by GameModesService (the parser has no database).
    */
   rewardPlayer: string | null;
-  /** S15: the engine sees to it that the user's team wins this match. */
-  assuredWin: boolean;
+  /** S15: the engine sees to it that the user's team wins this match by at least this many goals. */
+  assuredWinBy: number | null;
   /** S16: name of the player who must start for the user until the stage is cleared. */
   requiredPlayer: string | null;
+  /** S18: a stat point must have been spent on one of the user's players until the stage is cleared. */
+  requiresUpgrade: boolean;
   line: number;
 };
 
@@ -136,6 +142,8 @@ export const STORY_DEFAULTS = Object.freeze({
   maxReward: 1_000_000_000,
   /** S10: at most this many ```sao blocks per stage. */
   maxCustomStars: 2,
+  /** S15: the widest win a stage may promise. */
+  maxAssuredWin: 5,
   /** S10: a star without suc_manh plays this much above his team. */
   starStrengthLift: 8,
 });
@@ -267,10 +275,14 @@ const KEY_ALIASES: Record<string, string> = {
   cau_thu: "rewardPlayer",
   thuong_cau_thu: "rewardPlayer",
   reward_player: "rewardPlayer",
+  nhan_vat: "namedPlayers",
+  named_players: "namedPlayers",
   chac_thang: "assuredWin",
   assured_win: "assuredWin",
   can_cau_thu: "requiredPlayer",
   required_player: "requiredPlayer",
+  can_nang_chi_so: "requiresUpgrade",
+  requires_upgrade: "requiresUpgrade",
 };
 
 const SECTION_ALIASES: Record<string, "intro" | "win" | "lose"> = {
@@ -551,10 +563,11 @@ function buildStage(
       formation,
       stars,
       customStars: [],
+      namedPlayers: values.namedPlayers ? parseNamedPlayers(values.namedPlayers, fail) : [],
     };
   } else {
     fail(values.opponent.line, `doi_thu phải là "tu_sinh" hoặc "tour <quốc gia> <số đội>", không phải "${values.opponent.value}"`);
-    opponent = { kind: "generated", name: null, countrySlug: STORY_DEFAULTS.countrySlug, strength: STORY_DEFAULTS.strength, formation: null, stars: [], customStars: [] };
+    opponent = { kind: "generated", name: null, countrySlug: STORY_DEFAULTS.countrySlug, strength: STORY_DEFAULTS.strength, formation: null, stars: [], customStars: [], namedPlayers: [] };
   }
 
   // S10: ```sao blocks, the opponent's own stars.
@@ -619,6 +632,14 @@ function buildStage(
     else rewardPlayer = name;
   }
 
+  let assuredWinBy: number | null = null;
+  if (values.assuredWin) {
+    const by = parseInteger(values.assuredWin.value);
+    if (by == null) assuredWinBy = YES.has(normalizeToken(values.assuredWin.value)) ? 1 : null;
+    else if (by < 1 || by > STORY_DEFAULTS.maxAssuredWin) fail(values.assuredWin.line, `chac_thang phải là "co" hoặc số bàn từ 1 đến ${STORY_DEFAULTS.maxAssuredWin}`);
+    else assuredWinBy = by;
+  }
+
   if (failed) return null;
   const text = (items: Array<{ text: string }>) => items.map((item) => item.text).join("\n").trim();
   const steps = (items: Array<{ text: string; line: number }>) =>
@@ -647,10 +668,32 @@ function buildStage(
     reward,
     card,
     rewardPlayer,
-    assuredWin: values.assuredWin ? YES.has(normalizeToken(values.assuredWin.value)) : false,
+    assuredWinBy,
     requiredPlayer: values.requiredPlayer?.value.trim() || null,
+    requiresUpgrade: values.requiresUpgrade ? YES.has(normalizeToken(values.requiresUpgrade.value)) : false,
     line: draft.line,
   };
+}
+
+/** S17: "Leo Baxter (ST), Tiago Marlen (RB)". */
+function parseNamedPlayers(
+  setting: { value: string; line: number },
+  fail: (line: number, message: string) => void,
+): StoryNamedPlayer[] {
+  return setting.value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean)
+    .flatMap((item) => {
+      const match = /^(.+?)\s*\(\s*([a-z]+)\s*\)$/i.exec(item);
+      const raw = match?.[2].toUpperCase() ?? "";
+      const position = STAR_POSITION_ALIASES[raw] ?? raw;
+      if (!match || !STAR_POSITIONS.has(position)) {
+        fail(setting.line, `nhan_vat phải có dạng "Tên (vị trí)", vị trí là một trong ${[...STAR_POSITIONS].join(", ")}: "${item}"`);
+        return [];
+      }
+      return [{ name: match[1].trim(), position }];
+    });
 }
 
 /** S10: one ```sao block → a star, or null (errors fail the stage, skill problems only warn). */

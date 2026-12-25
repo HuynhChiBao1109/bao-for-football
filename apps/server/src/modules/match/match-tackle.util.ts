@@ -1,3 +1,6 @@
+import { DOGSO_BALANCE, getDogsoCard, getDogsoRestraint } from "./match-dogso.util";
+import { isInOwnPenaltyArea } from "./match-pitch.util";
+
 export type TackleStyle = "standing" | "sliding";
 export type TacklePhase = "idle" | "approach" | "commit" | "recovery";
 export type TackleOutcome = "won" | "loose_ball" | "foul" | "beaten";
@@ -54,6 +57,10 @@ export type TackleEvaluation = {
   lateness?: number;
   /** logic.md 30 BL2: the challenge is on a passer who is releasing the ball. */
   onRelease?: boolean;
+  /** logic.md 16.3 DG1: how clear a goal chance the challenge would stop (0–1). */
+  chanceClarity?: number;
+  /** DG5: how much he holds back because a foul here is a red card or a penalty (0–1). */
+  restraint?: number;
 };
 
 export type TackleEvaluationInput = {
@@ -100,6 +107,8 @@ export type TackleEvaluationInput = {
   optionalChallenge?: boolean;
   /** TF1: 0–1, 1 when no defender is left between the ball and goal. */
   counterThreat?: number;
+  /** logic.md 16.3 DG1: how clear a goal chance the carrier has (0–1, 0 = none). */
+  chanceClarity?: number;
   /** TF4: roll for standing vs sliding (defaults to one derived from decisionRoll). */
   styleRoll?: number;
   /** TF2: roll for going in from a bad angle (defaults to one derived from decisionRoll). */
@@ -419,6 +428,14 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
   // TF9: an aware defender holds or covers when the tackle is risky and picks
   // his moment when it is on.
   const awarenessEdge = clamp(((input.defenderStats.defenseAwareness ?? 70) - 70) / 100, -0.7, 0.3);
+  // logic.md 16.3 DG5: a foul on a clear chance is a red card: he weighs it.
+  const chanceClarity = clamp(input.chanceClarity ?? 0, 0, 1);
+  const restraint = getDogsoRestraint({
+    clarity: chanceClarity,
+    defenseAwareness: input.defenderStats.defenseAwareness ?? 70,
+    tackle: input.defenderStats.tackle,
+    riskTaking,
+  });
   // TF2: how readily he goes in rather than keeps containing.
   const goInChance = clamp(
     ((fromBehind ? TACKLE_BALANCE.goInBehind : TACKLE_BALANCE.goInFront) +
@@ -431,7 +448,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
       // logic.md 8.5 TT1: with Tank Tackle charged he steps in more readily.
       (input.hasTankTackle ? TANK_TACKLE_GO_IN_BONUS : 0)) *
       (1 + (input.roleCommitShare ?? 0)) *
-      (inOwnBox && fromBehind ? TACKLE_BALANCE.boxGoInBehindFactor : 1),
+      (inOwnBox && fromBehind ? TACKLE_BALANCE.boxGoInBehindFactor : 1) *
+      (1 - restraint * (fromBehind ? DOGSO_BALANCE.lessGoInBehind : DOGSO_BALANCE.lessGoInFront)),
     0.05,
     0.95,
   );
@@ -491,6 +509,8 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
     inOwnBox,
     lateness: clamp(input.stepIn?.lateness ?? 0, 0, 1),
     onRelease: Boolean(input.onRelease),
+    chanceClarity,
+    restraint,
   };
 
   if (state.phase === "commit" || state.phase === "recovery") {
@@ -541,7 +561,9 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
         TACKLE_BALANCE.awarenessSlide * awarenessEdge * (danger - 0.5),
       0.01,
       0.85,
-    ) * (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1);
+    ) *
+      (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1) *
+      (1 - restraint * DOGSO_BALANCE.lessSlide);
     if (styleRoll < slideChance) {
       style = "sliding";
     } else if (!isForcedDuel) {
@@ -557,7 +579,12 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
         0,
         TACKLE_BALANCE.emergencySlideMax,
       ) * reachShare;
-    if (styleRoll < emergencySlideChance * (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1)) {
+    if (
+      styleRoll <
+      emergencySlideChance *
+        (inOwnBox ? TACKLE_BALANCE.boxSlideFactor : 1) *
+        (1 - restraint * DOGSO_BALANCE.lessSlide)
+    ) {
       style = "sliding";
     }
   }
@@ -624,16 +651,21 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     TACKLE_BALANCE.minFoulChance,
     TACKLE_BALANCE.maxFoulChance,
   );
+  // logic.md 16.3 DG5: the red card he would get makes him tackle with care.
+  const restraint = clamp(evaluation.restraint ?? 0, 0, 1);
   // A booked player tackles with more care (fewer second yellows); TF12: so
   // does anyone in his own box.
   const foulChance =
     rawFoulChance *
+    (1 - restraint * DOGSO_BALANCE.lessFoul) *
     (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
     (evaluation.inOwnBox ? TACKLE_BALANCE.boxFoulFactor : 1);
   // Forced duels are even contests decided mostly by the rating gap
   // (plan.md 1.6); a defender choosing his moment keeps the timing edge.
   // TF9: an aware defender meets the ball more cleanly.
-  const awarenessSuccess = TACKLE_BALANCE.awarenessSuccess * (evaluation.awarenessEdge ?? 0);
+  const awarenessSuccess =
+    TACKLE_BALANCE.awarenessSuccess * (evaluation.awarenessEdge ?? 0) -
+    DOGSO_BALANCE.lessSuccess * restraint;
   const successChance = evaluation.forced
     ? clamp(
         TACKLE_BALANCE.forcedDuelBase +
@@ -661,6 +693,18 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       ? 5 + (evaluation.fromBehind || excessiveClosingSpeed > 0.5 ? 1 : 0)
       : 2 + (excessiveClosingSpeed > 0.7 ? 1 : 0);
   const cooldownTicks = style === "sliding" ? 8 : 5;
+  // logic.md 16.3 DG3–DG4: the card for the chance the foul stops, never
+  // lighter than the one the foul itself deserves.
+  const withDogsoCard = (card: TackleCard, attemptsBall: boolean): TackleCard => {
+    const dogso = getDogsoCard({
+      clarity: evaluation.chanceClarity ?? 0,
+      inBox: Boolean(evaluation.inOwnBox),
+      attemptsBall,
+      currentCard: input.currentCard ?? null,
+      cardRoll: input.cardRoll,
+    });
+    return card === "red" || dogso === "red" ? "red" : (card ?? dogso ?? null);
+  };
 
   if (input.foulRoll < foulChance) {
     const severity = clamp(
@@ -694,8 +738,13 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     return {
       outcome: "foul",
       style,
-      card,
-      target: moveToward(input.ballPosition, input.ballTarget, 0.9),
+      // From behind with the ball out of reach there is no attempt to play it.
+      card: withDogsoCard(
+        card,
+        !(evaluation.fromBehind && evaluation.distanceToBallMeters > STANDING_REACH_METERS),
+      ),
+      // logic.md 16.4: the spot is where he was caught, not where the ball ran on to.
+      target: { x: input.ballPosition.x, y: input.ballPosition.y },
       successChance,
       foulChance,
       recoveryTicks: recoveryTicks + 1,
@@ -762,7 +811,9 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       ? counterThreat *
         (TACKLE_BALANCE.tacticalFoulBase + TACKLE_BALANCE.tacticalFoulRisk * riskTaking) *
         (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
-        (evaluation.inOwnBox ? TACKLE_BALANCE.boxTacticalFactor : 1)
+        (evaluation.inOwnBox ? TACKLE_BALANCE.boxTacticalFactor : 1) *
+        // DG5: with nobody behind him the pull is a red card, not a yellow.
+        (1 - restraint * DOGSO_BALANCE.lessTacticalFoul)
       : 0;
   if (input.controlRoll < tacticalFoulChance) {
     const card: TackleCard =
@@ -776,8 +827,9 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     return {
       outcome: "foul",
       style,
-      card,
-      target: moveToward(input.ballPosition, input.ballTarget, 0.9),
+      card: withDogsoCard(card, false),
+      // logic.md 16.4: the spot is where he was caught, not where the ball ran on to.
+      target: { x: input.ballPosition.x, y: input.ballPosition.y },
       successChance,
       foulChance: foulChance + tacticalFoulChance,
       recoveryTicks: recoveryTicks + 1,
@@ -800,7 +852,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       TACKLE_BALANCE.beatenFoulMax,
     ) *
     (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
-    (evaluation.inOwnBox ? TACKLE_BALANCE.boxFoulFactor : 1);
+    (evaluation.inOwnBox ? TACKLE_BALANCE.boxFoulFactor : 1) *
+    (1 - restraint * DOGSO_BALANCE.lessFoul);
   const beatenRoll =
     tacticalFoulChance < 1
       ? (input.controlRoll - tacticalFoulChance) / (1 - tacticalFoulChance)
@@ -822,8 +875,9 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
     return {
       outcome: "foul",
       style,
-      card,
-      target: moveToward(input.ballPosition, input.ballTarget, 0.9),
+      card: withDogsoCard(card, false),
+      // logic.md 16.4: the spot is where he was caught, not where the ball ran on to.
+      target: { x: input.ballPosition.x, y: input.ballPosition.y },
       successChance,
       foulChance: foulChance + tacticalFoulChance + beatenFoulChance,
       recoveryTicks: recoveryTicks + 1,
@@ -955,12 +1009,6 @@ function getDesperation(danger: number): number {
   const from = TACKLE_BALANCE.desperationFromDanger;
   const share = clamp((danger - from) / (1 - from), 0, 1);
   return share * share;
-}
-
-/** TF12: the engine's penalty area (x 20–80, 22 units deep) on the defender's side. */
-function isInOwnPenaltyArea(defenderSide: "home" | "away", ball: TacklePoint): boolean {
-  if (ball.x < 20 || ball.x > 80) return false;
-  return defenderSide === "home" ? ball.y >= 78 : ball.y <= 22;
 }
 
 /** A second roll from one decision roll, for callers that pass only one. */

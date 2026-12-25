@@ -21,6 +21,14 @@ export const training = defineLocale({
     vi: '{name}: +{exp} EXP, cấp {level}.',
     en: '{name}: +{exp} EXP, level {level}.',
   },
+  /** Potential points the new levels gave (logic.md 5.8). */
+  'result.points': {
+    vi: 'Thêm {count} điểm tiềm năng. Bấm Cộng điểm trong hồ sơ cầu thủ để nâng chỉ số.',
+    en: {
+      one: '{count} more potential point. Tap Add points in the player profile to raise attributes.',
+      other: '{count} more potential points. Tap Add points in the player profile to raise attributes.',
+    },
+  },
   'result.wasted': {
     vi: 'Đã đạt cấp {level}, {exp} EXP dư không được tính.',
     en: 'Level {level} reached; the extra {exp} EXP was not counted.',

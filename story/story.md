@@ -4,7 +4,8 @@
     # Chương N: Tên chương
     ## Màn M: Tên màn                (một màn = một trận)
     ```man   … thiết lập trận (doi_thu, ten_doi, quoc_gia, suc_manh, so_do, mục tiêu, thuong, the, cau_thu, ma)
-    ```sao   … ngôi sao của đối thủ (ten, vi_tri, suc_manh, skill, gioi_thieu), giới thiệu lúc vào trận
+    ```sao   … ngôi sao của đối thủ (ten, vi_tri, suc_manh, skill, gioi_thieu), giới thiệu lúc vào trận.
+             Chỉ màn cuối của mỗi chương có ngôi sao (S17); màn khác dùng nhan_vat.
     ### Mở đầu / ### Thắng / ### Thua   – mỗi dòng là một lần bấm:
       [Cảnh: …]                thẻ cảnh (nơi chốn, thời gian); ảnh nền tự chọn theo từ khoá (story/art/manifest.json)
       **Tên:** lời thoại        một câu thoại; chân dung tự chọn theo tên người nói
@@ -14,8 +15,10 @@
       {doi_nha}                 thay bằng tên đội của người chơi
       {hlv}                     thay bằng tên manager (tên người chơi đặt khi tạo đội; chưa có thì là tên tài khoản)
     cau_thu: <tên>              cầu thủ đặc biệt gia nhập đội lần đầu đạt mục tiêu (S13)
-    chac_thang: co              người chơi chắc chắn thắng trận này (S15)
+    nhan_vat: <tên> (<vị trí>)  cầu thủ thường của đối thủ mang tên này: không skill, sức mạnh như cả đội (S17)
+    chac_thang: co              người chơi chắc chắn thắng trận này; ghi số N: thắng cách biệt ít nhất N bàn (S15)
     can_cau_thu: <tên>          phải có cầu thủ này trong đội hình chính mới đá được (S16)
+    can_nang_chi_so: co         phải nâng chỉ số cho ít nhất một cầu thủ mới đá được (S18)
 
   Cốt truyện, hồ sơ nhân vật, bộ đếm liên tục và quy tắc viết: story/bible.md (đọc trước khi sửa).
   Ảnh nhân vật và bối cảnh: story/art (README.md trong đó).
@@ -24,7 +27,8 @@
   5 chương × 10 màn. Màn 10 mỗi chương thưởng một cầu thủ đặc biệt:
     Chương 1 Tiago Marlen · Chương 2 Dario Brask · Chương 3 Oren Kastell
     Chương 4 Caio Venturim · Chương 5 Isagi Yoichi
-  Chương 1, Màn 1 là trận của phần hướng dẫn: luôn thắng (chac_thang). Màn 2 cần Hao Steven, quà điểm danh ngày 1.
+  Chương 1, Màn 1 là trận của phần hướng dẫn: luôn thắng (chac_thang). Màn 2 cần Hao Steven, quà điểm danh ngày 1,
+  và luôn thắng cách biệt ít nhất 3 bàn. Màn 3 cần đã nâng chỉ số cho ít nhất một cầu thủ.
   Lời "Thua" chỉ là một khoảnh khắc trước khi đá lại: không tạo sự kiện mới, không đổi sự thật của truyện.
   Trạng thái: Chương 1 đã viết lại theo story/bible.md. Chương 2–5 là bản cũ, chờ viết lại.
 -->
@@ -39,19 +43,14 @@ ten_doi: Harvest Freight Sales
 quoc_gia: vietnam
 suc_manh: 40
 so_do: 4-4-2
+nhan_vat: Derek Lloyd (ST)
 ket_qua: thang
 chac_thang: co
 thuong: 500000
 ma: c1-m01
 ```
 
-```sao
-ten: Derek Lloyd
-vi_tri: ST
-suc_manh: 46
-skill: shoot-thunder
-gioi_thieu: Trưởng phòng Kinh doanh. Sút như ký hợp đồng: mạnh, nhanh, không cần nhìn. Ba năm liền vô địch giải công ty.
-```
+<!-- Derek Lloyd: Trưởng phòng Kinh doanh. Sút như ký hợp đồng: mạnh, nhanh, không cần nhìn. Ba năm liền vô địch giải công ty. -->
 
 ### Mở đầu
 [Cảnh: Văn phòng công ty vận tải Harvest, tầng mười hai – 17 giờ 40, thứ Sáu]
@@ -107,20 +106,16 @@ ten_doi: Blue River U19
 quoc_gia: vietnam
 suc_manh: 43
 so_do: 4-3-3
+nhan_vat: Vaughn Denham (CAM)
 ket_qua: thang
 ghi_ban_toi_thieu: 2
+chac_thang: 3
 can_cau_thu: Hao Steven
 thuong: 600000
 ma: c1-m02
 ```
 
-```sao
-ten: Vaughn Denham
-vi_tri: CAM
-suc_manh: 50
-skill: eagle-eye
-gioi_thieu: Số 10 của Blue River U19. Không bao giờ giữ bóng quá hai chạm, và hiếm khi chuyền hỏng.
-```
+<!-- Vaughn Denham: Số 10 của Blue River U19. Không bao giờ giữ bóng quá hai chạm, và hiếm khi chuyền hỏng. -->
 
 ### Mở đầu
 [Cảnh: Trung tâm Huấn luyện Thể thao tỉnh Blue River – tuần thứ sáu của khoá huấn luyện viên]
@@ -170,18 +165,14 @@ ten_doi: Red Hill Cement
 quoc_gia: vietnam
 suc_manh: 46
 so_do: 4-4-2
+nhan_vat: Harvey Stone (CB)
 ket_qua: thang
+can_nang_chi_so: co
 thuong: 700000
 ma: c1-m03
 ```
 
-```sao
-ten: Harvey Stone
-vi_tri: CB
-suc_manh: 54
-skill: tank-tackle
-gioi_thieu: Trung vệ cao mét tám lăm của Red Hill Cement. Vào bóng như máy ủi, quay người như xe tải lùi.
-```
+<!-- Harvey Stone: Trung vệ cao mét tám lăm của Red Hill Cement. Vào bóng như máy ủi, quay người như xe tải lùi. -->
 
 ### Mở đầu
 [Cảnh: Thị trấn Silver Rock – chiều, xe khách dừng ở ngã ba]
@@ -236,18 +227,13 @@ ten_doi: Cloud Creek Foresters
 quoc_gia: vietnam
 suc_manh: 48
 so_do: 5-4-1
+nhan_vat: Logan Flint (GK)
 ket_qua: khong_thua
 thuong: 800000
 ma: c1-m04
 ```
 
-```sao
-ten: Logan Flint
-vi_tri: GK
-suc_manh: 55
-skill: iron-grip
-gioi_thieu: Thủ môn của Cloud Creek Foresters, bàn tay to như cái nia. Mùa trước đội anh ta chỉ thủng mười một bàn.
-```
+<!-- Logan Flint: Thủ môn của Cloud Creek Foresters, bàn tay to như cái nia. Mùa trước đội anh ta chỉ thủng mười một bàn. -->
 
 ### Mở đầu
 [Cảnh: Sân tập {doi_nha} – 17 giờ 30 thứ Hai]
@@ -296,19 +282,14 @@ ten_doi: Moorland Village XI
 quoc_gia: vietnam
 suc_manh: 50
 so_do: 4-3-3
+nhan_vat: Sonny Lowe (RW)
 ket_qua: thang
 thuong: 900000
 the: training_card_s
 ma: c1-m05
 ```
 
-```sao
-ten: Sonny Lowe
-vi_tri: RW
-suc_manh: 56
-skill: lightning-dribble
-gioi_thieu: Mười bảy tuổi, đá chân đất bên cánh phải. Người trong bản bảo nó chạy nhanh hơn xe máy xuống dốc.
-```
+<!-- Sonny Lowe: Mười bảy tuổi, đá chân đất bên cánh phải. Người trong bản bảo nó chạy nhanh hơn xe máy xuống dốc. -->
 
 ### Mở đầu
 [Cảnh: Đèo White Cloud – xe khách chiều thứ Bảy]
@@ -359,18 +340,13 @@ ten_doi: Ferryside FC
 quoc_gia: vietnam
 suc_manh: 52
 so_do: 4-4-2
+nhan_vat: Hector Cole (ST)
 ket_qua: thang
 thuong: 1000000
 ma: c1-m06
 ```
 
-```sao
-ten: Hector Cole
-vi_tri: ST
-suc_manh: 58
-skill: shoot-thunder
-gioi_thieu: Đội trưởng Ferryside, sút xa như búa bổ. Cả sự nghiệp chưa chuyền về phía sau lần nào.
-```
+<!-- Hector Cole: Đội trưởng Ferryside, sút xa như búa bổ. Cả sự nghiệp chưa chuyền về phía sau lần nào. -->
 
 ### Mở đầu
 [Cảnh: Sân vận động Silver Rock – vòng 1 giải Hạng Ba]
@@ -413,18 +389,13 @@ ten_doi: Eastport Dockers
 quoc_gia: vietnam
 suc_manh: 55
 so_do: 4-3-3
+nhan_vat: Mason Vale (LW)
 ket_qua: khong_thua
 thuong: 1100000
 ma: c1-m07
 ```
 
-```sao
-ten: Mason Vale
-vi_tri: LW
-suc_manh: 60
-skill: crescent-shot
-gioi_thieu: Cánh trái của Eastport Dockers. Lớn lên đá bóng trong gió biển, biết bóng sẽ cong về đâu trước cả quả bóng.
-```
+<!-- Mason Vale: Cánh trái của Eastport Dockers. Lớn lên đá bóng trong gió biển, biết bóng sẽ cong về đâu trước cả quả bóng. -->
 
 ### Mở đầu
 [Cảnh: Xe khách đêm đi Eastport – 2 giờ sáng]
@@ -466,19 +437,14 @@ ten_doi: New Junction Railway
 quoc_gia: vietnam
 suc_manh: 57
 so_do: 4-5-1
+nhan_vat: Tobias Tranter (CM)
 ket_qua: thang
 giu_sach_luoi: co
 thuong: 1200000
 ma: c1-m08
 ```
 
-```sao
-ten: Tobias Tranter
-vi_tri: CM
-suc_manh: 62
-skill: eagle-eye
-gioi_thieu: Nhạc trưởng ba mươi hai tuổi của New Junction Railway. Ban ngày điều độ tàu ở ga, đọc trận đấu như đọc lịch tàu chạy.
-```
+<!-- Tobias Tranter: Nhạc trưởng ba mươi hai tuổi của New Junction Railway. Ban ngày điều độ tàu ở ga, đọc trận đấu như đọc lịch tàu chạy. -->
 
 ### Mở đầu
 [Cảnh: Phòng thay đồ – vòng 6, một tiếng trước trận, trời bắt đầu mưa]
@@ -527,7 +493,7 @@ ten_doi: Eastport Breakers
 quoc_gia: vietnam
 suc_manh: 59
 so_do: 3-4-3
-ngoi_sao: Tiago Marlen
+nhan_vat: Tiago Marlen (RB)
 ket_qua: thang
 thuong: 1300000
 ma: c1-m09
@@ -665,18 +631,13 @@ ten_doi: Newfield Tileworks
 quoc_gia: vietnam
 suc_manh: 60
 so_do: 4-4-2
+nhan_vat: Magnus Burke (ST)
 ket_qua: thang
 thuong: 1500000
 ma: c2-m01
 ```
 
-```sao
-ten: Magnus Burke
-vi_tri: ST
-suc_manh: 66
-skill: shoot-thunder
-gioi_thieu: Tiền đạo cao to của Newfield Tileworks, sút căng tới mức lưới rách hai lần trong một mùa.
-```
+<!-- Magnus Burke: Tiền đạo cao to của Newfield Tileworks, sút căng tới mức lưới rách hai lần trong một mùa. -->
 
 ### Mở đầu
 [Cảnh: Văn phòng câu lạc bộ – đầu lượt về]
@@ -705,18 +666,13 @@ ten_doi: Skyvale White Steel
 quoc_gia: vietnam
 suc_manh: 61
 so_do: 4-3-3
+nhan_vat: Kyle Donovan (RW)
 ket_qua: thang
 thuong: 1600000
 ma: c2-m02
 ```
 
-```sao
-ten: Kyle Donovan
-vi_tri: RW
-suc_manh: 66
-skill: dribble-magic
-gioi_thieu: Cầu thủ chạy cánh lắt léo của Skyvale White Steel. Thích nhất là rê qua những trung vệ già.
-```
+<!-- Kyle Donovan: Cầu thủ chạy cánh lắt léo của Skyvale White Steel. Thích nhất là rê qua những trung vệ già. -->
 
 ### Mở đầu
 [Cảnh: Phòng y tế – thực ra là một cái giường gấp sau phòng thay đồ]
@@ -745,18 +701,13 @@ ten_doi: North Bay Sea Dragons
 quoc_gia: vietnam
 suc_manh: 64
 so_do: 4-3-3
+nhan_vat: Quentin Mace (ST)
 ket_qua: khong_thua
 thuong: 1800000
 ma: c2-m03
 ```
 
-```sao
-ten: Quentin Mace
-vi_tri: ST
-suc_manh: 70
-skill: kaiser-shot
-gioi_thieu: Vua phá lưới Hạng Nhất mùa trước. Người ta nói anh ta chỉ cần nửa mét để dứt điểm.
-```
+<!-- Quentin Mace: Vua phá lưới Hạng Nhất mùa trước. Người ta nói anh ta chỉ cần nửa mét để dứt điểm. -->
 
 ### Mở đầu
 [Cảnh: Cúp Quốc gia, vòng 1/32, lượt đi – sân North Bay Sea Dragons, dưới ánh đèn]
@@ -787,19 +738,14 @@ ten_doi: Sunlight Academy
 quoc_gia: vietnam
 suc_manh: 63
 so_do: 4-3-3
+nhan_vat: Finley Hughes (CAM)
 ket_qua: thang
 ghi_ban_toi_thieu: 3
 thuong: 1900000
 ma: c2-m04
 ```
 
-```sao
-ten: Finley Hughes
-vi_tri: CAM
-suc_manh: 69
-skill: lightning-dribble
-gioi_thieu: Học viên xuất sắc nhất Sunlight Academy, được ba câu lạc bộ Hạng Nhất để mắt.
-```
+<!-- Finley Hughes: Học viên xuất sắc nhất Sunlight Academy, được ba câu lạc bộ Hạng Nhất để mắt. -->
 
 ### Mở đầu
 [Cảnh: Sân Silver Rock – ngày tuyển quân mở]
@@ -828,19 +774,14 @@ ten_doi: Ruby Hill Rubber
 quoc_gia: vietnam
 suc_manh: 66
 so_do: 5-4-1
+nhan_vat: Truman Maddox (CDM)
 ket_qua: khong_thua
 thuong: 2000000
 the: training_card_s
 ma: c2-m05
 ```
 
-```sao
-ten: Truman Maddox
-vi_tri: CDM
-suc_manh: 70
-skill: tank-tackle
-gioi_thieu: Lá chắn thép của Ruby Hill Rubber. Ba trận liền chưa ai đi bóng qua được anh ta.
-```
+<!-- Truman Maddox: Lá chắn thép của Ruby Hill Rubber. Ba trận liền chưa ai đi bóng qua được anh ta. -->
 
 ### Mở đầu
 [Cảnh: Phòng thay đồ – sau ba trận không thắng]
@@ -869,19 +810,14 @@ ten_doi: Silver Falls Hydro
 quoc_gia: vietnam
 suc_manh: 65
 so_do: 4-4-2
+nhan_vat: Nathan Leigh (LM)
 ket_qua: thang
 cach_biet: 2
 thuong: 2000000
 ma: c2-m06
 ```
 
-```sao
-ten: Nathan Leigh
-vi_tri: LM
-suc_manh: 70
-skill: arc-cross
-gioi_thieu: Cánh trái của Silver Falls Hydro. Mỗi đường tạt của anh ta như được đặt bằng tay.
-```
+<!-- Nathan Leigh: Cánh trái của Silver Falls Hydro. Mỗi đường tạt của anh ta như được đặt bằng tay. -->
 
 ### Mở đầu
 [Cảnh: Quán trà đá trước cổng trung tâm huấn luyện tỉnh]
@@ -912,19 +848,14 @@ ten_doi: Highland Mist
 quoc_gia: vietnam
 suc_manh: 67
 so_do: 4-3-3
+nhan_vat: Kane Lambert (ST)
 ket_qua: thang
 giu_sach_luoi: co
 thuong: 2100000
 ma: c2-m07
 ```
 
-```sao
-ten: Kane Lambert
-vi_tri: ST
-suc_manh: 72
-skill: lightning-dribble
-gioi_thieu: Mũi khoan tốc độ của Highland Mist, chạy trên dốc như chạy trên đường bằng.
-```
+<!-- Kane Lambert: Mũi khoan tốc độ của Highland Mist, chạy trên dốc như chạy trên đường bằng. -->
 
 ### Mở đầu
 [Cảnh: Bệnh viện tỉnh – buổi sáng]
@@ -954,18 +885,13 @@ ten_doi: Delta Mudlarks
 quoc_gia: vietnam
 suc_manh: 68
 so_do: 3-5-2
+nhan_vat: Lennox Thatcher (CM)
 ket_qua: thang
 thuong: 2200000
 ma: c2-m08
 ```
 
-```sao
-ten: Lennox Thatcher
-vi_tri: CM
-suc_manh: 73
-skill: eagle-eye
-gioi_thieu: Đội trưởng Delta Mudlarks, người có nhiều đường chuyền quyết định nhất giải.
-```
+<!-- Lennox Thatcher: Đội trưởng Delta Mudlarks, người có nhiều đường chuyền quyết định nhất giải. -->
 
 ### Mở đầu
 [Cảnh: Bảng xếp hạng dán ở quán cà phê đầu thị trấn]
@@ -993,7 +919,7 @@ ten_doi: Southfort Lightning
 quoc_gia: vietnam
 suc_manh: 70
 so_do: 4-4-2
-ngoi_sao: Dario Brask
+nhan_vat: Dario Brask (CB)
 ket_qua: thang
 thuong: 2300000
 ma: c2-m09
@@ -1076,18 +1002,13 @@ ten_doi: Camberton Colliery
 quoc_gia: vietnam
 suc_manh: 66
 so_do: 4-4-2
+nhan_vat: Tyson Nash (CB)
 ket_qua: thang
 thuong: 2500000
 ma: c3-m01
 ```
 
-```sao
-ten: Tyson Nash
-vi_tri: CB
-suc_manh: 72
-skill: tank-tackle
-gioi_thieu: Trung vệ thợ mỏ của Camberton Colliery. Đá như đào than: chậm, chắc và không bao giờ bỏ cuộc.
-```
+<!-- Tyson Nash: Trung vệ thợ mỏ của Camberton Colliery. Đá như đào than: chậm, chắc và không bao giờ bỏ cuộc. -->
 
 ### Mở đầu
 [Cảnh: Sân vận động Camberton – mười nghìn chỗ ngồi]
@@ -1116,19 +1037,14 @@ ten_doi: Orient Knitwear
 quoc_gia: vietnam
 suc_manh: 68
 so_do: 4-3-3
+nhan_vat: Theo Quigley (RW)
 ket_qua: thang
 ghi_ban_toi_thieu: 2
 thuong: 2600000
 ma: c3-m02
 ```
 
-```sao
-ten: Theo Quigley
-vi_tri: RW
-suc_manh: 73
-skill: arc-cross
-gioi_thieu: Cầu thủ chạy cánh phải của Orient Knitwear. Mỗi đường tạt là một lần thủ môn phải đoán.
-```
+<!-- Theo Quigley: Cầu thủ chạy cánh phải của Orient Knitwear. Mỗi đường tạt là một lần thủ môn phải đoán. -->
 
 ### Mở đầu
 [Cảnh: Tầng mười hai, công ty vận tải Harvest – nơi {hlv} từng làm việc]
@@ -1157,18 +1073,13 @@ ten_doi: Golden Dragon Academy
 quoc_gia: vietnam
 suc_manh: 69
 so_do: 4-3-3
+nhan_vat: Beckett Towne (CAM)
 ket_qua: thang
 thuong: 2700000
 ma: c3-m03
 ```
 
-```sao
-ten: Beckett Towne
-vi_tri: CAM
-suc_manh: 74
-skill: dribble-magic
-gioi_thieu: Viên ngọc mười tám tuổi của Golden Dragon Academy, được gọi là "cậu bé không biết mất bóng".
-```
+<!-- Beckett Towne: Viên ngọc mười tám tuổi của Golden Dragon Academy, được gọi là "cậu bé không biết mất bóng". -->
 
 ### Mở đầu
 [Cảnh: Bãi đất trống sau sân vận động Silver Rock]
@@ -1197,19 +1108,14 @@ ten_doi: Northwest Borderers
 quoc_gia: vietnam
 suc_manh: 70
 so_do: 5-4-1
+nhan_vat: Lincoln Harlow (GK)
 ket_qua: thang
 cach_biet: 2
 thuong: 2800000
 ma: c3-m04
 ```
 
-```sao
-ten: Lincoln Harlow
-vi_tri: GK
-suc_manh: 76
-skill: iron-grip
-gioi_thieu: Thủ môn của Northwest Borderers, giữ sạch lưới tám trận liên tiếp.
-```
+<!-- Lincoln Harlow: Thủ môn của Northwest Borderers, giữ sạch lưới tám trận liên tiếp. -->
 
 ### Mở đầu
 [Cảnh: Khán đài sân Silver Rock – hàng ghế VIP mới lắp]
@@ -1239,19 +1145,14 @@ ten_doi: Southern Galaxy
 quoc_gia: vietnam
 suc_manh: 72
 so_do: 4-4-2
+nhan_vat: Milo Chase (CAM)
 ket_qua: thang
 thuong: 3000000
 the: training_card_m
 ma: c3-m05
 ```
 
-```sao
-ten: Milo Chase
-vi_tri: CAM
-suc_manh: 77
-skill: kaiser-shot
-gioi_thieu: Số 10 điệu nghệ của Southern Galaxy, đá hay nhất khi bị la ó nhiều nhất.
-```
+<!-- Milo Chase: Số 10 điệu nghệ của Southern Galaxy, đá hay nhất khi bị la ó nhiều nhất. -->
 
 ### Mở đầu
 [Cảnh: Quán cà phê vắng – tối thứ Năm]
@@ -1281,18 +1182,13 @@ ten_doi: Central White Sands
 quoc_gia: vietnam
 suc_manh: 73
 so_do: 3-5-2
+nhan_vat: Thane Osborne (CM)
 ket_qua: khong_thua
 thuong: 3000000
 ma: c3-m06
 ```
 
-```sao
-ten: Thane Osborne
-vi_tri: CM
-suc_manh: 77
-skill: tank-tackle
-gioi_thieu: Tiền vệ đánh chặn của Central White Sands, chạy mười hai cây số mỗi trận.
-```
+<!-- Thane Osborne: Tiền vệ đánh chặn của Central White Sands, chạy mười hai cây số mỗi trận. -->
 
 ### Mở đầu
 [Cảnh: Xe buýt của câu lạc bộ – mười bốn tiếng trên quốc lộ]
@@ -1320,19 +1216,14 @@ ten_doi: Plateau Grey Tigers
 quoc_gia: vietnam
 suc_manh: 72
 so_do: 4-3-3
+nhan_vat: Victor Darby (ST)
 ket_qua: thang
 nguoc_dong: co
 thuong: 3100000
 ma: c3-m07
 ```
 
-```sao
-ten: Victor Darby
-vi_tri: ST
-suc_manh: 78
-skill: lightning-dribble
-gioi_thieu: Mũi nhọn của Plateau Grey Tigers, thường ghi bàn ngay trong mười lăm phút đầu.
-```
+<!-- Victor Darby: Mũi nhọn của Plateau Grey Tigers, thường ghi bàn ngay trong mười lăm phút đầu. -->
 
 ### Mở đầu
 [Cảnh: Phòng họp chiến thuật – đêm trước trận]
@@ -1361,19 +1252,14 @@ ten_doi: Frostpeak Rangers
 quoc_gia: vietnam
 suc_manh: 75
 so_do: 4-5-1
+nhan_vat: Byron Vance (LW)
 ket_qua: thang
 giu_sach_luoi: co
 thuong: 3200000
 ma: c3-m08
 ```
 
-```sao
-ten: Byron Vance
-vi_tri: LW
-suc_manh: 80
-skill: crescent-shot
-gioi_thieu: Cầu thủ chạy cánh trái của Frostpeak Rangers. Cứa lòng vào góc xa là thương hiệu của anh ta.
-```
+<!-- Byron Vance: Cầu thủ chạy cánh trái của Frostpeak Rangers. Cứa lòng vào góc xa là thương hiệu của anh ta. -->
 
 ### Mở đầu
 [Cảnh: Sân Silver Rock – sương muối phủ trắng mặt cỏ]
@@ -1402,7 +1288,7 @@ ten_doi: Waldbach 09
 quoc_gia: germany
 suc_manh: 77
 so_do: 4-4-2
-ngoi_sao: Oren Kastell
+nhan_vat: Oren Kastell (GK)
 ket_qua: thang
 ghi_ban_toi_thieu: 2
 thuong: 3300000
@@ -1483,18 +1369,13 @@ ten_doi: Jade Bay Seagulls
 quoc_gia: vietnam
 suc_manh: 72
 so_do: 4-4-2
+nhan_vat: Hayden Lark (RM)
 ket_qua: thang
 thuong: 3500000
 ma: c4-m01
 ```
 
-```sao
-ten: Hayden Lark
-vi_tri: RM
-suc_manh: 78
-skill: lightning-dribble
-gioi_thieu: Cầu thủ chạy cánh nhanh nhất Hạng Nhất, từng bị bắt việt vị mười lần trong một trận.
-```
+<!-- Hayden Lark: Cầu thủ chạy cánh nhanh nhất Hạng Nhất, từng bị bắt việt vị mười lần trong một trận. -->
 
 ### Mở đầu
 [Cảnh: Sân Silver Rock – xe truyền hình trực tiếp đỗ ngoài cổng]
@@ -1523,19 +1404,14 @@ ten_doi: Lowland Lions
 quoc_gia: vietnam
 suc_manh: 74
 so_do: 4-3-3
+nhan_vat: Liam Thayer (CDM)
 ket_qua: thang
 ghi_ban_toi_thieu: 2
 thuong: 3700000
 ma: c4-m02
 ```
 
-```sao
-ten: Liam Thayer
-vi_tri: CDM
-suc_manh: 79
-skill: eagle-eye
-gioi_thieu: Tiền vệ trụ của Lowland Lions, chuyền dài bốn mươi mét như đặt bằng tay.
-```
+<!-- Liam Thayer: Tiền vệ trụ của Lowland Lions, chuyền dài bốn mươi mét như đặt bằng tay. -->
 
 ### Mở đầu
 [Cảnh: Phòng phân tích – một căn phòng nhỏ treo kín bản đồ Việt Nam]
@@ -1564,18 +1440,13 @@ ten_doi: Eastmont Royals
 quoc_gia: vietnam
 suc_manh: 75
 so_do: 4-3-3
+nhan_vat: Drake Danvers (ST)
 ket_qua: khong_thua
 thuong: 3800000
 ma: c4-m03
 ```
 
-```sao
-ten: Drake Danvers
-vi_tri: ST
-suc_manh: 81
-skill: shoot-thunder
-gioi_thieu: Vẫn là cú sút sấm sét ấy, giờ đã ở Hạng Nhất. Anh ta chưa quên trận thua ở Silver Rock.
-```
+<!-- Drake Danvers: Vẫn là cú sút sấm sét ấy, giờ đã ở Hạng Nhất. Anh ta chưa quên trận thua ở Silver Rock. -->
 
 ### Mở đầu
 [Cảnh: Sân Eastmont – khán đài mới xây, mái che kính]
@@ -1604,18 +1475,13 @@ ten_doi: Newhope Sugar
 quoc_gia: vietnam
 suc_manh: 76
 so_do: 5-4-1
+nhan_vat: Tyrell Hurst (CB)
 ket_qua: thang
 thuong: 4000000
 ma: c4-m04
 ```
 
-```sao
-ten: Tyrell Hurst
-vi_tri: CB
-suc_manh: 81
-skill: tank-tackle
-gioi_thieu: Thủ lĩnh hàng thủ năm người của Newhope Sugar, vào bóng rất rát mà chưa từng nhận thẻ đỏ.
-```
+<!-- Tyrell Hurst: Thủ lĩnh hàng thủ năm người của Newhope Sugar, vào bóng rất rát mà chưa từng nhận thẻ đỏ. -->
 
 ### Mở đầu
 [Cảnh: Sân bay – sáng sớm]
@@ -1645,19 +1511,14 @@ ten_doi: Thornhill Red Steel
 quoc_gia: vietnam
 suc_manh: 78
 so_do: 4-4-2
+nhan_vat: Bastian Nye (CM)
 ket_qua: khong_thua
 thuong: 4200000
 the: training_card_m
 ma: c4-m05
 ```
 
-```sao
-ten: Bastian Nye
-vi_tri: CM
-suc_manh: 82
-skill: dribble-magic
-gioi_thieu: Tiền vệ kỹ thuật của Thornhill Red Steel, rê bóng trong một mét vuông.
-```
+<!-- Bastian Nye: Tiền vệ kỹ thuật của Thornhill Red Steel, rê bóng trong một mét vuông. -->
 
 ### Mở đầu
 [Cảnh: Phòng y tế mới của câu lạc bộ – bảy cái giường, bảy cầu thủ chấn thương]
@@ -1685,19 +1546,14 @@ ten_doi: Blue Bay Submarines
 quoc_gia: vietnam
 suc_manh: 79
 so_do: 3-5-2
+nhan_vat: Tavish Blanchard (CAM)
 ket_qua: thang
 cach_biet: 2
 thuong: 4300000
 ma: c4-m06
 ```
 
-```sao
-ten: Tavish Blanchard
-vi_tri: CAM
-suc_manh: 83
-skill: crescent-shot
-gioi_thieu: Nhạc trưởng của Blue Bay Submarines, cứa lòng từ ngoài vòng cấm như vẽ.
-```
+<!-- Tavish Blanchard: Nhạc trưởng của Blue Bay Submarines, cứa lòng từ ngoài vòng cấm như vẽ. -->
 
 ### Mở đầu
 [Cảnh: Khán đài B sân Silver Rock – khán đài của hội cổ động viên]
@@ -1725,19 +1581,14 @@ ten_doi: Cloudwood Mountaineers
 quoc_gia: vietnam
 suc_manh: 80
 so_do: 4-3-3
+nhan_vat: Flynn Lawson (ST)
 ket_qua: thang
 giu_sach_luoi: co
 thuong: 4500000
 ma: c4-m07
 ```
 
-```sao
-ten: Flynn Lawson
-vi_tri: ST
-suc_manh: 85
-skill: kaiser-shot
-gioi_thieu: Tiền đạo số một của Cloudwood Mountaineers. Mùa này đã ghi bàn vào lưới mọi đội Hạng Nhất, trừ {doi_nha}.
-```
+<!-- Flynn Lawson: Tiền đạo số một của Cloudwood Mountaineers. Mùa này đã ghi bàn vào lưới mọi đội Hạng Nhất, trừ {doi_nha}. -->
 
 ### Mở đầu
 [Cảnh: Phòng thay đồ – trận đấu cuối cùng của Luke Farrell]
@@ -1767,18 +1618,13 @@ ten_doi: Pearl Island Dawn
 quoc_gia: vietnam
 suc_manh: 81
 so_do: 4-3-3
+nhan_vat: Heath Audley (LW)
 ket_qua: thang
 thuong: 4600000
 ma: c4-m08
 ```
 
-```sao
-ten: Heath Audley
-vi_tri: LW
-suc_manh: 84
-skill: shoot-thunder
-gioi_thieu: Cầu thủ chạy cánh trái của Pearl Island Dawn, sút bằng cả hai chân mạnh như nhau.
-```
+<!-- Heath Audley: Cầu thủ chạy cánh trái của Pearl Island Dawn, sút bằng cả hai chân mạnh như nhau. -->
 
 ### Mở đầu
 [Cảnh: Sân tập vắng – mười giờ đêm]
@@ -1807,7 +1653,7 @@ ten_doi: South Cape Firestorm
 quoc_gia: vietnam
 suc_manh: 83
 so_do: 4-3-3
-ngoi_sao: Caio Venturim
+nhan_vat: Caio Venturim (LW)
 ket_qua: thang
 thuong: 4800000
 ma: c4-m09
@@ -1890,18 +1736,13 @@ ten_doi: Capital City Eagles
 quoc_gia: vietnam
 suc_manh: 78
 so_do: 4-3-3
+nhan_vat: Fraser Kerr (CB)
 ket_qua: khong_thua
 thuong: 5000000
 ma: c5-m01
 ```
 
-```sao
-ten: Fraser Kerr
-vi_tri: CB
-suc_manh: 84
-skill: eagle-eye
-gioi_thieu: Trung vệ đội trưởng của Capital City Eagles, ba lần vô địch quốc gia.
-```
+<!-- Fraser Kerr: Trung vệ đội trưởng của Capital City Eagles, ba lần vô địch quốc gia. -->
 
 ### Mở đầu
 [Cảnh: Sân vận động Capital City – bốn mươi nghìn chỗ]
@@ -1930,18 +1771,13 @@ ten_doi: Coldriver Fortune
 quoc_gia: vietnam
 suc_manh: 80
 so_do: 4-4-2
+nhan_vat: Corbin Lester (ST)
 ket_qua: thang
 thuong: 5300000
 ma: c5-m02
 ```
 
-```sao
-ten: Corbin Lester
-vi_tri: ST
-suc_manh: 86
-skill: lightning-dribble
-gioi_thieu: Tiền đạo tốc độ của Coldriver Fortune, bản hợp đồng kỷ lục của mùa giải.
-```
+<!-- Corbin Lester: Tiền đạo tốc độ của Coldriver Fortune, bản hợp đồng kỷ lục của mùa giải. -->
 
 ### Mở đầu
 [Cảnh: Phòng họp báo – trước trận sân nhà đầu tiên ở giải Vô địch Quốc gia]
@@ -1969,18 +1805,13 @@ ten_doi: Eastmont Royals
 quoc_gia: vietnam
 suc_manh: 82
 so_do: 4-3-3
+nhan_vat: Drake Danvers (ST)
 ket_qua: thang
 thuong: 5600000
 ma: c5-m03
 ```
 
-```sao
-ten: Drake Danvers
-vi_tri: ST
-suc_manh: 86
-skill: shoot-thunder
-gioi_thieu: Lần thứ ba đối đầu {doi_nha}. Cú sút sấm sét của Drake giờ là mạnh nhất Hạng Nhất.
-```
+<!-- Drake Danvers: Lần thứ ba đối đầu {doi_nha}. Cú sút sấm sét của Drake giờ là mạnh nhất Hạng Nhất. -->
 
 ### Mở đầu
 [Cảnh: Cúp Quốc gia, vòng 1/8 – sân Eastmont]
@@ -2009,19 +1840,14 @@ ten_doi: Daegeum Tigers
 quoc_gia: south-korea
 suc_manh: 83
 so_do: 4-4-2
+nhan_vat: Baek Seung-ho (CM)
 ket_qua: thang
 ghi_ban_toi_thieu: 2
 thuong: 5900000
 ma: c5-m04
 ```
 
-```sao
-ten: Baek Seung-ho
-vi_tri: CM
-suc_manh: 88
-skill: tank-tackle
-gioi_thieu: Tiền vệ trụ của Daegeum Tigers, được báo chí Hàn Quốc gọi là "máy cày giữa sân".
-```
+<!-- Baek Seung-ho: Tiền vệ trụ của Daegeum Tigers, được báo chí Hàn Quốc gọi là "máy cày giữa sân". -->
 
 ### Mở đầu
 [Cảnh: Sân bay quốc tế – chuyến bay sang Hàn Quốc]
@@ -2049,19 +1875,14 @@ ten_doi: Shiokaze Minato FC
 quoc_gia: japan
 suc_manh: 85
 so_do: 4-3-3
+nhan_vat: Mizuhara Sota (RW)
 ket_qua: khong_thua
 thuong: 6200000
 the: training_card_m
 ma: c5-m05
 ```
 
-```sao
-ten: Mizuhara Sota
-vi_tri: RW
-suc_manh: 90
-skill: crescent-shot
-gioi_thieu: Cầu thủ chạy cánh phải của Shiokaze Minato, ứng viên Cầu thủ hay nhất Nhật Bản mùa này.
-```
+<!-- Mizuhara Sota: Cầu thủ chạy cánh phải của Shiokaze Minato, ứng viên Cầu thủ hay nhất Nhật Bản mùa này. -->
 
 ### Mở đầu
 [Cảnh: Cúp CLB Đông Á, vòng bảng – sân Shiokaze Minato, Nhật Bản]
@@ -2089,18 +1910,13 @@ ten_doi: Old Citadel Phoenix
 quoc_gia: vietnam
 suc_manh: 86
 so_do: 4-3-3
+nhan_vat: Calvin Thurston (CAM)
 ket_qua: thang
 thuong: 6500000
 ma: c5-m06
 ```
 
-```sao
-ten: Calvin Thurston
-vi_tri: CAM
-suc_manh: 90
-skill: eagle-eye
-gioi_thieu: Nhạc trưởng của Old Citadel Phoenix. Người ta bảo anh ta thấy đường chuyền trước khi đồng đội kịp chạy.
-```
+<!-- Calvin Thurston: Nhạc trưởng của Old Citadel Phoenix. Người ta bảo anh ta thấy đường chuyền trước khi đồng đội kịp chạy. -->
 
 ### Mở đầu
 [Cảnh: Bán kết Cúp Quốc gia – sân trung lập]
@@ -2129,18 +1945,13 @@ ten_doi: Capital City Eagles
 quoc_gia: vietnam
 suc_manh: 87
 so_do: 4-3-3
+nhan_vat: Hudson Moss (ST)
 ket_qua: thang
 thuong: 6800000
 ma: c5-m07
 ```
 
-```sao
-ten: Hudson Moss
-vi_tri: ST
-suc_manh: 91
-skill: kaiser-shot
-gioi_thieu: Vua phá lưới giải Vô địch Quốc gia hai mùa liền, mũi nhọn của Capital City Eagles.
-```
+<!-- Hudson Moss: Vua phá lưới giải Vô địch Quốc gia hai mùa liền, mũi nhọn của Capital City Eagles. -->
 
 ### Mở đầu
 [Cảnh: Sân Silver Rock – mười lăm nghìn chỗ sau lần nâng cấp thứ ba]
@@ -2169,18 +1980,13 @@ ten_doi: Azure Bay Sea Kings
 quoc_gia: vietnam
 suc_manh: 89
 so_do: 4-4-2
+nhan_vat: Curtis Manning (GK)
 ket_qua: thang
 thuong: 7200000
 ma: c5-m08
 ```
 
-```sao
-ten: Curtis Manning
-vi_tri: GK
-suc_manh: 92
-skill: iron-grip
-gioi_thieu: Thủ môn số một đội tuyển quốc gia, bức tường cuối cùng của Azure Bay Sea Kings.
-```
+<!-- Curtis Manning: Thủ môn số một đội tuyển quốc gia, bức tường cuối cùng của Azure Bay Sea Kings. -->
 
 ### Mở đầu
 [Cảnh: Văn phòng câu lạc bộ – một lá thư viết bằng tiếng Anh]
@@ -2210,7 +2016,7 @@ ten_doi: Hoshizora FC
 quoc_gia: japan
 suc_manh: 90
 so_do: 4-3-3
-ngoi_sao: Isagi Yoichi
+nhan_vat: Isagi Yoichi (CAM)
 ket_qua: thang
 thuong: 7600000
 ma: c5-m09

@@ -50,6 +50,8 @@ export function StoryScreen() {
         return;
       }
       void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
+      // Levels and points move in matches (logic.md 1.9 TU6 reads them here).
+      void queryClient.invalidateQueries({ queryKey: ['playerCards'] });
     }, [queryClient]),
   );
 

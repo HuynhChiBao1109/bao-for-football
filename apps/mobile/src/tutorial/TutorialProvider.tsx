@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoryDialogue } from '@/components/StoryDialogue';
 import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
+import { useStory } from '@/hooks/useGameModes';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useSession } from '@/hooks/useSession';
 import { useManagerName } from '@/hooks/useTeam';
@@ -14,13 +15,20 @@ import { fillStoryText } from '@/lib/story';
 import { PROLOGUE_FINAL_LABEL, PROLOGUE_STEPS, PROLOGUE_TITLE } from '@/onboarding/onboardingScript';
 import { color, radius, space } from '@/theme';
 import { Button, Slab, Txt } from '@/ui';
-import { MOBILE_TUTORIAL_STEPS as STEPS } from './mobileSteps';
+import { MOBILE_TUTORIAL_STEPS } from './mobileSteps';
 import { hasTarget, measureTarget, revealTarget, type TargetRect } from './targets';
 import { TutorialContext } from './tutorialContext';
 import { settleStep, stepIndex, stepText, type TutorialFacts } from './tutorialMachine';
-import { loadTutorialProgress, saveTutorialProgress, type TutorialProgress } from './tutorialProgress';
+import {
+  isUpgradeTourDone,
+  loadTutorialProgress,
+  saveTutorialProgress,
+  saveUpgradeTourDone,
+  type TutorialProgress,
+} from './tutorialProgress';
 import { listenTutorialSignals, type TutorialSignal } from './tutorialSignals';
 import { TUTORIAL_GUIDE, type TutorialPlace, type TutorialStep } from './tutorialSteps';
+import { awaitsFirstUpgrade, isUpgradeStageNext, UPGRADE_TUTORIAL_STEPS } from './upgradeSteps';
 
 const TICK_MS = 150;
 /** A target still missing after this long: show the bubble on its own instead. */
@@ -71,7 +79,8 @@ function sameView(a: TourView | null, b: TourView) {
 }
 
 /**
- * logic.md 1.9 TU1–TU5: the prologue and the guided tour of a new account.
+ * logic.md 1.9 TU1–TU6: the prologue and the guided tour of a new account, and
+ * the short tour about raising attributes before the stage that asks for it.
  * Mounted once around the screens (keyed by user id in the root layout).
  */
 export function TutorialProvider({ children }: { children: ReactNode }) {
@@ -84,15 +93,28 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const [progress, setProgressState] = useState<TutorialProgress | null>(() =>
     isAdmin ? null : loadTutorialProgress(userId),
   );
-  const running = progress?.status === 'running';
-  const active = progress?.status === 'prologue' || running;
+  const firstRunning = progress?.status === 'running';
+  const firstActive = progress?.status === 'prologue' || firstRunning;
+  // TU6: only its end is stored; a reload starts it again, and done steps skip themselves.
+  const [upgrade, setUpgrade] = useState<TutorialProgress | null>(() =>
+    isAdmin || isUpgradeTourDone(userId) ? { status: 'done', step: null } : null,
+  );
+  const upgradeRunning = !firstActive && upgrade?.status === 'running';
+  const running = firstRunning || upgradeRunning;
+  const active = firstActive || upgradeRunning;
+  const STEPS = upgradeRunning ? UPGRADE_TUTORIAL_STEPS : MOBILE_TUTORIAL_STEPS;
 
   const setProgress = useCallback(
     (next: TutorialProgress) => {
+      if (upgradeRunning) {
+        setUpgrade(next);
+        if (next.status === 'done') saveUpgradeTourDone(userId);
+        return;
+      }
       setProgressState(next);
       saveTutorialProgress(userId, next);
     },
-    [userId],
+    [upgradeRunning, userId],
   );
 
   const { data: sessionData } = useSession();
@@ -107,8 +129,15 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const teamName = sessionData?.team?.teamName ?? null;
   // logic.md 1.9 OB7: {hlv} in the prologue and in the tour's lines.
   const managerName = useManagerName();
-  const daily = useDailyLoginStatus(running && Boolean(sessionData?.team));
+  const daily = useDailyLoginStatus(firstRunning && Boolean(sessionData?.team));
   const { data: cards } = usePlayerCards();
+  // TU6: the story is only asked for while the squad still waits for its first upgrade.
+  const mayUpgrade = !firstActive && upgrade === null && awaitsFirstUpgrade(cards);
+  const story = useStory(mayUpgrade ? Number(sessionData?.team?.id ?? 0) : 0);
+  const upgradeDue = mayUpgrade && place === 'hub' && isUpgradeStageNext(story.data);
+  useEffect(() => {
+    if (upgradeDue) setUpgrade({ status: 'running', step: UPGRADE_TUTORIAL_STEPS[0].id });
+  }, [upgradeDue]);
   const facts = useMemo<TutorialFacts>(() => {
     const dayOne = daily.data?.rewards.find((reward) => reward.day === 1);
     const dayOneClaimed = daily.data ? dayOne?.state === 'claimed' : undefined;
@@ -134,7 +163,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<TourView | null>(null);
   const missingSinceRef = useRef<{ step: string; since: number } | null>(null);
   const revealedStepRef = useRef<string | null>(null);
-  const storedStep = progress?.step ?? null;
+  const storedStep = (upgradeRunning ? upgrade?.step : progress?.step) ?? null;
 
   useEffect(() => {
     if (!running) return undefined;
@@ -208,7 +237,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, [facts, place, running, setProgress, signalCount, storedStep, window.height, window.width]);
+  }, [STEPS, facts, place, running, setProgress, signalCount, storedStep, window.height, window.width]);
 
   const currentStep: TutorialStep | null = running && storedStep ? STEPS[stepIndex(STEPS, storedStep)] : null;
   const contextValue = useMemo(
@@ -218,7 +247,10 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
 
   const fill = useCallback((text: string) => fillStoryText(text, teamName, managerName), [managerName, teamName]);
 
-  const finishPrologue = useCallback(() => setProgress({ status: 'running', step: STEPS[0].id }), [setProgress]);
+  const finishPrologue = useCallback(
+    () => setProgress({ status: 'running', step: MOBILE_TUTORIAL_STEPS[0].id }),
+    [setProgress],
+  );
 
   const shownView = running && view && view.index === stepIndex(STEPS, storedStep) ? view : null;
 

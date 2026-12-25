@@ -7,10 +7,10 @@ import {
 import { DataSource, EntityManager } from "typeorm";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity } from "../player/entities/player-user.entity";
-import { getOwnedBaseStats, getOwnedPrimaryPosition } from "../player/player-owned-stats.util";
+import { getGrowthOwner } from "../player/player-owned-stats.util";
 import {
   applyExpGain,
-  getGrowthSeed,
+  getEarnedStatPoints,
   getLevelProgress,
   getMaxTotalExp,
   PLAYER_PROGRESS_BALANCE,
@@ -45,8 +45,8 @@ export type ItemUseResult = {
   totalExp: number;
   levelBefore: number;
   levelAfter: number;
-  /** Engine stat points the level-ups gave (finish, speed, gkReflex…). */
-  statGains: Record<string, number> | null;
+  /** logic.md 5.8 G4: stat points the level-ups gave, for the manager to spend. */
+  pointsGained: number;
   /** Cards of this kind left. */
   remaining: number;
   level: number;
@@ -221,20 +221,16 @@ export class ShopService {
           throw new ServiceUnavailableException("Thiếu dữ liệu gốc của cầu thủ. Chạy lại seed dữ liệu.");
         }
 
-        // The same level-up path as after a match (logic.md 5.8, 5.9 SH4).
+        // The same level-up path as after a match (logic.md 5.8, 5.9 SH4); the points wait for the manager.
         const gain = applyExpGain({
+          ...getGrowthOwner(template, owned),
           exp: owned.exp,
-          level: owned.level,
-          growth: owned.statGrowth ?? null,
-          base: getOwnedBaseStats(template, owned),
-          position: getOwnedPrimaryPosition(template, owned),
           amount: item.exp,
-          growthSeed: getGrowthSeed(owned.id),
         });
         await manager.update(
           UserPlayerEntity,
           { id: owned.id },
-          { exp: gain.totalExp, level: gain.levelAfter, statGrowth: gain.growth },
+          { exp: gain.totalExp, level: gain.levelAfter },
         );
         const taken = await manager
           .createQueryBuilder()
@@ -258,7 +254,7 @@ export class ShopService {
             expWasted: gain.expWasted,
             levelBefore: gain.levelBefore,
             levelAfter: gain.levelAfter,
-            statGains: gain.gains,
+            statGains: null,
           }),
         );
         return this.describeUse(manager, use, false);
@@ -310,6 +306,12 @@ export class ShopService {
       where: { userId: use.userId, itemCode: use.itemCode },
     });
     const progress = getLevelProgress(Number(use.expAfter));
+    const owned = await manager.findOne(UserPlayerEntity, { where: { id: use.userPlayerId } });
+    const template = owned
+      ? await manager.findOne(PlayerEntity, { where: { id: owned.playerId } })
+      : null;
+    // A use from before the points (statGains stored) had them spread at once.
+    const owner = owned && template && !use.statGains ? getGrowthOwner(template, owned) : null;
     return {
       useId: Number(use.id),
       itemCode: use.itemCode,
@@ -319,7 +321,9 @@ export class ShopService {
       totalExp: Number(use.expAfter),
       levelBefore: Number(use.levelBefore),
       levelAfter: Number(use.levelAfter),
-      statGains: (use.statGains as Record<string, number> | null) ?? null,
+      pointsGained: owner
+        ? getEarnedStatPoints(owner, Number(use.levelAfter)) - getEarnedStatPoints(owner, Number(use.levelBefore))
+        : 0,
       remaining: Number(stock?.quantity ?? 0),
       level: Number(use.levelAfter),
       maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,

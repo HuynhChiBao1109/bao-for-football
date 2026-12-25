@@ -1,5 +1,6 @@
 /** logic.md 1.8 S5: does a finished match meet a story stage's objective? */
 import { normalizeToken, type StoryObjective } from "./story.parser";
+import { UPGRADE_OBJECTIVE_LABEL } from "./story.required-player";
 
 export type StageMatchResult = {
   goalsFor: number;
@@ -19,7 +20,11 @@ function requiredPlayerLabel(name: string) {
   return `Có ${name} trong đội hình chính`;
 }
 
-export function describeObjective(objective: StoryObjective, requiredPlayer?: string | null): string[] {
+export function describeObjective(
+  objective: StoryObjective,
+  requiredPlayer?: string | null,
+  requiresUpgrade = false,
+): string[] {
   const labels = [objective.result === "win" ? "Thắng trận" : "Không thua"];
   if (objective.goalDiff) labels.push(`Thắng cách biệt từ ${objective.goalDiff} bàn`);
   if (objective.cleanSheet) labels.push("Giữ sạch lưới");
@@ -27,6 +32,7 @@ export function describeObjective(objective: StoryObjective, requiredPlayer?: st
   if (objective.scorer) labels.push(`${objective.scorer} ghi bàn`);
   if (objective.comeback) labels.push("Bị dẫn trước rồi lội ngược dòng");
   if (requiredPlayer) labels.push(requiredPlayerLabel(requiredPlayer));
+  if (requiresUpgrade) labels.push(UPGRADE_OBJECTIVE_LABEL);
   return labels;
 }
 

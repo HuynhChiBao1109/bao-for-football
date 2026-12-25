@@ -4,7 +4,7 @@
  * component that knows says so; the tutorial listens. No-op when no tutorial
  * runs.
  */
-export type TutorialSignal = 'lineup-saved-with-day-one';
+export type TutorialSignal = 'lineup-saved-with-day-one' | 'stats-upgraded';
 
 type Listener = (signal: TutorialSignal) => void;
 

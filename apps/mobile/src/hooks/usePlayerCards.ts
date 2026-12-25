@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
 import { useAuth } from './useAuth';
 import type { UserPlayerCard } from '../types';
-import { DEFAULT_STATS, STAT_KEYS, type StatKey } from '../lib/constants';
+import { DEFAULT_STATS, STAT_KEYS } from '../lib/constants';
+import { emitTutorialSignal } from '../tutorial/tutorialSignals';
 
 function toNumber(value: unknown): number {
   const parsed = Number(value ?? 0);
@@ -65,16 +66,17 @@ export function usePlayerCards() {
   });
 }
 
+/** logic.md 5.8 G7: spends points on one player: engine stat → points. */
 export function useAllocateStats() {
   const { token } = useAuth();
   const qc = useQueryClient();
 
-  return useMutation<UserPlayerCard, Error, { playerId: number; delta: Record<StatKey, number> }>({
-    mutationFn: async ({ playerId, delta }) => {
+  return useMutation<UserPlayerCard, Error, { playerId: number; spend: Record<string, number> }>({
+    mutationFn: async ({ playerId, spend }) => {
       const payload = await apiClient(`/api/v1/players/${playerId}/allocate`, {
         method: 'POST',
         token,
-        body: delta,
+        body: spend,
       });
       return normalizePlayerCard(payload);
     },
@@ -84,6 +86,25 @@ export function useAllocateStats() {
         (prev) =>
           prev?.map((card) => (card.userPlayerId === updated.userPlayerId ? updated : card)) ?? [],
       );
+      emitTutorialSignal('stats-upgraded');
+    },
+  });
+}
+
+/** logic.md 5.8 G9: the auto spread of every free point of the squad. */
+export function useAutoAllocate() {
+  const { token } = useAuth();
+  const qc = useQueryClient();
+
+  return useMutation<{ players: number; points: number }, Error, void>({
+    mutationFn: async () =>
+      apiClient('/api/v1/players/auto-allocate', { method: 'POST', token }) as Promise<{
+        players: number;
+        points: number;
+      }>,
+    onSuccess: async () => {
+      emitTutorialSignal('stats-upgraded');
+      await qc.invalidateQueries({ queryKey: ['playerCards', token] });
     },
   });
 }

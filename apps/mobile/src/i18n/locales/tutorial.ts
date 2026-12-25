@@ -167,8 +167,8 @@ export const tutorial = defineLocale({
     en: 'Tap "Details" on Hao Steven to see the player profile.',
   },
   'step.detail_id': {
-    vi: 'Vị trí, tuổi và tổng chỉ số. Thanh Cấp là EXP: cầu thủ lên cấp sau mỗi trận, hoặc nhờ thẻ huấn luyện mua ở Shop.',
-    en: 'Position, age and overall. The Level bar is EXP: a player levels up after each match, or with training cards bought in the Shop.',
+    vi: 'Vị trí, tuổi và tổng chỉ số. Thanh Cấp là EXP: cầu thủ lên cấp sau mỗi trận, hoặc nhờ thẻ huấn luyện mua ở Shop. Mỗi lần lên cấp có thêm điểm để thầy nâng chỉ số.',
+    en: 'Position, age and overall. The Level bar is EXP: a player levels up after each match, or with training cards bought in the Shop. Each level brings points for you to raise attributes.',
   },
   'step.detail_stats': {
     vi: 'Chỉ số chi tiết: dứt điểm, chuyền, rê bóng, tốc độ, phòng ngự… Cầu thủ thường không có skill; chỉ cầu thủ đặc biệt mới có, và skill tự kích hoạt khi thanh nộ trong trận đầy.',
@@ -239,4 +239,36 @@ export const tutorial = defineLocale({
     en: 'That is the end of the tutorial. From now on {doi_nha} is yours. Take the team to the top, Coach {hlv}.',
   },
   'step.finish_next': { vi: 'Bắt đầu', en: 'Start' },
+
+  // The short tour before the first stage that asks for raised attributes (upgradeSteps.ts).
+  'upgrade.intro': {
+    vi: 'Thắng đậm quá thầy {hlv} ơi! Cầu thủ lên cấp nên có điểm tiềm năng để nâng chỉ số. Màn tiếp theo cần thầy nâng ít nhất một người, em chỉ thầy cách làm.',
+    en: 'What a win, Coach {hlv}. The players levelled up and earned potential points to raise their attributes. The next stage needs you to raise at least one player, so let me show you how.',
+  },
+  'upgrade.leave': {
+    vi: 'Bấm nút quay lại ở góc trên để về sảnh trước đã.',
+    en: 'First, tap the back button in the top corner to go back to the club home.',
+  },
+  'upgrade.players': { vi: 'Bấm Cầu thủ ở thanh dưới.', en: 'Tap Players on the bottom bar.' },
+  'upgrade.pick': {
+    vi: 'Cầu thủ có điểm được ghi "điểm chưa cộng". Bấm vào cầu thủ này.',
+    en: 'A player with points shows "points to add". Tap this player.',
+  },
+  'upgrade.open': {
+    vi: 'Bấm nút này để mở bảng cộng điểm.',
+    en: 'Tap this button to open the points sheet.',
+  },
+  'upgrade.auto': {
+    vi: 'Thầy có thể bấm dấu cộng ở từng chỉ số. Lần này cứ bấm "Tự động", điểm sẽ được chia theo vị trí của cầu thủ.',
+    en: 'You can tap plus on each attribute. This time just tap "Auto" and the points are spread for the player\'s position.',
+  },
+  'upgrade.apply': {
+    vi: 'Giờ bấm "Nâng chỉ số" để lưu lại.',
+    en: 'Now tap "Raise attributes" to save it.',
+  },
+  'upgrade.finish': {
+    vi: 'Xong rồi thầy! Các cầu thủ khác cũng nâng như vậy, hoặc bấm "Nâng tự động" ở danh sách để nâng cả đội. Màn tiếp theo của Story đang chờ mình.',
+    en: 'All done, Coach. Raise the other players the same way, or tap "Auto raise" on the list to raise the whole team. The next Story stage is waiting for us.',
+  },
+  'upgrade.finish_next': { vi: 'Đã hiểu', en: 'Got it' },
 });

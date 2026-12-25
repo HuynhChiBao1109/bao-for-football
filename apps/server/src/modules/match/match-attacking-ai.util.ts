@@ -33,7 +33,12 @@ import {
 } from "./match-midfield.util";
 import { toMatchRole } from "./match-roles.util";
 import { createDeterministicSkillRandom } from "./match-random.util";
-import { getHaveAGoChance } from "./match-shot-selection.util";
+import {
+  getClearShotReadChance,
+  getClearShotShare,
+  getHaveAGoChance,
+  getPassedUpChancePenalty,
+} from "./match-shot-selection.util";
 import {
   classifyMidfieldRoute,
   countBypassedOpponents,
@@ -1157,6 +1162,8 @@ export function scoreAttackingOptions(
       .map((option) => option.baseScore),
     0,
   );
+  // logic.md 25.42 CC1–CC3: a pass that gives up a clear chance for a worse one.
+  applyPassedUpChance(situation, scored);
   // logic.md 30 BL11: with a shot on he may simply have a go.
   const haveAGoId = pickHaveAGoShot(situation, scored, carryToShoot);
 
@@ -1193,6 +1200,43 @@ export function scoreAttackingOptions(
       };
     }
     return option;
+  });
+}
+
+/**
+ * logic.md 25.42 CC2–CC3: when he sees that the shot he has is the chance (a
+ * roll, better for a finisher who reads the game), every pass that leads to a
+ * worse one loses points. A pass that makes a clearly better chance keeps them.
+ */
+function applyPassedUpChance(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const shotXg = Math.max(
+    0,
+    ...scored.map((option) =>
+      option.kind === "shoot" &&
+      option.shot &&
+      option.shot.distanceToGoal <= ATTACKING_AI_BALANCE.shotMaximumDistance
+        ? option.shot.expectedGoalValue
+        : 0,
+    ),
+  );
+  if (getClearShotShare(shotXg) <= 0) return;
+  const carrier = situation.carrier;
+  const sees =
+    createDeterministicSkillRandom(situation.tick * 43 + 19, carrier.id)() <
+    getClearShotReadChance({
+      finish: carrier.stats.finish,
+      attackAwareness: carrier.stats.attackAwareness ?? carrier.stats.vision,
+      closePressure: situation.closePressure,
+      assistBias: carrier.personality?.assistBias,
+    });
+  if (!sees) return;
+  scored.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass) return;
+    option.baseScore = Math.max(
+      0,
+      option.baseScore -
+        getPassedUpChancePenalty({ shotXg, passChanceXg: option.pass.expectedChanceXg ?? 0 }),
+    );
   });
 }
 

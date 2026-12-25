@@ -339,6 +339,11 @@ function PlayerProgressList({
                       {t('match.result.attributesGained', { count: gained })}
                     </Txt>
                   ) : null}
+                  {Number(award.pointsGained ?? 0) > 0 ? (
+                    <Txt variant="small" tone="ash">
+                      {t('match.result.pointsGained', { count: Number(award.pointsGained) })}
+                    </Txt>
+                  ) : null}
                 </View>
               ) : null}
               {played !== undefined && played < FULL_APPEARANCE_MINUTES ? (

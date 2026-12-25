@@ -48,6 +48,25 @@ export const players = defineLocale({
     vi: '{name}, số áo {number}, {position}, tổng chỉ số {total}, cấp {level}',
     en: '{name}, shirt number {number}, {position}, overall {total}, level {level}',
   },
+  /** The line above the list while points are waiting. */
+  'roster.autoSummary': {
+    vi: '{count} điểm chưa cộng ở {players} cầu thủ',
+    en: { one: '{count} point to add, players: {players}', other: '{count} points to add, players: {players}' },
+  },
+  'roster.autoAll': { vi: 'Nâng tự động', en: 'Auto raise' },
+  'roster.autoTitle': { vi: 'Nâng tự động cả đội?', en: 'Auto raise the whole team?' },
+  'roster.autoMessage': {
+    vi: '{count} điểm của {players} cầu thủ được chia theo vị trí từng người. Điểm đã cộng không lấy lại được.',
+    en: {
+      one: '{count} point will be spread by position, players: {players}. Points you add cannot be taken back.',
+      other: '{count} points will be spread by position, players: {players}. Points you add cannot be taken back.',
+    },
+  },
+  'roster.autoConfirm': { vi: 'Nâng cả đội', en: 'Raise the team' },
+  'roster.autoDone': {
+    vi: 'Đã cộng {count} điểm cho {players} cầu thủ.',
+    en: { one: '{count} point added, players: {players}.', other: '{count} points added, players: {players}.' },
+  },
   /** `row` is one of the two texts above. */
   'roster.rowPointsA11y': {
     vi: '{row}, {count} điểm chưa dùng',
@@ -143,40 +162,36 @@ export const players = defineLocale({
   // Adding potential points to attributes (AllocateSheet.tsx).
   'allocate.title': { vi: 'Cộng điểm chỉ số', en: 'Add attribute points' },
   'allocate.hint': {
-    vi: '{name} còn {count} điểm tiềm năng. Giữ nút cộng hoặc trừ để đổi nhanh.',
+    vi: '{name} có {count} điểm tiềm năng. Chọn chỉ số muốn nâng, hoặc bấm Tự động.',
     en: {
-      one: '{name} has {count} potential point left. Hold plus or minus to change faster.',
-      other: '{name} has {count} potential points left. Hold plus or minus to change faster.',
+      one: '{name} has {count} potential point. Pick an attribute to raise, or tap Auto.',
+      other: '{name} has {count} potential points. Pick the attributes to raise, or tap Auto.',
     },
   },
+  /** Shown instead of the hint when there is nothing to spend. */
+  'allocate.noPoints': {
+    vi: 'Cầu thủ này chưa có điểm tiềm năng. Lên cấp để có thêm điểm.',
+    en: 'This player has no potential points yet. Level up to get more.',
+  },
+  /** `position` is a position code: "ST". */
+  'allocate.groupMain': { vi: 'Quan trọng ở vị trí {position}', en: 'Matters most at {position}' },
+  'allocate.groupOther': { vi: 'Chỉ số khác', en: 'Other attributes' },
   'allocate.pointsToUse': { vi: 'Điểm sẽ dùng', en: 'Points to use' },
   'allocate.pointsLeftAfter': { vi: 'Còn lại sau', en: 'Left after' },
-  'allocate.errorBelowBase': {
-    vi: 'Không thể giảm chỉ số xuống dưới mức gốc. Tăng lại chỉ số vừa giảm quá tay.',
-    en: 'An attribute cannot go below its base value. Increase the one you decreased too far.',
-  },
-  'allocate.balanced': {
-    vi: 'Số điểm cộng và hoàn đang bằng nhau. Cộng thêm hoặc hoàn thêm một điểm để áp dụng.',
-    en: 'Points added and refunded are equal. Add or refund one more point to apply.',
+  'allocate.auto': { vi: 'Tự động', en: 'Auto' },
+  'allocate.autoA11y': {
+    vi: 'Tự động chia điểm theo vị trí',
+    en: 'Spread the points automatically for the position',
   },
   'allocate.undo': { vi: 'Hoàn tác', en: 'Undo' },
-  'allocate.apply': { vi: 'Áp dụng chỉ số', en: 'Apply attributes' },
+  'allocate.apply': { vi: 'Nâng chỉ số', en: 'Raise attributes' },
   'allocate.appliedUsed': {
-    vi: 'Đã áp dụng chỉ số, dùng {count} điểm.',
-    en: { one: 'Attributes applied, {count} point used.', other: 'Attributes applied, {count} points used.' },
+    vi: 'Đã nâng chỉ số, dùng {count} điểm.',
+    en: { one: 'Attributes raised, {count} point used.', other: 'Attributes raised, {count} points used.' },
   },
-  'allocate.appliedRefunded': {
-    vi: 'Đã áp dụng chỉ số, hoàn lại {count} điểm.',
-    en: {
-      one: 'Attributes applied, {count} point refunded.',
-      other: 'Attributes applied, {count} points refunded.',
-    },
-  },
-  'allocate.noPoints': {
-    vi: 'Cầu thủ này chưa có điểm tiềm năng. Khi có điểm, bấm dấu cộng ở chỉ số muốn tăng rồi áp dụng.',
-    en: 'This player has no potential points yet. When there are points, tap plus on the attribute you want to increase, then apply.',
-  },
-  'allocate.baseAndAdded': { vi: 'Gốc {base}, đã cộng {added}', en: 'Base {base}, added {added}' },
+  /** `added` points are in the attribute already, `room` more fit. */
+  'allocate.addedAndRoom': { vi: 'Đã nâng {added}, còn nâng được {room}', en: 'Raised {added}, room for {room} more' },
+  'allocate.full': { vi: 'Đã nâng {added}, hết mức', en: 'Raised {added}, at the limit' },
   /** `label` is the attribute's name. */
   'allocate.decreaseA11y': { vi: 'Giảm {label}', en: 'Decrease {label}' },
   'allocate.increaseA11y': { vi: 'Tăng {label}', en: 'Increase {label}' },
@@ -184,14 +199,10 @@ export const players = defineLocale({
     vi: '{label} {value}, thay đổi {change}',
     en: '{label} {value}, change {change}',
   },
-  'allocate.errorNotSupported': {
-    vi: 'Máy chủ chưa nhận lệnh cộng điểm chỉ số, nên thay đổi chưa được lưu. Thử lại sau khi trò chơi cập nhật.',
-    en: 'The server does not accept adding attribute points yet, so the change was not saved. Try again after the game is updated.',
-  },
   /** `message` is the server's own error text. */
   'allocate.errorFailed': {
-    vi: '{message}\nChỉ số chưa đổi. Kiểm tra lại rồi bấm Áp dụng chỉ số lần nữa.',
-    en: '{message}\nThe attributes did not change. Check them and tap Apply attributes again.',
+    vi: '{message}\nChỉ số chưa đổi. Kiểm tra lại rồi bấm Nâng chỉ số lần nữa.',
+    en: '{message}\nThe attributes did not change. Check them and tap Raise attributes again.',
   },
 
   // The shirt number (ShirtNumber.tsx, ShirtNumberSheet.tsx; logic.md 6.6).

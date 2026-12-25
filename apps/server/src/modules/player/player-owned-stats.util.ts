@@ -7,7 +7,16 @@ import {
   resolveJumping,
   resolveKickingPower,
 } from "./player-stats.util";
-import { applyGrowth, type GrowthStatKey } from "./player-progress.util";
+import {
+  applyGrowth,
+  autoSpendStatPoints,
+  getFreeStatPoints,
+  getGrowthSeed,
+  getStatGrowthLimits,
+  getOvrWeights,
+  GROWTH_STAT_KEYS,
+  type GrowthStatKey,
+} from "./player-progress.util";
 
 type OwnedBonus = Pick<
   UserPlayerEntity,
@@ -65,4 +74,47 @@ export function getOwnedPrimaryPosition(
 ): string | null {
   const positions = owned.positions?.length ? owned.positions : (player.positions ?? []);
   return positions[0]?.position ? String(positions[0].position) : null;
+}
+
+type OwnedProgress = OwnedBonus & Pick<UserPlayerEntity, "id" | "level" | "statGrowth" | "positions">;
+
+/** What the stat-point rules (logic.md 5.8 G4–G9) need to know about an owned player. */
+export function getGrowthOwner(player: PlayerEntity, owned: OwnedProgress) {
+  return {
+    base: getOwnedBaseStats(player, owned),
+    position: getOwnedPrimaryPosition(player, owned),
+    level: Math.max(1, Number(owned.level ?? 1)),
+    growth: owned.statGrowth ?? null,
+    seed: getGrowthSeed(Number(owned.id)),
+  };
+}
+
+export type UpgradeStat = {
+  key: GrowthStatKey;
+  value: number;
+  /** Points already in it. */
+  added: number;
+  /** Points it can still take (G8). */
+  room: number;
+  /** The OVR of his position counts it. */
+  main: boolean;
+};
+
+/** logic.md 5.8 G7–G9: free points, every stat he may raise (main ones first) and the auto spread. */
+export function describeUpgrade(player: PlayerEntity, owned: OwnedProgress) {
+  const owner = getGrowthOwner(player, owned);
+  const limits = getStatGrowthLimits(owner);
+  const weights = getOvrWeights(owner.position);
+  const stats = applyGrowth(owner.base as Record<GrowthStatKey, number>, owner.growth);
+  const upgradeStats: UpgradeStat[] = GROWTH_STAT_KEYS.filter((key) => limits[key] != null)
+    .map((key) => ({
+      key,
+      value: Number(stats[key]),
+      added: Number(owner.growth?.[key] ?? 0),
+      room: Math.max(0, Number(limits[key]) - Number(owner.growth?.[key] ?? 0)),
+      main: Number(weights[key] ?? 0) > 0,
+    }))
+    .sort((left, right) => Number(weights[right.key] ?? 0) - Number(weights[left.key] ?? 0));
+  const points = getFreeStatPoints(owner);
+  return { points, upgradeStats, autoSpread: points > 0 ? autoSpendStatPoints(owner).gains : {} };
 }

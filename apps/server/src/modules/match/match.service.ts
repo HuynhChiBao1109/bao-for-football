@@ -27,13 +27,18 @@ import { ETeamFormation } from "../team/enums/team-formation.enum";
 import { EMatchEvent } from "./enums";
 import { RedisService } from "../redis/redis.service";
 import { getPlayerSkillSlug } from "../player/enum/player-skill.enum";
-import { getOwnedBaseStats, getOwnedPrimaryPosition, getOwnedStats } from "../player/player-owned-stats.util";
+import {
+  getGrowthOwner,
+  getOwnedBaseStats,
+  getOwnedPrimaryPosition,
+  getOwnedStats,
+} from "../player/player-owned-stats.util";
 import { resolvePreferredFoot, resolveWeakFoot } from "../player/player-stats.util";
 import {
   applyExpGain,
   computeMatchExp,
   computeOvr,
-  getGrowthSeed,
+  getEarnedStatPoints,
   hashProgressSeed,
 } from "../player/player-progress.util";
 import { partitionSquadByIdentity, resolveIdentityKey } from "../player/player-identity.util";
@@ -88,14 +93,22 @@ import {
   generateTeamBench,
   generateTeamRoster,
   placeCustomStars,
+  placeNamedPlayers,
 } from "../campain/generated-team.util";
 import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
 import type { StoryStep } from "../campain/story.parser";
 import type { CampainEntity } from "../campain/entities/campain.entity";
 import type { CampainMatchEntity } from "../campain/entities/campain-match.entity";
-import { findStoryStage } from "../campain/story.catalogue";
+import { findStoryStage, withCurrentStoryPlayers } from "../campain/story.catalogue";
 import { evaluateObjective, type ObjectiveCheck } from "../campain/story.objective";
-import { isRequiredPlayer, requiredPlayerMessage } from "../campain/story.required-player";
+import {
+  hasSpentStatPoints,
+  isRequiredPlayer,
+  requiredPlayerMessage,
+  UPGRADE_REQUIRED_MESSAGE,
+} from "../campain/story.required-player";
+import type { StoryStage } from "../campain/story.parser";
+import type { AssuredWin } from "./match-assured-win.util";
 import {
   getTourCountryBonus,
   getTourCountryCard,
@@ -161,8 +174,8 @@ type MatchRuntimeState = {
    * Missing / null: a match without a bench.
    */
   substitutions?: MatchSubstitutions | null;
-  /** logic.md 1.8 S15: the side a story stage promises the win to; missing elsewhere. */
-  assuredWin?: Side | null;
+  /** logic.md 1.8 S15: the side a story stage promises the win to, and by how much; missing elsewhere. */
+  assuredWin?: AssuredWin | null;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
@@ -263,8 +276,10 @@ export type PlayerProgressAward = {
   totalExp: number;
   levelBefore: number;
   levelAfter: number;
-  /** Engine stat points gained by levelling up in this match. */
+  /** Stat points spread by the old automatic growth (matches before 2026-12-25), else null. */
   statGains: Record<string, number> | null;
+  /** logic.md 5.8 G4: stat points the new levels gave, for the manager to spend. */
+  pointsGained: number;
 };
 
 @Injectable()
@@ -311,10 +326,10 @@ export class MatchService implements IMatchService {
     if (Number(campaignMatch.level) > campaignLevel) {
       throw new BadRequestException("Campaign match level is not unlocked yet");
     }
-    // logic.md 1.8 S16: only until the stage is cleared, and never for a match already under way.
-    const requiredPlayer =
+    // logic.md 1.8 S16/S18: only until the stage is cleared, and never for a match already under way.
+    const entryStage =
       Number(campaignMatch.level) >= campaignLevel
-        ? this.getStoryStage(campaignMatch.campain, campaignMatch)?.requiredPlayer
+        ? this.getStoryStage(campaignMatch.campain, campaignMatch)
         : null;
 
     const existingMatch = await this.repository.findMatchByCampaignMatchId(campaignMatchId);
@@ -345,7 +360,7 @@ export class MatchService implements IMatchService {
           }
 
           const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
-          this.assertRequiredPlayer(requiredPlayer, lineups.homeLineup);
+          await this.assertStageEntry(entryStage, homeTeam, lineups.homeLineup);
           await this.repository.update(existingMatch.id, {
             homeLineup: lineups.homeLineup,
             awayLineup: lineups.awayLineup,
@@ -406,9 +421,9 @@ export class MatchService implements IMatchService {
           campaignMatch,
         );
         if (!campaignStageCleared) {
-          if (requiredPlayer) {
+          if (entryStage?.requiredPlayer || entryStage?.requiresUpgrade) {
             const { homeLineup } = await this.buildKickoffLineups(homeTeam, awayTeam);
-            this.assertRequiredPlayer(requiredPlayer, homeLineup);
+            await this.assertStageEntry(entryStage, homeTeam, homeLineup);
           }
           const retryMatch = await this.resetMatch(existingMatch.id);
           return {
@@ -431,7 +446,7 @@ export class MatchService implements IMatchService {
     }
 
     const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
-    this.assertRequiredPlayer(requiredPlayer, lineups.homeLineup);
+    await this.assertStageEntry(entryStage, homeTeam, lineups.homeLineup);
 
     const match = await this.repository.create({
       campainId: campaignMatch.id,
@@ -800,7 +815,7 @@ export class MatchService implements IMatchService {
     // logic.md 7.9 NR3: minutes on the pitch, read for those who came on or went off.
     const minutesPlayed = getMinutesPlayed(snapshot);
     const awards: Array<Omit<PlayerProgressAward, "name"> & { runId: string }> = [];
-    const updates: Array<Pick<UserPlayerEntity, "id" | "exp" | "level" | "statGrowth">> = [];
+    const updates: Array<Pick<UserPlayerEntity, "id" | "exp" | "level">> = [];
 
     for (const { team, onPitch, substitutions, scored, conceded } of sides) {
       if (!team?.userId || Number(team.type) === ETeamType.BOT) continue;
@@ -895,11 +910,9 @@ export class MatchService implements IMatchService {
         const gain = applyExpGain({
           exp: owned.exp,
           level: owned.level,
-          growth: owned.statGrowth ?? null,
           base: getOwnedBaseStats(template, owned),
           position,
           amount: gained,
-          growthSeed: getGrowthSeed(owned.id),
         });
         awards.push({
           runId,
@@ -909,13 +922,13 @@ export class MatchService implements IMatchService {
           totalExp: gain.totalExp,
           levelBefore: gain.levelBefore,
           levelAfter: gain.levelAfter,
-          statGains: gain.gains as Record<string, number> | null,
+          statGains: null,
+          pointsGained: gain.pointsGained,
         });
         updates.push({
           id: owned.id,
           exp: gain.totalExp,
           level: gain.levelAfter,
-          statGrowth: gain.growth,
         });
       }
     }
@@ -966,15 +979,20 @@ export class MatchService implements IMatchService {
     );
     return rows.map((row) => {
       const owned = ownedById.get(Number(row.userPlayerId));
+      const template = owned ? templates.get(owned.playerId) : undefined;
+      const owner = owned && template && !row.statGains ? getGrowthOwner(template, owned) : null;
       return {
         userPlayerId: Number(row.userPlayerId),
         teamId: Number(row.teamId),
-        name: (owned && templates.get(owned.playerId)?.name) ?? `#${row.userPlayerId}`,
+        name: template?.name ?? `#${row.userPlayerId}`,
         expGained: Number(row.expGained),
         totalExp: Number((row as { totalExp?: number }).totalExp ?? owned?.exp ?? 0),
         levelBefore: Number(row.levelBefore),
         levelAfter: Number(row.levelAfter),
         statGains: (row.statGains as Record<string, number> | null) ?? null,
+        pointsGained: owner
+          ? getEarnedStatPoints(owner, Number(row.levelAfter)) - getEarnedStatPoints(owner, Number(row.levelBefore))
+          : 0,
       };
     });
   }
@@ -1621,21 +1639,35 @@ export class MatchService implements IMatchService {
   }
 
   /** logic.md 1.8 S15: the manager's side in a story stage marked `chac_thang`, else null. */
-  private async readAssuredWin(match: MatchEntity): Promise<Side | null> {
+  private async readAssuredWin(match: MatchEntity): Promise<AssuredWin | null> {
     if (!match.campainId) return null;
     const campaignMatch = await this.repository.findCampaignMatchById(Number(match.campainId));
     const campaign = campaignMatch?.campain;
-    if (!this.getStoryStage(campaign, campaignMatch)?.assuredWin) return null;
-    return Number(match.homeTeamId) === Number(campaign?.teamId) ? "home" : "away";
+    const by = this.getStoryStage(campaign, campaignMatch)?.assuredWinBy;
+    if (!by) return null;
+    return { side: Number(match.homeTeamId) === Number(campaign?.teamId) ? "home" : "away", by };
   }
 
-  /** logic.md 1.8 S16: the stage is not played without the player it asks for in the XI. */
-  private assertRequiredPlayer(
-    name: string | null | undefined,
+  /**
+   * logic.md 1.8: what a story stage asks for before it is played. S16: the
+   * player it names is in the XI. S18: the manager has spent a stat point on
+   * one of his players.
+   */
+  private async assertStageEntry(
+    stage: Pick<StoryStage, "requiredPlayer" | "requiresUpgrade"> | null,
+    team: Pick<TeamEntity, "userId">,
     lineup: ReadonlyArray<{ name?: unknown }>,
   ) {
-    if (!name || lineup.some((player) => isRequiredPlayer(player, name))) return;
-    throw new BadRequestException(requiredPlayerMessage(name));
+    const name = stage?.requiredPlayer;
+    if (name && !lineup.some((player) => isRequiredPlayer(player, name))) {
+      throw new BadRequestException(requiredPlayerMessage(name));
+    }
+    if (stage?.requiresUpgrade) {
+      const squad = await this.repository.getUserPlayersByUserId(Number(team.userId));
+      if (!squad.some((owned) => hasSpentStatPoints(owned.statGrowth))) {
+        throw new BadRequestException(UPGRADE_REQUIRED_MESSAGE);
+      }
+    }
   }
 
   /**
@@ -2125,12 +2157,15 @@ export class MatchService implements IMatchService {
     if (!generated) {
       return this.buildTeamRoster(team.id, team.userId, team.teamName);
     }
-    const spec: GeneratedTeamSpec = generated.spec ?? {
+    const stored: GeneratedTeamSpec = generated.spec ?? {
       strength: Number(generated.strength),
       countrySlug: null,
       formation: null,
       stars: [],
     };
+    // logic.md 1.8 S17: who stands out in a story opponent follows story.md as it is
+    // now, also for a chapter that was opened before the file changed.
+    const spec = generated.kind === "story" ? withCurrentStoryPlayers(stored, generated.key) : stored;
     const roster = generateTeamRoster({
       generatedTeamId: Number(generated.id),
       teamId: Number(team.id),
@@ -2138,7 +2173,8 @@ export class MatchService implements IMatchService {
       spec,
       formation: team.formation ?? ETeamFormation.F433,
     });
-    const withStars = spec.stars?.length ? await this.placeStoryStars(roster, spec.stars) : roster;
+    const cast = spec.namedPlayers?.length ? placeNamedPlayers(roster, spec.namedPlayers) : roster;
+    const withStars = spec.stars?.length ? await this.placeStoryStars(cast, spec.stars) : cast;
     // logic.md 1.8 S10: the stage's own ```sao stars.
     return spec.customStars?.length
       ? placeCustomStars({

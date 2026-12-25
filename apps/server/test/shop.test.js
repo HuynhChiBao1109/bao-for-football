@@ -34,7 +34,6 @@ const src = (file) => require(path.join(root, "src", file));
 const { SHOP_ITEMS, findShopItem, SHOP_BALANCE } = src("modules/shop/shop.catalogue.ts");
 const {
   applyExpGain,
-  getGrowthSeed,
   getMaxTotalExp,
   getTotalExpForLevel,
   growStats,
@@ -57,26 +56,26 @@ test("SH1: the catalogue has three training cards with growing size and cheaper 
   assert.equal(findShopItem("nope"), null);
 });
 
-test("SH4: applyExpGain levels up exactly like the old match-award code", () => {
+test("SH4: applyExpGain adds EXP and levels, and counts the stat points of the new levels", () => {
   const base = { finish: 70, speed: 72, attackAwareness: 68, dribbling: 66, vision: 64, balance: 60, heading: 55 };
   for (const [exp, level, amount] of [[0, 1, 100], [30, 1, 1000], [700, 10, 300], [6900, 29, 300]]) {
-    const gain = applyExpGain({ exp, level, growth: null, base, position: "ST", amount, growthSeed: getGrowthSeed(7) });
-    // The code the match award used before the helper existed.
+    const gain = applyExpGain({ exp, level, base, position: "ST", amount });
     const totalExp = Math.min(getMaxTotalExp(), exp + amount);
     const levelAfter = Math.max(level, getLevelForExp(totalExp));
     const grown = levelAfter > level
-      ? growStats({ base, position: "ST", growth: null, fromLevel: level, toLevel: levelAfter, seed: getGrowthSeed(7) })
-      : null;
+      ? growStats({ base, position: "ST", growth: growStats({ base, position: "ST", growth: null, fromLevel: 1, toLevel: level, seed: 7 }).growth, fromLevel: level, toLevel: levelAfter, seed: 7 }).gains
+      : {};
     assert.equal(gain.totalExp, totalExp);
     assert.equal(gain.levelAfter, levelAfter);
-    assert.deepEqual(gain.growth, grown ? grown.growth : null);
+    // As many as the automatic growth used to add for the same levels.
+    assert.equal(gain.pointsGained, Object.values(grown).reduce((sum, value) => sum + value, 0));
     assert.equal(gain.expGained + gain.expWasted, amount);
   }
 });
 
 test("SH4: EXP past the max level is reported as wasted", () => {
   const max = getMaxTotalExp();
-  const gain = applyExpGain({ exp: max - 50, level: 29, growth: null, base: { finish: 60 }, position: "ST", amount: 300, growthSeed: 1 });
+  const gain = applyExpGain({ exp: max - 50, level: 29, base: { finish: 60 }, position: "ST", amount: 300 });
   assert.equal(gain.totalExp, max);
   assert.equal(gain.expGained, 50);
   assert.equal(gain.expWasted, 250);
@@ -251,22 +250,21 @@ dbTest("SH4: a card adds EXP through the match level-up code and spends one card
   const expected = applyExpGain({
     exp: 0,
     level: 1,
-    growth: null,
     base: getOwnedBaseStats(template, owned),
     position: getOwnedPrimaryPosition(template, owned),
     amount: large.exp,
-    growthSeed: getGrowthSeed(owned.id),
   });
   assert.equal(result.expGained, large.exp);
   assert.equal(result.levelBefore, 1);
   assert.equal(result.levelAfter, expected.levelAfter);
   assert.ok(result.levelAfter > 1);
-  assert.deepEqual(result.statGains, expected.gains);
+  assert.equal(result.pointsGained, expected.pointsGained);
+  assert.ok(result.pointsGained > 0);
   assert.equal(result.remaining, 1);
   const stored = await dataSource.getRepository(UserPlayerEntity).findOneBy({ id: owned.id });
   assert.equal(stored.exp, large.exp);
   assert.equal(stored.level, expected.levelAfter);
-  assert.deepEqual(stored.statGrowth, expected.growth);
+  assert.equal(stored.statGrowth, null, "the stats wait for the manager");
   assert.equal(await dataSource.getRepository(ItemUseEntity).countBy({ userId }), 1);
 });
 

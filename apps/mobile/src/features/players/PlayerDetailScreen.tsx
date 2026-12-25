@@ -358,20 +358,22 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
           <Txt variant="h2" accessibilityRole="header" style={styles.sectionTitle}>
             {t('players.detail.attributes')}
           </Txt>
-          <Button
-            label={
-              freePoints > 0
-                ? t('players.detail.addPointsCount', { count: freePoints })
-                : t('players.detail.addPoints')
-            }
-            variant={freePoints > 0 ? 'primary' : 'quiet'}
-            accessibilityLabel={t('players.detail.addPointsA11y')}
-            onPress={() => {
-              setAllocateMessage('');
-              setAllocateRound((round) => round + 1);
-              setAllocateOpen(true);
-            }}
-          />
+          <Tut id="player-add-points" active={freePoints > 0}>
+            <Button
+              label={
+                freePoints > 0
+                  ? t('players.detail.addPointsCount', { count: freePoints })
+                  : t('players.detail.addPoints')
+              }
+              variant={freePoints > 0 ? 'primary' : 'quiet'}
+              accessibilityLabel={t('players.detail.addPointsA11y')}
+              onPress={() => {
+                setAllocateMessage('');
+                setAllocateRound((round) => round + 1);
+                setAllocateOpen(true);
+              }}
+            />
+          </Tut>
         </View>
         {allocateMessage ? <Notice tone="ok">{allocateMessage}</Notice> : null}
         <PlayerRadar axes={radar} />

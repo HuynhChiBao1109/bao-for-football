@@ -3,6 +3,7 @@
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
+import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import { EMatchEvent } from "./enums";
 import { isLoftedPassStyle } from "./match-pass-interception.util";
 import { resolveAerialDuelAtDrop, type AerialDuelPlayer } from "./match-aerial-duel.util";
@@ -29,6 +30,13 @@ import {
   isInOwnPenaltyArea,
 } from "./match-challenge.util";
 import { createIdleTackleState } from "./match-tackle.util";
+import {
+  DOGSO_BALANCE,
+  getCoveringPositions,
+  getDogsoCard,
+  getDogsoRestraint,
+  getGoalChanceClarity,
+} from "./match-dogso.util";
 import {
   type MatchOutcomeCode,
   resolveClearanceTarget,
@@ -339,6 +347,9 @@ function resolveFiftyFiftyFoul(input: {
   ball: TrajectoryPoint;
   nextTick: number;
   findPlayer: (id: number) => InternalLineupPlayer | null;
+  /** logic.md 16.3 DG1: both teams, to see who could still cover. */
+  players: InternalLineupPlayer[];
+  positionState: PositionState;
 }): NonNullable<LooseBallContest["foul"]> | null {
   const { race } = input;
   const pair = race.kind === "spill" ? race.contesters : [race.winner, race.loser];
@@ -357,22 +368,68 @@ function resolveFiftyFiftyFoul(input: {
   const offender = input.findPlayer(offenderRacer.id);
   const fouled = input.findPlayer(offenderRacer.id === first.id ? second.id : first.id);
   if (!offender || !fouled || offender.card === "red") return null;
-  const chance = getLooseBallFoulChance({
-    secondsApart: seconds(first.id) - seconds(second.id),
-    duelSeconds: BALL_RACE_BALANCE.duelSeconds,
-    offender: { tackle: offenderRacer.tackle, balance: offenderRacer.balance },
-    isBooked: offender.card === "yellow",
-    inOwnBox: isInOwnPenaltyArea(offender.side, input.ball),
+  const inOwnBox = isInOwnPenaltyArea(offender.side, input.ball);
+  // logic.md 16.3 DG1 / DG5: through on goal but for this 50/50.
+  const chanceClarity = getGoalChanceClarity({
+    attackingSide: fouled.side,
+    spot: input.ball,
+    control: "looseBall",
+    coveringDefenders: getCoveringPositions(
+      input.players.filter((player) => player.side === offender.side),
+      offender.userPlayerId,
+      (player) => getPlayerPosition(input.positionState, player),
+    ),
   });
+  const restraint = getDogsoRestraint({
+    clarity: chanceClarity,
+    defenseAwareness: resolveDefenseAwareness(offender.raw.stats),
+    tackle: offenderRacer.tackle,
+    riskTaking: 0.5,
+  });
+  const chance =
+    getLooseBallFoulChance({
+      secondsApart: seconds(first.id) - seconds(second.id),
+      duelSeconds: BALL_RACE_BALANCE.duelSeconds,
+      offender: { tackle: offenderRacer.tackle, balance: offenderRacer.balance },
+      isBooked: offender.card === "yellow",
+      inOwnBox,
+    }) *
+    (1 - restraint * DOGSO_BALANCE.lessFoul);
   if (random() >= chance) return null;
-  const card =
-    random() < CHALLENGE_BALANCE.looseBallYellow
-      ? offender.card === "yellow"
-        ? "red"
-        : "yellow"
-      : null;
+  const cardRoll = random();
+  const card = resolveContactFoulCard({
+    clarity: chanceClarity,
+    inBox: inOwnBox,
+    yellowChance: CHALLENGE_BALANCE.looseBallYellow,
+    currentCard: offender.card ?? null,
+    cardRoll,
+  });
   if (card) offender.card = card;
   return { offender, fouled, card };
+}
+
+/**
+ * The card of a foul away from the tackle model (first touch, 50/50): the
+ * usual booking chance, or the one for the goal chance it stops (logic.md 16.3
+ * DG3–DG4) when that is heavier. He was going for the ball.
+ */
+function resolveContactFoulCard(input: {
+  clarity: number;
+  inBox: boolean;
+  yellowChance: number;
+  currentCard: "yellow" | "red" | null;
+  cardRoll: number;
+}): "yellow" | "red" | null {
+  const usual =
+    input.cardRoll < input.yellowChance ? (input.currentCard === "yellow" ? "red" : "yellow") : null;
+  const dogso = getDogsoCard({
+    clarity: input.clarity,
+    inBox: input.inBox,
+    attemptsBall: true,
+    currentCard: input.currentCard,
+    cardRoll: input.cardRoll,
+  });
+  return usual === "red" || dogso === "red" ? "red" : (usual ?? dogso ?? null);
 }
 
 const LOOSE_BALL_EVENTS: ReadonlySet<EMatchEvent> = new Set([
@@ -569,6 +626,8 @@ export function resolveLooseBallContest(input: {
           ball,
           nextTick: input.nextTick,
           findPlayer,
+          players: allPlayers,
+          positionState: input.previousPositionState,
         })
       : null;
   if (fiftyFiftyFoul) {
@@ -749,8 +808,13 @@ export function resolveLooseBallContest(input: {
         lastOutcome: result,
       };
       if (result === "foul") {
-        const card =
-          cardRoll < odds.yellow ? (defender.card === "yellow" ? "red" : "yellow") : null;
+        const card = resolveContactFoulCard({
+          clarity: challenger.chanceClarity,
+          inBox: isInOwnPenaltyArea(defender.side, landing),
+          yellowChance: odds.yellow,
+          currentCard: defender.card ?? null,
+          cardRoll,
+        });
         if (card) defender.card = card;
         return {
           sourceEvent: event,

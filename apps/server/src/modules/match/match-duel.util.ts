@@ -60,6 +60,7 @@ import {
   getChargedSkill,
 } from "./match-player.util";
 import { pathBetween } from "./match-ball.util";
+import { getCoveringPositions, getGoalChanceClarity } from "./match-dogso.util";
 import { applyInstructionTackleRisk } from "./match-player-instruction.util";
 
 export function resolveDebugDefensiveAction(input: {
@@ -98,6 +99,8 @@ export function resolveDebugDefensiveAction(input: {
   closingSpeedMetersPerSecond: number;
   successChance: number;
   foulChance: number;
+  /** logic.md 16.3 DG1: how clear a goal chance the challenge was on (0–1). */
+  chanceClarity: number;
 } | null {
   const defenderPosition =
     input.previousPositionState.players.get(input.defender.userPlayerId) ?? input.defender.anchors;
@@ -159,6 +162,18 @@ export function resolveDebugDefensiveAction(input: {
       defending: input.defending,
       ball: input.ball,
       positionState: input.previousPositionState,
+    }),
+    // logic.md 16.3 DG1: the goal chance a foul here would stop.
+    chanceClarity: !input.defending?.length ? 0 : getGoalChanceClarity({
+      attackingSide: input.actor.side,
+      spot: input.ball,
+      heading: input.ballTarget,
+      control: input.onRelease ? "release" : "carry",
+      coveringDefenders: getCoveringPositions(
+        input.defending,
+        input.defender.userPlayerId,
+        (player) => getPlayerPosition(input.previousPositionState, player),
+      ),
     }),
     roleCommitShare: getTackleCommitShare(input.defender.role),
     stepIn: input.stepIn,
@@ -358,6 +373,7 @@ function toResolvedTackleAction(
     closingSpeedMetersPerSecond: evaluation.closingSpeedMetersPerSecond,
     successChance: resolution.successChance,
     foulChance: resolution.foulChance,
+    chanceClarity: Number((evaluation.chanceClarity ?? 0).toFixed(3)),
   };
 }
 

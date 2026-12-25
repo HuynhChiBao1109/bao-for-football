@@ -139,6 +139,43 @@ export class PlayerRepository {
     });
   }
 
+  /**
+   * logic.md 5.8 G7: spends stat points. The owner's players (one of them, or
+   * all) are locked while `plan` decides, so a point is never spent twice.
+   * `plan` may throw: nothing is written then.
+   */
+  async changeStatGrowth<T>(
+    userId: number,
+    userPlayerId: number | null,
+    plan: (
+      players: Array<{ owned: UserPlayerEntity; template: PlayerEntity }>,
+    ) => { updates: Array<Pick<UserPlayerEntity, "id" | "statGrowth">>; result: T },
+  ): Promise<T> {
+    return this.userPlayerRepository.manager.transaction(async (manager) => {
+      const owned = await manager.find(UserPlayerEntity, {
+        where: userPlayerId == null ? { userId } : { userId, id: userPlayerId },
+        order: { id: "ASC" },
+        lock: { mode: "pessimistic_write" },
+      });
+      const templates = new Map(
+        (owned.length
+          ? await manager.find(PlayerEntity, { where: { id: In(owned.map((item) => item.playerId)) } })
+          : []
+        ).map((item) => [Number(item.id), item]),
+      );
+      const { updates, result } = plan(
+        owned.flatMap((item) => {
+          const template = templates.get(Number(item.playerId));
+          return template ? [{ owned: item, template }] : [];
+        }),
+      );
+      for (const update of updates) {
+        await manager.update(UserPlayerEntity, { id: update.id, userId }, { statGrowth: update.statGrowth });
+      }
+      return result;
+    });
+  }
+
   async getPlayerNames(playerIds: number[]): Promise<Map<number, string>> {
     if (!playerIds.length) {
       return new Map();

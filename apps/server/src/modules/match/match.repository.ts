@@ -167,7 +167,7 @@ export class MatchRepository {
    */
   async saveExpAwards(
     awards: Partial<MatchExpAwardEntity>[],
-    players: Array<Pick<UserPlayerEntity, "id" | "exp" | "level" | "statGrowth">>,
+    players: Array<Pick<UserPlayerEntity, "id" | "exp" | "level">>,
   ): Promise<boolean> {
     if (!awards.length) return true;
     try {
@@ -177,7 +177,7 @@ export class MatchRepository {
           await manager.update(
             UserPlayerEntity,
             { id: player.id },
-            { exp: player.exp, level: player.level, statGrowth: player.statGrowth },
+            { exp: player.exp, level: player.level },
           );
         }
       });

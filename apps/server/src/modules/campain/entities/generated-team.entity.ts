@@ -14,12 +14,17 @@ export type GeneratedTeamSpec = {
   stars: string[];
   /** logic.md 1.8 S10: story-only stars written in story.md (```sao blocks). */
   customStars?: StoryCustomStar[];
+  /** logic.md 1.8 S17: ordinary players of the team who have a name in the story. */
+  namedPlayers?: StoryNamedPlayer[];
   /**
    * logic.md 1.7 T8 / 7.7 PS13: the opponent coach's play style, picked from
    * the seed (pickGeneratedCoachStyle). Missing on specs saved before it.
    */
   coachStyle?: CoachPlayStyle | null;
 };
+
+/** logic.md 1.8 S17: only the name is his own; stats are the team's, no skill, no star card. */
+export type StoryNamedPlayer = { name: string; position: string };
 
 /** logic.md 1.8 S10: a star of a story opponent, defined in story.md. */
 export type StoryCustomStar = {

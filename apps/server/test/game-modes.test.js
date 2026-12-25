@@ -242,6 +242,7 @@ test("S1–S4: a good story.md gives chapters, stages, opponents, objectives and
     formation: "4-4-2",
     stars: [],
     customStars: [],
+    namedPlayers: [],
   });
   assert.equal(opening.objective.result, "win");
   assert.equal(opening.objective.goalDiff, 2);

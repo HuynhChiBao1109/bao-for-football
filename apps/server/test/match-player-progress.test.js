@@ -12,6 +12,7 @@ const {
   applyGrowth,
   computeMatchExp,
   computeOvr,
+  getEarnedStatPoints,
   getExpForNextLevel,
   getLevelForExp,
   getLevelProgress,
@@ -194,7 +195,7 @@ function fakeRepository() {
   };
 }
 
-test("awarding: only the user team, once per run, levels up and stores growth", async () => {
+test("awarding: only the user team, once per run, levels up and gives points to spend", async () => {
   const repository = fakeRepository();
   const service = new MatchService(repository, {}, {}, {});
   const snapshot = { homeScore: 1, awayScore: 0, homePlayers: [{ userPlayerId: 1 }, { userPlayerId: 2 }], awayPlayers: [{ userPlayerId: 4 }] };
@@ -204,10 +205,12 @@ test("awarding: only the user team, once per run, levels up and stores growth", 
   assert.ok(striker.expGained >= Math.round((50 + 30 + 20) * 0.9), `striker got ${striker.expGained}`);
   assert.equal(striker.levelBefore, 1);
   assert.ok(striker.levelAfter >= 10, `700 + EXP reaches level 10, got ${striker.levelAfter}`);
-  assert.ok(striker.statGains && Object.keys(striker.statGains).length > 0);
+  assert.equal(striker.statGains, null);
+  assert.equal(striker.pointsGained, getEarnedStatPoints({ base: flat(70), position: "ST" }, striker.levelAfter));
+  assert.ok(striker.pointsGained > 0);
   const stored = repository.state.squads[10].find((item) => item.id === 1);
   assert.equal(stored.level, striker.levelAfter);
-  assert.ok(stored.statGrowth.finish >= 0);
+  assert.equal(stored.statGrowth, null, "the stats wait for the manager");
   // Keeper: played, win, one save, clean sheet.
   const keeper = first.find((row) => row.userPlayerId === 2);
   assert.ok(keeper.expGained >= Math.round((50 + 30 + 3 + 20) * 0.9), `keeper got ${keeper.expGained}`);

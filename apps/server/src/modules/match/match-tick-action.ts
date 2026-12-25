@@ -640,6 +640,8 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
               closingSpeedMetersPerSecond: tackleDecision.closingSpeedMetersPerSecond,
               successChance: tackleDecision.successChance,
               foulChance: tackleDecision.foulChance,
+              // logic.md 16.3 DG1: how clear a goal chance the foul stopped (0–1).
+              deniedGoalChance: tackleDecision.chanceClarity,
               attackingDecision: serializeAttackingDecision(attackingDecision),
             },
           },

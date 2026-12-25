@@ -22,15 +22,20 @@
   nguoc_dong: co                       ← bị dẫn trước rồi vẫn thắng
   thuong: 1500000                      ← tiền thưởng lần đầu đạt (vd 1500000, 1.5tr)
   the: training_card_s                 ← thẻ huấn luyện thưởng thêm: training_card_s / _m / _l
-  chac_thang: co                       ← (tuỳ chọn) người chơi chắc chắn thắng trận này
+  nhan_vat: Leo Baxter (ST)            ← (tu_sinh, tuỳ chọn) cầu thủ thường của đối thủ mang tên này, cách nhau dấu phẩy:
+                                          không skill, sức mạnh như cả đội, không có thẻ giới thiệu
+  chac_thang: co                       ← (tuỳ chọn) người chơi chắc chắn thắng trận này; ghi số 1–5 thì
+                                          thắng cách biệt ít nhất chừng đó bàn
   can_cau_thu: Hao Steven              ← (tuỳ chọn) phải có cầu thủ này trong đội hình chính mới đá được
+  can_nang_chi_so: co                  ← (tuỳ chọn) phải nâng chỉ số cho ít nhất một cầu thủ mới đá được
   cau_thu: Tiago Marlen                ← (tuỳ chọn) cầu thủ trong bảng players gia nhập đội lần đầu
                                           đạt mục tiêu (như một lượt gacha: kèm skill của cầu thủ;
                                           đã có phiên bản khác của cầu thủ đó thì bản mới vào danh sách
                                           chờ). Tên không có trong dữ liệu chỉ bị cảnh báo, màn vẫn chơi
   ma: tran-mo-man                      ← (tuỳ chọn) mã cố định của màn, giữ tiến độ khi đổi thứ tự
   ```
-  ```sao                               ← (tuỳ chọn, tối đa 2 khối mỗi màn) ngôi sao viết riêng cho truyện
+  ```sao                               ← (tuỳ chọn, tối đa 2 khối mỗi màn) ngôi sao viết riêng cho truyện;
+                                          trong story.md chỉ màn cuối mỗi chương có ngôi sao
   ten: Leo Baxter                      ← bắt buộc
   vi_tri: ST                           ← GK, CB, LB, RB, LWB, RWB, CDM, CM, CAM, LM, RM, LW, RW, ST
   suc_manh: 73                         ← 30–99; bỏ trống = sức mạnh đội + 8

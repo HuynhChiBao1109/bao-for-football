@@ -5,15 +5,19 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
-import { usePlayerCards } from '@/hooks/usePlayerCards';
+import { useAutoAllocate, usePlayerCards } from '@/hooks/usePlayerCards';
 import { useT } from '@/i18n';
 import { playerOverall } from '@/lib/lineupRating';
 import { DEFAULT_PLAYER_SOURCE } from '@/lib/referenceImage';
 import { color, DOCK_HEIGHT, radius, space } from '@/theme';
+import { Tut, useTutMark } from '@/tutorial/targets';
 import type { UserPlayerCard } from '@/types';
 import {
+  Button,
+  Confirm,
   EmptyState,
   GameImage,
+  hapticSuccess,
   hapticTap,
   Icon,
   IconButton,
@@ -31,9 +35,11 @@ const ROW_MIN_HEIGHT = 68;
 type RosterRowProps = {
   card: UserPlayerCard;
   onOpen: (userPlayerId: number) => void;
+  /** The row the guided tour points at: the first player with points to spend. */
+  tourTarget: boolean;
 };
 
-const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
+const RosterRow = memo(function RosterRow({ card, onOpen, tourTarget }: RosterRowProps) {
   // A memoised row shows text, so it follows the language by itself.
   const t = useT();
   const position = positionLabels(card)[0] ?? '—';
@@ -45,7 +51,7 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
     ? t('players.roster.rowNumberedA11y', { ...facts, number: card.shirtNumber })
     : t('players.roster.rowA11y', facts);
 
-  return (
+  const content = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={points > 0 ? t('players.roster.rowPointsA11y', { row, count: points }) : row}
@@ -82,7 +88,60 @@ const RosterRow = memo(function RosterRow({ card, onOpen }: RosterRowProps) {
       <Icon name="chevron-right" size={20} tone="smoke" />
     </Pressable>
   );
+  return tourTarget ? <Tut id="roster-upgrade-player">{content}</Tut> : content;
 });
+
+/** Tells the guided tour that the squad list is the screen being looked at. */
+function RosterMark() {
+  useTutMark('players-roster');
+  return null;
+}
+
+/** logic.md 5.8 G9: every free point of the squad, spread in one go. */
+function AutoUpgradeBar({ cards }: { cards: UserPlayerCard[] }) {
+  const t = useT();
+  const auto = useAutoAllocate();
+  const [asking, setAsking] = useState(false);
+  const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const waiting = cards.filter((card) => Number(card.currentPoints ?? 0) > 0);
+  const points = waiting.reduce((sum, card) => sum + Number(card.currentPoints), 0);
+  if (points <= 0 && !message) return null;
+
+  async function apply() {
+    try {
+      const done = await auto.mutateAsync();
+      hapticSuccess();
+      setMessage({ tone: 'ok', text: t('players.roster.autoDone', { count: done.points, players: done.players }) });
+    } catch (cause) {
+      setMessage({ tone: 'error', text: (cause as Error).message });
+    } finally {
+      setAsking(false);
+    }
+  }
+
+  return (
+    <View style={styles.auto}>
+      {points > 0 ? (
+        <View style={styles.autoRow}>
+          <Txt variant="small" tone="ash" style={styles.autoText}>
+            {t('players.roster.autoSummary', { count: points, players: waiting.length })}
+          </Txt>
+          <Button label={t('players.roster.autoAll')} variant="quiet" size="sm" onPress={() => setAsking(true)} />
+        </View>
+      ) : null}
+      {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+      <Confirm
+        visible={asking}
+        title={t('players.roster.autoTitle')}
+        message={t('players.roster.autoMessage', { count: points, players: waiting.length })}
+        confirmLabel={t('players.roster.autoConfirm')}
+        busy={auto.isPending}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => void apply()}
+      />
+    </View>
+  );
+}
 
 /** The squad as a team sheet: one row per owned card. */
 export function RosterScreen() {
@@ -120,6 +179,8 @@ export function RosterScreen() {
       setPulling(false);
     }
   }
+
+  const tourPlayerId = cards.find((card) => Number(card.currentPoints ?? 0) > 0)?.userPlayerId;
 
   const header = (
     <ScreenHeader
@@ -170,10 +231,14 @@ export function RosterScreen() {
 
   return (
     <Screen dock bleed scroll={false} header={header} contentStyle={styles.flush}>
+      <RosterMark />
+      <AutoUpgradeBar cards={cards} />
       <FlatList
         data={cards}
         keyExtractor={(card) => String(card.userPlayerId)}
-        renderItem={({ item }) => <RosterRow card={item} onOpen={openPlayer} />}
+        renderItem={({ item }) => (
+          <RosterRow card={item} onOpen={openPlayer} tourTarget={item.userPlayerId === tourPlayerId} />
+        )}
         stickyHeaderIndices={[0]}
         ListHeaderComponent={
           <View style={styles.headWrap}>
@@ -213,6 +278,9 @@ export function RosterScreen() {
 
 const styles = StyleSheet.create({
   flush: { paddingBottom: 0 },
+  auto: { paddingHorizontal: space.xl, paddingBottom: space.md, gap: space.sm },
+  autoRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  autoText: { flex: 1 },
   headWrap: { backgroundColor: color.paper },
   stale: { paddingHorizontal: space.xl, paddingBottom: space.md },
   head: {

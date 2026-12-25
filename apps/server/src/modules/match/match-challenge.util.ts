@@ -11,6 +11,13 @@ import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { clamp, getPlayerPosition, pitchDistanceMeters } from "./match-geometry.util";
 import { getClampedPlayerAiTendency } from "./match-player.util";
 import { applyInstructionTackleRisk } from "./match-player-instruction.util";
+import {
+  DOGSO_BALANCE,
+  getCoveringPositions,
+  getDogsoRestraint,
+  getGoalChanceClarity,
+} from "./match-dogso.util";
+import { isInOwnPenaltyArea } from "./match-pitch.util";
 import { toMatchRole } from "./match-roles.util";
 
 /**
@@ -444,11 +451,8 @@ export function getReceptionChallengeOdds(input: {
   return { foul, yellow, win, clean };
 }
 
-/** TF12: the engine's penalty area (x 20–80, 22 units deep) on the defender's side. */
-export function isInOwnPenaltyArea(defenderSide: "home" | "away", point: TrajectoryPoint) {
-  if (point.x < 20 || point.x > 80) return false;
-  return defenderSide === "home" ? point.y >= 78 : point.y <= 22;
-}
+/** TF12: the penalty area on the defender's side (logic.md 16.4). */
+export { isInOwnPenaltyArea };
 
 /** The tackle model's danger of a ball at `ball` heading to `ballTarget` (0–1). */
 export function getChallengeDanger(
@@ -563,6 +567,8 @@ export type ReceptionChallenger = {
   defender: InternalLineupPlayer;
   distanceMeters: number;
   fromBehind: boolean;
+  /** logic.md 16.3 DG1: how clear a goal chance the receiver has here (0–1). */
+  chanceClarity: number;
   chance: number;
   odds: { foul: number; yellow: number; win: number; clean: number };
 };
@@ -617,11 +623,37 @@ export function findReceptionChallenger(input: {
   const inOwnBox = isInOwnPenaltyArea(defender.side, input.landing);
   const stats = toDefenderStats(defender);
   const receiverStats = input.receiver.raw.stats;
+  // logic.md 16.3 DG1 / DG5: a foul on a man taking the ball clear on goal is a red card.
+  const chanceClarity = getGoalChanceClarity({
+    attackingSide: input.receiver.side,
+    spot: input.landing,
+    control: "reception",
+    coveringDefenders: getCoveringPositions(input.defending, defender.userPlayerId, (player) =>
+      getPlayerPosition(input.positionState, player),
+    ),
+  });
+  const restraint = getDogsoRestraint({
+    clarity: chanceClarity,
+    defenseAwareness: stats.defenseAwareness,
+    tackle: stats.tackle,
+    riskTaking,
+  });
+  const goInShare =
+    1 - restraint * (fromBehind ? DOGSO_BALANCE.lessGoInBehind : DOGSO_BALANCE.lessGoInFront);
+  const odds = getReceptionChallengeOdds({
+    defender: stats,
+    receiver: toCarrierStats(input.receiver),
+    fromBehind,
+    riskTaking,
+    isBooked: defender.card === "yellow",
+    inOwnBox,
+  });
   return {
     defender,
     distanceMeters,
     fromBehind,
-    chance: getReceptionChallengeChance({
+    chanceClarity,
+    chance: goInShare * getReceptionChallengeChance({
       distanceMeters,
       riskTaking,
       defender: stats,
@@ -632,14 +664,7 @@ export function findReceptionChallenger(input: {
       },
       inOwnBox,
     }),
-    odds: getReceptionChallengeOdds({
-      defender: stats,
-      receiver: toCarrierStats(input.receiver),
-      fromBehind,
-      riskTaking,
-      isBooked: defender.card === "yellow",
-      inOwnBox,
-    }),
+    odds: { ...odds, foul: odds.foul * (1 - restraint * DOGSO_BALANCE.lessFoul) },
   };
 }
 

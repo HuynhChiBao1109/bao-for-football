@@ -128,6 +128,7 @@ export function HubScreen() {
       }
       void queryClient.invalidateQueries({ queryKey: ['session'] });
       void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
+      void queryClient.invalidateQueries({ queryKey: ['playerCards'] });
       void queryClient.invalidateQueries({ queryKey: ['daily-login'] });
     }, [queryClient]),
   );

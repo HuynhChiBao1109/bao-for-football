@@ -1,43 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useAllocateStats } from '@/hooks/usePlayerCards';
-import { useT, type TFunction } from '@/i18n';
-import type { ApiError } from '@/lib/apiClient';
-import { DEFAULT_STATS, STAT_KEYS, type StatKey } from '@/lib/constants';
+import { useT } from '@/i18n';
+import { ENGINE_STAT_LABELS } from '@/lib/playerProgress';
 import { color, radius, space } from '@/theme';
-import type { UserPlayerCard } from '@/types';
+import { Tut, useTutMark } from '@/tutorial/targets';
+import type { UpgradeStat, UserPlayerCard } from '@/types';
 import { Button, hapticSuccess, hapticTap, Icon, Notice, Sheet, Txt, type IconName } from '@/ui';
-import { ALLOCATE_GROUPS, STAT_LABELS } from './playerDisplay';
+import { positionLabels } from './playerDisplay';
 
-type Stats = Record<StatKey, number>;
-
-function buildTargetStats(card: UserPlayerCard): Stats {
-  if (!card.totalStats) return { ...DEFAULT_STATS };
-  return STAT_KEYS.reduce((acc, key) => ({ ...acc, [key]: Number(card.totalStats[key] ?? 0) }), {} as Stats);
-}
-
-/** What the server receives: target minus the current total, per stat. */
-function buildDelta(card: UserPlayerCard, target: Stats): Stats {
-  return STAT_KEYS.reduce(
-    (acc, key) => ({ ...acc, [key]: Number(target[key] ?? 0) - Number(card.totalStats[key] ?? 0) }),
-    {} as Stats,
-  );
-}
-
-/**
- * The web rule (PlayersPage.clampValue): a stat never goes below its base
- * value, and never higher than the free points left by the other stats allow.
- */
-function clampValue(card: UserPlayerCard, target: Stats, key: StatKey, next: number): number {
-  const intVal = Math.trunc(Number(next) || 0);
-  const deltaWithoutKey = STAT_KEYS.reduce((sum, other) => {
-    if (other === key) return sum;
-    return sum + (Number(target[other] ?? 0) - Number(card.totalStats[other] ?? 0));
-  }, 0);
-  const minVal = Number(card.baseStats[key] ?? 0);
-  const maxVal = Number(card.totalStats[key] ?? 0) + Number(card.currentPoints ?? 0) - deltaWithoutKey;
-  return Math.min(maxVal, Math.max(minVal, intVal));
-}
+/** Points the manager is about to spend, per engine stat. */
+type Draft = Record<string, number>;
 
 type StepButtonProps = {
   icon: IconName;
@@ -98,11 +71,6 @@ function StepButton({ icon, label, disabled, onStep }: StepButtonProps) {
   );
 }
 
-function failureText(error: ApiError, t: TFunction) {
-  if (error.status === 404) return t('players.allocate.errorNotSupported');
-  return t('players.allocate.errorFailed', { message: error.message });
-}
-
 type AllocateSheetProps = {
   card: UserPlayerCard;
   visible: boolean;
@@ -111,46 +79,54 @@ type AllocateSheetProps = {
   onApplied: (message: string) => void;
 };
 
+/** Tells the guided tour that some points are placed and can be applied. */
+function ReadyMark() {
+  useTutMark('allocate-ready');
+  return null;
+}
+
 /**
- * Spending free points on stats. Mount it with a new `key` each time it opens:
- * the draft starts from the card as it is at that moment.
+ * logic.md 5.8 G7–G9: spending free points on stats, by hand or with "Tự động".
+ * Mount it with a new `key` each time it opens: the draft starts empty.
  */
 export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateSheetProps) {
   const t = useT();
   const allocate = useAllocateStats();
-  const [target, setTarget] = useState<Stats>(() => buildTargetStats(card));
+  const [draft, setDraft] = useState<Draft>({});
   const [error, setError] = useState('');
 
-  const delta = useMemo(() => buildDelta(card, target), [card, target]);
-  const spendPoints = STAT_KEYS.reduce((sum, key) => sum + Number(delta[key] ?? 0), 0);
+  const stats = card.upgradeStats ?? [];
   const freePoints = Number(card.currentPoints ?? 0);
-  const projectedPoints = freePoints - spendPoints;
-  const hasNegativeBonus = STAT_KEYS.some(
-    (key) => Number(card.bonusStats[key] ?? 0) + Number(delta[key] ?? 0) < 0,
-  );
-  const changed = STAT_KEYS.some((key) => delta[key] !== 0);
-  const canSubmit = spendPoints !== 0 && !hasNegativeBonus && projectedPoints >= 0;
-  const nothingToMove =
-    freePoints <= 0 && STAT_KEYS.every((key) => Number(card.totalStats[key] ?? 0) <= Number(card.baseStats[key] ?? 0));
+  const spent = Object.values(draft).reduce((sum, value) => sum + value, 0);
+  const left = freePoints - spent;
+  const canSubmit = spent > 0 && left >= 0;
+  const groups = [
+    {
+      title: t('players.allocate.groupMain', { position: positionLabels(card)[0] ?? '' }),
+      items: stats.filter((stat) => stat.main),
+    },
+    { title: t('players.allocate.groupOther'), items: stats.filter((stat) => !stat.main) },
+  ].filter((group) => group.items.length > 0);
 
-  function step(key: StatKey, by: number) {
-    setTarget((prev) => ({ ...prev, [key]: clampValue(card, prev, key, Number(prev[key] ?? 0) + by) }));
+  function step(stat: UpgradeStat, by: number) {
+    setDraft((prev) => {
+      const now = prev[stat.key] ?? 0;
+      const used = Object.values(prev).reduce((sum, value) => sum + value, 0);
+      const next = Math.max(0, Math.min(stat.room, now + freePoints - used, now + by));
+      return { ...prev, [stat.key]: next };
+    });
   }
 
   async function submit() {
     if (!canSubmit) return;
     setError('');
     try {
-      await allocate.mutateAsync({ playerId: card.userPlayerId, delta });
+      await allocate.mutateAsync({ playerId: card.userPlayerId, spend: draft });
       hapticSuccess();
-      onApplied(
-        spendPoints >= 0
-          ? t('players.allocate.appliedUsed', { count: spendPoints })
-          : t('players.allocate.appliedRefunded', { count: Math.abs(spendPoints) }),
-      );
+      onApplied(t('players.allocate.appliedUsed', { count: spent }));
       onClose();
     } catch (err) {
-      setError(failureText(err as ApiError, t));
+      setError(t('players.allocate.errorFailed', { message: (err as Error).message }));
     }
   }
 
@@ -159,107 +135,119 @@ export function AllocateSheet({ card, visible, onClose, onApplied }: AllocateShe
       visible={visible}
       onClose={onClose}
       tall
+      tutMarks={['allocate-sheet']}
       title={t('players.allocate.title')}
-      hint={t('players.allocate.hint', { name: card.name, count: freePoints })}
+      hint={
+        freePoints > 0
+          ? t('players.allocate.hint', { name: card.name, count: freePoints })
+          : t('players.allocate.noPoints')
+      }
       footer={
         <View style={styles.footer}>
+          {canSubmit ? <ReadyMark /> : null}
           <View style={styles.sums}>
             <View style={styles.sum}>
               <Txt variant="small" tone="ash">
                 {t('players.allocate.pointsToUse')}
               </Txt>
-              <Txt variant="figure" tone={spendPoints < 0 ? 'ok' : spendPoints > 0 ? 'ink' : 'ash'}>
-                {spendPoints}
+              <Txt variant="figure" tone={spent > 0 ? 'ok' : 'ash'}>
+                {spent}
               </Txt>
             </View>
             <View style={[styles.sum, styles.sumRight]}>
               <Txt variant="small" tone="ash">
                 {t('players.allocate.pointsLeftAfter')}
               </Txt>
-              <Txt variant="figure" tone={projectedPoints < 0 ? 'danger' : 'ink'}>
-                {projectedPoints}
-              </Txt>
+              <Txt variant="figure">{left}</Txt>
             </View>
           </View>
-          {hasNegativeBonus ? <Notice tone="error">{t('players.allocate.errorBelowBase')}</Notice> : null}
-          {changed && spendPoints === 0 && !hasNegativeBonus ? (
-            <Txt variant="small" tone="ash">
-              {t('players.allocate.balanced')}
-            </Txt>
-          ) : null}
           {error ? <Notice tone="error">{error}</Notice> : null}
           <View style={styles.actions}>
-            <Button
-              label={t('players.allocate.undo')}
-              variant="quiet"
-              size="lg"
-              disabled={!changed || allocate.isPending}
-              onPress={() => {
-                setTarget(buildTargetStats(card));
-                setError('');
-              }}
-            />
-            <Button
-              label={t('players.allocate.apply')}
-              size="lg"
-              disabled={!canSubmit}
-              loading={allocate.isPending}
-              onPress={submit}
-              style={styles.grow}
-            />
+            <Tut id="allocate-auto">
+              <Button
+                label={t('players.allocate.auto')}
+                variant="quiet"
+                size="lg"
+                accessibilityLabel={t('players.allocate.autoA11y')}
+                disabled={freePoints <= 0 || allocate.isPending}
+                onPress={() => {
+                  setDraft({ ...(card.autoSpread ?? {}) });
+                  setError('');
+                }}
+              />
+            </Tut>
+            <Tut id="allocate-apply" style={styles.grow}>
+              <Button
+                label={t('players.allocate.apply')}
+                size="lg"
+                full
+                disabled={!canSubmit}
+                loading={allocate.isPending}
+                onPress={submit}
+              />
+            </Tut>
           </View>
         </View>
       }
     >
-      {nothingToMove ? <Notice>{t('players.allocate.noPoints')}</Notice> : null}
+      {spent > 0 ? (
+        <Button
+          label={t('players.allocate.undo')}
+          variant="quiet"
+          size="sm"
+          disabled={allocate.isPending}
+          onPress={() => {
+            setDraft({});
+            setError('');
+          }}
+          style={styles.undo}
+        />
+      ) : null}
 
-      {ALLOCATE_GROUPS.map((group) => (
+      {groups.map((group) => (
         <View key={group.title}>
           <Txt variant="h3" style={styles.groupTitle}>
             {group.title}
           </Txt>
-          {group.items.map((key) => {
-            const value = Number(target[key] ?? 0);
-            const change = Number(delta[key] ?? 0);
-            const label = STAT_LABELS[key];
-            const canIncrease = clampValue(card, target, key, value + 1) > value;
-            const canDecrease = clampValue(card, target, key, value - 1) < value;
+          {group.items.map((stat) => {
+            const change = draft[stat.key] ?? 0;
+            const value = stat.value + change;
+            const label = ENGINE_STAT_LABELS[stat.key] ?? stat.key;
             return (
-              <View key={key} style={styles.row}>
+              <View key={stat.key} style={styles.row}>
                 <View style={styles.rowText}>
                   <Txt variant="smallStrong" numberOfLines={2}>
                     {label}
                   </Txt>
                   <Txt variant="micro" tone="smoke" numberOfLines={1}>
-                    {t('players.allocate.baseAndAdded', {
-                      base: Number(card.baseStats[key] ?? 0),
-                      added: Number(card.bonusStats[key] ?? 0),
-                    })}
+                    {stat.room > change
+                      ? t('players.allocate.addedAndRoom', { added: stat.added + change, room: stat.room - change })
+                      : t('players.allocate.full', { added: stat.added + change })}
                   </Txt>
                 </View>
                 <StepButton
                   icon="minus"
                   label={t('players.allocate.decreaseA11y', { label })}
-                  disabled={!canDecrease}
-                  onStep={() => step(key, -1)}
+                  disabled={change <= 0}
+                  onStep={() => step(stat, -1)}
                 />
                 <View
                   accessible
                   accessibilityLabel={
-                    change !== 0 ? t('players.allocate.valueChangedA11y', { label, value, change }) : `${label} ${value}`
+                    change > 0 ? t('players.allocate.valueChangedA11y', { label, value, change }) : `${label} ${value}`
                   }
                   style={styles.value}
                 >
                   <Txt variant="figure">{value}</Txt>
-                  <Txt variant="micro" tone={change > 0 ? 'ok' : 'danger'}>
-                    {change === 0 ? ' ' : change > 0 ? `+${change}` : change}
+                  <Txt variant="micro" tone="ok">
+                    {change > 0 ? `+${change}` : ' '}
                   </Txt>
                 </View>
                 <StepButton
                   icon="plus"
                   label={t('players.allocate.increaseA11y', { label })}
-                  disabled={!canIncrease}
-                  onStep={() => step(key, 1)}
+                  disabled={left <= 0 || change >= stat.room}
+                  onStep={() => step(stat, 1)}
                 />
               </View>
             );
@@ -297,4 +285,5 @@ const styles = StyleSheet.create({
   sumRight: { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: space.lg },
   actions: { flexDirection: 'row', gap: space.md },
   grow: { flex: 1 },
+  undo: { alignSelf: 'flex-start' },
 });

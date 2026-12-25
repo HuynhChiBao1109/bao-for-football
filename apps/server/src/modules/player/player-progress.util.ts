@@ -1,9 +1,11 @@
 /**
- * logic.md 5.8: player EXP, levels and automatic stat growth.
+ * logic.md 5.8: player EXP, levels and stat points.
  *
- * Pure functions only: the match service awards EXP with them at the end of a
- * match, the match roster and the player card add the stored growth on top of
- * the template stats.
+ * A level gives stat points (G4); the manager spends them himself or lets the
+ * auto spread do it (G5, G7–G9). Pure functions only: the match service awards
+ * EXP with them at the end of a match, the player service spends the points,
+ * the match roster and the player card add the stored growth on top of the
+ * template stats.
  */
 
 /** Engine stat keys that can grow (the stats of `players`, as the engine names them). */
@@ -302,7 +304,7 @@ export function hashProgressSeed(text: string): number {
 }
 
 /**
- * G4–G5: level the player up from `fromLevel` to `toLevel`, one level at a
+ * G4–G5: the auto spread, from `fromLevel` to `toLevel`, one level at a
  * time. By level L, round(P·(L−1)/(max−1)) of the plan's P points are given;
  * each new point goes to a stat still short of its plan, picked at random
  * weighted by OVR weight × how much is still missing.
@@ -350,6 +352,91 @@ export function growStats(input: {
   return { growth, gains };
 }
 
+// ─── Stat points (G4, G7–G9) ───────────────────────────────────────────────
+
+/** Not in any OVR of an outfield player: never offered to him. */
+const KEEPER_STATS: readonly GrowthStatKey[] = ["gkKeeping", "gkReflex", "gkDiving", "gkReach"];
+/** What a goalkeeper may raise next to the keeper stats. */
+const KEEPER_FIELD_STATS: readonly GrowthStatKey[] = [
+  "lowPass",
+  "loftedPass",
+  "kickingPower",
+  "vision",
+  "jumping",
+  "acceleration",
+  "speed",
+];
+
+type GrowthOwner = { base: GrowthStats; position: string | null | undefined };
+
+/** G4: points a player has been given by `level`, spent or not. */
+export function getEarnedStatPoints({ base, position }: GrowthOwner, level: number): number {
+  const { maxLevel } = PLAYER_PROGRESS_BALANCE;
+  const reached = Math.min(maxLevel, Math.max(1, Math.floor(level)));
+  const planTotal = totalPoints(planStatGrowth(base, position));
+  return Math.round((planTotal * (reached - 1)) / (maxLevel - 1));
+}
+
+/** G7: points still to spend. Players levelled by the old automatic growth have none left over. */
+export function getFreeStatPoints(
+  owner: GrowthOwner & { level: number; growth: GrowthStats | null | undefined },
+): number {
+  return Math.max(0, getEarnedStatPoints(owner, owner.level) - totalPoints(owner.growth));
+}
+
+/**
+ * G8: how far each stat of this position may be raised in all: the plan of G3
+ * for the stats the OVR uses (so the OVR never gains more than ovrGainAtMax),
+ * up to ovrGainAtMax for the others, never past the cap.
+ */
+export function getStatGrowthLimits({ base, position }: GrowthOwner): GrowthStats {
+  const { ovrGainAtMax, statCap } = PLAYER_PROGRESS_BALANCE;
+  const plan = planStatGrowth(base, position);
+  const keys =
+    toProgressProfile(position) === "GK"
+      ? [...KEEPER_STATS, ...KEEPER_FIELD_STATS]
+      : GROWTH_STAT_KEYS.filter((key) => !KEEPER_STATS.includes(key));
+  return Object.fromEntries(
+    keys.map((key) => [
+      key,
+      plan[key] ?? Math.max(0, Math.min(ovrGainAtMax, statCap - Number(base[key] ?? 0))),
+    ]),
+  );
+}
+
+export type StatSpendProblem = "bad_amount" | "unknown_stat" | "stat_full" | "not_enough_points";
+
+/** G7–G8: the growth after spending `spend`, or why it is refused. */
+export function spendStatPoints(
+  owner: GrowthOwner & { level: number; growth: GrowthStats | null | undefined },
+  spend: Record<string, unknown>,
+): { ok: true; growth: GrowthStats; spent: number } | { ok: false; reason: StatSpendProblem } {
+  const limits = getStatGrowthLimits(owner);
+  const growth: GrowthStats = { ...(owner.growth ?? {}) };
+  let spent = 0;
+  for (const [name, value] of Object.entries(spend)) {
+    const amount = Number(value);
+    if (!Number.isInteger(amount) || amount < 0) return { ok: false, reason: "bad_amount" };
+    if (!amount) continue;
+    if (!Object.prototype.hasOwnProperty.call(limits, name)) return { ok: false, reason: "unknown_stat" };
+    const key = name as GrowthStatKey;
+    const next = Number(growth[key] ?? 0) + amount;
+    if (next > Number(limits[key])) return { ok: false, reason: "stat_full" };
+    growth[key] = next;
+    spent += amount;
+  }
+  if (!spent) return { ok: false, reason: "bad_amount" };
+  if (spent > getFreeStatPoints(owner)) return { ok: false, reason: "not_enough_points" };
+  return { ok: true, growth, spent };
+}
+
+/** G9: the auto spread of every point still free (the gains, and the growth with them). */
+export function autoSpendStatPoints(
+  owner: GrowthOwner & { level: number; growth: GrowthStats | null | undefined; seed: number },
+): { growth: GrowthStats; gains: GrowthStats } {
+  return growStats({ ...owner, fromLevel: 1, toLevel: owner.level });
+}
+
 // ─── Adding EXP (after a match, or from a training card, logic.md 5.9 SH4) ──
 
 /** The seed that spreads a player's level-up points: the same for every EXP source. */
@@ -366,25 +453,21 @@ export type ExpGainResult = {
   expWasted: number;
   levelBefore: number;
   levelAfter: number;
-  /** Growth after this gain (unchanged when he did not level up). */
-  growth: GrowthStats | null;
-  /** Points gained by this gain only, null when he did not level up. */
-  gains: GrowthStats | null;
+  /** G4: stat points the new levels gave; the manager spends them (G7). */
+  pointsGained: number;
 };
 
 /**
- * L1–L3 and G4–G6: add `amount` EXP to an owned player, level him up one level
- * at a time and spread the new stat points. Shared by the match award and the
- * training cards so both level a player up exactly the same way.
+ * L1–L3 and G4: add `amount` EXP to an owned player and count the stat points
+ * his new levels give; his stats do not change here. Shared by the match award
+ * and the training cards so both level a player up exactly the same way.
  */
 export function applyExpGain(input: {
   exp: number | null | undefined;
   level: number | null | undefined;
-  growth: GrowthStats | null | undefined;
   base: GrowthStats;
   position: string | null | undefined;
   amount: number;
-  growthSeed: number;
 }): ExpGainResult {
   const maxExp = getMaxTotalExp();
   const expBefore = Math.min(maxExp, Math.max(0, Math.floor(Number(input.exp ?? 0))));
@@ -392,17 +475,6 @@ export function applyExpGain(input: {
   const totalExp = Math.min(maxExp, expBefore + amount);
   const levelBefore = Math.max(1, Math.floor(Number(input.level ?? 1)));
   const levelAfter = Math.max(levelBefore, getLevelForExp(totalExp));
-  const grown =
-    levelAfter > levelBefore
-      ? growStats({
-          base: input.base,
-          position: input.position,
-          growth: input.growth ?? null,
-          fromLevel: levelBefore,
-          toLevel: levelAfter,
-          seed: input.growthSeed,
-        })
-      : null;
   return {
     expBefore,
     totalExp,
@@ -410,8 +482,7 @@ export function applyExpGain(input: {
     expWasted: amount - (totalExp - expBefore),
     levelBefore,
     levelAfter,
-    growth: grown ? grown.growth : (input.growth ?? null),
-    gains: grown && Object.keys(grown.gains).length ? grown.gains : null,
+    pointsGained: getEarnedStatPoints(input, levelAfter) - getEarnedStatPoints(input, levelBefore),
   };
 }
 

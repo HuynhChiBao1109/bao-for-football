@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { newShopRequestId, useShop, useUseTrainingCard } from '@/hooks/useShop';
 import { formatMoney, useT, type TFunction } from '@/i18n';
-import { ENGINE_STAT_LABELS, MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
+import { MAX_PLAYER_LEVEL, previewExpGain } from '@/lib/playerProgress';
 import { storyPositionLabel } from '@/lib/story';
 import { color, space } from '@/theme';
 import type { ItemUseResult, ShopItem, UserPlayerCard } from '@/types';
@@ -38,7 +38,6 @@ function cardLevel(card: UserPlayerCard) {
 
 export function TrainingResult({ result, playerName }: { result: ItemUseResult; playerName?: string }) {
   const t = useT();
-  const gains = Object.entries(result.statGains ?? {}).filter(([, value]) => Number(value) > 0);
   const levelled = result.levelAfter > result.levelBefore;
   const exp = formatMoney(result.expGained);
   const headline = levelled
@@ -51,10 +50,7 @@ export function TrainingResult({ result, playerName }: { result: ItemUseResult; 
   return (
     <Notice tone="ok">
       <Txt variant="smallStrong">{headline}</Txt>
-      {/* The attribute names are read here, on each render, so they follow the language. */}
-      {gains.length > 0
-        ? `\n${gains.map(([key, value]) => `${ENGINE_STAT_LABELS[key] ?? key} +${value}`).join(', ')}.`
-        : ''}
+      {result.pointsGained > 0 ? `\n${t('training.result.points', { count: result.pointsGained })}` : ''}
       {result.expWasted > 0
         ? `\n${t('training.result.wasted', { level: MAX_PLAYER_LEVEL, exp: result.expWasted })}`
         : ''}

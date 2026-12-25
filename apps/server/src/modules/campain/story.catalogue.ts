@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, statSync } from "fs";
 import { decorateStory, loadStoryArt } from "./story.art";
 import { parseStory, type StoryChapter, type StoryIssue, type StoryStage } from "./story.parser";
+import type { GeneratedTeamSpec } from "./entities/generated-team.entity";
 import { findSampleFile, findStoryArtDir, findStoryFile } from "./story.paths";
 
 export type StoryCatalogue = {
@@ -62,6 +63,24 @@ export function findStoryStage(chapterKey: string | null | undefined, stageKey: 
   const catalogue = loadStoryCatalogue();
   const chapter = catalogue.chapters.find((item) => item.key === chapterKey);
   return chapter?.stages.find((stage) => stage.key === stripStoryPrefix(stageKey)) ?? null;
+}
+
+/** The stage a generated team was made for: its key is the stored stage key ("story:chuong-1/man-2"). */
+export function findStoryStageOfTeam(teamKey: string | null | undefined): StoryStage | null {
+  const stageKey = stripStoryPrefix(String(teamKey ?? ""));
+  return findStoryStage(stageKey.split("/")[0], stageKey);
+}
+
+/** S17: the stored spec with the stars and named players story.md gives the stage now. */
+export function withCurrentStoryPlayers(spec: GeneratedTeamSpec, teamKey: string): GeneratedTeamSpec {
+  const opponent = findStoryStageOfTeam(teamKey)?.opponent;
+  if (!opponent) return spec;
+  return {
+    ...spec,
+    stars: opponent.kind === "generated" ? opponent.stars : [],
+    customStars: opponent.customStars,
+    namedPlayers: opponent.kind === "generated" ? opponent.namedPlayers : [],
+  };
 }
 
 /** campain_matches.stage_key is "story:<stage key>". */

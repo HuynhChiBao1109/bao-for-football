@@ -22,8 +22,9 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
     [0.025, 0.24],
     [0.05, 0.34],
     [0.1, 0.36],
-    [0.2, 0.38],
-    [0.35, 0.4],
+    // logic.md 25.42 CC4: a clear chance is hit at once far more often (was 0.38 / 0.4).
+    [0.2, 0.55],
+    [0.35, 0.82],
   ] as ReadonlyArray<readonly [number, number]>,
   /** Per unit of the player's shootBias above 1 (a shooter has a go more often). */
   shootBiasWeight: 0.6,
@@ -54,6 +55,81 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
   /** A shot he decided to take wins the decision by this much. */
   winMargin: 6,
 });
+
+/**
+ * logic.md 25.42 (CC1–CC4): with a clear chance he shoots. Measured over 200
+ * matches before: one clear chance in six ended in a pass, and 84 % of those
+ * passes led to a worse chance than the shot. Past 0.08 xG every shot scores
+ * about the same on the 0–100 scale while a pass kept earning points for the
+ * team-mate's (smaller) chance, so the pass won by a few points.
+ */
+export const CLEAR_SHOT_BALANCE = Object.freeze({
+  /** CC1: a shot starts to be a clear chance here and is one here (xG), smooth in between. */
+  fromXg: 0.12,
+  fullXg: 0.26,
+  /** CC2: chance that he sees the shot is the better choice: base, plus per point of finish / attack awareness above 50 (/50). */
+  readBase: 0.86,
+  readFinish: 0.06,
+  readAwareness: 0.06,
+  /** CC2: closed down he sees it a little less; one who likes to set others up looks for them more. */
+  readPressure: 0.06,
+  readAssistBias: 0.12,
+  readMin: 0.6,
+  readMax: 0.98,
+  /** CC3: points a pass loses when it gives up a clear chance for a worse one. */
+  passUpPenalty: 40,
+  /** CC3: a pass is worth it from this much better (its completion × the receiver's xG − his own xG)… */
+  worthItXg: 0.03,
+  /** …and loses the full points when it falls this far short of that. */
+  fullPenaltyXg: 0.1,
+});
+
+/** CC1: 0 for an ordinary shot … 1 for a clear chance. */
+export function getClearShotShare(expectedGoal: number): number {
+  const { fromXg, fullXg } = CLEAR_SHOT_BALANCE;
+  const share = clamp((expectedGoal - fromXg) / (fullXg - fromXg), 0, 1);
+  return share * share * (3 - 2 * share);
+}
+
+/** CC2: chance that the carrier sees that the shot, not the pass, is the chance. */
+export function getClearShotReadChance(input: {
+  finish: number;
+  attackAwareness: number;
+  closePressure?: number;
+  /** Personality: 1 is neutral. */
+  assistBias?: number;
+}): number {
+  const balance = CLEAR_SHOT_BALANCE;
+  return clamp(
+    balance.readBase +
+      (balance.readFinish * (input.finish - 50)) / 50 +
+      (balance.readAwareness * (input.attackAwareness - 50)) / 50 -
+      balance.readPressure * clamp(input.closePressure ?? 0, 0, 1) -
+      balance.readAssistBias * ((input.assistBias ?? 1) - 1),
+    balance.readMin,
+    balance.readMax,
+  );
+}
+
+/**
+ * CC3: points a pass loses for giving up a clear chance: none when it clearly
+ * makes a better one (a square ball to a man with the goal open), all of them
+ * when the team-mate's chance is well short of his own.
+ */
+export function getPassedUpChancePenalty(input: {
+  /** xG of the best shot he has now. */
+  shotXg: number;
+  /** Completion × xG of the team-mate's shot. */
+  passChanceXg: number;
+}): number {
+  const balance = CLEAR_SHOT_BALANCE;
+  const short = input.shotXg + balance.worthItXg - input.passChanceXg;
+  return (
+    balance.passUpPenalty *
+    getClearShotShare(input.shotXg) *
+    clamp(short / balance.fullPenaltyXg, 0, 1)
+  );
+}
 
 /**
  * logic.md 30 BL13: a defender close in front of the shooter throws himself at

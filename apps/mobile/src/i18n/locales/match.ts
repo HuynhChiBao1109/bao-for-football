@@ -283,6 +283,12 @@ export const match = defineLocale({
     en: { one: '+{count} attribute point', other: '+{count} attribute points' },
   },
 
+  /** Potential points a level-up gave (logic.md 5.8); they are added under Players. */
+  'result.pointsGained': {
+    vi: '+{count} điểm tiềm năng',
+    en: { one: '+{count} potential point', other: '+{count} potential points' },
+  },
+
   // StageResultExtras.tsx: what a tour or story stage adds to the result.
   'result.viewDialogueAgain': { vi: 'Xem lại hội thoại', en: 'View dialogue again' },
   'result.objectivesA11y': { vi: 'Mục tiêu của màn', en: 'Stage objectives' },

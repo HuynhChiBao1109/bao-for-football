@@ -10,7 +10,7 @@ import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../team/team-tactics";
 import { toMatchRole } from "../match/match-roles.util";
 import { createSimBench, createSimRandom, createSimTeam } from "../match/simulation-lab/sim-roster";
 import type { SimulationRosterPlayer, SimulationTeamInput } from "../match/match-simulation.util";
-import type { GeneratedTeamSpec, StoryCustomStar } from "./entities/generated-team.entity";
+import type { GeneratedTeamSpec, StoryCustomStar, StoryNamedPlayer } from "./entities/generated-team.entity";
 import { TOUR_BALANCE, TOUR_COUNTRIES, hashSeed } from "./tour.config";
 
 const FORMATION_BY_LABEL: Record<string, ETeamFormation> = {
@@ -230,6 +230,25 @@ export function placeCustomStars(input: {
       skillSlugs: skills.map((skill) => star.skillSlug ?? getPlayerSkillSlug(skill) ?? `skill-${skill}`),
       stats,
     };
+  });
+  return result;
+}
+
+/** logic.md 1.8 S17: a player of the team at that position (else in that role) takes the name, nothing more. */
+export function placeNamedPlayers(
+  roster: SimulationRosterPlayer[],
+  named: StoryNamedPlayer[],
+): SimulationRosterPlayer[] {
+  const result = [...roster];
+  const taken = new Set<number>();
+  named.forEach(({ name, position }) => {
+    const find = (matches: (slot: string) => boolean) =>
+      result.findIndex((player, index) => !taken.has(index) && matches(slotPosition(player)));
+    const exact = find((slot) => slot === position);
+    const index = exact >= 0 ? exact : find((slot) => toMatchRole(slot) === toMatchRole(position));
+    if (index < 0) return;
+    taken.add(index);
+    result[index] = { ...result[index], name };
   });
   return result;
 }

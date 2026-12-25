@@ -26,6 +26,8 @@ const { pickStarterSquad, assignStarterLineup } = src("modules/team/starter-squa
 const { STARTER_CLUBS } = src("modules/team/starter-squad.config.ts");
 const { DAILY_LOGIN_REWARDS } = src("modules/daily-login/daily-login.constants.ts");
 const { parseStory } = src("modules/campain/story.parser.ts");
+const { withCurrentStoryPlayers } = src("modules/campain/story.catalogue.ts");
+const { generateTeamRoster, placeNamedPlayers } = src("modules/campain/generated-team.util.ts");
 const { evaluateObjective, describeObjective } = src("modules/campain/story.objective.ts");
 const { isRequiredPlayer, requiredPlayerMessage } = src("modules/campain/story.required-player.ts");
 const { playAssuredFrame, holdsFullTime, ASSURED_WIN_BALANCE } = src("modules/match/match-assured-win.util.ts");
@@ -97,14 +99,41 @@ test("1.6: day 1 is Hao Steven (ST 69, 1.72 m), day 7 Tien Ryan (CM 71, 1.75 m),
   }
 });
 
-test("S15/S16: story.md marks stage 1 as certain and stage 2 as needing Hao Steven; no other stage", () => {
+test("S15/S16/S18: stage 1 is certain, stage 2 certain by 3 with Hao Steven, stage 3 needs an upgrade; no other stage", () => {
   assert.deepEqual(story.issues.filter((issue) => issue.level === "error"), []);
-  assert.equal(stage("c1-m01").assuredWin, true);
+  assert.equal(stage("c1-m01").assuredWinBy, 1);
   assert.equal(stage("c1-m01").requiredPlayer, null);
-  assert.equal(stage("c1-m02").assuredWin, false);
+  assert.equal(stage("c1-m02").assuredWinBy, 3);
   assert.equal(stage("c1-m02").requiredPlayer, "Hao Steven");
+  assert.equal(stage("c1-m03").requiresUpgrade, true);
   const others = story.chapters.flatMap((chapter) => chapter.stages).filter((item) => !/c1-m0[12]$/.test(item.key));
-  assert.ok(others.every((item) => !item.assuredWin && !item.requiredPlayer));
+  assert.ok(others.every((item) => !item.assuredWinBy && !item.requiredPlayer));
+  assert.deepEqual(others.filter((item) => item.requiresUpgrade).map((item) => item.key), ["chuong-1/c1-m03"]);
+});
+
+test("S17: only the last stage of a chapter has stars in the other team", () => {
+  for (const chapter of story.chapters) {
+    chapter.stages.forEach((item, index) => {
+      const { stars, customStars, namedPlayers } = item.opponent;
+      const last = index === chapter.stages.length - 1;
+      assert.equal(stars.length + customStars.length > 0, last, item.key);
+      if (!last) assert.equal(namedPlayers.length, 1, `${item.key} keeps its character as an ordinary player`);
+    });
+  }
+});
+
+test("S17: a named player is an ordinary player of the team, whatever spec was stored", () => {
+  const stored = { strength: 40, countrySlug: "vietnam", formation: "4-4-2", stars: ["Loki"], customStars: [{ name: "X" }] };
+  const spec = withCurrentStoryPlayers(stored, "story:chuong-1/c1-m01");
+  assert.deepEqual([spec.stars, spec.customStars, spec.namedPlayers], [[], [], [{ name: "Derek Lloyd", position: "ST" }]]);
+  assert.equal(withCurrentStoryPlayers(stored, "tour:vietnam:1"), stored);
+  const roster = generateTeamRoster({ generatedTeamId: 1, teamId: 2, seed: 9, spec, formation: 1 });
+  const placed = placeNamedPlayers(roster, spec.namedPlayers);
+  const index = placed.findIndex((player) => player.name === "Derek Lloyd");
+  assert.ok(index >= 0);
+  assert.deepEqual({ ...placed[index], name: "" }, { ...roster[index], name: "" });
+  assert.deepEqual(placed[index].skills, []);
+  assert.equal(placed.filter((player, slot) => player !== roster[slot]).length, 1);
 });
 
 test("S16: the objective is met only when the player took part", () => {
@@ -120,7 +149,7 @@ test("S16: the objective is met only when the player took part", () => {
   assert.doesNotMatch(requiredPlayerMessage("Loki"), /Điểm danh/);
 });
 
-function campaignService({ names, level = 2, unlocked = 2, stageKey = "story:chuong-1/c1-m02" }) {
+function campaignService({ names, level = 2, unlocked = 2, stageKey = "story:chuong-1/c1-m02", squad = [] }) {
   const created = [];
   const team = { id: 1, userId: 5 };
   const repository = {
@@ -133,6 +162,7 @@ function campaignService({ names, level = 2, unlocked = 2, stageKey = "story:chu
       competitor: { id: 2 },
     }),
     findMatchByCampaignMatchId: async () => null,
+    getUserPlayersByUserId: async () => squad,
     create: async (data) => {
       created.push(data);
       return { id: 77, ...data };
@@ -166,6 +196,18 @@ test("S16: stage 2 starts only with Hao Steven in the XI, until it is cleared", 
   assert.equal((await first.service.startCampaignMatch(user, 9)).matchId, "77", "stage 1 asks for nobody");
 });
 
+test("S18: stage 3 starts only after a stat point was spent, until it is cleared", async () => {
+  const third = { names: ["An"], level: 3, unlocked: 3, stageKey: "story:chuong-1/c1-m03" };
+  const fresh = campaignService({ ...third, squad: [{ statGrowth: null }, { statGrowth: { finish: 0 } }] });
+  await assert.rejects(fresh.service.startCampaignMatch({ id: 5 }, 9), /nâng chỉ số cho ít nhất một cầu thủ/);
+  assert.equal(fresh.created.length, 0);
+  const upgraded = campaignService({ ...third, squad: [{ statGrowth: null }, { statGrowth: { finish: 1 } }] });
+  assert.equal((await upgraded.service.startCampaignMatch({ id: 5 }, 9)).matchId, "77");
+  const cleared = campaignService({ ...third, unlocked: 4 });
+  assert.equal((await cleared.service.startCampaignMatch({ id: 5 }, 9)).matchId, "77", "a replay is free");
+  assert.ok(describeObjective(stage("c1-m03").objective, null, true).includes("Đã nâng chỉ số cho ít nhất một cầu thủ"));
+});
+
 test("S15: only a story stage marked chac_thang assures the user's side", async () => {
   const assured = async (stageKey, mode = "story") => {
     const { service } = campaignService({ names: [], stageKey });
@@ -176,8 +218,9 @@ test("S15: only a story stage marked chac_thang assures the user's side", async 
     };
     return service.readAssuredWin({ campainId: 9, homeTeamId: 1 });
   };
-  assert.equal(await assured("story:chuong-1/c1-m01"), "home");
-  assert.equal(await assured("story:chuong-1/c1-m02"), null);
+  assert.deepEqual(await assured("story:chuong-1/c1-m01"), { side: "home", by: 1 });
+  assert.deepEqual(await assured("story:chuong-1/c1-m02"), { side: "home", by: 3 });
+  assert.equal(await assured("story:chuong-1/c1-m03"), null);
   assert.equal(await assured("story:chuong-1/c1-m01", "tour"), null);
   const { service } = campaignService({ names: [] });
   assert.equal(await service.readAssuredWin({ campainId: null, homeTeamId: 1 }), null);
@@ -215,6 +258,22 @@ test("S15: a frame is rolled again only when it would break the promise", () => 
   assert.deepEqual(run(frame(1, 0, 85), [played(1, 0, PASS)]), { score: "1-0", used: 1 });
 });
 
+test("S15: a wider promise is due goal by goal, and what is due is not given back", () => {
+  const { GOAL, GOALKEEPER_SAVE } = EMatchEvent;
+  const by3 = { side: "home", by: 3 };
+  const play = (latest, rolls) => playAssuredFrame(latest, by3, (offset) => rolls[Math.min(offset, 1)]).snapshot;
+  const save = (home, away) => played(home, away, GOALKEEPER_SAVE);
+  // Shots go in from 55/3, 110/3 and 55 minutes for the 1st, 2nd and 3rd goal.
+  assert.equal(play(frame(0, 0, 10), [save(0, 0), played(1, 0, GOAL)]).homeScore, 0);
+  assert.equal(play(frame(0, 0, 20), [save(0, 0), played(1, 0, GOAL)]).homeScore, 1);
+  assert.equal(play(frame(1, 0, 30), [save(1, 0), played(2, 0, GOAL)]).homeScore, 1);
+  assert.equal(play(frame(2, 0, 56), [save(2, 0), played(3, 0, GOAL)]).homeScore, 3);
+  assert.equal(play(frame(3, 0, 80), [played(3, 1, GOAL), save(3, 0)]).awayScore, 0);
+  assert.equal(play(frame(4, 0, 80), [played(4, 1, GOAL), save(4, 0)]).awayScore, 1);
+  assert.equal(holdsFullTime(frame(2, 0, 90), by3), true);
+  assert.equal(holdsFullTime(frame(3, 0, 90), by3), false);
+});
+
 test("S15: full time waits for the winning goal, not for ever", () => {
   assert.equal(holdsFullTime(frame(0, 0, 90), "home"), true);
   assert.equal(holdsFullTime(frame(1, 0, 90), "home"), false);
@@ -224,19 +283,19 @@ test("S15: full time waits for the winning goal, not for ever", () => {
 
 test("S15: the assured side wins whole matches, even as the weaker team, and replays the same", () => {
   let last = null;
-  for (const [level, simulationSeed] of [[62, 11], [62, 12], [40, 13], [40, 14]]) {
+  for (const [level, simulationSeed, by] of [[62, 11, 1], [40, 13, 1], [62, 12, 3], [50, 14, 3]]) {
     const replay = {
       ...createSimReplay({
         home: createSimTeam({ teamId: 1, firstPlayerId: 100, seed: simulationSeed, level }),
         away: createSimTeam({ teamId: 2, firstPlayerId: 300, seed: simulationSeed + 50, level: 44 }),
         simulationSeed,
       }),
-      assuredWin: "home",
+      assuredWin: { side: "home", by },
     };
     let end = null;
     const result = replayMatch(replay, { keepTimeline: false, onFrame: (snapshot) => (end = snapshot) });
     assert.ok(result.finished);
-    assert.ok(end.homeScore > end.awayScore, `level ${level}, seed ${simulationSeed}: ${end.homeScore}-${end.awayScore}`);
+    assert.ok(end.homeScore - end.awayScore >= by, `level ${level}, seed ${simulationSeed}: ${end.homeScore}-${end.awayScore}`);
     last = { replay, hashes: result.frameHashes };
   }
   assert.deepEqual(replayMatch(last.replay, { keepTimeline: false }).frameHashes, last.hashes);

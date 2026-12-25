@@ -13,7 +13,7 @@
  */
 import { BOX_ATTACK_BALANCE, getBoxRunnerCount } from "./match-attacking-runs.util";
 import { toMatchRole } from "./match-roles.util";
-import { PITCH } from "./match-pitch.util";
+import { isInPenaltyArea, PENALTY_AREA, PITCH } from "./match-pitch.util";
 import {
   getInstructionBoxWeight,
   orderInstructionBoxSpots,
@@ -24,8 +24,8 @@ export type ShapePoint = { x: number; y: number };
 export type ShapeSide = "home" | "away";
 
 /** Penalty area half width (20.16 m) and depth (16.5 m) in pitch units. */
-const BOX_HALF_WIDTH_UNITS = (20.16 / PITCH.widthMeters) * PITCH.coordinateMax;
-const BOX_DEPTH_UNITS = (16.5 / PITCH.lengthMeters) * PITCH.coordinateMax;
+const BOX_HALF_WIDTH_UNITS = (PENALTY_AREA.halfWidthMeters / PITCH.widthMeters) * PITCH.coordinateMax;
+const BOX_DEPTH_UNITS = (PENALTY_AREA.depthMeters / PITCH.lengthMeters) * PITCH.coordinateMax;
 
 export const TACTICS_SHAPE_BALANCE = Object.freeze({
   /** Width ratio of the default level 5 ((5 − 1) / 9): it moves nobody. */
@@ -92,13 +92,7 @@ export function applyAttackingWidth(
   return { x: 50 + Math.sign(offset) * newOffset, y: target.y };
 }
 
-export function isInPenaltyArea(point: ShapePoint, attackingSide: ShapeSide): boolean {
-  const goalLineY = PITCH.attackingGoalLineY[attackingSide];
-  return (
-    Math.abs(point.x - PITCH.goalCenterX) <= BOX_HALF_WIDTH_UNITS &&
-    Math.abs(point.y - goalLineY) <= BOX_DEPTH_UNITS
-  );
-}
+export { isInPenaltyArea };
 
 /** Pitch units from a point to the penalty area `attackingSide` attacks (0 inside it). */
 export function distanceToPenaltyArea(point: ShapePoint, attackingSide: ShapeSide): number {

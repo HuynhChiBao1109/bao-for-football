@@ -57,16 +57,6 @@ export const STAT_GROUPS: { title: string; items: StatKey[] }[] = [
   statGroup('stats.group.goalkeeping', ['gkParrying', 'gkReflex', 'gkReach']),
 ];
 
-/** Every stat once, for the allocation sheet. */
-export const ALLOCATE_GROUPS: { title: string; items: StatKey[] }[] = [
-  statGroup('stats.group.attacking', ['finish', 'heading', 'kickingPower', 'curve', 'attackingAwareness']),
-  statGroup('stats.group.passing', ['lowPass', 'loftedPass', 'vision']),
-  statGroup('stats.group.technique', ['dribbling', 'technique', 'balance']),
-  statGroup('stats.group.physical', ['pace', 'stamina', 'strength', 'jumping', 'duels', 'determination']),
-  statGroup('stats.group.defending', ['defensiveAwareness', 'standingTackle', 'slidingTackle']),
-  statGroup('stats.group.goalkeeping', ['gkParrying', 'gkReflex', 'gkReach']),
-];
-
 export const RADAR_AXES: { key: string; label: string; items: StatKey[] }[] = [
   radarAxis('speed', 'stats.radar.speed', ['pace', 'stamina']),
   radarAxis('defense', 'stats.radar.defense', ['defensiveAwareness', 'standingTackle', 'slidingTackle']),

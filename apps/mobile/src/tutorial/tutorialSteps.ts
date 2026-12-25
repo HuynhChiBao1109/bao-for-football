@@ -32,7 +32,7 @@ export type TutorialCondition =
 
 export type TutorialStep = {
   id: string;
-  section: 'welcome' | 'story' | 'match' | 'result' | 'daily' | 'lineup' | 'modes' | 'finish';
+  section: 'welcome' | 'story' | 'match' | 'result' | 'daily' | 'lineup' | 'modes' | 'finish' | 'upgrade';
   place: TutorialPlace;
   kind: 'info' | 'action' | 'wait';
   target?: string;

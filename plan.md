@@ -1461,6 +1461,18 @@ Kết quả (2026-12-23):
 | 49.4 | Story C1 Màn 2 cần Hao Steven trong đội hình chính (`can_cau_thu`) | ✅ |
 | 49.5 | Seed tặng Hao Steven cho tài khoản đã nhận quà ngày 1 cũ | ✅ |
 
+## Phase 50 – Lỗi 25-12, màn thường không có ngôi sao, tự nâng chỉ số (2026-12-25)
+
+> Đặc tả: logic.md 1.8 S15, S17–S18, 1.9 TU6, 5.8 G4–G9, 5.9 SH4/SH6.
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 50.1 | Story C1 Màn 2 chắc thắng cách biệt ≥ 3 (`chac_thang: 3`) | ✅ |
+| 50.2 | Màn 1–9 của mọi chương không có cầu thủ đặc biệt; nhân vật truyện thành cầu thủ thường (`nhan_vat`) | ✅ |
+| 50.3 | Lên cấp cho điểm thay vì tự tăng chỉ số; cộng bằng tay hoặc tự động, từng người hoặc cả đội | ✅ |
+| 50.4 | Hướng dẫn nâng chỉ số sau Màn 2; Màn 3 chỉ vào được khi đã nâng (`can_nang_chi_so`) | ✅ |
+| 50.5 | Engine: phạm lỗi ở cơ hội rõ ràng, phạt đền chỉ trong 16m, dứt điểm gần khung thành | 🟡 |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

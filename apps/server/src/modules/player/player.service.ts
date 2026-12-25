@@ -16,7 +16,13 @@ import {
   resolveWeakFoot,
   WEAK_FOOT_LEVEL_NAMES,
 } from "./player-stats.util";
-import { getOwnedBaseStats, getOwnedStats } from "./player-owned-stats.util";
+import {
+  describeUpgrade,
+  getGrowthOwner,
+  getOwnedBaseStats,
+  getOwnedStats,
+  type UpgradeStat,
+} from "./player-owned-stats.util";
 import { resolveIdentityKey } from "./player-identity.util";
 import { getTemplatePlayStyleFields } from "./player-template-style";
 import type { PlayerStyleKey } from "./player-style.util";
@@ -27,7 +33,14 @@ import {
   type StarterPick,
 } from "../team/starter-squad";
 import { STARTER_SQUAD_CONFIG } from "../team/starter-squad.config";
-import { getLevelProgress, PLAYER_PROGRESS_BALANCE, type GrowthStatKey } from "./player-progress.util";
+import {
+  autoSpendStatPoints,
+  getLevelProgress,
+  PLAYER_PROGRESS_BALANCE,
+  spendStatPoints,
+  type GrowthStatKey,
+  type StatSpendProblem,
+} from "./player-progress.util";
 import {
   assignMissingShirtNumbers,
   normalizeShirtNumber,
@@ -44,6 +57,13 @@ export type ShirtNumberChangeResponse = {
   shirtNumber: number | null;
   /** The player who held the number and got another one (null: the number was free). */
   swappedWith: { userPlayerId: number; name: string; shirtNumber: number | null } | null;
+};
+
+const STAT_SPEND_MESSAGES: Record<StatSpendProblem, string> = {
+  bad_amount: "Số điểm cộng không hợp lệ.",
+  unknown_stat: "Cầu thủ này không nâng được chỉ số đó.",
+  stat_full: "Chỉ số này đã nâng hết mức.",
+  not_enough_points: "Cầu thủ không đủ điểm tiềm năng.",
 };
 
 /** Card stats from engine stats (logic.md 5.3), used to show the level growth. */
@@ -103,7 +123,12 @@ export type UserPlayerCardResponse = {
   /** EXP the current level needs; 0 at the max level. */
   expToNextLevel: number;
   totalExp: number;
+  /** logic.md 5.8 G7: stat points still to spend. */
   currentPoints: number;
+  /** G8: the stats those points may go to, the ones his position uses first. */
+  upgradeStats: UpgradeStat[];
+  /** G9: where the auto spread would put the free points, per engine stat. */
+  autoSpread: Partial<Record<string, number>>;
   baseStats: Record<string, number>;
   bonusStats: Record<string, number>;
   /** Points gained by levelling up, per card stat. */
@@ -150,6 +175,43 @@ export class PlayerService implements IPlayerService {
         );
       })
       .filter((item): item is UserPlayerCardResponse => Boolean(item));
+  }
+
+  /** logic.md 5.8 G7–G8: the manager spends stat points on one of his players. */
+  async allocateStats(
+    user: AuthUser,
+    userPlayerIdValue: unknown,
+    spend: unknown,
+  ): Promise<UserPlayerCardResponse> {
+    const userPlayerId = Number(userPlayerIdValue);
+    if (!Number.isInteger(userPlayerId) || userPlayerId <= 0) {
+      throw new BadRequestException("Mã cầu thủ không hợp lệ.");
+    }
+    const wanted = spend && typeof spend === "object" && !Array.isArray(spend) ? spend : {};
+    await this.repository.changeStatGrowth(Number(user.id), userPlayerId, ([player]) => {
+      if (!player) throw new NotFoundException("Không tìm thấy cầu thủ này trong đội của bạn.");
+      const owner = getGrowthOwner(player.template, player.owned);
+      const spent = spendStatPoints(owner, wanted as Record<string, unknown>);
+      if (spent.ok === false) throw new BadRequestException(STAT_SPEND_MESSAGES[spent.reason]);
+      return { updates: [{ id: player.owned.id, statGrowth: spent.growth }], result: null };
+    });
+    const card = (await this.getMyPlayers(user)).find((item) => Number(item.userPlayerId) === userPlayerId);
+    if (!card) throw new NotFoundException("Không tìm thấy cầu thủ này trong đội của bạn.");
+    return card;
+  }
+
+  /** logic.md 5.8 G9: the auto spread of every free point of the squad. */
+  async autoAllocateStats(user: AuthUser): Promise<{ players: number; points: number }> {
+    return this.repository.changeStatGrowth(Number(user.id), null, (squad) => {
+      let points = 0;
+      const updates = squad.flatMap(({ owned, template }) => {
+        const { growth, gains } = autoSpendStatPoints(getGrowthOwner(template, owned));
+        const spent = Object.values(gains).reduce((sum, value) => sum + Number(value), 0);
+        points += spent;
+        return spent > 0 ? [{ id: owned.id, statGrowth: growth }] : [];
+      });
+      return { updates, result: { players: updates.length, points } };
+    });
   }
 
   /**
@@ -411,6 +473,7 @@ export class PlayerService implements IPlayerService {
       ]),
     );
     const progress = getLevelProgress(Number(userPlayer.exp ?? 0));
+    const upgrade = describeUpgrade(player, userPlayer);
     const weakFoot = resolveWeakFoot(player);
 
     return {
@@ -436,7 +499,9 @@ export class PlayerService implements IPlayerService {
       currentExp: progress.expInLevel,
       expToNextLevel: progress.expToNextLevel,
       totalExp: progress.totalExp,
-      currentPoints: 0,
+      currentPoints: upgrade.points,
+      upgradeStats: upgrade.upgradeStats,
+      autoSpread: upgrade.autoSpread,
       baseStats,
       bonusStats,
       growthStats,
