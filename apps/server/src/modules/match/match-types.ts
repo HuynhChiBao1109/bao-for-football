@@ -536,6 +536,8 @@ export type MatchSnapshot = {
   clockLabel: string;
   phase: "first_half" | "half_time" | "second_half" | "full_time";
   addedTime?: MatchAddedTime;
+  /** logic.md 1.8 S15: the roll that is being followed to an overdue goal (assured matches only). */
+  assuredRoll?: number;
   homeScore: number;
   awayScore: number;
   possession: Side;

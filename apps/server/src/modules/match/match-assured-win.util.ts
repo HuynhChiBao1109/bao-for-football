@@ -12,6 +12,8 @@
  * The promise is kept within ninety minutes and the added time: the referee
  * never waits for a goal. While a goal is overdue the assured side presses:
  * each frame is the best of a few rolls for it, so the ball gets to the goal.
+ * Late in the match it also plays a few rolls some frames ahead and follows
+ * one that ends in a goal.
  *
  * `by` is the margin that is promised (`chac_thang: 3`). Its goals are due one
  * after another: the k-th of N from k/N of the minutes below, so a wide win is
@@ -37,6 +39,10 @@ export const ASSURED_WIN_BALANCE = Object.freeze({
   /** …and of this many from this minute on. */
   latePressRolls: 16,
   latePressFromMinute: 84,
+  /** Still short from this minute on: this many rolls are played this many frames ahead. */
+  planFromMinute: 78,
+  planRolls: 8,
+  planFrames: 12,
 });
 
 /** The side that is certain to win, and by at least how many goals. A bare side (stored before `by`): by 1. */
@@ -52,6 +58,8 @@ function dueLead(by: number, minute: number, lastFrom: number) {
 }
 
 type Roll = (seedOffset: number) => MatchNextTickResult | null;
+/** The frames that follow when the match is played on with this roll, one after another. */
+type PlayOn = (seedOffset: number) => Iterable<MatchSnapshot>;
 
 function leadOf(snapshot: Pick<MatchSnapshot, "homeScore" | "awayScore">, side: Side) {
   const lead = Number(snapshot.homeScore ?? 0) - Number(snapshot.awayScore ?? 0);
@@ -69,6 +77,7 @@ export function playAssuredFrame(
   latest: MatchSnapshot | null,
   assured: AssuredWin,
   roll: Roll,
+  playOn?: PlayOn,
 ): MatchNextTickResult | null {
   const { side, by } = readAssured(assured);
   const first = roll(0);
@@ -82,6 +91,15 @@ export function playAssuredFrame(
     return findRoll(roll, ASSURED_WIN_BALANCE.goalRolls, (next) => leadOf(next.snapshot, side) >= before) ?? first;
   }
   if (before >= by || after > before) return first;
+
+  if (playOn && minute >= ASSURED_WIN_BALANCE.planFromMinute) {
+    const offset = findRollToGoal(playOn, latest.assuredRoll, side, before);
+    const next = offset == null ? null : roll(offset);
+    if (next) {
+      next.snapshot.assuredRoll = offset;
+      return next;
+    }
+  }
 
   const scores = (next: MatchNextTickResult) => leadOf(next.snapshot, side) > before;
   if (
@@ -109,6 +127,26 @@ export function playAssuredFrame(
     return pressOn(roll, rolls, first, side, before);
   }
   return first;
+}
+
+/** A roll that ends in a goal of `side` within the frames looked ahead: the one being followed, else the first found. */
+function findRollToGoal(playOn: PlayOn, followed: number | undefined, side: Side, before: number) {
+  const { planRolls, planFrames } = ASSURED_WIN_BALANCE;
+  const leadsToGoal = (offset: number) => {
+    let frames = 0;
+    for (const snapshot of playOn(offset)) {
+      const lead = leadOf(snapshot, side);
+      if (lead !== before) return lead > before;
+      frames += 1;
+      if (frames >= planFrames) return false;
+    }
+    return false;
+  };
+  if (followed != null && leadsToGoal(followed)) return followed;
+  for (let offset = 0; offset <= planRolls; offset += 1) {
+    if (offset !== followed && leadsToGoal(offset)) return offset;
+  }
+  return null;
 }
 
 /** How much a frame helps the pressing side: a goal, then a shot or a penalty, then the ball nearer to goal. */

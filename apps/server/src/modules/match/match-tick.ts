@@ -94,11 +94,34 @@ function getLatestSnapshot(input: MatchTickInput): MatchSnapshot | null {
 /** logic.md 1.8 S15: only a match with an assured side may play a frame more than once. */
 function playFrame(input: MatchTickInput): MatchNextTickResult | null {
   if (!input.assuredWin) return generateMatchFrame(input);
-  return playAssuredFrame(getLatestSnapshot(input), input.assuredWin, (offset) =>
-    generateMatchFrame(
-      offset ? { ...input, simulationSeed: (input.simulationSeed ?? 0) + offset } : input,
-    ),
+  const rolled = (offset: number): MatchTickInput =>
+    offset ? { ...input, simulationSeed: (input.simulationSeed ?? 0) + offset } : input;
+  return playAssuredFrame(
+    getLatestSnapshot(input),
+    input.assuredWin,
+    (offset) => generateMatchFrame(rolled(offset)),
+    (offset) => playOn(rolled(offset)),
   );
+}
+
+/** The frames that would follow with this seed and nobody's orders, until full time. */
+function* playOn(start: MatchTickInput): Generator<MatchSnapshot> {
+  let input = start;
+  let latest = getLatestSnapshot(start);
+  while (latest?.highlight?.event !== EMatchEvent.MATCH_END) {
+    const next = generateMatchFrame(input);
+    if (!next) return;
+    const { snapshot } = next;
+    snapshot.addedTime = advanceAddedTime(latest, snapshot, input.simulationSeed ?? 0);
+    yield snapshot;
+    input = {
+      ...input,
+      previousTicks: [...input.previousTicks, snapshot],
+      homeLineup: snapshot.homePlayers,
+      awayLineup: snapshot.awayPlayers,
+    };
+    latest = snapshot;
+  }
 }
 
 function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {
