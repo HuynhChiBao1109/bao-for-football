@@ -9,6 +9,10 @@
  * therefore a normal frame of the engine. A match without an assured side never
  * comes through here.
  *
+ * The promise is kept within ninety minutes and the added time: the referee
+ * never waits for a goal. While a goal is overdue the assured side presses:
+ * each frame is the best of a few rolls for it, so the ball gets to the goal.
+ *
  * `by` is the margin that is promised (`chac_thang: 3`). Its goals are due one
  * after another: the k-th of N from k/N of the minutes below, so a wide win is
  * built up over the match instead of in its last minutes.
@@ -26,10 +30,13 @@ export const ASSURED_WIN_BALANCE = Object.freeze({
   forceGoalFromMinute: 75,
   /** Distance to the goal line (pitch units, 0–100) that counts as "near goal". */
   forceGoalMaxDistance: 32,
-  /** The final whistle waits for the winning goal, but never past this tick (a full match is about 400). */
-  holdUntilTick: 2400,
   goalRolls: 80,
   forceGoalRolls: 40,
+  /** While a goal is overdue: the frame that helps most of this many rolls… */
+  pressRolls: 6,
+  /** …and of this many from this minute on. */
+  latePressRolls: 16,
+  latePressFromMinute: 84,
 });
 
 /** The side that is certain to win, and by at least how many goals. A bare side (stored before `by`): by 1. */
@@ -91,9 +98,45 @@ export function playAssuredFrame(
     latest.possession === side &&
     Math.abs(Number(latest.ball.y) - goalLine) <= ASSURED_WIN_BALANCE.forceGoalMaxDistance
   ) {
-    return findRoll(roll, ASSURED_WIN_BALANCE.forceGoalRolls, scores) ?? first;
+    const goal = findRoll(roll, ASSURED_WIN_BALANCE.forceGoalRolls, scores);
+    if (goal) return goal;
+  }
+  if (before < dueLead(by, minute, ASSURED_WIN_BALANCE.forceGoalFromMinute)) {
+    const rolls =
+      minute >= ASSURED_WIN_BALANCE.latePressFromMinute
+        ? ASSURED_WIN_BALANCE.latePressRolls
+        : ASSURED_WIN_BALANCE.pressRolls;
+    return pressOn(roll, rolls, first, side, before);
   }
   return first;
+}
+
+/** How much a frame helps the pressing side: a goal, then a shot or a penalty, then the ball nearer to goal. */
+function getPressValue(next: MatchNextTickResult, side: Side, before: number) {
+  const { snapshot, event } = next;
+  const lead = leadOf(snapshot, side);
+  if (lead !== before) return lead > before ? 1000 : -1000;
+  const goalLine = side === "home" ? 4 : 96;
+  const isOurs = snapshot.possession === side;
+  const nearness = 100 - Math.abs(Number(snapshot.ball.y) - goalLine);
+  if (!isOurs) return nearness * 0.2;
+  const isChance = event.event === EMatchEvent.PENALTY || SHOT_EVENTS.has(event.event);
+  return 100 + nearness + (isChance ? 60 : 0);
+}
+
+function pressOn(roll: Roll, rolls: number, first: MatchNextTickResult, side: Side, before: number) {
+  let best = first;
+  let bestValue = getPressValue(first, side, before);
+  for (let offset = 1; offset <= rolls; offset += 1) {
+    const next = roll(offset);
+    if (!next) continue;
+    const value = getPressValue(next, side, before);
+    if (value > bestValue) {
+      best = next;
+      bestValue = value;
+    }
+  }
+  return best;
 }
 
 function findRoll(roll: Roll, rolls: number, accepts: (next: MatchNextTickResult) => boolean) {
@@ -102,12 +145,4 @@ function findRoll(roll: Roll, rolls: number, accepts: (next: MatchNextTickResult
     if (next && accepts(next)) return next;
   }
   return null;
-}
-
-/** Full time waits for the promised lead: the clock stands at 90 and play goes on. */
-export function holdsFullTime(latest: MatchSnapshot, assured: AssuredWin | null | undefined) {
-  if (!assured) return false;
-  const { side, by } = readAssured(assured);
-  if (leadOf(latest, side) >= by) return false;
-  return Number(latest.tick) < ASSURED_WIN_BALANCE.holdUntilTick;
 }

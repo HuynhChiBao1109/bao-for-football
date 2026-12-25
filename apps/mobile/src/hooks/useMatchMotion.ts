@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EPlayerSkill } from '../enums/skill';
+import { regularEndSecond } from '../match/addedTime';
 import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot } from '../types';
 
 /**
@@ -73,7 +74,6 @@ const CARRIER_BALL_TURN_MS = 170;
 const CARRIER_BALL_MAX_GAP_M = 3;
 const PASS_RELEASE_SHARE = 0.1;
 const TACKLE_CONTACT_SHARE = 0.3;
-const FULL_MATCH_DISPLAY_SECONDS = 90 * 60;
 const FRAME_JITTER_BUFFER_MAX_MS = 120;
 const FRAME_DURATION_MIN_MS = 140;
 const FRAME_DURATION_MAX_MS = 5000;
@@ -378,12 +378,9 @@ function parseClockLabel(clockLabel: string | undefined) {
 function getDisplaySecond(snapshot: MatchSnapshot | null) {
   if (!snapshot) return 0;
   const value = Number(snapshot.displaySecond);
-  if (Number.isFinite(value)) return clamp(value, 0, FULL_MATCH_DISPLAY_SECONDS);
-  return clamp(
-    parseClockLabel(snapshot.clockLabel) ?? Number(snapshot.minute ?? 0) * 60,
-    0,
-    FULL_MATCH_DISPLAY_SECONDS,
-  );
+  // logic.md 25.43: it runs on past 45:00 and 90:00 in added time.
+  if (Number.isFinite(value)) return Math.max(0, value);
+  return Math.max(0, parseClockLabel(snapshot.clockLabel) ?? Number(snapshot.minute ?? 0) * 60);
 }
 
 function hasStandardMatchClock(snapshot: MatchSnapshot | null) {
@@ -393,8 +390,9 @@ function hasStandardMatchClock(snapshot: MatchSnapshot | null) {
   );
 }
 
-function formatClockLabel(displaySecond: number) {
-  const value = clamp(Math.floor(displaySecond), 0, FULL_MATCH_DISPLAY_SECONDS);
+/** The clock stands at 45:00 / 90:00 in added time; the scoreboard counts that beside it. */
+function formatClockLabel(displaySecond: number, phase: string | undefined) {
+  const value = clamp(Math.floor(displaySecond), 0, regularEndSecond(phase));
   const minute = Math.floor(value / 60);
   const second = value % 60;
   return `${String(minute).padStart(2, '0')}:${String(second).padStart(2, '0')}`;
@@ -1222,12 +1220,12 @@ function interpolateSnapshot(
     ...next,
     durationMs: presentationDurationMs,
     minute: shouldInterpolateClock
-      ? Math.min(90, Math.floor(Number(displaySecond ?? 0) / 60))
+      ? Math.floor(Math.min(regularEndSecond(next.phase), Number(displaySecond ?? 0)) / 60)
       : next.minute,
     second: simulationSecond,
     displaySecond,
     clockLabel: shouldInterpolateClock
-      ? formatClockLabel(Number(displaySecond ?? 0))
+      ? formatClockLabel(Number(displaySecond ?? 0), next.phase)
       : next.clockLabel,
     ball: {
       ...next.ball,

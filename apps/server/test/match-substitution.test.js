@@ -550,8 +550,10 @@ test("TC1 / TC2 / KH / NR / TC42: an order waits for the stoppage; the new playe
   const seconds = sub.getSecondsPlayed(result.last);
   const record = result.last.substitutions.home.made[0];
   assert.equal(seconds.get(record.offId), record.second);
-  assert.equal(seconds.get(record.onId), result.last.second - record.second);
-  assert.equal(seconds.get(result.last.awayPlayers[0].userPlayerId), result.last.second);
+  // logic.md 25.43: up to 90:00, added time counts for nobody.
+  assert.ok(result.last.second > 240);
+  assert.equal(seconds.get(record.onId), 240 - record.second);
+  assert.equal(seconds.get(result.last.awayPlayers[0].userPlayerId), 240);
   // In minutes of the match: the two halves of the swap add up to the ninety.
   const minutes = sub.getMinutesPlayed(result.last);
   const whole = minutes.get(result.last.awayPlayers[0].userPlayerId);

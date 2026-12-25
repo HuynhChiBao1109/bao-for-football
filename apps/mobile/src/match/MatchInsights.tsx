@@ -35,7 +35,7 @@ export const EventTicker = memo(function EventTicker({
   const t = useT();
   const latest = events[0] ?? null;
   const view = latest ? getEventView(latest.event, latest.outcome) : null;
-  const minute = latest ? formatEventMinute(latest.minute) : '';
+  const minute = latest ? formatEventMinute(latest.minute, latest.addedMinute) : '';
 
   return (
     <Tut id="match-insights">
@@ -287,7 +287,7 @@ function GoalScorers({ snapshot }: { snapshot: MatchSnapshot | null }) {
               {scorer.name}
             </Txt>
             <Txt variant="small" tone="ash">
-              {scorer.minutes.map((minute) => `${minute}'`).join(', ')}
+              {(scorer.minuteLabels ?? scorer.minutes).map((minute) => `${minute}'`).join(', ')}
             </Txt>
           </View>
           <Txt variant="figure" accessibilityLabel={t('match.insights.scorerGoalsA11y', { count: scorer.goals })}>
@@ -316,7 +316,7 @@ function EventFeed({ events }: { events: LiveMatchEvent[] }) {
         return (
           <View key={event.id} style={[styles.row, index === 0 ? styles.rowFirst : null]}>
             <Txt variant="figureSm" tone="ash" style={styles.feedMinute}>
-              {formatEventMinute(event.minute)}
+              {formatEventMinute(event.minute, event.addedMinute)}
             </Txt>
             <Txt
               variant={view.kind === 'goal' ? 'bodyStrong' : 'body'}

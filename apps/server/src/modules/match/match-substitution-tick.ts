@@ -122,7 +122,7 @@ export function prepareSubstitutionTick(
   // HM2: one look per stoppage. A goal is two frames long (TN4); the AI coach
   // looks in the first, the second is there for a coach who reacts to the goal.
   if (stoppage && latest.highlight?.event !== EMatchEvent.GOAL_RESET) {
-    const minute = getDisplayMatchMinute(getNextMatchClockSecond(latest));
+    const minute = getDisplayMatchMinute(getNextMatchClockSecond(latest), latest.phase);
     for (const side of SIDES) {
       const sideState = lineups.substitutions?.[side];
       if (!sideState?.auto || !hasSubstitutionWindow(sideState, stoppage, frameId)) continue;

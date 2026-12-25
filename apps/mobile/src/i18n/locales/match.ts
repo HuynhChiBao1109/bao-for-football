@@ -351,6 +351,10 @@ export const match = defineLocale({
   // Scoreboard.tsx, MatchPitch.tsx, Ball.tsx: labels only a screen reader says.
   'scoreboard.kitA11y': { vi: 'Áo của {team}', en: '{team} kit' },
   'scoreboard.clockA11y': { vi: 'Thời gian {time}', en: 'Time {time}' },
+
+  // logic.md 25.43: added time, on the scoreboard and on the board over the pitch.
+  'addedTime.status': { vi: '{phase}, bù giờ {minutes} phút', en: '{phase}, {minutes} min added' },
+  'addedTime.board': { vi: 'Bù giờ {minutes} phút', en: '{minutes} min added' },
   pitchA11y: { vi: 'Sân đấu nhìn từ trên xuống', en: 'The pitch seen from above' },
   ballA11y: { vi: 'Bóng', en: 'Ball' },
   ballAirborneA11y: { vi: 'Bóng đang bay', en: 'Ball in the air' },

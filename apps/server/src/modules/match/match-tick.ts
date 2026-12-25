@@ -49,6 +49,7 @@ import {
 import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match-tick-action";
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
+import { advanceAddedTime } from "./match-added-time.util";
 import { playAssuredFrame } from "./match-assured-win.util";
 import type { MatchSnapshot } from "./match-types";
 import {
@@ -63,21 +64,37 @@ import {
  */
 export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResult | null {
   const substitutionState = readSubstitutionState(input);
-  if (!substitutionState) return playFrame(input);
-  const prepared = prepareSubstitutionTick(input, substitutionState);
-  const result = playFrame(prepared.input);
-  if (result) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
+  let result: MatchNextTickResult | null;
+  if (!substitutionState) {
+    result = playFrame(input);
+  } else {
+    const prepared = prepareSubstitutionTick(input, substitutionState);
+    result = playFrame(prepared.input);
+    if (result) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
+  }
+  // logic.md 25.43: what the frame cost the half, and the board when the half is up.
+  if (result) {
+    result.snapshot.addedTime = advanceAddedTime(
+      getLatestSnapshot(input),
+      result.snapshot,
+      input.simulationSeed ?? 0,
+    );
+  }
   return result;
+}
+
+/** The latest frame so far, always a full snapshot (readTickInput). */
+function getLatestSnapshot(input: MatchTickInput): MatchSnapshot | null {
+  return input.previousTicks.reduce<MatchTickInput["previousTicks"][number] | null>(
+    (last, frame) => (!last || frame.frameId > last.frameId ? frame : last),
+    null,
+  ) as MatchSnapshot | null;
 }
 
 /** logic.md 1.8 S15: only a match with an assured side may play a frame more than once. */
 function playFrame(input: MatchTickInput): MatchNextTickResult | null {
   if (!input.assuredWin) return generateMatchFrame(input);
-  const latest = input.previousTicks.reduce<MatchTickInput["previousTicks"][number] | null>(
-    (last, frame) => (!last || frame.frameId > last.frameId ? frame : last),
-    null,
-  );
-  return playAssuredFrame(latest as MatchSnapshot | null, input.assuredWin, (offset) =>
+  return playAssuredFrame(getLatestSnapshot(input), input.assuredWin, (offset) =>
     generateMatchFrame(
       offset ? { ...input, simulationSeed: (input.simulationSeed ?? 0) + offset } : input,
     ),

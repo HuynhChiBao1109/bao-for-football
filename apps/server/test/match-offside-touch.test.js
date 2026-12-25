@@ -88,7 +88,7 @@ function playOut(state, maxFrames = 8) {
 }
 
 // Matches of the sim batch that hold offside passes of several kinds.
-const MATCHES = [12, 38, 66, 53];
+const MATCHES = [12, 38, 66, 53, 6];
 const passes = []; // pass frames that carry a pending offside, with the state to step on from
 const cutOut = []; // OF5: offside passes a defender cut out at the pass
 const allFrames = [];
@@ -427,7 +427,9 @@ test("the half-time or full-time whistle between the two frames ends it: no offs
   for (const phase of ["first_half", "second_half"]) {
     const snapshot = clone(groundPass.snapshot);
     snapshot.phase = phase;
-    snapshot.second = phase === "first_half" ? 119.99 : 239.99;
+    snapshot.second = phase === "first_half" ? 122.66 : 245.32;
+    // logic.md 25.43: the added time (1 and 2 minutes) is about to run out.
+    snapshot.addedTime = phase === "first_half" ? { half: 1, lostSeconds: 0, minutes: 1 } : { half: 2, lostSeconds: 0, minutes: 2 };
     // logic.md 25.16 E2: with the ball near a goal the referee lets the attack
     // finish (the offside is then called first). In midfield he blows on time.
     snapshot.ball.y = 50;

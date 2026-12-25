@@ -7,7 +7,7 @@ import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import { advanceTackleState } from "./match-tackle.util";
 import type { MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
-import { holdsFullTime, type AssuredWin } from "./match-assured-win.util";
+import type { AssuredWin } from "./match-assured-win.util";
 import { DEBUG_TICK_STEP } from "./match-constants";
 import { findNearestPlayer, distanceToAttackingGoal, normalizeRole } from "./match-geometry.util";
 import { addTickSkillCharge } from "./match-player.util";
@@ -96,16 +96,12 @@ export function readTickClock(tick: TickInputState) {
     player.tackleState = advanceTackleState(player.tackleState, actionTick, currentCarrierId);
   });
   const second = getNextMatchClockSecond(latestTick);
-  const minute = getDisplayMatchMinute(second);
-  const dueAction =
+  const minute = getDisplayMatchMinute(second, latestTick.phase);
+  const lifecycleAction =
     latestTick.highlight?.event === EMatchEvent.GOAL ||
     latestTick.highlight?.event === EMatchEvent.GOAL_RESET
       ? null
       : resolveMatchLifecycleAction(latestTick, nextTickValue, second);
-  const lifecycleAction =
-    dueAction?.event === EMatchEvent.MATCH_END && holdsFullTime(latestTick, input.assuredWin)
-      ? null
-      : dueAction;
   return { nextTickValue, actionTick, currentCarrierId, second, minute, lifecycleAction } as const;
 }
 

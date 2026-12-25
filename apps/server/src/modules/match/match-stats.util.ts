@@ -18,6 +18,7 @@ import type {
 } from "./match-types";
 import { oppositeSide } from "./match-geometry.util";
 import { shouldFreezeMatchClock, getDisplayMatchMinute } from "./match-clock.util";
+import { getMatchMinuteLabel } from "./match-added-time.util";
 
 function createEmptyTeamSummary(): MatchTeamSummary {
   return {
@@ -41,6 +42,7 @@ export function cloneMatchSummary(summary?: MatchSummary): MatchSummary {
     scorers: (summary?.scorers ?? []).map((scorer) => ({
       ...scorer,
       minutes: [...scorer.minutes],
+      ...(scorer.minuteLabels ? { minuteLabels: [...scorer.minuteLabels] } : {}),
     })),
   };
 }
@@ -136,10 +138,13 @@ export function updateMatchSummary(input: {
     const existingScorer = summary.scorers.find(
       (item) => item.playerId === scorerId && item.side === eventSide,
     );
-    const minute = Math.max(1, getDisplayMatchMinute(input.second));
+    const minute = Math.max(1, getDisplayMatchMinute(input.second, input.phase));
+    const minuteLabel = getMatchMinuteLabel(input.second, input.phase);
 
     if (existingScorer) {
       existingScorer.goals += 1;
+      // A match begun before the labels: his earlier goals get theirs from the minute.
+      existingScorer.minuteLabels = [...(existingScorer.minuteLabels ?? existingScorer.minutes.map(String)), minuteLabel];
       existingScorer.minutes.push(minute);
     } else {
       summary.scorers.push({
@@ -148,6 +153,7 @@ export function updateMatchSummary(input: {
         side: eventSide,
         goals: 1,
         minutes: [minute],
+        minuteLabels: [minuteLabel],
       });
     }
   }

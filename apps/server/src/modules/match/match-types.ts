@@ -504,12 +504,23 @@ export type MatchGoalScorer = {
   side: Side;
   goals: number;
   minutes: number[];
+  /** The same minutes as they are shown: "34", "90+2" (logic.md 25.43). */
+  minuteLabels?: string[];
 };
 
 export type MatchSummary = {
   home: MatchTeamSummary;
   away: MatchTeamSummary;
   scorers: MatchGoalScorer[];
+};
+
+/** logic.md 25.43: added time of the half being played. */
+export type MatchAddedTime = {
+  half: 1 | 2;
+  /** Match seconds the half has lost so far. */
+  lostSeconds: number;
+  /** Minutes on the board; null until 45:00 / 90:00. */
+  minutes: number | null;
 };
 
 export type MatchSnapshot = {
@@ -524,6 +535,7 @@ export type MatchSnapshot = {
   displaySecond?: number;
   clockLabel: string;
   phase: "first_half" | "half_time" | "second_half" | "full_time";
+  addedTime?: MatchAddedTime;
   homeScore: number;
   awayScore: number;
   possession: Side;

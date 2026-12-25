@@ -375,9 +375,10 @@ export function getEventView(eventCode: number | null | undefined, outcome?: str
   }
 }
 
-/** "34'", or a dash when the engine sent no minute. */
-export function formatEventMinute(minute: number) {
-  return Number.isFinite(minute) ? `${Math.max(0, Math.floor(minute))}'` : '—';
+/** "34'", "90+2'" in added time, or a dash when the engine sent no minute. */
+export function formatEventMinute(minute: number, addedMinute?: number | null) {
+  if (!Number.isFinite(minute)) return '—';
+  return `${Math.max(0, Math.floor(minute))}${addedMinute ? `+${addedMinute}` : ''}'`;
 }
 
 export function getPlayerInitials(name: string) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ESocketEvent } from '../enums/socket';
 import { normalizeSnapshot } from '../lib/normalizeMatchSnapshot';
+import { getAddedMinute } from '../match/addedTime';
 import { useMatch } from './useMatch';
 import { useSocketSession } from './useSocketSession';
 import type {
@@ -17,6 +18,8 @@ export type LiveMatchEvent = {
   id: string;
   simulationRunId?: string;
   minute: number;
+  /** logic.md 25.43: the 2 of 90+2'; null outside added time. */
+  addedMinute?: number | null;
   event: number | null;
   outcome?: string | null;
   label: string;
@@ -92,6 +95,7 @@ function eventFromSnapshot(snapshot: MatchSnapshot): LiveMatchEvent | null {
     id: `${snapshot.simulationRunId ?? 'legacy'}-${snapshot.frameId ?? snapshot.tick}-${snapshot.minute}-${highlight.event ?? 'event'}-${highlight.actorPlayerId ?? 'none'}`,
     simulationRunId: snapshot.simulationRunId,
     minute: Number(snapshot.minute ?? 0),
+    addedMinute: getAddedMinute(snapshot),
     event: highlight.event ?? null,
     outcome: highlight.outcome ?? null,
     label: highlight.label ?? 'Match event',
@@ -310,6 +314,7 @@ export function useMatchSocket(matchId: string | undefined) {
               frameId: snapshotEvent.frameId,
               tick: snapshotEvent.tick,
               minute: snapshotEvent.minute,
+              addedMinute: snapshotEvent.addedMinute,
               event: snapshotEvent.event,
               outcome: snapshotEvent.outcome,
             }

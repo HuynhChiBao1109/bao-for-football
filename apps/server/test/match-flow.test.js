@@ -440,7 +440,9 @@ test("a deterministic match reaches half-time and full-time on the 300-second cl
   );
 
   assert.equal(last.highlight.event, EMatchEvent.MATCH_END);
-  assert.equal(last.second, 240);
+  // logic.md 25.43: full time comes after the minutes on the board, at most two later (E7).
+  const over = last.second - 240 - last.addedTime.minutes * (240 / 90);
+  assert.ok(last.addedTime.minutes >= 2 && over >= 0 && over <= 2 * (240 / 90) + 3, `${last.second}`);
   assert.equal(last.clockLabel, "90:00");
   assert.ok(events.has(EMatchEvent.FIRST_HALF_END));
   assert.ok(events.has(EMatchEvent.SECOND_HALF_START));

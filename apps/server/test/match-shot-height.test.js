@@ -652,11 +652,11 @@ function findKickInput(index, event, accept, maxFrames) {
   return found;
 }
 
-const penaltySetup = findKickInput(63, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label), 60);
+const penaltySetup = findKickInput(33, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label), 60);
 const penalties = penaltySetup ? kicksAfter(penaltySetup, 400) : [];
 
 test("GK5: a penalty that is saved or missed comes at mid height", () => {
-  assert.ok(penaltySetup, "match 63 has a penalty in its first minute");
+  assert.ok(penaltySetup, "match 33 has a penalty in its first minute");
   const notGoals = penalties.filter((kick) => kick.highlight.event !== EMatchEvent.GOAL);
   assert.ok(notGoals.length >= 20, `${notGoals.length} saved or missed`);
   for (const kick of notGoals) {
@@ -705,11 +705,11 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
 const curledSetup = findKickInput(28, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
-const drivenSetup = findKickInput(3, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
+const drivenSetup = findKickInput(193, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
   assert.ok(curledSetup, "match 28 has a curled direct free kick");
-  assert.ok(drivenSetup, "match 3 has a driven direct free kick");
+  assert.ok(drivenSetup, "match 193 has a driven direct free kick");
   let goals = 0;
   const reasons = { wide: 0, high: 0, power: 0, wrong_way: 0 };
   const seen = { high: 0, mid: 0 };

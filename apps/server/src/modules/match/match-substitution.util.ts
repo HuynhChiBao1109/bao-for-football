@@ -10,7 +10,7 @@ import { resolveAttackAwareness, resolveDefenseAwareness } from "../player/playe
 import { computeOvr } from "../player/player-progress.util";
 import type { TeamPlayerInstructions } from "../team/player-instructions";
 import { EMatchEvent } from "./enums";
-import { DEBUG_TICK_STEP } from "./match-constants";
+import { DEBUG_TICK_STEP, MATCH_CLOCK_SECONDS } from "./match-constants";
 import {
   getDisplayMatchClockSecond,
   getNextMatchClockSecond,
@@ -909,18 +909,20 @@ export function toClientSubstitutions(
  * who played, from the final (or any) snapshot: starters from 0, substitutes
  * from the second they came on, until they went off or the snapshot's clock.
  * A sent-off player is not in the map: he is in neither list (the engine does
- * not record the second of a red card).
+ * not record the second of a red card). Added time counts for nobody: the clock
+ * is read up to 90:00 (logic.md 25.43), so a whole match is ninety minutes.
  */
 export function getSecondsPlayed(snapshot: MatchSnapshot): Map<number, number> {
   const seconds = new Map<number, number>();
-  const end = Number(snapshot.second ?? 0);
+  const upToFullTime = (second: number) => Math.min(MATCH_CLOCK_SECONDS, Number(second ?? 0));
+  const end = upToFullTime(snapshot.second);
   (["home", "away"] as const).forEach((side) => {
     const state = snapshot.substitutions?.[side];
     const cameOn = new Map<number, number>();
     const wentOff = new Map<number, number>();
     (state?.made ?? []).forEach((record) => {
-      cameOn.set(record.onId, record.second);
-      wentOff.set(record.offId, record.second);
+      cameOn.set(record.onId, upToFullTime(record.second));
+      wentOff.set(record.offId, upToFullTime(record.second));
     });
     const players = side === "home" ? snapshot.homePlayers : snapshot.awayPlayers;
     const ids = new Set<number>([

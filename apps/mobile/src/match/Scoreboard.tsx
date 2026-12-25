@@ -2,10 +2,11 @@ import { memo, useState } from 'react';
 import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
 import { useT } from '@/i18n';
-import { color, LEAN, space, type ColorName } from '@/theme';
+import { color, LEAN, radius, space, type ColorName } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { KitDesign, MatchSnapshot } from '@/types';
 import { Slab, Txt } from '@/ui';
+import { formatAddedClock, getBoardMinutes } from './addedTime';
 import { getMatchStatus, type MatchStatusCode } from './matchEvents';
 import { EASE_IN_OUT, useLoop } from './motion';
 
@@ -99,19 +100,40 @@ const ScoreFace = memo(function ScoreFace({
 });
 
 /** The clock runs fast (a match minute is a few seconds), so it draws on its own. */
-const Clock = memo(function Clock({ label }: { label: string }) {
+const Clock = memo(function Clock({ label, added }: { label: string; /** "+1:24" in added time, else ''. */ added: string }) {
   const t = useT();
   return (
-    <Txt variant="figure" accessibilityLabel={t('match.scoreboard.clockA11y', { time: label })} style={styles.clock}>
-      {label}
-    </Txt>
+    <View
+      accessible
+      accessibilityLabel={t('match.scoreboard.clockA11y', { time: added ? `${label} ${added}` : label })}
+      style={styles.clockRow}
+    >
+      <Txt variant="figure" style={styles.clock}>
+        {label}
+      </Txt>
+      {added ? (
+        <View style={styles.added}>
+          <Txt variant="figureSm" tone="white" style={styles.addedClock}>
+            {added}
+          </Txt>
+        </View>
+      ) : null}
+    </View>
   );
 });
 
 /** It takes the code of the status and reads its text itself, so the scoreboard reads none per frame. */
-const Status = memo(function Status({ status }: { status: MatchStatusCode }) {
+const Status = memo(function Status({
+  status,
+  addedMinutes,
+}: {
+  status: MatchStatusCode;
+  /** Minutes on the board while added time is played. */
+  addedMinutes: number | null;
+}) {
   const t = useT();
-  const label = t(`match.status.${status}`);
+  const phase = t(`match.status.${status}`);
+  const label = addedMinutes === null ? phase : t('match.addedTime.status', { phase, minutes: addedMinutes });
   // The dot beats until the final whistle.
   const live = status !== 'full_time';
   const pulse = useLoop(live, 800, { yoyo: true, easing: EASE_IN_OUT });
@@ -173,8 +195,8 @@ export function Scoreboard({
         awayKit={awayKit}
       />
       <View style={styles.strip}>
-        <Clock label={snapshot?.clockLabel ?? '00:00'} />
-        <Status status={statusCode} />
+        <Clock label={snapshot?.clockLabel ?? '00:00'} added={formatAddedClock(snapshot)} />
+        <Status status={statusCode} addedMinutes={getBoardMinutes(snapshot)} />
       </View>
     </Tut>
   );
@@ -204,7 +226,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
+  clockRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   clock: { minWidth: 56, fontVariant: ['tabular-nums'] },
+  added: { paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: color.ink },
+  addedClock: { fontVariant: ['tabular-nums'] },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 3.5 },
 });

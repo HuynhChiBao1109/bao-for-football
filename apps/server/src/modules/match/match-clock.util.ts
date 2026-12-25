@@ -3,6 +3,7 @@
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
 import { EMatchEvent } from "./enums";
+import { getHalfEndSecond } from "./match-added-time.util";
 import type { MatchHistoryFrame } from "./match-history.util";
 import { getMatchClockAdvanceSeconds } from "./match-flow.util";
 import type { Side, MatchStep, MatchSnapshot } from "./match-types";
@@ -12,9 +13,8 @@ import { isPenaltyFoul, normalizeRole } from "./match-geometry.util";
 export function getNextMatchClockSecond(latestTick: MatchSnapshot) {
   const clockFrozen = shouldFreezeMatchClock(latestTick.highlight?.event ?? null);
   const elapsedSeconds = getMatchClockAdvanceSeconds(latestTick.durationMs, clockFrozen);
-  return Number(
-    Math.min(MATCH_CLOCK_SECONDS, Number(latestTick.second ?? 0) + elapsedSeconds).toFixed(3),
-  );
+  // logic.md 25.43: the clock runs on past 90:00 in added time, as it does past 45:00.
+  return Number((Number(latestTick.second ?? 0) + elapsedSeconds).toFixed(3));
 }
 
 export function hasPostChallengeControlProtection(
@@ -72,16 +72,21 @@ export function shouldFreezeMatchClock(event: EMatchEvent | null) {
   );
 }
 
-export function getDisplayMatchMinute(clockSecond: number) {
-  return Math.min(90, Math.floor(getDisplayMatchClockSecond(clockSecond) / 60));
+/** The minute shown; in added time it stays at 45 or 90 (logic.md 25.43 BG4). */
+export function getDisplayMatchMinute(clockSecond: number, phase?: MatchSnapshot["phase"]) {
+  const last = phase === "first_half" || phase === "half_time" ? 45 : 90;
+  return Math.min(last, Math.floor(getDisplayMatchClockSecond(clockSecond) / 60));
 }
 
+/** Match seconds played, added time included. */
 export function getDisplayMatchClockSecond(clockSecond: number) {
-  return Math.min(90 * 60, (clockSecond / MATCH_CLOCK_SECONDS) * 90 * 60);
+  return (clockSecond / MATCH_CLOCK_SECONDS) * 90 * 60;
 }
 
-export function getDisplayMatchClock(clockSecond: number) {
-  const totalGameSeconds = getDisplayMatchClockSecond(clockSecond);
+/** "34:10"; it stands at 45:00 or 90:00 in added time, which is counted beside it (BG4). */
+export function getDisplayMatchClock(clockSecond: number, phase?: MatchSnapshot["phase"]) {
+  const last = phase === "first_half" || phase === "half_time" ? 45 * 60 : 90 * 60;
+  const totalGameSeconds = Math.min(last, getDisplayMatchClockSecond(clockSecond));
   const minute = Math.floor(totalGameSeconds / 60);
   const second = Math.floor(totalGameSeconds % 60);
   return `${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}`;
@@ -93,7 +98,7 @@ export const END_OF_HALF_BALANCE = Object.freeze({
   finalThirdUnits: 30,
   /** E3: a carrier past halfway with this few outfield defenders goal-side is a counter. */
   counterDefenders: 3,
-  /** E7: after this much extra time (match minutes) he blows anyway, a penalty apart. */
+  /** E7: this long after the added time (match minutes) he blows anyway, a penalty apart. */
   maxExtraMinutes: 2,
 });
 
@@ -157,7 +162,10 @@ export function resolveMatchLifecycleAction(
   possession?: Side;
 } | null {
   const latestEvent = latestTick.highlight?.event;
-  const halfTimeSecond = MATCH_CLOCK_SECONDS / 2;
+  // logic.md 25.43 BG3: 45:00 / 90:00 and the minutes on the board; null: not shown yet.
+  const endSecond = getHalfEndSecond(latestTick);
+  const isTimeUp =
+    endSecond != null && nextSecond >= endSecond && canBlowForTime(latestTick, nextSecond - endSecond);
 
   if (latestEvent === EMatchEvent.FIRST_HALF_END) {
     return {
@@ -178,11 +186,7 @@ export function resolveMatchLifecycleAction(
     };
   }
 
-  if (
-    latestTick.phase === "first_half" &&
-    nextSecond >= halfTimeSecond &&
-    canBlowForTime(latestTick, nextSecond - halfTimeSecond)
-  ) {
+  if (latestTick.phase === "first_half" && isTimeUp) {
     return {
       event: EMatchEvent.FIRST_HALF_END,
       label: "Ket thuc hiep 1",
@@ -191,11 +195,7 @@ export function resolveMatchLifecycleAction(
     };
   }
 
-  if (
-    latestTick.phase === "second_half" &&
-    nextSecond >= MATCH_CLOCK_SECONDS &&
-    canBlowForTime(latestTick, nextSecond - MATCH_CLOCK_SECONDS)
-  ) {
+  if (latestTick.phase === "second_half" && isTimeUp) {
     return {
       event: EMatchEvent.MATCH_END,
       label: "Het gio",

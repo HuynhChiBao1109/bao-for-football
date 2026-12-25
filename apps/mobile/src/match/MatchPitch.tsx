@@ -7,6 +7,7 @@ import { Tut } from '@/tutorial/targets';
 import type { MatchAppearance } from '@/types';
 import { Ball } from './Ball';
 import { MarkingLines, type MatchMarking } from './MarkingLines';
+import { getBoardTitle } from './addedTime';
 import {
   MATCH_EVENT,
   activeSkillOf,
@@ -16,6 +17,7 @@ import {
   getStoppageInfo,
   hasBallReachedGoal,
   isGoalCelebration,
+  isGoalEvent,
   isPassEvent,
   isShotEvent,
   isTackleEvent,
@@ -130,6 +132,8 @@ export function MatchPitch({
       null)
     : null;
   const stoppage = getStoppageInfo(snapshot);
+  // logic.md 25.43: the board with the added minutes; a goal or a skill is announced first.
+  const boardTitle = goalCelebration || isGoalEvent(snapshot) || activeSkill ? '' : getBoardTitle(snapshot);
   // Where the ball is drawn: a name tag keeps out from under it.
   const ballAt = measured
     ? ballPoint({ x: snapshot.ball.x, y: snapshot.ball.y, width, height, size: ballSize, mirrorY })
@@ -260,6 +264,8 @@ export function MatchPitch({
             />
             {stoppage ? (
               <StoppageOverlay key={frameKey} title={stoppage.title} detail={stoppage.detail} height={height} />
+            ) : boardTitle ? (
+              <StoppageOverlay key="added-time" icon="timer-outline" title={boardTitle} detail="" height={height} />
             ) : null}
           </View>
         ) : null}

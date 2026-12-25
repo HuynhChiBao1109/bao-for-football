@@ -30,7 +30,7 @@ const { withCurrentStoryPlayers } = src("modules/campain/story.catalogue.ts");
 const { generateTeamRoster, placeNamedPlayers } = src("modules/campain/generated-team.util.ts");
 const { evaluateObjective, describeObjective } = src("modules/campain/story.objective.ts");
 const { isRequiredPlayer, requiredPlayerMessage } = src("modules/campain/story.required-player.ts");
-const { playAssuredFrame, holdsFullTime, ASSURED_WIN_BALANCE } = src("modules/match/match-assured-win.util.ts");
+const { playAssuredFrame, ASSURED_WIN_BALANCE } = src("modules/match/match-assured-win.util.ts");
 const { MATCH_CLOCK_SECONDS } = src("modules/match/match-constants.ts");
 const { EMatchEvent } = src("modules/match/enums/index.ts");
 const { createSimReplay, replayMatch } = src("modules/match/simulation-lab/sim-runner.ts");
@@ -270,15 +270,26 @@ test("S15: a wider promise is due goal by goal, and what is due is not given bac
   assert.equal(play(frame(2, 0, 56), [save(2, 0), played(3, 0, GOAL)]).homeScore, 3);
   assert.equal(play(frame(3, 0, 80), [played(3, 1, GOAL), save(3, 0)]).awayScore, 0);
   assert.equal(play(frame(4, 0, 80), [played(4, 1, GOAL), save(4, 0)]).awayScore, 1);
-  assert.equal(holdsFullTime(frame(2, 0, 90), by3), true);
-  assert.equal(holdsFullTime(frame(3, 0, 90), by3), false);
 });
 
-test("S15: full time waits for the winning goal, not for ever", () => {
-  assert.equal(holdsFullTime(frame(0, 0, 90), "home"), true);
-  assert.equal(holdsFullTime(frame(1, 0, 90), "home"), false);
-  assert.equal(holdsFullTime(frame(0, 0, 90), null), false);
-  assert.equal(holdsFullTime(frame(0, 0, 90, { tick: ASSURED_WIN_BALANCE.holdUntilTick }), "home"), false);
+test("S15: while a goal is overdue the assured side presses: the roll that brings the ball nearer to goal", () => {
+  const { PASS } = EMatchEvent;
+  const at = (y, possession = "home") => ({
+    snapshot: { ...frame(0, 0, 0), possession, ball: { x: 50, y } },
+    event: { event: PASS },
+  });
+  const rolls = [at(60), at(70, "away"), at(48), at(30, "away")];
+  const play = (minute) => {
+    let used = 0;
+    const result = playAssuredFrame(frame(0, 0, minute), "home", (offset) => {
+      used += 1;
+      return rolls[offset % rolls.length];
+    });
+    return { y: result.snapshot.ball.y, used };
+  };
+  assert.deepEqual(play(74), { y: 60, used: 1 }, "not overdue: the normal frame");
+  assert.deepEqual(play(76), { y: 48, used: 1 + ASSURED_WIN_BALANCE.pressRolls });
+  assert.deepEqual(play(88), { y: 48, used: 1 + ASSURED_WIN_BALANCE.latePressRolls });
 });
 
 test("S15: the assured side wins whole matches, even as the weaker team, and replays the same", () => {

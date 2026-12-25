@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import { EPlayerSkill, skillName } from '@/enums/skill';
 import { useT } from '@/i18n';
@@ -531,10 +531,12 @@ export const StoppageOverlay = memo(function StoppageOverlay({
   title,
   detail,
   height,
+  icon = 'whistle',
 }: {
   title: string;
   detail: string;
   height: number;
+  icon?: ComponentProps<typeof Icon>['name'];
 }) {
   const enter = useOnce(250);
 
@@ -552,7 +554,7 @@ export const StoppageOverlay = memo(function StoppageOverlay({
       ]}
     >
       <View style={styles.stoppagePanel}>
-        <Icon name="whistle" size={22} />
+        <Icon name={icon} size={22} />
         <View style={styles.bannerText}>
           <Txt variant="h3" numberOfLines={1}>
             {title}
