@@ -18,7 +18,7 @@ import {
   type SubstitutionRejectionReason,
   type SubstitutionStoppage,
 } from "./match-substitution.util";
-import type { MatchSubstitutions } from "./match-types";
+import type { MatchSubstitutions, Side } from "./match-types";
 
 /**
  * Coach commands are the only inputs that may change a running simulation.
@@ -400,6 +400,8 @@ export type MatchReplayLog = {
   awayLineup: MatchRenderPlayer[];
   /** logic.md 7.9 LA4: both benches and the `auto` flags at kick-off; absent without a bench. */
   substitutions?: MatchSubstitutions;
+  /** logic.md 1.8 S15; absent in every other match. */
+  assuredWin?: Side;
   /** Ordered by acceptance; several commands may share a frameId. */
   commands: MatchCommand[];
 };
@@ -410,6 +412,7 @@ export function createMatchReplayLog(input: {
   homeLineup: MatchRenderPlayer[];
   awayLineup: MatchRenderPlayer[];
   substitutions?: MatchSubstitutions | null;
+  assuredWin?: Side | null;
 }): MatchReplayLog {
   return {
     version: MATCH_REPLAY_VERSION,
@@ -418,6 +421,7 @@ export function createMatchReplayLog(input: {
     homeLineup: input.homeLineup,
     awayLineup: input.awayLineup,
     ...(input.substitutions ? { substitutions: input.substitutions } : {}),
+    ...(input.assuredWin ? { assuredWin: input.assuredWin } : {}),
     commands: [],
   };
 }

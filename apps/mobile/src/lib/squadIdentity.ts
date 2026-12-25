@@ -61,3 +61,13 @@ export function findIdentityClash(
   }
   return null;
 }
+
+/**
+ * logic.md 1.6: the player of the first daily login (server daily-login.constants.ts).
+ * The guided tour puts him in the lineup, and Story stage 2 is played only with him (1.8 S16).
+ */
+export const DAY_ONE_IDENTITY = 'hao-steven';
+
+export function isDayOnePlayer(card: Pick<UserPlayerCard, 'identityKey' | 'name'>): boolean {
+  return identityOf(card) === DAY_ONE_IDENTITY;
+}

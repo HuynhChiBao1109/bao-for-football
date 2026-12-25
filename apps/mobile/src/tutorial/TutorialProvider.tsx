@@ -9,11 +9,10 @@ import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useSession } from '@/hooks/useSession';
 import { useManagerName } from '@/hooks/useTeam';
 import { useT } from '@/i18n';
-import { identityOf } from '@/lib/squadIdentity';
+import { isDayOnePlayer } from '@/lib/squadIdentity';
 import { fillStoryText } from '@/lib/story';
 import { PROLOGUE_FINAL_LABEL, PROLOGUE_STEPS, PROLOGUE_TITLE } from '@/onboarding/onboardingScript';
 import { color, radius, space } from '@/theme';
-import type { UserPlayerCard } from '@/types';
 import { Button, Slab, Txt } from '@/ui';
 import { MOBILE_TUTORIAL_STEPS as STEPS } from './mobileSteps';
 import { hasTarget, measureTarget, revealTarget, type TargetRect } from './targets';
@@ -71,10 +70,6 @@ function sameView(a: TourView | null, b: TourView) {
   );
 }
 
-function isLoki(card: Pick<UserPlayerCard, 'identityKey' | 'name'>) {
-  return identityOf(card) === 'loki';
-}
-
 /**
  * logic.md 1.9 TU1–TU5: the prologue and the guided tour of a new account.
  * Mounted once around the screens (keyed by user id in the root layout).
@@ -116,12 +111,12 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const { data: cards } = usePlayerCards();
   const facts = useMemo<TutorialFacts>(() => {
     const dayOne = daily.data?.rewards.find((reward) => reward.day === 1);
-    const lokiClaimed = daily.data ? dayOne?.state === 'claimed' : undefined;
+    const dayOneClaimed = daily.data ? dayOne?.state === 'claimed' : undefined;
     return {
-      lokiClaimed,
+      dayOneClaimed,
       canClaimDaily: daily.data ? daily.data.canClaim : undefined,
-      // Day 1 gives Loki, so a claimed day 1 counts before the squad list is refetched.
-      lokiOwned: lokiClaimed || (cards ? cards.some(isLoki) : undefined),
+      // Day 1 gives Hao Steven, so a claimed day 1 counts before the squad list is refetched.
+      dayOneOwned: dayOneClaimed || (cards ? cards.some(isDayOnePlayer) : undefined),
     };
   }, [cards, daily.data]);
 

@@ -1449,6 +1449,18 @@ Kết quả (2026-12-23):
 | 48.4 | Bảng xếp hạng top 10: API và màn `/leaderboard` | ✅ |
 | 48.5 | Cho cầu thủ rời đội (thanh lý). Chưa có, nên đội đủ 50 người không quay gacha được nữa | ⬜ |
 
+## Phase 49 – 10 đội mặc định, màn đầu chắc thắng, cầu thủ điểm danh mới (2026-12-25)
+
+> Đặc tả: logic.md 1.2, 1.6, 1.8 S15–S16, 1.9 OB7–OB8, 8.0 SP1.
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 49.1 | 10 đội mặc định × 20 cầu thủ OVR 60–65, không skill; màn chọn đội | ✅ |
+| 49.2 | Story C1 Màn 1 chắc thắng (`chac_thang`) | ✅ |
+| 49.3 | Hao Steven (ngày 1) và Tien Ryan (ngày 7): dữ liệu, chân dung, điểm danh, hướng dẫn | ✅ |
+| 49.4 | Story C1 Màn 2 cần Hao Steven trong đội hình chính (`can_cau_thu`) | ✅ |
+| 49.5 | Seed tặng Hao Steven cho tài khoản đã nhận quà ngày 1 cũ | ✅ |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

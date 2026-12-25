@@ -22,7 +22,7 @@ import type { TutorialSignal } from './tutorialSignals';
  */
 
 export type TutorialPlace = 'hub' | 'match';
-export type TutorialFact = 'lokiClaimed' | 'lokiOwned' | 'canClaimDaily';
+export type TutorialFact = 'dayOneClaimed' | 'dayOneOwned' | 'canClaimDaily';
 export type TutorialCondition =
   | { appears: string }
   | { gone: string }
@@ -221,7 +221,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     text: 'tutorial.step.close_modal_story',
     until: { gone: 'club-modal' },
   },
-  // e. Daily login: day 1 is Loki.
+  // e. Daily login: day 1 is Hao Steven.
   {
     id: 'daily-card',
     section: 'daily',
@@ -230,7 +230,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'hub-card-daily-login',
     text: 'tutorial.step.daily_card',
     until: { appears: 'daily-login' },
-    skipIf: ['lokiClaimed'],
+    skipIf: ['dayOneClaimed'],
     requires: ['canClaimDaily'],
   },
   {
@@ -241,7 +241,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'daily-claim',
     text: 'tutorial.step.daily_claim',
     until: { appears: 'daily-day1-claimed' },
-    skipIf: ['lokiClaimed'],
+    skipIf: ['dayOneClaimed'],
     requires: ['canClaimDaily'],
   },
   {
@@ -252,7 +252,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'daily-day1',
     onlyIf: { appears: 'daily-login' },
     text: 'tutorial.step.daily_done',
-    requires: ['lokiClaimed'],
+    requires: ['dayOneClaimed'],
   },
   {
     id: 'close-modal-daily',
@@ -263,7 +263,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     text: 'tutorial.step.close_modal_daily',
     until: { gone: 'club-modal' },
   },
-  // f. Lineup: Loki into the XI, then his player sheet.
+  // f. Lineup: Hao Steven into the XI, then his player sheet.
   {
     id: 'lineup-card',
     section: 'lineup',
@@ -272,7 +272,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'hub-card-lineup',
     text: 'tutorial.step.lineup_card',
     until: { appears: 'lineup-popup' },
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'lineup-slot',
@@ -281,18 +281,18 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     kind: 'action',
     target: 'lineup-slot-st',
     text: 'tutorial.step.lineup_slot',
-    until: { any: [{ appears: 'lineup-st-selected' }, { appears: 'lineup-loki-in-xi' }] },
-    requires: ['lokiOwned'],
+    until: { any: [{ appears: 'lineup-st-selected' }, { appears: 'lineup-day-one-in-xi' }] },
+    requires: ['dayOneOwned'],
   },
   {
     id: 'lineup-pick',
     section: 'lineup',
     place: 'hub',
     kind: 'action',
-    target: 'lineup-roster-loki',
+    target: 'lineup-roster-day-one',
     text: 'tutorial.step.lineup_pick',
-    until: { appears: 'lineup-loki-in-xi' },
-    requires: ['lokiOwned'],
+    until: { appears: 'lineup-day-one-in-xi' },
+    requires: ['dayOneOwned'],
   },
   {
     id: 'lineup-save',
@@ -301,18 +301,18 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     kind: 'action',
     target: 'lineup-save',
     text: 'tutorial.step.lineup_save',
-    until: { signal: 'lineup-saved-with-loki' },
-    requires: ['lokiOwned'],
+    until: { signal: 'lineup-saved-with-day-one' },
+    requires: ['dayOneOwned'],
   },
   {
     id: 'lineup-detail',
     section: 'lineup',
     place: 'hub',
     kind: 'action',
-    target: 'lineup-loki-detail',
+    target: 'lineup-day-one-detail',
     text: 'tutorial.step.lineup_detail',
     until: { appears: 'player-detail' },
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'detail-id',
@@ -322,7 +322,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'player-detail-id',
     onlyIf: { appears: 'player-detail' },
     text: 'tutorial.step.detail_id',
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'detail-stats',
@@ -332,7 +332,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'player-detail-stats',
     onlyIf: { appears: 'player-detail' },
     text: 'tutorial.step.detail_stats',
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'detail-close',
@@ -342,7 +342,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'player-detail-close',
     text: 'tutorial.step.detail_close',
     until: { gone: 'player-detail' },
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'lineup-tactics',
@@ -352,7 +352,7 @@ export const TUTORIAL_STEP_SPECS: TutorialStepSpec[] = [
     target: 'lineup-tactics',
     onlyIf: { appears: 'lineup-popup' },
     text: 'tutorial.step.lineup_tactics',
-    requires: ['lokiOwned'],
+    requires: ['dayOneOwned'],
   },
   {
     id: 'close-modal-lineup',

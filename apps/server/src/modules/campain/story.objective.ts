@@ -8,17 +8,25 @@ export type StageMatchResult = {
   scorers: string[];
   /** The opponent scored the first goal of the match. */
   concededFirst: boolean;
+  /** S16: the player the stage asks for, and everyone who played for the user. */
+  requiredPlayer?: string | null;
+  players?: string[];
 };
 
 export type ObjectiveCheck = { code: string; label: string; met: boolean };
 
-export function describeObjective(objective: StoryObjective): string[] {
+function requiredPlayerLabel(name: string) {
+  return `Có ${name} trong đội hình chính`;
+}
+
+export function describeObjective(objective: StoryObjective, requiredPlayer?: string | null): string[] {
   const labels = [objective.result === "win" ? "Thắng trận" : "Không thua"];
   if (objective.goalDiff) labels.push(`Thắng cách biệt từ ${objective.goalDiff} bàn`);
   if (objective.cleanSheet) labels.push("Giữ sạch lưới");
   if (objective.minGoals) labels.push(`Ghi ít nhất ${objective.minGoals} bàn`);
   if (objective.scorer) labels.push(`${objective.scorer} ghi bàn`);
   if (objective.comeback) labels.push("Bị dẫn trước rồi lội ngược dòng");
+  if (requiredPlayer) labels.push(requiredPlayerLabel(requiredPlayer));
   return labels;
 }
 
@@ -60,6 +68,14 @@ export function evaluateObjective(objective: StoryObjective, result: StageMatchR
       code: "comeback",
       label: "Bị dẫn trước rồi lội ngược dòng",
       met: result.concededFirst && won,
+    });
+  }
+  if (result.requiredPlayer) {
+    const wanted = normalizeToken(result.requiredPlayer);
+    checks.push({
+      code: "required_player",
+      label: requiredPlayerLabel(result.requiredPlayer),
+      met: (result.players ?? []).some((name) => normalizeToken(name) === wanted),
     });
   }
   return { met: checks.every((check) => check.met), checks };

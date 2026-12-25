@@ -49,6 +49,8 @@ import {
 import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match-tick-action";
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
+import { playAssuredFrame } from "./match-assured-win.util";
+import type { MatchSnapshot } from "./match-types";
 import {
   finishSubstitutionFrame,
   prepareSubstitutionTick,
@@ -61,11 +63,25 @@ import {
  */
 export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResult | null {
   const substitutionState = readSubstitutionState(input);
-  if (!substitutionState) return generateMatchFrame(input);
+  if (!substitutionState) return playFrame(input);
   const prepared = prepareSubstitutionTick(input, substitutionState);
-  const result = generateMatchFrame(prepared.input);
+  const result = playFrame(prepared.input);
   if (result) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
   return result;
+}
+
+/** logic.md 1.8 S15: only a match with an assured side may play a frame more than once. */
+function playFrame(input: MatchTickInput): MatchNextTickResult | null {
+  if (!input.assuredWin) return generateMatchFrame(input);
+  const latest = input.previousTicks.reduce<MatchTickInput["previousTicks"][number] | null>(
+    (last, frame) => (!last || frame.frameId > last.frameId ? frame : last),
+    null,
+  );
+  return playAssuredFrame(latest as MatchSnapshot | null, input.assuredWin, (offset) =>
+    generateMatchFrame(
+      offset ? { ...input, simulationSeed: (input.simulationSeed ?? 0) + offset } : input,
+    ),
+  );
 }
 
 function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {

@@ -15,7 +15,7 @@ export type DailyLoginMoneyReward = {
 export type DailyLoginReward = DailyLoginPlayerReward | DailyLoginMoneyReward;
 
 export const DAILY_LOGIN_REWARDS: readonly DailyLoginReward[] = [
-  { day: 1, type: "player", playerSlug: "loki", label: "Loki" },
+  { day: 1, type: "player", playerSlug: "hao-steven", label: "Hao Steven" },
   { day: 2, type: "money", amount: 1_000_000, label: "1,000,000" },
   { day: 3, type: "money", amount: 1_500_000, label: "1,500,000" },
   { day: 4, type: "money", amount: 2_000_000, label: "2,000,000" },
@@ -24,8 +24,8 @@ export const DAILY_LOGIN_REWARDS: readonly DailyLoginReward[] = [
   {
     day: 7,
     type: "player",
-    playerSlug: "isagi-yoichi",
-    label: "Isagi Yoichi",
+    playerSlug: "tien-ryan",
+    label: "Tien Ryan",
   },
 ] as const;
 

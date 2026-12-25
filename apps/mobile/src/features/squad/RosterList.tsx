@@ -9,7 +9,7 @@ import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
 import { useT } from '@/i18n';
 import { BENCH_LIMIT, SQUAD_LIMIT } from '@/lib/squadGroups';
-import { identityOf } from '@/lib/squadIdentity';
+import { isDayOnePlayer } from '@/lib/squadIdentity';
 import { color, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { IconButton, Txt } from '@/ui';
@@ -29,8 +29,8 @@ type RosterListProps = {
   /** logic.md 6.7: up to the bench or down to the youth team. */
   onMove: (userPlayerId: number, to: 'bench' | 'youth') => void;
   onOpenDetail: (userPlayerId: number) => void;
-  /** Where Loki's row sits inside this list (the guided tour scrolls to it). */
-  onLokiLayout?: (y: number, height: number) => void;
+  /** Where Hao Steven's row sits inside this list (the guided tour scrolls to it). */
+  onDayOneLayout?: (y: number, height: number) => void;
 };
 
 type RowProps = {
@@ -42,7 +42,7 @@ type RowProps = {
   /** Leaves the play style out, so a long note stays readable. */
   plain?: boolean;
   disabled?: boolean;
-  /** Loki outside the XI: his row's detail button is the tour's target. */
+  /** Hao Steven outside the XI: his row's detail button is the tour's target. */
   tutDetail?: boolean;
   /** The group his move button sends him to; none for a starter. */
   moveTo?: 'bench' | 'youth';
@@ -127,7 +127,7 @@ const Row = memo(function Row({
           onPress={() => onMove?.(card.userPlayerId, moveTo)}
         />
       ) : null}
-      <Tut id={tutDetail ? 'lineup-loki-detail' : undefined}>
+      <Tut id={tutDetail ? 'lineup-day-one-detail' : undefined}>
         <IconButton
           icon="card-account-details-outline"
           label={t('squad.detailsOfA11y', { name: card.name })}
@@ -170,21 +170,21 @@ export const RosterList = memo(function RosterList({
   onPick,
   onMove,
   onOpenDetail,
-  onLokiLayout,
+  onDayOneLayout,
 }: RosterListProps) {
   const t = useT();
 
-  /** Loki's row is a tour target; its place in the list is reported for scrolling. */
+  /** Hao Steven's row is a tour target; its place in the list is reported for scrolling. */
   function wrap(row: RosterRow, element: ReactNode) {
-    if (identityOf(row.card) !== 'loki') return element;
+    if (!isDayOnePlayer(row.card)) return element;
     return (
       <View
         key={row.card.userPlayerId}
         onLayout={(event: LayoutChangeEvent) =>
-          onLokiLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
+          onDayOneLayout?.(event.nativeEvent.layout.y, event.nativeEvent.layout.height)
         }
       >
-        <Tut id="lineup-roster-loki">{element}</Tut>
+        <Tut id="lineup-roster-day-one">{element}</Tut>
       </View>
     );
   }
@@ -213,7 +213,7 @@ export const RosterList = memo(function RosterList({
             role={role}
             dimmed={row.blocked}
             disabled={disabled}
-            tutDetail={identityOf(row.card) === 'loki'}
+            tutDetail={isDayOnePlayer(row.card)}
             moveTo="youth"
             onMove={onMove}
             onPick={onPick}
@@ -237,7 +237,7 @@ export const RosterList = memo(function RosterList({
             dimmed={row.blocked || Boolean(heldBy)}
             plain={Boolean(heldBy)}
             disabled={disabled}
-            tutDetail={identityOf(row.card) === 'loki'}
+            tutDetail={isDayOnePlayer(row.card)}
             moveTo="bench"
             onMove={onMove}
             onPick={onPick}

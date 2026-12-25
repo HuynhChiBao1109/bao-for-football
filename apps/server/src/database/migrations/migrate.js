@@ -29,6 +29,8 @@ const PLAYER_SKILL_SLUGS = new Map([
   [PLAYER_SKILLS.ARC_CROSS, "arc-cross"],
   [PLAYER_SKILLS.CRESCENT_SHOT, "crescent-shot"],
 ]);
+/** Same as day 1 in src/modules/daily-login/daily-login.constants.ts. */
+const DAY_ONE_PLAYER_SLUG = "hao-steven";
 const CLUB_ROLE_REQUIREMENTS = new Map([
   ["GK", 1],
   ["FB", 2],
@@ -1367,8 +1369,14 @@ function normalizeSpecialPlayer(item) {
   };
 }
 
+// logic.md 1.6: special_player.json holds the legends; reward_player.json the ordinary
+// cards of the daily login (no skill, no banner). Both are players without a club.
 function loadSpecialPlayers() {
-  const filePath = path.resolve(__dirname, "special_player.json");
+  return ["special_player.json", "reward_player.json"].flatMap(loadClublessPlayers);
+}
+
+function loadClublessPlayers(fileName) {
+  const filePath = path.resolve(__dirname, fileName);
   if (!fs.existsSync(filePath)) {
     return [];
   }
@@ -1955,6 +1963,29 @@ async function migrateUserPlayersForAdmin(connection, clubsWithRefs, clubByKey, 
   };
 }
 
+// logic.md 1.6 DL2: day 1 used to be another card, and Story stage 2 needs today's (1.8 S16).
+// Accounts that claimed day 1 before get today's card once; nothing they own is touched.
+async function grantDayOnePlayer(connection) {
+  const [result] = await connection.execute(
+    `INSERT INTO user_players (user_id, player_id, exp, bonus_attack, bonus_defense, bonus_agility, bonus_pass, bonus_goalkeeping, positions)
+     SELECT progress.user_id, player.id, 0, 0, 0, 0, 0, 0, player.positions
+     FROM daily_login_progress progress
+     JOIN players player ON player.slug = ? AND player.season = 'normal'
+     WHERE progress.claimed_days >= 1
+       AND NOT EXISTS (
+         SELECT 1 FROM user_players owned
+         WHERE owned.user_id = progress.user_id AND owned.player_id = player.id
+       )`,
+    [DAY_ONE_PLAYER_SLUG],
+  );
+  return { inserted: Number(result.affectedRows ?? 0) };
+}
+
+function readLeagues(fileName) {
+  const raw = fs.readFileSync(path.resolve(__dirname, fileName), "utf8");
+  return JSON.parse(raw).map(normalizeLeague).filter(Boolean);
+}
+
 async function runMigration() {
   loadEnv();
 
@@ -1970,8 +2001,13 @@ async function runMigration() {
     await ensureFootAndAgeColumns(connection);
     await ensurePlayStyleColumn(connection);
 
-    const rawLeagueData = fs.readFileSync(path.resolve(__dirname, "league.json"), "utf8");
-    const leagues = JSON.parse(rawLeagueData).map(normalizeLeague).filter(Boolean);
+    // logic.md 1.9 OB8: the default clubs a new manager chooses from. They are only
+    // templates: no BOT team and no card of the admin account is made for them.
+    const starterLeagues = readLeagues("starter_clubs.json");
+    const starterClubSlugs = new Set(
+      starterLeagues.flatMap((league) => league.clubs.map((club) => club.slug)),
+    );
+    const leagues = [...readLeagues("league.json"), ...starterLeagues];
 
     const leagueResult = await migrateLeagues(connection, leagues, countryIdByName);
     const clubResult = await migrateClubs(connection, leagueResult.data, leagueResult.leagueByName);
@@ -1993,16 +2029,19 @@ async function runMigration() {
     const secondStrikerResult = await syncOwnedSecondStrikerPositions(connection, leagues);
     const userPlayerSkillSyncResult = await syncAllUserPlayerSkills(connection);
 
+    const dayOneResult = await grantDayOnePlayer(connection);
+
     const adminId = await migrateAdminUser(connection);
+    const botClubs = clubResult.data.filter((club) => !starterClubSlugs.has(club.slug));
     const teamResult = await migrateTeams(
       connection,
-      clubResult.data,
+      botClubs,
       clubResult.clubByKey,
       adminId,
     );
     const userPlayerResult = await migrateUserPlayersForAdmin(
       connection,
-      clubResult.data,
+      botClubs,
       clubResult.clubByKey,
       adminId,
     );
@@ -2030,6 +2069,7 @@ async function runMigration() {
     console.log(
       `User-player skill sync completed. Inserted: ${userPlayerSkillSyncResult.inserted}, deleted: ${userPlayerSkillSyncResult.deleted}.`,
     );
+    console.log(`Day-1 login player given to earlier accounts: ${dayOneResult.inserted}.`);
     console.log(`Player identity keys completed. Updated: ${identityResult.updated}.`);
     console.log(
       `Player styles completed. Updated: ${playStyleResult.updated}. Per style: ${JSON.stringify(playStyleResult.counts)}.`,

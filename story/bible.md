@@ -72,7 +72,8 @@ Tên riêng: mọi nhân vật, đội bóng và địa danh hư cấu dùng **m
 - **Cầu thủ đặc biệt thưởng cuối chương** (`cau_thu`, có trong bảng players): C1 Tiago Marlen · C2 Dario Brask · C3 Oren Kastell · C4 Caio Venturim · C5 Isagi Yoichi. Màn 9 mỗi chương cho đối thủ dùng cầu thủ đó (`ngoi_sao`).
   - *Riêng C5:* Isagi Yoichi là nhân vật của một bộ truyện khác. Truyện không viết lời thoại hay tiểu sử cho cầu thủ này, chỉ giữ phần thưởng theo cấu hình. Nếu sau này có cầu thủ đặc biệt nguyên bản thì nên thay.
 - **Mã màn** `c1-m01` … `c5-m10` là tiến độ của người chơi. Viết lại nội dung thì giữ nguyên mã.
-- **C1 M1** là trận của phần hướng dẫn: `suc_manh 40`, chỉ cần thắng.
+- **C1 M1** là trận của phần hướng dẫn: `suc_manh 40`, người chơi luôn thắng (`chac_thang`, logic.md 1.8 S15), nên lời Thua của màn này không còn hiện ra.
+- **C1 M2** cần Hao Steven trong đội hình chính (`can_cau_thu`, S16). Anh là quà điểm danh ngày 1, một tiền đạo cắm bình thường, chưa có tiểu sử hay lời thoại trong truyện.
 - **Ảnh** (logic.md 1.8 S14): chân dung chọn theo tên người nói (danh sách `names` trong `art/manifest.json`) và cảm xúc ghi trong ngoặc; ảnh nền chọn theo từ khoá trên thẻ `[Cảnh: …]`. Thêm nhân vật có ảnh thì thêm vào manifest trước.
 
 ---
@@ -252,8 +253,8 @@ Mỗi chương giữ độ khó, tiền thưởng và cầu thủ thưởng như
 
 | Màn | Tên | Đối thủ (sức mạnh) | Mục tiêu | Chuyện chính | Mầm cho sau này |
 |---|---|---|---|---|---|
-| 1 | Trận cuối ở công ty | Harvest Freight Sales (40) | Thắng | Thùng các-tông, cái cốc, chị Nora. Tối: chung kết giải phong trào công ty, Kenny hỏi lương | Còi nhựa đỏ của Kenny. Nhóm chat chỉ tắt thông báo. "Học xong thì về nhà mà ở." |
-| 2 | Bài thi cuối khoá | Blue River U19 (43) | Thắng, ghi ≥ 2 bàn | Người duy nhất chưa từng đá chuyên nghiệp. Cầm đội ghép từ học viên, có Kieran | Số dư 121,4 triệu. "Bố hỏi bằng này làm được gì." |
+| 1 | Trận cuối ở công ty | Harvest Freight Sales (40) | Thắng (chắc thắng) | Thùng các-tông, cái cốc, chị Nora. Tối: chung kết giải phong trào công ty, Kenny hỏi lương | Còi nhựa đỏ của Kenny. Nhóm chat chỉ tắt thông báo. "Học xong thì về nhà mà ở." |
+| 2 | Bài thi cuối khoá | Blue River U19 (43) | Thắng, ghi ≥ 2 bàn, có Hao Steven đá chính | Người duy nhất chưa từng đá chuyên nghiệp. Cầm đội ghép từ học viên, có Kieran | Số dư 121,4 triệu. "Bố hỏi bằng này làm được gì." |
 | 3 | Ba lần gõ cửa | Red Hill Cement (46) | Thắng | Về quê, bố "Về hẳn à?". Ba lần xin, lần thứ ba mang tờ giấy đếm bóng. Hậu cần không lương. Thầy Conrad: "Đừng có mở mồm." Lần đầu viết lên chai | Luke: "Viết nhầm mà đúng thế à." Sổ nợ 380 triệu |
 | 4 | Người xách nước | Cloud Creek Foresters (48) | Không thua | Thứ Hai, bơm bóng, xếp chai. Năm vòng sân của thầy Conrad. Gặp Hannah: "Anh có còi không?" | Quán chị Flora: không ai bao ai. "Lần sau viết to lên." |
 | 5 | Đường lên Moorland | Moorland Village XI (50) | Thắng | Say xe, kẹo gừng, đôi giày vải. "Lương bao nhiêu ạ?" Thầy Conrad không nhận Sonny | Lệnh chuyển 2 triệu "LUONG CLB". Sonny ở nhà bố mẹ {hlv}. Mẹ biết |

@@ -79,6 +79,7 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
       homeTeamId: replay.homeTeamId,
       simulationSeed: replay.simulationSeed,
       substitutions: lineups.substitutions ?? null,
+      assuredWin: replay.assuredWin ?? null,
     });
     if (!result) break;
 

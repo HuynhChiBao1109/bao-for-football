@@ -1,10 +1,10 @@
 /**
  * logic.md 1.9 TU3: one-off events the tutorial waits for that leave nothing
- * on screen to look at (e.g. "the lineup was saved with Loki in it"). The
+ * on screen to look at (e.g. "the lineup was saved with Hao Steven in it"). The
  * component that knows says so; the tutorial listens. No-op when no tutorial
  * runs.
  */
-export type TutorialSignal = 'lineup-saved-with-loki';
+export type TutorialSignal = 'lineup-saved-with-day-one';
 
 type Listener = (signal: TutorialSignal) => void;
 

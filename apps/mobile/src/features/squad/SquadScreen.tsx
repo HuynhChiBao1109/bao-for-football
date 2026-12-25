@@ -19,7 +19,7 @@ import {
   instructionMarksOf,
   type PlayerInstructions,
 } from '@/lib/playerInstructions';
-import { identityOf } from '@/lib/squadIdentity';
+import { isDayOnePlayer } from '@/lib/squadIdentity';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { useTutorialActive } from '@/tutorial/tutorialContext';
@@ -55,10 +55,10 @@ const LIST_PEEK = 172;
 const NARROW_WIDTH = 360;
 
 /** logic.md 1.9 TU2: facts the guided tour reads while this tab is in front. */
-function SquadTutMarks({ stSelected, lokiInXi }: { stSelected: boolean; lokiInXi: boolean }) {
+function SquadTutMarks({ stSelected, dayOneInXi }: { stSelected: boolean; dayOneInXi: boolean }) {
   useTutMark(['lineup-popup', 'club-modal']);
   useTutMark('lineup-st-selected', stSelected);
-  useTutMark('lineup-loki-in-xi', lokiInXi);
+  useTutMark('lineup-day-one-in-xi', dayOneInXi);
   return null;
 }
 
@@ -88,7 +88,7 @@ export function SquadScreen() {
   );
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const scrollState = useRef({ offset: 0, viewport: 0, listY: 0, lokiY: -1, lokiHeight: 0 }).current;
+  const scrollState = useRef({ offset: 0, viewport: 0, listY: 0, dayOneY: -1, dayOneHeight: 0 }).current;
   const editorRef = useRef(editor);
   editorRef.current = editor;
 
@@ -118,8 +118,8 @@ export function SquadScreen() {
       editor.startingLineup.map(({ slot, card }) => {
         const tut: string[] = [];
         if (slot.slotId === 'st') tut.push('lineup-slot-st');
-        // Loki's "Chi tiết" is in the slot bar once his slot is selected; until then his token stands in.
-        if (card && identityOf(card) === 'loki' && slot.slotId !== selectedSlotId) tut.push('lineup-loki-detail');
+        // Hao Steven's "Chi tiết" is in the slot bar once his slot is selected; until then his token stands in.
+        if (card && isDayOnePlayer(card) && slot.slotId !== selectedSlotId) tut.push('lineup-day-one-detail');
         // logic.md 7.8 IU3 / PI7: the marks follow the slot he stands in now.
         const marks = card ? instructionMarksOf(instructions[String(card.userPlayerId)], slot.role) : null;
         const spoken = !card
@@ -188,11 +188,11 @@ export function SquadScreen() {
     else hapticWarning();
   }, []);
 
-  /** The tour points at Loki's row: bring it on screen when it is below the fold. */
-  const showLokiRow = useCallback(() => {
-    if (scrollState.lokiY < 0 || scrollState.viewport <= 0) return;
-    const top = scrollState.listY + scrollState.lokiY;
-    const bottom = top + scrollState.lokiHeight;
+  /** The tour points at Hao Steven's row: bring it on screen when it is below the fold. */
+  const showDayOneRow = useCallback(() => {
+    if (scrollState.dayOneY < 0 || scrollState.viewport <= 0) return;
+    const top = scrollState.listY + scrollState.dayOneY;
+    const bottom = top + scrollState.dayOneHeight;
     const hidden = bottom > scrollState.offset + scrollState.viewport || top < scrollState.offset;
     if (!hidden) return;
     // Keep as much of the pitch as the row allows.
@@ -201,17 +201,17 @@ export function SquadScreen() {
   }, [scrollState]);
 
   // The list re-sorts for the newly selected slot: look once it has settled.
-  const wantsLokiRow = tutorialActive && view === 'lineup' && selectedSlotId === 'st' && !editor.lokiInXi;
+  const wantsDayOneRow = tutorialActive && view === 'lineup' && selectedSlotId === 'st' && !editor.dayOneInXi;
   useEffect(() => {
-    if (!wantsLokiRow) return;
-    const timer = setTimeout(showLokiRow, 180);
+    if (!wantsDayOneRow) return;
+    const timer = setTimeout(showDayOneRow, 180);
     return () => clearTimeout(timer);
-  }, [showLokiRow, wantsLokiRow]);
+  }, [showDayOneRow, wantsDayOneRow]);
 
-  const handleLokiLayout = useCallback(
+  const handleDayOneLayout = useCallback(
     (y: number, height: number) => {
-      scrollState.lokiY = y;
-      scrollState.lokiHeight = height;
+      scrollState.dayOneY = y;
+      scrollState.dayOneHeight = height;
     },
     [scrollState],
   );
@@ -249,7 +249,7 @@ export function SquadScreen() {
   if (editor.loadError || editor.isLoading || editor.cards.length === 0) {
     return (
       <Screen dock scroll={false} header={header}>
-        <SquadTutMarks stSelected={false} lokiInXi={false} />
+        <SquadTutMarks stSelected={false} dayOneInXi={false} />
         {editor.loadError ? (
           <EmptyState
             title={t('squad.loadFailed')}
@@ -328,7 +328,7 @@ export function SquadScreen() {
 
   return (
     <Screen dock bleed scroll={false} header={header} footer={footer}>
-      <SquadTutMarks stSelected={selectedSlotId === 'st'} lokiInXi={editor.lokiInXi} />
+      <SquadTutMarks stSelected={selectedSlotId === 'st'} dayOneInXi={editor.dayOneInXi} />
 
       {view === 'lineup' ? (
         <ScrollView
@@ -392,7 +392,7 @@ export function SquadScreen() {
               onPick={pickPlayer}
               onMove={moveGroup}
               onOpenDetail={openDetail}
-              onLokiLayout={handleLokiLayout}
+              onDayOneLayout={handleDayOneLayout}
             />
           </View>
         </ScrollView>

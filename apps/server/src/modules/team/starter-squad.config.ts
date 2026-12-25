@@ -1,19 +1,18 @@
 /**
  * logic.md 1.9 OB8: what every new team starts with (edit freely).
  *
- * There is no club pick any more: each new team gets the same balanced squad,
- * picked from the template players of the seeded clubs (never icon / legend /
- * special cards: Loki comes from the 7-day login). The pick is deterministic
- * for a given players table (see starter-squad.ts).
+ * A new manager chooses one of the ten default clubs (STARTER_CLUBS) and gets
+ * its 20 players: ordinary "normal" cards, overall 60–65, no skill. The players
+ * are seeded from starter_clubs.json, written by scripts/generate-starter-clubs.js.
  */
 export const STARTER_SQUAD_CONFIG = {
   /** Position OVR (logic.md 5.8, main position) the squad is built around. */
-  targetOverall: 66,
+  targetOverall: 63,
   /** Preferred OVR window; players outside it are used only when a position runs short. */
   minOverall: 60,
-  maxOverall: 71,
+  maxOverall: 65,
   /** Seasons a starter card may come from (EPlayerSeason). */
-  seasons: ["normal", "CURRENT"],
+  seasons: ["normal"],
   /** Main position → how many. 20 players: a 4-3-3 XI, a 7-man bench and 2 in the youth team. */
   slots: [
     { position: "GK", count: 2 },
@@ -43,9 +42,24 @@ export const STARTER_SQUAD_CONFIG = {
 } as const;
 
 /**
- * logic.md 1.9 OB7: the club crests a new team can pick (web public/crests/<slug>.svg).
- * Keep in step with apps/web/src/onboarding/crests.ts.
+ * logic.md 1.9 OB7–OB8: the ten default clubs. `crest` is what the app sends
+ * (`logo`) and the crest of the new team; `slug` is the club's row in `clubs`.
+ * Keep in step with apps/mobile/src/onboarding/crests.ts.
  */
+export const STARTER_CLUBS = [
+  { crest: "red-card", slug: "crimson-rovers", name: "Crimson Rovers" },
+  { crest: "iron-lion", slug: "iron-lions", name: "Iron Lions" },
+  { crest: "night-hawk", slug: "night-hawks", name: "Night Hawks" },
+  { crest: "crown-shield", slug: "crown-athletic", name: "Crown Athletic" },
+  { crest: "thunder-bolt", slug: "thunder-city", name: "Thunder City" },
+  { crest: "river-waves", slug: "riverside-united", name: "Riverside United" },
+  { crest: "red-star", slug: "starlight-fc", name: "Starlight FC" },
+  { crest: "stadium-light", slug: "floodlight-town", name: "Floodlight Town" },
+  { crest: "mountain-peak", slug: "summit-wanderers", name: "Summit Wanderers" },
+  { crest: "black-bull", slug: "black-bulls", name: "Black Bulls" },
+] as const;
+
+/** Every crest a team may wear (assets/game/crests/<slug>.svg): the default clubs' and two older ones. */
 export const STARTER_CRESTS = [
   "red-card",
   "iron-lion",

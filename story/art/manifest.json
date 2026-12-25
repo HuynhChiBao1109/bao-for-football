@@ -1396,7 +1396,91 @@
         "extras": [],
         "note": "Tươi, nhanh nhảu."
       }
+    },
+    {
+      "id": "hao-steven",
+      "names": [
+        "Hao Steven"
+      ],
+      "character": null,
+      "tone": "#10c4ee",
+      "about": "Ordinary card: England, ST, day 1 of the daily login, no skill",
+      "card": {
+        "emotion": "vui",
+        "gesture": "fists",
+        "ground": "normal"
+      },
+      "look": {
+        "gender": "male",
+        "age": 20,
+        "build": "lean, 1.72 m",
+        "face": "oval, young",
+        "skin": "#f3d3bb",
+        "hair": {
+          "style": "short, messy side part",
+          "color": "#7a4f2e"
+        },
+        "brows": "brown",
+        "facialHair": null,
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "plain red club shirt, white V-collar",
+          "main": "#d8232f",
+          "accent": "#f6f6f2"
+        },
+        "bottom": {
+          "type": "white shorts",
+          "color": "#f6f6f2"
+        },
+        "extras": [
+          "blue eyes"
+        ],
+        "note": "Tiền đạo 1m72, da trắng, chăm chỉ. Cầu thủ thường, không có skill. Quà điểm danh ngày 1."
+      }
+    },
+    {
+      "id": "tien-ryan",
+      "names": [
+        "Tien Ryan"
+      ],
+      "character": null,
+      "tone": "#10c4ee",
+      "about": "Ordinary card: England, CM, day 7 of the daily login, no skill",
+      "card": {
+        "emotion": "binh-thuong",
+        "gesture": "crossed",
+        "ground": "normal"
+      },
+      "look": {
+        "gender": "male",
+        "age": 22,
+        "build": "athletic, 1.75 m",
+        "face": "long, calm",
+        "skin": "#efcdb4",
+        "hair": {
+          "style": "undercut, swept back",
+          "color": "#33241c"
+        },
+        "brows": "dark brown",
+        "facialHair": "light stubble",
+        "glasses": null,
+        "headwear": null,
+        "outfit": {
+          "type": "plain white club shirt, ink V-collar",
+          "main": "#f1f1ee",
+          "accent": "#0a2533"
+        },
+        "bottom": {
+          "type": "ink shorts",
+          "color": "#0a2533"
+        },
+        "extras": [
+          "green eyes"
+        ],
+        "note": "Tiền vệ trung tâm 1m75, da trắng, điềm tĩnh. Cầu thủ thường, không có skill. Quà điểm danh ngày 7."
+      }
     }
   ],
-  "playersAbout": "Cầu thủ đặc biệt (special player) trong áo đấu đặc biệt của B4F. Mỗi người có 9 cảm xúc ở story/art/players/<id>/ và một ảnh thẻ vuông ở apps/mobile/assets/game/player/<id>.svg (id = identity key của cầu thủ). `character` trỏ tới nhân vật Story cùng người (mặc thường phục). Isagi Yoichi không có ảnh: đó là nhân vật của một bộ truyện khác."
+  "playersAbout": "Cầu thủ đặc biệt (special player) trong áo đấu đặc biệt của B4F. Mỗi người có 9 cảm xúc ở story/art/players/<id>/ và một ảnh thẻ vuông ở apps/mobile/assets/game/player/<id>.svg (id = identity key của cầu thủ). `character` trỏ tới nhân vật Story cùng người (mặc thường phục). Isagi Yoichi không có ảnh: đó là nhân vật của một bộ truyện khác. `card.ground: \"normal\"` = cầu thủ thường (quà điểm danh): áo CLB trơn, nền thẻ không có vệt vàng."
 }

@@ -13,12 +13,24 @@ import { defineLocale } from '../define';
 
 export const onboarding = defineLocale({
   // The three steps of the club set-up (TeamSetupScreen.tsx): a short name, the question, the rule.
-  'step.logo.label': { vi: 'Logo', en: 'Crest' },
-  'step.logo.title': { vi: 'Chọn logo CLB', en: 'Choose your club crest' },
+  'step.logo.label': { vi: 'Đội bóng', en: 'Team' },
+  'step.logo.title': { vi: 'Chọn đội bóng đầu tiên', en: 'Choose your first team' },
   'step.logo.copy': {
-    vi: 'Logo hiện ở sảnh CLB và trên các trận của bạn.',
-    en: 'The crest shows on your club home and in your matches.',
+    vi: 'Mười đội ngang sức nhau, mỗi đội mạnh một kiểu. Bước sau bạn đặt lại tên được.',
+    en: 'Ten teams of equal strength, each good at something else. You can rename yours in the next step.',
   },
+  /** Under the chosen team's name: `trait` is `clubTrait.<crest>`. */
+  clubSquad: { vi: '20 cầu thủ, chỉ số 60–65', en: '20 players, overall 60–65' },
+  'clubTrait.red_card': { vi: 'Tranh chấp rát, không ngại va chạm.', en: 'Hard tacklers who never avoid a challenge.' },
+  'clubTrait.iron_lion': { vi: 'Thể hình tốt, thắng nhiều pha tay đôi.', en: 'Strong bodies that win their duels.' },
+  'clubTrait.night_hawk': { vi: 'Tầm nhìn rộng, chuyền có ý đồ.', en: 'Wide vision and passes with a purpose.' },
+  'clubTrait.crown_shield': { vi: 'Chuyền ngắn chắc, giữ bóng tốt.', en: 'Safe short passing, good on the ball.' },
+  'clubTrait.thunder_bolt': { vi: 'Tốc độ là vũ khí chính.', en: 'Speed is the main weapon.' },
+  'clubTrait.river_waves': { vi: 'Rê bóng khéo, thoát người nhanh.', en: 'Skilful dribblers who slip away quickly.' },
+  'clubTrait.red_star': { vi: 'Bền sức, chạy khoẻ tới phút cuối.', en: 'Stamina to run until the last minute.' },
+  'clubTrait.stadium_light': { vi: 'Phòng ngự có tổ chức, sút xa nặng.', en: 'An organised defence and heavy long shots.' },
+  'clubTrait.mountain_peak': { vi: 'Bật cao, mạnh ở bóng bổng.', en: 'High jumpers, strong in the air.' },
+  'clubTrait.black_bull': { vi: 'Dứt điểm tốt, luôn hướng tới khung thành.', en: 'Good finishers, always heading for goal.' },
   'step.name.label': { vi: 'Tên CLB', en: 'Club name' },
   'step.name.title': { vi: 'Đặt tên câu lạc bộ', en: 'Name your club' },
   'step.name.copy': {
@@ -39,13 +51,13 @@ export const onboarding = defineLocale({
   createTeam: { vi: 'Tạo đội', en: 'Create team' },
   creatingTeam: { vi: 'Đang tạo đội…', en: 'Creating team…' },
   starterSquadNote: {
-    vi: 'Đội khởi đầu được xếp sẵn, ngôi sao sẽ đến sau.',
-    en: 'Your starter squad is picked for you. The stars come later.',
+    vi: 'Đội hình chính được xếp sẵn, ngôi sao sẽ đến sau.',
+    en: 'Your first lineup is already set. The stars come later.',
   },
   replayOpening: { vi: 'Xem lại phần mở đầu', en: 'Watch the opening again' },
 
   // The crests to choose from (crests.ts): what each picture shows.
-  crestGridA11y: { vi: 'Logo CLB', en: 'Club crest' },
+  crestGridA11y: { vi: 'Đội bóng đầu tiên', en: 'First team' },
   'crest.red_card': { vi: 'Thẻ đỏ', en: 'Red card' },
   'crest.iron_lion': { vi: 'Sư tử thép', en: 'Iron lion' },
   'crest.night_hawk': { vi: 'Chim ưng đêm', en: 'Night hawk' },
@@ -54,10 +66,8 @@ export const onboarding = defineLocale({
   'crest.river_waves': { vi: 'Sóng sông', en: 'River waves' },
   'crest.red_star': { vi: 'Ngôi sao đỏ', en: 'Red star' },
   'crest.stadium_light': { vi: 'Đèn sân', en: 'Floodlight' },
-  'crest.twin_keys': { vi: 'Chìa khoá đôi', en: 'Twin keys' },
   'crest.mountain_peak': { vi: 'Đỉnh núi', en: 'Mountain peak' },
   'crest.black_bull': { vi: 'Bò tót', en: 'Black bull' },
-  'crest.phoenix_flame': { vi: 'Phượng lửa', en: 'Fire phoenix' },
 
   // The club card of the two name steps (ClubCard.tsx).
   'field.name.label': { vi: 'Tên CLB', en: 'Club name' },

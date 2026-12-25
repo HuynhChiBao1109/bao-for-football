@@ -44,3 +44,5 @@ Isagi Yoichi không có prompt vì đó là nhân vật của một bộ truyệ
 | [Dario Brask](dario-brask.md) | Cầu thủ đặc biệt | `story/art/players/dario-brask/` |
 | [Oren Kastell](oren-kastell.md) | Cầu thủ đặc biệt | `story/art/players/oren-kastell/` |
 | [Caio Venturim](caio-venturim.md) | Cầu thủ đặc biệt | `story/art/players/caio-venturim/` |
+| [Hao Steven](hao-steven.md) | Cầu thủ thường (quà điểm danh) | `story/art/players/hao-steven/` |
+| [Tien Ryan](tien-ryan.md) | Cầu thủ thường (quà điểm danh) | `story/art/players/tien-ryan/` |

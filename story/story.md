@@ -14,6 +14,8 @@
       {doi_nha}                 thay bằng tên đội của người chơi
       {hlv}                     thay bằng tên manager (tên người chơi đặt khi tạo đội; chưa có thì là tên tài khoản)
     cau_thu: <tên>              cầu thủ đặc biệt gia nhập đội lần đầu đạt mục tiêu (S13)
+    chac_thang: co              người chơi chắc chắn thắng trận này (S15)
+    can_cau_thu: <tên>          phải có cầu thủ này trong đội hình chính mới đá được (S16)
 
   Cốt truyện, hồ sơ nhân vật, bộ đếm liên tục và quy tắc viết: story/bible.md (đọc trước khi sửa).
   Ảnh nhân vật và bối cảnh: story/art (README.md trong đó).
@@ -22,7 +24,7 @@
   5 chương × 10 màn. Màn 10 mỗi chương thưởng một cầu thủ đặc biệt:
     Chương 1 Tiago Marlen · Chương 2 Dario Brask · Chương 3 Oren Kastell
     Chương 4 Caio Venturim · Chương 5 Isagi Yoichi
-  Chương 1, Màn 1 là trận của phần hướng dẫn: giữ dễ (suc_manh 40, chỉ cần thắng).
+  Chương 1, Màn 1 là trận của phần hướng dẫn: luôn thắng (chac_thang). Màn 2 cần Hao Steven, quà điểm danh ngày 1.
   Lời "Thua" chỉ là một khoảnh khắc trước khi đá lại: không tạo sự kiện mới, không đổi sự thật của truyện.
   Trạng thái: Chương 1 đã viết lại theo story/bible.md. Chương 2–5 là bản cũ, chờ viết lại.
 -->
@@ -38,6 +40,7 @@ quoc_gia: vietnam
 suc_manh: 40
 so_do: 4-4-2
 ket_qua: thang
+chac_thang: co
 thuong: 500000
 ma: c1-m01
 ```
@@ -106,6 +109,7 @@ suc_manh: 43
 so_do: 4-3-3
 ket_qua: thang
 ghi_ban_toi_thieu: 2
+can_cau_thu: Hao Steven
 thuong: 600000
 ma: c1-m02
 ```
@@ -128,6 +132,7 @@ Kieran đá chín năm ở Hạng Nhất. Anh ta ngồi cuối lớp, gần như
 **Thầy Silas:** Bài thi cuối khoá không làm trên giấy. Mỗi người cầm một đội ghép từ học viên trong lớp, chín mươi phút, gặp Blue River U19.
 **Thầy Silas:** Thắng thôi chưa đủ. Tôi muốn thấy đội các anh dám đá. Hai bàn trở lên.
 **Thầy Silas:** Cậu {hlv}. Đội của cậu có Kieran.
+**Thầy Silas:** Tiền đạo thì lớp mình không ai đá được. Gọi cậu Hao Steven của cậu vào. Không có cậu ấy thì khỏi thi.
 Cuối lớp có tiếng cười khẽ.
 **Kieran (cười):** Tôi nghe anh kế toán chỉ đạo à?
 **{hlv} (lo lắng):** Không cần nghe tôi. Anh cứ đứng lệch trái hơn bình thường một chút là được.

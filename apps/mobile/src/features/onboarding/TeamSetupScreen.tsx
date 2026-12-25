@@ -27,7 +27,7 @@ import {
   managerNameError,
   teamNameError,
 } from '@/lib/teamName';
-import { STARTER_CRESTS } from '@/onboarding/crests';
+import { STARTER_CLUBS } from '@/onboarding/crests';
 import { hasSeenOnboarding, markOnboardingSeen } from '@/onboarding/onboardingSeen';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { startTutorialForNewTeam } from '@/tutorial/tutorialProgress';
@@ -142,8 +142,8 @@ function QuietLink({ label, onPress, disabled }: { label: string; onPress: () =>
 
 /**
  * logic.md 1.9 OB7: a new account (after the opening, OB1) builds its club in
- * three steps: crest, club name, manager name. Every new team gets the same
- * starter squad (OB8); the prologue and the guided tour follow on the hub.
+ * three steps: one of the ten default clubs (its crest and its 20 players, OB8),
+ * club name, manager name; the prologue and the guided tour follow on the hub.
  *
  * One question per screen. The route (app/team-setup.tsx) has already checked
  * that there is a session without a team.
@@ -161,7 +161,7 @@ export function TeamSetupScreen() {
   // logic.md 1.9 OB1: a new account sees the opening once before the set-up.
   const [showOpening, setShowOpening] = useState(() => !hasSeenOnboarding(userId));
   const [step, setStep] = useState<SetupStep>('logo');
-  const [logo, setLogo] = useState<string>(STARTER_CRESTS[0].slug);
+  const [logo, setLogo] = useState<string>(STARTER_CLUBS[0].slug);
   const [clubName, setClubName] = useState('');
   const [managerName, setManagerName] = useState('');
   const [touched, setTouched] = useState<Record<SetupStep, boolean>>({ logo: false, name: false, manager: false });
@@ -189,7 +189,7 @@ export function TeamSetupScreen() {
   const clubError = teamNameError(clubName);
   const managerError = managerNameError(managerName);
   const stepError = step === 'name' ? clubError : step === 'manager' ? managerError : null;
-  const crest = STARTER_CRESTS.find((item) => item.slug === logo) ?? STARTER_CRESTS[0];
+  const club = STARTER_CLUBS.find((item) => item.slug === logo) ?? STARTER_CLUBS[0];
   const showError = touched[step] ? stepError : null;
 
   function finishOpening() {
@@ -246,6 +246,10 @@ export function TeamSetupScreen() {
     if (stepError) {
       hapticWarning();
       return;
+    }
+    // The chosen club's own name is written in, until the manager types another.
+    if (step === 'logo' && (!clubName.trim() || STARTER_CLUBS.some((item) => item.name === clubName))) {
+      setClubName(club.name);
     }
     if (step !== 'manager') {
       goTo(STEPS[stepIndex + 1]);
@@ -340,16 +344,18 @@ export function TeamSetupScreen() {
               <Txt tone="ash">{copy}</Txt>
               <View style={styles.picker}>
                 <CrestGrid value={logo} onChange={setLogo} />
-                <Txt variant="h2" accessibilityLiveRegion="polite">
-                  {crest.label}
-                </Txt>
+                <View accessibilityLiveRegion="polite" style={styles.clubFacts}>
+                  <Txt variant="h2">{club.name}</Txt>
+                  <Txt variant="smallStrong">{t('onboarding.clubSquad')}</Txt>
+                  <Txt tone="ash">{club.trait}</Txt>
+                </View>
               </View>
             </>
           ) : (
             <View onLayout={handleCardBlockLayout} style={styles.cardBlock}>
               <ClubCard
-                crestSlug={crest.slug}
-                crestLabel={crest.label}
+                crestSlug={club.slug}
+                crestLabel={club.label}
                 clubName={clubName}
                 managerName={managerName}
                 field={step}
@@ -411,6 +417,7 @@ const styles = StyleSheet.create({
   trackName: { flexShrink: 1 },
   content: { flexGrow: 1, paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.sm, gap: space.sm },
   picker: { marginTop: space.sm, gap: space.md },
+  clubFacts: { gap: space.xs },
   cardBlock: { marginTop: space.xs, gap: space.sm },
   // Pushed to the bottom of the page: there, and out of the way.
   links: {

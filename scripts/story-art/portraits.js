@@ -483,6 +483,19 @@ const PLAYER_CAST = {
   'dario-brask': { base: 'dario', outfit: 'specialKit', legs: 'shorts', stripe: GOLD, gestures: { 'binh-thuong': 'crossed' } },
   'oren-kastell': { base: 'oren', outfit: 'specialGk', legs: 'shorts', stripe: '#10c4ee', hands: 'glove', gestures: { 'binh-thuong': 'crossed' } },
   'caio-venturim': { base: 'caio', outfit: 'specialKit', legs: 'shorts', stripe: GOLD, gestures: {} },
+  // Ordinary cards of the daily login (logic.md 1.6): a plain club shirt, no gold.
+  'hao-steven': {
+    face: face('oval', { R: 102, hwC: 102, hwJ: 84, chinW: 24 }), S: 230, N: 41,
+    eye: { w: 22, ht: 15, iris: '#5b86a8', irisK: 1.1 }, brow: { t: 7, arch: 3 }, nose: { w: 11 }, mouth: { w: 20 },
+    hair: 'sidePartMessy', outfit: 'jersey',
+    build: 'athletic', legs: 'shorts', stripe: '#f6f6f2', gestures: {},
+  },
+  'tien-ryan': {
+    face: face('long', { R: 104, hwC: 104, hwJ: 90, chinW: 32 }), S: 236, N: 43,
+    eye: { w: 21, ht: 14, crease: 1, iris: '#5f7a4a' }, brow: { t: 8, arch: 2 }, nose: { w: 12, long: 1 }, mouth: { w: 21 },
+    hair: 'undercut', facial: 'stubbleLight', outfit: 'jersey',
+    build: 'athletic', legs: 'shorts', stripe: '#0a2533', gestures: {},
+  },
 };
 function playerCast(id) {
   const p = PLAYER_CAST[id];
@@ -2411,7 +2424,7 @@ function main() {
       bytes += Buffer.byteLength(svg);
     });
     const emo = manifest.emotions.find((e) => e.id === (pl.card && pl.card.emotion)) || manifest.emotions[0];
-    const card = playerCard(portrait(pl, emo, 40 + pi, 9, cast, pl.card && pl.card.gesture));
+    const card = playerCard(portrait(pl, emo, 40 + pi, 9, cast, pl.card && pl.card.gesture), pl.card && pl.card.ground);
     fs.mkdirSync(CARD_DIR, { recursive: true });
     fs.writeFileSync(path.join(CARD_DIR, pl.id + '.svg'), card);
     files++;
@@ -2423,13 +2436,16 @@ function main() {
 /**
  * The app's player image: a square crop of a portrait (head to waist) on the
  * special card ground, an ink square with one gold slab at the lean of the mark.
+ * An ordinary card (`card.ground: "normal"`) has a cyan slab and no gold.
  */
-function playerCard(svg) {
+function playerCard(svg, kind) {
+  const slab = kind === 'normal' ? '#10c4ee' : GOLD;
+  const edge = kind === 'normal' ? '#f6f6f2' : '#10c4ee';
   const head = /^<svg[^>]*>/.exec(svg)[0];
   const ground =
     '<rect x="40" y="40" width="520" height="520" fill="#0a2533"/>' +
-    `<path d="M318 40h150L330 560H180z" fill="${GOLD}"/>` +
-    '<path d="M486 40h18L366 560h-18z" fill="#10c4ee"/>';
+    `<path d="M318 40h150L330 560H180z" fill="${slab}"/>` +
+    `<path d="M486 40h18L366 560h-18z" fill="${edge}"/>`;
   return svg
     .replace(head, '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="40 40 520 520" width="512" height="512">')
     .replace('</defs>', '</defs>' + ground);

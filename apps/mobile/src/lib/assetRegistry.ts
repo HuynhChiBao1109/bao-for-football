@@ -345,9 +345,11 @@ export const PLAYER_IMAGES: Record<string, number> = {
   "caio-venturim": require('../../assets/game/player/caio-venturim.svg'),
   "dario-brask": require('../../assets/game/player/dario-brask.svg'),
   "default-avatar": require('../../assets/game/player/default-avatar.svg'),
+  "hao-steven": require('../../assets/game/player/hao-steven.svg'),
   "loki": require('../../assets/game/player/loki.svg'),
   "oren-kastell": require('../../assets/game/player/oren-kastell.svg'),
   "tiago-marlen": require('../../assets/game/player/tiago-marlen.svg'),
+  "tien-ryan": require('../../assets/game/player/tien-ryan.svg'),
 };
 
 export const BRAND_MARK: number = require('../../assets/brand/b4f-tile.svg');

@@ -242,15 +242,15 @@ export class PlayerService implements IPlayerService {
   }
 
   /**
-   * logic.md 1.9 OB8: the same balanced starter squad for every new team
-   * (starter-squad.config.ts), picked from the seeded clubs' template players.
-   * Returns the picks with their new user-player ids; throws before inserting
+   * logic.md 1.9 OB8: the 20 players of the default club the manager chose
+   * (starter-squad.config.ts STARTER_CLUBS). Returns the picks with their new user-player ids; throws before inserting
    * anything when the pool is too small.
    */
   async insertStarterSquadToUser(
     user: AuthUser,
+    clubSlug: string,
   ): Promise<Array<StarterPick & { userPlayerId: number }>> {
-    const pool = await this.repository.getStarterPool(STARTER_SQUAD_CONFIG.seasons);
+    const pool = await this.repository.getStarterPool(clubSlug, STARTER_SQUAD_CONFIG.seasons);
     const picks = this.pickSquad(pool);
     if (picks.length < 11) {
       throw new BadRequestException("Chưa đủ cầu thủ mẫu để lập đội khởi đầu. Hãy chạy seed dữ liệu cầu thủ.");
@@ -326,8 +326,12 @@ export class PlayerService implements IPlayerService {
       throw new BadRequestException("No players found for the specified club");
     }
 
-    // logic.md 1.9 OB8: a new team has 20 players on this older route too, not the whole club.
-    for (const pick of this.pickSquad(listPlayerByClub)) {
+    // logic.md 1.9 OB8: this older route gives a default club too, never one of the strong BOT clubs.
+    const picks = this.pickSquad(listPlayerByClub);
+    if (picks.length < 11) {
+      throw new BadRequestException("CLB này không phải đội khởi đầu. Hãy chọn một trong 10 đội mặc định.");
+    }
+    for (const pick of picks) {
       await this.repository.createPlayerUser(user.id, pick.id);
     }
   }

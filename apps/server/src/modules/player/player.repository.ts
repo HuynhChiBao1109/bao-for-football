@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
-import { EntityManager, In, IsNull, Not, Repository } from "typeorm";
+import { EntityManager, In, Repository } from "typeorm";
 import { InjectRepository } from "@nestjs/typeorm";
 import { PlayerEntity } from "./entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "./entities/player-user.entity";
@@ -38,10 +38,10 @@ export class PlayerRepository {
     private readonly userPlayerSkillRepository: Repository<UserPlayerSkillEntity>,
   ) {}
 
-  /** logic.md 1.9 OB8: template players of the seeded clubs, the starter squad's pool. */
-  async getStarterPool(seasons: readonly string[]): Promise<PlayerEntity[]> {
+  /** logic.md 1.9 OB8: the template players of one default club, the starter squad's pool. */
+  async getStarterPool(clubSlug: string, seasons: readonly string[]): Promise<PlayerEntity[]> {
     return this.playerRepository.find({
-      where: { clubId: Not(IsNull()), season: In([...seasons]) as never },
+      where: { club: { slug: clubSlug }, season: In([...seasons]) as never },
       order: { id: "ASC" },
     });
   }

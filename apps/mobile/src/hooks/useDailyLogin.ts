@@ -14,6 +14,8 @@ export type DailyLoginReward = {
     name: string;
     slug: string | null;
     position: string;
+    /** The card's season: "normal" or "legend". */
+    season?: string | null;
     /** logic.md 5.10: the reward card's player style. */
     playStyle?: string | null;
     playStyleName?: string | null;

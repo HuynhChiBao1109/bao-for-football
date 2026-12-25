@@ -22,6 +22,8 @@
   nguoc_dong: co                       ← bị dẫn trước rồi vẫn thắng
   thuong: 1500000                      ← tiền thưởng lần đầu đạt (vd 1500000, 1.5tr)
   the: training_card_s                 ← thẻ huấn luyện thưởng thêm: training_card_s / _m / _l
+  chac_thang: co                       ← (tuỳ chọn) người chơi chắc chắn thắng trận này
+  can_cau_thu: Hao Steven              ← (tuỳ chọn) phải có cầu thủ này trong đội hình chính mới đá được
   cau_thu: Tiago Marlen                ← (tuỳ chọn) cầu thủ trong bảng players gia nhập đội lần đầu
                                           đạt mục tiêu (như một lượt gacha: kèm skill của cầu thủ;
                                           đã có phiên bản khác của cầu thủ đó thì bản mới vào danh sách

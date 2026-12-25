@@ -29,7 +29,7 @@ import {
   type TeamPlayerInstructions,
 } from '@/lib/playerInstructions';
 import { autoBench, BENCH_LIMIT, benchAfterChange, cleanBench } from '@/lib/squadGroups';
-import { findIdentityClash, identityOf } from '@/lib/squadIdentity';
+import { findIdentityClash, identityOf, isDayOnePlayer } from '@/lib/squadIdentity';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { emitTutorialSignal } from '@/tutorial/tutorialSignals';
 import type { Tactics, UserPlayerCard } from '@/types';
@@ -236,13 +236,13 @@ export function useLineupEditor(teamId: string) {
     [cardsById, lineup, slots],
   );
   const starterCount = slots.filter((slot) => lineup[slot.slotId]).length;
-  // logic.md 1.9 TU2: the tour waits for Loki in the XI (shown, not faked).
+  // logic.md 1.9 TU2: the tour waits for Hao Steven in the XI (shown, not faked).
   /** Who sits on the bench now. */
   const bench = useMemo(() => {
     const starters = startingLineup.flatMap(({ card }) => (card ? [card] : []));
     return benchIds ? cleanBench(benchIds, starters, cardsById) : autoBench(cards, starters);
   }, [benchIds, cards, cardsById, startingLineup]);
-  const lokiInXi = startingLineup.some(({ card }) => card && identityOf(card) === 'loki');
+  const dayOneInXi = startingLineup.some(({ card }) => card && isDayOnePlayer(card));
 
   /**
    * Everyone, best for the selected slot first, in the three groups of
@@ -544,7 +544,7 @@ export function useLineupEditor(teamId: string) {
       return false;
     }
     setMessage({ text: savedText ?? t('squad.lineupSaved'), tone: 'ok' });
-    if (lokiInXi) emitTutorialSignal('lineup-saved-with-loki');
+    if (dayOneInXi) emitTutorialSignal('lineup-saved-with-day-one');
     return true;
   }
 
@@ -574,7 +574,7 @@ export function useLineupEditor(teamId: string) {
     selectedCard: startingLineup.find(({ slot }) => slot.slotId === selectedSlot.slotId)?.card ?? null,
     startingLineup,
     starterCount,
-    lokiInXi,
+    dayOneInXi,
     roster,
     dirty,
     /** A refused move, a failed save, or "saved" (which goes once something changes again). */

@@ -53,6 +53,8 @@ Các special player (`players` trong manifest) mặc áo đấu đặc biệt c�
 
 `id` là identity key của cầu thủ (tên viết thường, không dấu, nối bằng `-`, ví dụ `tiago-marlen`). `character` trỏ tới nhân vật Story cùng người: ảnh dùng lại khuôn mặt, tóc và dáng của nhân vật đó (bảng `PLAYER_CAST` trong `scripts/story-art/portraits.js`). Loki chưa có trong truyện nên có mục riêng. Isagi Yoichi không có ảnh vì đó là nhân vật của một bộ truyện khác.
 
+Hao Steven và Tien Ryan (quà điểm danh ngày 1 và ngày 7) là cầu thủ thẻ thường: `card.ground` là `normal`, nền thẻ có vệt cyan thay cho vệt vàng, và họ mặc áo thường thay cho áo đấu đặc biệt.
+
 ## Thêm nhân vật
 
 1. Thêm một mục vào `characters` trong `manifest.json`: `id` (chữ thường, không dấu, nối bằng `-`), `names` (mọi cách tên đó được viết trước dấu `:` trong truyện), `tone` (màu nhấn) và `look` (ngoại hình, cùng các trường như những nhân vật khác, kể cả `bottom` là quần hoặc váy).

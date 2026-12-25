@@ -102,7 +102,8 @@ export const hub = defineLocale({
   },
   // One day of the seven.
   dailyToday: { vi: 'Hôm nay', en: 'Today' },
-  dailyPlayerDetail: { vi: 'Cầu thủ huyền thoại, {position}', en: 'Legendary player, {position}' },
+  dailyPlayerDetail: { vi: 'Cầu thủ mùa thẻ thường, {position}', en: 'Normal-season player, {position}' },
+  dailySpecialPlayerDetail: { vi: 'Cầu thủ đặc biệt, {position}', en: 'Special player, {position}' },
   dailyMoneyDetail: { vi: 'Tiền thưởng', en: 'Prize money' },
   dailyMillion: { vi: '{amount} triệu', en: '{amount} million' },
   'dailyDayA11y.claimed': { vi: 'Ngày {day}: {reward}. Đã nhận', en: 'Day {day}: {reward}. Claimed' },

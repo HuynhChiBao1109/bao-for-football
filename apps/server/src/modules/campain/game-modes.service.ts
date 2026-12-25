@@ -414,7 +414,7 @@ export class GameModesService {
       introSteps: steps(stage.introSteps),
       winSteps: steps(stage.winSteps),
       loseSteps: steps(stage.loseSteps),
-      objective: describeObjective(stage.objective),
+      objective: describeObjective(stage.objective, stage.requiredPlayer),
       reward: stage.reward,
       card: stage.card,
       rewardPlayer: stage.rewardPlayer

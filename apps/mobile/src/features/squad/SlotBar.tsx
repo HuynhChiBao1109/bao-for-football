@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { NumberedName } from '@/components/ShirtNumber';
 import { useT } from '@/i18n';
-import { identityOf } from '@/lib/squadIdentity';
+import { isDayOnePlayer } from '@/lib/squadIdentity';
 import type { LineupSlot } from '@/lib/formations';
 import { lineupPositionScore } from '@/lib/lineupRating';
 import { color, radius, space } from '@/theme';
@@ -28,7 +28,7 @@ export function SlotBar({
   const t = useT();
   const score = card ? Math.round(lineupPositionScore(card, slot.role)) : 0;
   const fit = card ? Math.round(positionFit(card, slot.role) * 100) : 0;
-  const isLoki = card ? identityOf(card) === 'loki' : false;
+  const isDayOne = card ? isDayOnePlayer(card) : false;
 
   return (
     <View style={styles.bar}>
@@ -59,8 +59,8 @@ export function SlotBar({
       </View>
 
       {card ? (
-        // logic.md 1.9 TU2: the tour sends the manager to Loki's player sheet from here.
-        <Tut id={isLoki ? 'lineup-loki-detail' : undefined}>
+        // logic.md 1.9 TU2: the tour sends the manager to Hao Steven's player sheet from here.
+        <Tut id={isDayOne ? 'lineup-day-one-detail' : undefined}>
           <Button
             label={t('squad.details')}
             variant="quiet"

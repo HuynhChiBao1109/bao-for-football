@@ -6,7 +6,8 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import { advanceTackleState } from "./match-tackle.util";
-import type { MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
+import type { MatchRenderPlayer, MatchSnapshot, MatchSubstitutions, Side } from "./match-types";
+import { holdsFullTime } from "./match-assured-win.util";
 import { DEBUG_TICK_STEP } from "./match-constants";
 import { findNearestPlayer, distanceToAttackingGoal, normalizeRole } from "./match-geometry.util";
 import { addTickSkillCharge } from "./match-player.util";
@@ -43,6 +44,8 @@ export type MatchTickInput = {
    * the one in the latest snapshot. A match without one has no bench (TN1).
    */
   substitutions?: MatchSubstitutions | null;
+  /** logic.md 1.8 S15: the side that is certain to win; missing in every other match. */
+  assuredWin?: Side | null;
 };
 
 /** History, latest snapshot, lineups (send-offs applied), position state; null: no lineup. */
@@ -94,11 +97,15 @@ export function readTickClock(tick: TickInputState) {
   });
   const second = getNextMatchClockSecond(latestTick);
   const minute = getDisplayMatchMinute(second);
-  const lifecycleAction =
+  const dueAction =
     latestTick.highlight?.event === EMatchEvent.GOAL ||
     latestTick.highlight?.event === EMatchEvent.GOAL_RESET
       ? null
       : resolveMatchLifecycleAction(latestTick, nextTickValue, second);
+  const lifecycleAction =
+    dueAction?.event === EMatchEvent.MATCH_END && holdsFullTime(latestTick, input.assuredWin)
+      ? null
+      : dueAction;
   return { nextTickValue, actionTick, currentCarrierId, second, minute, lifecycleAction } as const;
 }
 

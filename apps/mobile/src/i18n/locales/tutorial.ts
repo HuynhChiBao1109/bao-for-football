@@ -115,64 +115,64 @@ export const tutorial = defineLocale({
     en: 'Tap the back button in the top corner to go back to the club home.',
   },
 
-  // e. Daily login: day 1 is Loki.
+  // e. Daily login: day 1 is Hao Steven.
   'step.daily_card': {
-    vi: 'Mỗi ngày đăng nhập đều có quà, và quà ngày 1 là một cầu thủ đặc biệt! Bấm Điểm danh.',
-    en: 'Every day you sign in brings a reward, and the day 1 reward is a special player. Tap Daily login.',
+    vi: 'Mỗi ngày đăng nhập đều có quà, và quà ngày 1 là một tiền đạo cho đội! Bấm Điểm danh.',
+    en: 'Every day you sign in brings a reward, and the day 1 reward is a striker for your team. Tap Daily login.',
   },
   'step.daily_claim': {
-    vi: 'Bấm "Nhận quà ngày 1" để nhận Loki.',
-    en: 'Tap "Claim day 1 reward" to get Loki.',
+    vi: 'Bấm "Nhận quà ngày 1" để nhận Hao Steven.',
+    en: 'Tap "Claim day 1 reward" to get Hao Steven.',
   },
   'step.daily_done': {
-    vi: 'Loki đã về đội! Tiền đạo huyền thoại, nhanh như chớp. Các ngày sau còn tiền thưởng và Isagi ở ngày 7.',
-    en: 'Loki has joined the team. A legendary forward, quick as lightning. The days after bring prize money, and Isagi on day 7.',
+    vi: 'Hao Steven đã về đội! Màn 2 của Story cần cậu ấy trong đội hình chính. Các ngày sau còn tiền thưởng và Tien Ryan ở ngày 7.',
+    en: 'Hao Steven has joined the team. Stage 2 of the Story needs him in the starting lineup. The days after bring prize money, and Tien Ryan on day 7.',
   },
   'step.close_modal_daily': {
     vi: 'Đóng Điểm danh để quay lại sảnh.',
     en: 'Close Daily login to go back to the club home.',
   },
 
-  // f. Lineup: Loki into the starting lineup, then his player profile.
+  // f. Lineup: Hao Steven into the starting lineup, then his player profile.
   'step.lineup_card': {
-    vi: 'Giờ đưa Loki vào đội hình chính. Bấm Đội hình.',
-    en: 'Now put Loki in the starting lineup. Tap Lineup.',
+    vi: 'Giờ đưa Hao Steven vào đội hình chính. Bấm Đội hình.',
+    en: 'Now put Hao Steven in the starting lineup. Tap Lineup.',
   },
   'mobile.lineup_card': {
-    vi: 'Giờ đưa Loki vào đội hình chính. Bấm Đội hình ở thanh dưới.',
-    en: 'Now put Loki in the starting lineup. Tap Lineup on the bottom bar.',
+    vi: 'Giờ đưa Hao Steven vào đội hình chính. Bấm Đội hình ở thanh dưới.',
+    en: 'Now put Hao Steven in the starting lineup. Tap Lineup on the bottom bar.',
   },
   'step.lineup_slot': {
     vi: 'Bấm vào ô ST (tiền đạo) trên sân để chọn vị trí đó.',
     en: 'Tap the ST (striker) slot on the pitch to select that position.',
   },
   'step.lineup_pick': {
-    vi: 'Chọn Loki trong danh sách: cậu ấy vào ô ST, người đang ở đó ra dự bị. Muốn đổi chỗ thì kéo thả cầu thủ sang ô khác.',
-    en: 'Pick Loki from the list: he takes the ST slot and the player who was there moves to the bench. To swap places, drag a player onto another slot.',
+    vi: 'Chọn Hao Steven trong danh sách: cậu ấy vào ô ST, người đang ở đó ra dự bị. Muốn đổi chỗ thì kéo thả cầu thủ sang ô khác.',
+    en: 'Pick Hao Steven from the list: he takes the ST slot and the player who was there moves to the bench. To swap places, drag a player onto another slot.',
   },
   'mobile.lineup_pick': {
-    vi: 'Chọn Loki trong danh sách: cậu ấy vào ô ST, người đang ở đó ra dự bị.',
-    en: 'Pick Loki from the list: he takes the ST slot and the player who was there moves to the bench.',
+    vi: 'Chọn Hao Steven trong danh sách: cậu ấy vào ô ST, người đang ở đó ra dự bị.',
+    en: 'Pick Hao Steven from the list: he takes the ST slot and the player who was there moves to the bench.',
   },
   'step.lineup_save': {
     vi: 'Bấm "Lưu đội hình" để giữ thay đổi cho các trận sau.',
     en: 'Tap "Save lineup" to keep the change for the matches to come.',
   },
   'step.lineup_detail': {
-    vi: 'Bấm "Chi tiết" trên thẻ Loki để xem hồ sơ cầu thủ.',
-    en: 'Tap "Details" on Loki\'s card to see the player profile.',
+    vi: 'Bấm "Chi tiết" trên thẻ Hao Steven để xem hồ sơ cầu thủ.',
+    en: 'Tap "Details" on Hao Steven\'s card to see the player profile.',
   },
   'mobile.lineup_detail': {
-    vi: 'Bấm "Chi tiết" ở Loki để xem hồ sơ cầu thủ.',
-    en: 'Tap "Details" on Loki to see the player profile.',
+    vi: 'Bấm "Chi tiết" ở Hao Steven để xem hồ sơ cầu thủ.',
+    en: 'Tap "Details" on Hao Steven to see the player profile.',
   },
   'step.detail_id': {
     vi: 'Vị trí, tuổi và tổng chỉ số. Thanh Cấp là EXP: cầu thủ lên cấp sau mỗi trận, hoặc nhờ thẻ huấn luyện mua ở Shop.',
     en: 'Position, age and overall. The Level bar is EXP: a player levels up after each match, or with training cards bought in the Shop.',
   },
   'step.detail_stats': {
-    vi: 'Chỉ số chi tiết: dứt điểm, chuyền, rê bóng, tốc độ, phòng ngự… Skill riêng của Loki tự kích hoạt khi thanh nộ trong trận đầy.',
-    en: "The attributes in detail: finishing, passing, dribbling, pace, defending… Loki's own skill fires by itself when his rage bar fills during a match.",
+    vi: 'Chỉ số chi tiết: dứt điểm, chuyền, rê bóng, tốc độ, phòng ngự… Cầu thủ thường không có skill; chỉ cầu thủ đặc biệt mới có, và skill tự kích hoạt khi thanh nộ trong trận đầy.',
+    en: 'The attributes in detail: finishing, passing, dribbling, pace, defending… Ordinary players have no skill. Only special players do, and it fires by itself when the rage bar fills during a match.',
   },
   'step.detail_close': {
     vi: 'Bấm "Đóng" để quay lại đội hình.',

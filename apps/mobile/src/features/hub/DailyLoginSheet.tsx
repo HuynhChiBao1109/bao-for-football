@@ -29,7 +29,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
   const isPlayer = reward.type === 'player';
   const name = isPlayer ? (reward.player?.name ?? reward.label) : rewardMoney(t, reward.amount ?? 0);
   const detail = isPlayer
-    ? t('hub.dailyPlayerDetail', { position: displayPosition(reward.player?.position ?? 'CF') })
+    ? t(reward.player?.season === 'legend' ? 'hub.dailySpecialPlayerDetail' : 'hub.dailyPlayerDetail', { position: displayPosition(reward.player?.position ?? 'CF') })
     : t('hub.dailyMoneyDetail');
   // Ink on the cyan plane of today and on the white rows still to come.
   const ink = claimed ? 'ash' : 'ink';
@@ -77,13 +77,13 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
 
 function ClaimedMarks({ status }: { status: DailyLoginStatus }) {
   const dayOneClaimed = status.rewards.some((reward) => reward.day === 1 && reward.state === 'claimed');
-  // The tour waits for day 1 (Loki) to be claimed.
+  // The tour waits for day 1 (Hao Steven) to be claimed.
   useTutMark('daily-day1-claimed', dayOneClaimed);
   useTutMark('daily-login');
   return null;
 }
 
-/** Seven days of sign-in rewards. Day 1 is Loki. */
+/** Seven days of sign-in rewards. Day 1 is Hao Steven, day 7 Tien Ryan. */
 export function DailyLoginSheet({ visible, onClose, status, isLoading, error }: DailyLoginSheetProps) {
   const t = useT();
   const claim = useClaimDailyLogin();

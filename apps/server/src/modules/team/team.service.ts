@@ -16,7 +16,7 @@ import {
   normalizeTeamName,
   resolveTeamName,
 } from "./team-name.util";
-import { STARTER_CRESTS, STARTER_LINEUP, crestImageUrl } from "./starter-squad.config";
+import { STARTER_CLUBS, STARTER_LINEUP, crestImageUrl } from "./starter-squad.config";
 import { assignStarterLineup } from "./starter-squad";
 import {
   getLegacyTacticRatios,
@@ -161,8 +161,9 @@ export class TeamService implements ITeamService {
   }
 
   /**
-   * logic.md 1.9 OB7–OB8: the 3-step set-up. Crest from STARTER_CRESTS, club
-   * name (OB6 rule), manager name (OB7 rule), the standard starter squad.
+   * logic.md 1.9 OB7–OB8: the 3-step set-up. `logo` is the crest of one of the ten
+   * default clubs (STARTER_CLUBS), whose 20 players the team gets; then the club
+   * name (OB6 rule) and the manager name (OB7 rule).
    * Every rule is checked before anything is written.
    */
   async createStarterTeam(data: {
@@ -173,8 +174,9 @@ export class TeamService implements ITeamService {
   }): Promise<TeamEntity> {
     const { user } = data;
     const logo = typeof data.logo === "string" ? data.logo.trim() : "";
-    if (!(STARTER_CRESTS as readonly string[]).includes(logo)) {
-      throw new BadRequestException("Hãy chọn một logo CLB trong danh sách.");
+    const starterClub = STARTER_CLUBS.find((club) => club.crest === logo);
+    if (!starterClub) {
+      throw new BadRequestException("Hãy chọn một trong 10 đội mặc định.");
     }
     const teamName = normalizeTeamName(data.name);
     if (!teamName) {
@@ -191,7 +193,7 @@ export class TeamService implements ITeamService {
     }
 
     // Players first: an empty pool fails before the team row exists.
-    const squad = await this.playerService.insertStarterSquadToUser(user);
+    const squad = await this.playerService.insertStarterSquadToUser(user, starterClub.slug);
     const team = await this.repository.create({
       userId: user.id,
       teamName,
@@ -230,7 +232,8 @@ export class TeamService implements ITeamService {
       throw new BadRequestException("Can only create one team per user");
     }
 
-    const imgUrl = club.slug ? `/clubs/${club.slug}.svg` : club.imgUrl;
+    const isDefaultClub = STARTER_CLUBS.some((item) => item.slug === club.slug);
+    const imgUrl = club.slug && !isDefaultClub ? `/clubs/${club.slug}.svg` : club.imgUrl;
     const createTeamData: Partial<TeamEntity> = {
       userId: user.id,
       teamName: teamName.name,
@@ -240,11 +243,10 @@ export class TeamService implements ITeamService {
       type: ETeamType.USER,
     };
 
-    const newTeam = this.repository.create(createTeamData);
-
+    // Players first: a club that is not a default one is refused before the team exists.
     await this.playerService.insertPlayerToUserByClubId(user, clubId);
 
-    return newTeam;
+    return this.repository.create(createTeamData);
   }
 
   /** logic.md 1.10: the top clubs by the overall of their saved XI, and the caller's own place. */

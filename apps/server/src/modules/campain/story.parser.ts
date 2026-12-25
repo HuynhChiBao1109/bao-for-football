@@ -19,6 +19,8 @@
  *   thuong: 1500000
  *   the: training_card_s
  *   cau_thu: Tiago Marlen       (S13: a special player joins on the first clear)
+ *   chac_thang: co              (S15: the manager cannot lose this match)
+ *   can_cau_thu: Hao Steven     (S16: he must be in the starting XI)
  *   ```
  *   ```sao                       (0–2 blocks, S10: a star of the opponent)
  *   ten: Leo Baxter
@@ -101,6 +103,10 @@ export type StoryStage = {
    * database by GameModesService (the parser has no database).
    */
   rewardPlayer: string | null;
+  /** S15: the engine sees to it that the user's team wins this match. */
+  assuredWin: boolean;
+  /** S16: name of the player who must start for the user until the stage is cleared. */
+  requiredPlayer: string | null;
   line: number;
 };
 
@@ -261,6 +267,10 @@ const KEY_ALIASES: Record<string, string> = {
   cau_thu: "rewardPlayer",
   thuong_cau_thu: "rewardPlayer",
   reward_player: "rewardPlayer",
+  chac_thang: "assuredWin",
+  assured_win: "assuredWin",
+  can_cau_thu: "requiredPlayer",
+  required_player: "requiredPlayer",
 };
 
 const SECTION_ALIASES: Record<string, "intro" | "win" | "lose"> = {
@@ -637,6 +647,8 @@ function buildStage(
     reward,
     card,
     rewardPlayer,
+    assuredWin: values.assuredWin ? YES.has(normalizeToken(values.assuredWin.value)) : false,
+    requiredPlayer: values.requiredPlayer?.value.trim() || null,
     line: draft.line,
   };
 }

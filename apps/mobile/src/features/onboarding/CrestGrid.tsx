@@ -1,21 +1,21 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useT } from '@/i18n';
 import { crestSource, DEFAULT_CLUB_SOURCE } from '@/lib/referenceImage';
-import { STARTER_CRESTS } from '@/onboarding/crests';
+import { STARTER_CLUBS } from '@/onboarding/crests';
 import { color, space } from '@/theme';
 import { GameImage, hapticTap, Slab } from '@/ui';
 
-const COLUMNS = 4;
+const COLUMNS = 5;
 
-type Crest = (typeof STARTER_CRESTS)[number];
+type Club = (typeof STARTER_CLUBS)[number];
 
-const ROWS: Crest[][] = [];
-for (let at = 0; at < STARTER_CRESTS.length; at += COLUMNS) {
-  ROWS.push(STARTER_CRESTS.slice(at, at + COLUMNS));
+const ROWS: Club[][] = [];
+for (let at = 0; at < STARTER_CLUBS.length; at += COLUMNS) {
+  ROWS.push(STARTER_CLUBS.slice(at, at + COLUMNS));
 }
 
 /**
- * logic.md 1.9 OB7: the twelve starter crests. They stand on the white page;
+ * logic.md 1.9 OB7: the ten default clubs, by their crests. They stand on the white page;
  * the chosen one sits on a pale cyan card with a cyan-ink edge of 2 points.
  */
 export function CrestGrid({
@@ -27,7 +27,7 @@ export function CrestGrid({
   onChange: (slug: string) => void;
   disabled?: boolean;
 }) {
-  // Also draws the grid again after a change of language: a crest's label is read from the dictionary.
+  // Also draws the grid again after a change of language: a club's trait is read from the dictionary.
   const t = useT();
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={t('onboarding.crestGridA11y')} style={styles.grid}>
@@ -39,7 +39,7 @@ export function CrestGrid({
               <Pressable
                 key={item.slug}
                 accessibilityRole="radio"
-                accessibilityLabel={item.label}
+                accessibilityLabel={`${item.name}. ${item.trait}`}
                 accessibilityState={{ checked: selected, disabled: Boolean(disabled) }}
                 disabled={disabled}
                 onPress={() => {
@@ -54,7 +54,7 @@ export function CrestGrid({
                   <GameImage
                     source={crestSource(item.slug)}
                     fallback={DEFAULT_CLUB_SOURCE}
-                    size={64}
+                    size={52}
                     style={styles.crest}
                   />
                 </Slab>

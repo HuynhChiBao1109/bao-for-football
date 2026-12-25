@@ -26,8 +26,8 @@ below.
 
 ## The game
 
-The player is the head coach. A new account picks a crest, names the club and the coach, receives a
-starting squad of 20 players, and is walked through the first match by an assistant.
+The player is the head coach. A new account picks one of ten default clubs, names the club and the coach,
+receives that club's 20 players, and is walked through the first match by an assistant.
 
 Matches are not computed in advance. The server simulates them tick by tick: each tick is produced
 from the state of the previous one plus the coach's orders, then sent to viewers over Socket.IO. A

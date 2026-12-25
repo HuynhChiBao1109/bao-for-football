@@ -225,6 +225,8 @@ function toPlayerReward(player: PlayerEntity | undefined, fallbackName: string) 
     name: player?.name ?? fallbackName,
     slug: player?.slug ?? null,
     position: player?.positions?.[0]?.position ?? "CF",
+    // logic.md 1.6: the app names the card by its season ("Cầu thủ thường, ST").
+    season: player?.season ?? null,
     // logic.md 5.10 ST8: the reward card's player style.
     ...(player ? getTemplatePlayStyleFields(player) : { playStyle: null, playStyleName: null }),
   };

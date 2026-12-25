@@ -71,7 +71,7 @@ import {
   selectMatchBench,
   toClientSubstitutions,
 } from "./match-substitution.util";
-import type { MatchBenchPlayer, MatchSubstitutions } from "./match-types";
+import type { MatchBenchPlayer, MatchSubstitutions, Side } from "./match-types";
 import { resolveSavedBench } from "../team/squad-groups";
 import {
   appendMatchHistory,
@@ -95,6 +95,7 @@ import type { CampainEntity } from "../campain/entities/campain.entity";
 import type { CampainMatchEntity } from "../campain/entities/campain-match.entity";
 import { findStoryStage } from "../campain/story.catalogue";
 import { evaluateObjective, type ObjectiveCheck } from "../campain/story.objective";
+import { isRequiredPlayer, requiredPlayerMessage } from "../campain/story.required-player";
 import {
   getTourCountryBonus,
   getTourCountryCard,
@@ -160,6 +161,8 @@ type MatchRuntimeState = {
    * Missing / null: a match without a bench.
    */
   substitutions?: MatchSubstitutions | null;
+  /** logic.md 1.8 S15: the side a story stage promises the win to; missing elsewhere. */
+  assuredWin?: Side | null;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
@@ -308,6 +311,11 @@ export class MatchService implements IMatchService {
     if (Number(campaignMatch.level) > campaignLevel) {
       throw new BadRequestException("Campaign match level is not unlocked yet");
     }
+    // logic.md 1.8 S16: only until the stage is cleared, and never for a match already under way.
+    const requiredPlayer =
+      Number(campaignMatch.level) >= campaignLevel
+        ? this.getStoryStage(campaignMatch.campain, campaignMatch)?.requiredPlayer
+        : null;
 
     const existingMatch = await this.repository.findMatchByCampaignMatchId(campaignMatchId);
     if (existingMatch) {
@@ -337,6 +345,7 @@ export class MatchService implements IMatchService {
           }
 
           const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
+          this.assertRequiredPlayer(requiredPlayer, lineups.homeLineup);
           await this.repository.update(existingMatch.id, {
             homeLineup: lineups.homeLineup,
             awayLineup: lineups.awayLineup,
@@ -397,6 +406,10 @@ export class MatchService implements IMatchService {
           campaignMatch,
         );
         if (!campaignStageCleared) {
+          if (requiredPlayer) {
+            const { homeLineup } = await this.buildKickoffLineups(homeTeam, awayTeam);
+            this.assertRequiredPlayer(requiredPlayer, homeLineup);
+          }
           const retryMatch = await this.resetMatch(existingMatch.id);
           return {
             matchId: String(retryMatch.id),
@@ -418,6 +431,7 @@ export class MatchService implements IMatchService {
     }
 
     const lineups = await this.buildKickoffLineups(homeTeam, awayTeam);
+    this.assertRequiredPlayer(requiredPlayer, lineups.homeLineup);
 
     const match = await this.repository.create({
       campainId: campaignMatch.id,
@@ -595,6 +609,7 @@ export class MatchService implements IMatchService {
       homeTeamId: runtimeState.homeTeamId ?? null,
       simulationSeed: runtimeState.simulationSeed,
       substitutions: lineups.substitutions ?? null,
+      assuredWin: runtimeState.assuredWin ?? null,
     });
 
     if (!nextTick) {
@@ -1551,6 +1566,7 @@ export class MatchService implements IMatchService {
     // logic.md 7.9 GD1: a run that starts at kick-off starts with the stored benches.
     const substitutions =
       timeline.length || match.latestSnapshot ? null : await this.readKickoffSubstitutions(match);
+    const assuredWin = await this.readAssuredWin(match);
     const runtimeState: MatchRuntimeState = {
       matchId: match.id,
       simulationRunId: options.simulationRunId ?? this.createSimulationRunId(match.id),
@@ -1571,6 +1587,7 @@ export class MatchService implements IMatchService {
       simulationSeed,
       commandQueue: createMatchCommandQueue(),
       ...(substitutions ? { substitutions } : {}),
+      ...(assuredWin ? { assuredWin } : {}),
     };
     // A replay must start at kickoff; a run resumed mid-match cannot be recorded.
     // (The database keeps latestSnapshot but not the timeline, so check both.)
@@ -1583,6 +1600,7 @@ export class MatchService implements IMatchService {
             homeLineup: (match.homeLineup ?? []) as unknown as MatchRenderPlayer[],
             awayLineup: (match.awayLineup ?? []) as unknown as MatchRenderPlayer[],
             substitutions,
+            assuredWin,
           });
 
     await Promise.all([
@@ -1591,6 +1609,33 @@ export class MatchService implements IMatchService {
         ? this.redisService.setJson(this.getMatchReplayKey(match.id), replay)
         : this.redisService.del(this.getMatchReplayKey(match.id)),
     ]);
+  }
+
+  private getStoryStage(
+    campaign: Pick<CampainEntity, "mode" | "chapterKey"> | null | undefined,
+    campaignMatch: Pick<CampainMatchEntity, "stageKey"> | null | undefined,
+  ) {
+    return campaign?.mode === "story"
+      ? findStoryStage(campaign.chapterKey, campaignMatch?.stageKey)
+      : null;
+  }
+
+  /** logic.md 1.8 S15: the manager's side in a story stage marked `chac_thang`, else null. */
+  private async readAssuredWin(match: MatchEntity): Promise<Side | null> {
+    if (!match.campainId) return null;
+    const campaignMatch = await this.repository.findCampaignMatchById(Number(match.campainId));
+    const campaign = campaignMatch?.campain;
+    if (!this.getStoryStage(campaign, campaignMatch)?.assuredWin) return null;
+    return Number(match.homeTeamId) === Number(campaign?.teamId) ? "home" : "away";
+  }
+
+  /** logic.md 1.8 S16: the stage is not played without the player it asks for in the XI. */
+  private assertRequiredPlayer(
+    name: string | null | undefined,
+    lineup: ReadonlyArray<{ name?: unknown }>,
+  ) {
+    if (!name || lineup.some((player) => isRequiredPlayer(player, name))) return;
+    throw new BadRequestException(requiredPlayerMessage(name));
   }
 
   /**
@@ -1755,6 +1800,9 @@ export class MatchService implements IMatchService {
         .filter((goal) => Number(goal.teamId) === teamId)
         .map((goal) => nameById.get(Number(goal.actorPlayerId)) ?? ""),
       concededFirst: Boolean(goals[0]) && Number(goals[0].teamId) !== teamId,
+      // S16: he counts when he started, or came on, whoever took his place later.
+      players: [...nameById.values()],
+      requiredPlayer: stage.requiredPlayer,
     });
     return { cleared: result.met, checks: result.checks };
   }
