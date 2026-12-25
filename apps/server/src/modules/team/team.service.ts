@@ -32,6 +32,10 @@ import {
   validateTeamInstructions,
   type TeamPlayerInstructions,
 } from "./player-instructions";
+import { readStoredBench, validateBench } from "./squad-groups";
+import { buildLeaderboard, type Leaderboard, type LeaderboardTeam } from "./team-leaderboard";
+import { getOwnedPrimaryPosition, getOwnedStats } from "../player/player-owned-stats.util";
+import { computeOvr } from "../player/player-progress.util";
 
 type TacticsLineupItem = {
   slotId: string;
@@ -56,6 +60,8 @@ export type SaveTacticsInput = TeamTacticsInput & {
    * replaced (null or {} removes them); the others keep theirs.
    */
   instructions?: unknown;
+  /** logic.md 6.7 SG3: the bench, by userPlayerId. Not sent (or null): nothing changes. */
+  bench?: unknown;
 };
 
 const FORMATION_BY_KEY: Record<string, ETeamFormation> = {
@@ -241,6 +247,46 @@ export class TeamService implements ITeamService {
     return newTeam;
   }
 
+  /** logic.md 1.10: the top clubs by the overall of their saved XI, and the caller's own place. */
+  async getLeaderboard(user: AuthUser): Promise<Leaderboard> {
+    const { teams, owned, templates } = await this.repository.getLeaderboardSources();
+    const ownedById = new Map(owned.map((item) => [Number(item.id), item]));
+    const templateById = new Map(templates.map((item) => [Number(item.id), item]));
+    return buildLeaderboard(
+      teams.map(
+        (team): LeaderboardTeam => ({
+          teamId: Number(team.id),
+          userId: Number(team.userId),
+          teamName: team.teamName,
+          // The account's name stays private: only a coach name typed for the club is shown.
+          managerName: team.managerName ?? null,
+          imgUrl: team.imgUrl ?? null,
+          formation: FORMATION_LABEL_BY_VALUE[Number(team.formation)] ?? "4-3-3",
+          lineup: (team.teamFormations ?? []).flatMap((slot) => {
+            const card = ownedById.get(Number(slot.userPlayerId));
+            const template = card ? templateById.get(Number(card.playerId)) : undefined;
+            if (!card || !template || Number(card.userId) !== Number(team.userId)) return [];
+            return [
+              {
+                slotId: String(slot.position?.slotId ?? ""),
+                position: normalizeLineupPosition(slot.position?.position ?? ""),
+                x: normalizePitchCoordinate(slot.position?.x ?? undefined),
+                y: normalizePitchCoordinate(slot.position?.y ?? undefined),
+                name: template.name,
+                shirtNumber: card.shirtNumber ?? null,
+                overall: computeOvr(
+                  getOwnedStats(template, card),
+                  getOwnedPrimaryPosition(template, card),
+                ),
+              },
+            ];
+          }),
+        }),
+      ),
+      Number(user.id),
+    );
+  }
+
   /** logic.md 6.6 KT2: the kits of the manager's own team (saved, or the defaults of KT3). */
   async getKit(teamIdValue: string | number, user: AuthUser) {
     return describeTeamKits(await this.getOwnedTeam(teamIdValue, user));
@@ -383,6 +429,17 @@ export class TeamService implements ITeamService {
       );
     }
 
+    const hasBenchUpdate = input.bench !== undefined && input.bench !== null;
+    const benchPlayerIds = hasBenchUpdate
+      ? await this.resolveBench(
+          user,
+          input.bench,
+          hasLineupUpdate
+            ? uniqueUserPlayerIds
+            : await this.repository.getLineupUserPlayerIds(team.id),
+        )
+      : null;
+
     // logic.md 7.8 IA / PI10: checked before anything is written; a client that
     // does not send the field changes nothing.
     const hasInstructionsUpdate = input.instructions !== undefined && input.instructions !== null;
@@ -416,6 +473,7 @@ export class TeamService implements ITeamService {
             : normalizePercent(input.pressure, Number(team.pressure ?? legacyRatios.pressure)),
         ...tactics,
         ...(hasInstructionsUpdate ? { playerInstructions } : {}),
+        ...(hasBenchUpdate ? { benchPlayerIds } : {}),
       },
       hasLineupUpdate ? lineup : undefined,
     );
@@ -425,6 +483,40 @@ export class TeamService implements ITeamService {
       throw new BadRequestException("Team not found after saving tactics");
     }
     return this.toTacticsResponse(updated, input);
+  }
+
+  /** logic.md 6.7 SG3: the bench to store; a broken rule refuses the whole save with its reason. */
+  private async resolveBench(
+    user: AuthUser,
+    input: unknown,
+    starterIds: number[],
+  ): Promise<number[]> {
+    const askedIds = (Array.isArray(input) ? input : []).map(Number).filter(Number.isInteger);
+    const owned = await this.repository.getUserPlayersByIds(user.id, [
+      ...new Set([...starterIds, ...askedIds]),
+    ]);
+    const templates = new Map(
+      (await this.repository.getPlayerIdentities(owned.map((player) => player.playerId))).map(
+        (template) => [Number(template.id), template],
+      ),
+    );
+    const checked = validateBench(
+      input,
+      starterIds,
+      owned.map((player) => {
+        const template = templates.get(Number(player.playerId));
+        return {
+          userPlayerId: Number(player.id),
+          name: template?.name ?? `#${player.id}`,
+          identityKey: template ? resolveIdentityKey(template) : `user-player-${player.id}`,
+        };
+      }),
+    );
+    // `=== false`, not `!checked.ok`: this project compiles without strictNullChecks.
+    if (checked.ok === false) {
+      throw new BadRequestException(checked.message);
+    }
+    return checked.bench;
   }
 
   /**
@@ -483,6 +575,8 @@ export class TeamService implements ITeamService {
         x: Number.isFinite(Number(item.position?.x)) ? Number(item.position.x) : undefined,
         y: Number.isFinite(Number(item.position?.y)) ? Number(item.position.y) : undefined,
       })),
+      // logic.md 6.7 SG2: null when the coach never picked a bench.
+      bench: readStoredBench(team.benchPlayerIds),
       // logic.md 7.8 IA: per player, keyed by userPlayerId; {} when the team has none.
       instructions: normalizeStoredTeamInstructions(team.playerInstructions),
     };

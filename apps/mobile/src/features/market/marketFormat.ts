@@ -1,6 +1,8 @@
 import { GachaBannerStatus } from '@/enums/gacha';
 import { PlayerSeason } from '@/enums/player';
 import { formatDateTime, lazyTexts, t } from '@/i18n';
+import { SERVER_SQUAD_FULL_WORDS } from '@/i18n/serverRefusals';
+import { SQUAD_LIMIT } from '@/lib/squadGroups';
 import type { GachaBanner } from '@/types';
 
 /**
@@ -68,6 +70,7 @@ export function rollErrorText(error: Error): string {
   const raw = String(error.message || '').trim();
   const key = raw.toLowerCase();
   if (key.includes('insufficient budget')) return t('market.errorBudget');
+  if (key.includes(SERVER_SQUAD_FULL_WORDS)) return t('market.errorSquadFull', { limit: SQUAD_LIMIT });
   if (key.includes('banner not found')) return t('market.errorBannerEmpty');
   if (key.includes('bannercode is required')) return t('market.errorNoBanner');
   if (key.includes('userid is required')) return t('market.errorNoAccount');

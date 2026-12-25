@@ -1,6 +1,6 @@
 /**
  * Everyone who could go into the selected slot, under the pitch: the bench,
- * the XI (to swap two starters) and the versions left waiting. Each row shows
+ * the youth team and the XI (to swap two starters). Each row shows
  * the player's score and fit at the selected position, and his overall.
  */
 import { memo, type ReactNode } from 'react';
@@ -8,21 +8,26 @@ import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-nativ
 import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { NumberedName } from '@/components/ShirtNumber';
 import { useT } from '@/i18n';
-import { identityOf, type WaitingPlayer } from '@/lib/squadIdentity';
+import { BENCH_LIMIT, SQUAD_LIMIT } from '@/lib/squadGroups';
+import { identityOf } from '@/lib/squadIdentity';
 import { color, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { IconButton, Txt } from '@/ui';
 import { primaryPosition } from './lineupRules';
-import type { RosterRow } from './useLineupEditor';
+import type { RosterRow, YouthRow } from './useLineupEditor';
 
 type RosterListProps = {
   /** The role of the selected slot: scores, fit and style are read there. */
   role: string;
   bench: RosterRow[];
   starters: RosterRow[];
-  waiting: WaitingPlayer<RosterRow>[];
+  youth: YouthRow[];
+  /** Everyone the club owns. */
+  total: number;
   disabled?: boolean;
   onPick: (userPlayerId: number) => void;
+  /** logic.md 6.7: up to the bench or down to the youth team. */
+  onMove: (userPlayerId: number, to: 'bench' | 'youth') => void;
   onOpenDetail: (userPlayerId: number) => void;
   /** Where Loki's row sits inside this list (the guided tour scrolls to it). */
   onLokiLayout?: (y: number, height: number) => void;
@@ -39,11 +44,26 @@ type RowProps = {
   disabled?: boolean;
   /** Loki outside the XI: his row's detail button is the tour's target. */
   tutDetail?: boolean;
+  /** The group his move button sends him to; none for a starter. */
+  moveTo?: 'bench' | 'youth';
+  onMove?: (userPlayerId: number, to: 'bench' | 'youth') => void;
   onPick: (userPlayerId: number) => void;
   onOpenDetail: (userPlayerId: number) => void;
 };
 
-const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDetail, onPick, onOpenDetail }: RowProps) {
+const Row = memo(function Row({
+  row,
+  role,
+  note,
+  dimmed,
+  plain,
+  disabled,
+  tutDetail,
+  moveTo,
+  onMove,
+  onPick,
+  onOpenDetail,
+}: RowProps) {
   // Memoised: it reads the language itself, so a change of language draws it again.
   const t = useT();
   const { card } = row;
@@ -97,6 +117,16 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
           </Txt>
         </View>
       </Pressable>
+      {moveTo ? (
+        <IconButton
+          icon={moveTo === 'bench' ? 'arrow-up-bold-outline' : 'arrow-down-bold-outline'}
+          label={t(moveTo === 'bench' ? 'squad.toBenchA11y' : 'squad.toYouthA11y', { name: card.name })}
+          tone={moveTo === 'bench' ? 'cyanInk' : 'ash'}
+          size={24}
+          disabled={disabled}
+          onPress={() => onMove?.(card.userPlayerId, moveTo)}
+        />
+      ) : null}
       <Tut id={tutDetail ? 'lineup-loki-detail' : undefined}>
         <IconButton
           icon="card-account-details-outline"
@@ -110,7 +140,7 @@ const Row = memo(function Row({ row, role, note, dimmed, plain, disabled, tutDet
   );
 });
 
-function SectionHead({ title, count, caption }: { title: string; count: number; caption?: string }) {
+function SectionHead({ title, count, caption }: { title: string; count: number | string; caption?: string }) {
   return (
     <View style={styles.sectionHead}>
       <View style={styles.sectionTitle}>
@@ -134,9 +164,11 @@ export const RosterList = memo(function RosterList({
   role,
   bench,
   starters,
-  waiting,
+  youth,
+  total,
   disabled,
   onPick,
+  onMove,
   onOpenDetail,
   onLokiLayout,
 }: RosterListProps) {
@@ -159,7 +191,14 @@ export const RosterList = memo(function RosterList({
 
   return (
     <View style={styles.list}>
-      <SectionHead title={t('squad.bench')} count={bench.length} caption={t('squad.ratingAt', { role })} />
+      <Txt variant="smallStrong" tone={total >= SQUAD_LIMIT ? 'danger' : 'ash'} style={styles.total}>
+        {t('squad.squadTotal', { count: total, limit: SQUAD_LIMIT })}
+      </Txt>
+      <SectionHead
+        title={t('squad.bench')}
+        count={t('squad.countOf', { count: bench.length, limit: BENCH_LIMIT })}
+        caption={t('squad.ratingAt', { role })}
+      />
       {bench.length === 0 ? (
         <Txt variant="small" tone="ash" style={styles.empty}>
           {t('squad.benchEmpty')}
@@ -175,6 +214,32 @@ export const RosterList = memo(function RosterList({
             dimmed={row.blocked}
             disabled={disabled}
             tutDetail={identityOf(row.card) === 'loki'}
+            moveTo="youth"
+            onMove={onMove}
+            onPick={onPick}
+            onOpenDetail={onOpenDetail}
+          />,
+        ),
+      )}
+
+      <SectionHead title={t('squad.youth')} count={youth.length} caption={t('squad.ratingAt', { role })} />
+      <Txt variant="small" tone="ash" style={styles.youthNote}>
+        {youth.length > 0 ? t('squad.youthNote') : t('squad.youthEmpty')}
+      </Txt>
+      {youth.map(({ row, heldBy }) =>
+        wrap(
+          row,
+          <Row
+            key={row.card.userPlayerId}
+            row={row}
+            role={role}
+            note={heldBy ? t('squad.alreadyPicked', { name: heldBy.name }) : undefined}
+            dimmed={row.blocked || Boolean(heldBy)}
+            plain={Boolean(heldBy)}
+            disabled={disabled}
+            tutDetail={identityOf(row.card) === 'loki'}
+            moveTo="bench"
+            onMove={onMove}
             onPick={onPick}
             onOpenDetail={onOpenDetail}
           />,
@@ -205,32 +270,6 @@ export const RosterList = memo(function RosterList({
           />,
         ),
       )}
-
-      {waiting.length > 0 ? (
-        <>
-          <SectionHead title={t('squad.waitingList')} count={waiting.length} />
-          <Txt variant="small" tone="ash" style={styles.waitingNote}>
-            {t('squad.waitingNote')}
-          </Txt>
-        </>
-      ) : null}
-      {waiting.map(({ item, blockedBy }) =>
-        wrap(
-          item,
-          <Row
-            key={item.card.userPlayerId}
-            row={item}
-            role={role}
-            note={t('squad.alreadyPicked', { name: blockedBy.name })}
-            dimmed
-            plain
-            disabled={disabled}
-            tutDetail={identityOf(item.card) === 'loki'}
-            onPick={onPick}
-            onOpenDetail={onOpenDetail}
-          />,
-        ),
-      )}
     </View>
   );
 });
@@ -251,7 +290,8 @@ const styles = StyleSheet.create({
   sectionTitle: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
   sectionCaption: { flexShrink: 1, textAlign: 'right' },
   empty: { paddingHorizontal: space.xl, paddingVertical: space.lg },
-  waitingNote: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.sm },
+  total: { paddingHorizontal: space.xl, paddingTop: space.lg },
+  youthNote: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.sm },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

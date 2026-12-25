@@ -5,6 +5,7 @@ import { GachaBannerEntity, GachaLogEntity } from "./entities/gacha.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { TeamEntity } from "../team/entities/team.entity";
+import { hasSquadRoom } from "../team/squad-groups";
 import { getTemplatePlayStyleFields } from "../player/player-template-style";
 import type { PlayerStyleKey } from "../player/player-style.util";
 
@@ -41,10 +42,6 @@ export class GachaRepository {
     private readonly gachaBannerRepository: Repository<GachaBannerEntity>,
     @InjectRepository(PlayerEntity)
     private readonly playerRepository: Repository<PlayerEntity>,
-    @InjectRepository(UserPlayerEntity)
-    private readonly userPlayerRepository: Repository<UserPlayerEntity>,
-    @InjectRepository(UserPlayerSkillEntity)
-    private readonly userPlayerSkillRepository: Repository<UserPlayerSkillEntity>,
     @InjectRepository(TeamEntity)
     private readonly teamRepository: Repository<TeamEntity>,
   ) {}
@@ -165,66 +162,59 @@ export class GachaRepository {
     }));
   }
 
-  async getTeamBudget(userId: number): Promise<number> {
-    const team = await this.teamRepository.findOne({
-      where: { userId },
-      order: { id: "ASC" },
-    });
+  /**
+   * One spin's payment and card, together or not at all. The team row is
+   * locked, so spins at the same moment can neither overspend the budget nor
+   * pass the squad limit (logic.md 6.7 SG5). A refused spin costs nothing.
+   */
+  async signPlayer(
+    userId: number,
+    playerId: number,
+    cost: number,
+  ): Promise<"signed" | "insufficient_budget" | "squad_full"> {
+    return this.teamRepository.manager.transaction(async (manager) => {
+      const team = await manager.findOne(TeamEntity, {
+        where: { userId },
+        order: { id: "ASC" },
+        lock: { mode: "pessimistic_write" },
+      });
+      if (!team || Number(team.budget) < cost) return "insufficient_budget";
+      if (!hasSquadRoom(await manager.count(UserPlayerEntity, { where: { userId } }))) {
+        return "squad_full";
+      }
+      await manager.decrement(TeamEntity, { id: team.id }, "budget", cost);
 
-    return Number(team?.budget ?? 0);
-  }
-
-  async deductBudget(userId: number, amount: number): Promise<boolean> {
-    const team = await this.teamRepository.findOne({
-      where: { userId },
-      order: { id: "ASC" },
-    });
-    if (!team || Number(team.budget) < amount) {
-      return false;
-    }
-
-    team.budget = Number(team.budget) - amount;
-    await this.teamRepository.save(team);
-    return true;
-  }
-
-  async addUserPlayer(userId: number, playerId: number): Promise<void> {
-    const player = await this.playerRepository.findOne({
-      where: { id: playerId },
-      relations: {
-        skills: true,
-      },
-    });
-    if (!player) {
-      return;
-    }
-
-    const userPlayer = await this.userPlayerRepository.save(
-      this.userPlayerRepository.create({
-        userId,
-        playerId,
-        exp: 0,
-        bonusAttack: 0,
-        bonusDefense: 0,
-        bonusAgility: 0,
-        bonusPass: 0,
-        bonusGoalkeeping: 0,
-        positions: player.positions ?? [],
-      }),
-    );
-
-    const skills = player.skills ?? [];
-    if (!skills.length) {
-      return;
-    }
-
-    await this.userPlayerSkillRepository.save(
-      skills.map((skill) =>
-        this.userPlayerSkillRepository.create({
-          userPlayerId: userPlayer.id,
-          skill: skill.skill,
+      const player = await manager.findOneOrFail(PlayerEntity, {
+        where: { id: playerId },
+        relations: { skills: true },
+      });
+      const userPlayer = await manager.save(
+        UserPlayerEntity,
+        manager.create(UserPlayerEntity, {
+          userId,
+          playerId,
+          exp: 0,
+          bonusAttack: 0,
+          bonusDefense: 0,
+          bonusAgility: 0,
+          bonusPass: 0,
+          bonusGoalkeeping: 0,
+          positions: player.positions ?? [],
         }),
-      ),
-    );
+      );
+      const skills = player.skills ?? [];
+      if (skills.length) {
+        await manager.save(
+          UserPlayerSkillEntity,
+          skills.map((skill) =>
+            manager.create(UserPlayerSkillEntity, {
+              userPlayerId: userPlayer.id,
+              skill: skill.skill,
+            }),
+          ),
+        );
+      }
+      return "signed";
+    });
   }
 }

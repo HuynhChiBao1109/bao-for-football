@@ -228,6 +228,13 @@ export function HubScreen() {
           onPress={() => router.push('/pvp')}
           tut="hub-card-pvp"
         />
+        {/* logic.md 1.10: the best starting lineups of all players. */}
+        <ModeRow
+          name={t('leaderboard.title')}
+          status={t('hub.modeLeaderboardStatus')}
+          onPress={() => router.push('/leaderboard')}
+          tut="hub-card-leaderboard"
+        />
         {/* logic.md 6.6 UI1: the club's home and away shirts. */}
         <ModeRow
           name={t('hub.modeKit')}

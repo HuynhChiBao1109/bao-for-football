@@ -28,7 +28,8 @@ import {
   type PlayerInstructions,
   type TeamPlayerInstructions,
 } from '@/lib/playerInstructions';
-import { findIdentityClash, identityOf, splitBenchAndWaiting } from '@/lib/squadIdentity';
+import { autoBench, BENCH_LIMIT, benchAfterChange, cleanBench } from '@/lib/squadGroups';
+import { findIdentityClash, identityOf } from '@/lib/squadIdentity';
 import { DEFAULT_TACTICS } from '@/lib/tactics';
 import { emitTutorialSignal } from '@/tutorial/tutorialSignals';
 import type { Tactics, UserPlayerCard } from '@/types';
@@ -50,8 +51,6 @@ export type RosterRow = {
   fit: number;
   /** His overall at his own position. */
   overall: number;
-  /** Rounded overall: decides which version of a footballer holds the bench place. */
-  rating: number;
   /** Cannot go into the selected slot: wrong side of the goalkeeper rule, or a version clash. */
   blocked: boolean;
   /** The starter who already holds this footballer's place. */
@@ -61,6 +60,9 @@ export type RosterRow = {
   /** He is the player of the selected slot. */
   current: boolean;
 };
+
+/** logic.md 6.7: a player of the youth team, and who holds his footballer's place in the squad. */
+export type YouthRow = { row: RosterRow; heldBy: UserPlayerCard | null };
 
 const NO_CARDS: UserPlayerCard[] = [];
 const NO_MESSAGE: LineupMessage = { text: '', tone: 'ok' };
@@ -119,6 +121,7 @@ function signatureOf(
   lineup: Lineup,
   tactics: Tactics,
   instructions: TeamPlayerInstructions,
+  bench: number[] | null,
 ) {
   return JSON.stringify([
     formation,
@@ -139,6 +142,8 @@ function signatureOf(
     Object.keys(instructions)
       .sort()
       .map((id) => [id, cleanPlayerInstructions(instructions[id])]),
+    // logic.md 6.7: who sits on the bench, whatever the order; null = left to the server.
+    bench && [...bench].sort((a, b) => a - b),
   ]);
 }
 
@@ -148,6 +153,7 @@ const EMPTY_SIGNATURE = signatureOf(
   {},
   DEFAULT_TACTICS,
   NO_INSTRUCTIONS,
+  null,
 );
 
 export function useLineupEditor(teamId: string) {
@@ -163,6 +169,8 @@ export function useLineupEditor(teamId: string) {
   const [slotOverrides, setSlotOverrides] = useState<SlotOverrides>({});
   /** logic.md 7.8 PI8: by userPlayerId, so a player keeps his when he changes slot or leaves the XI. */
   const [instructions, setInstructions] = useState<TeamPlayerInstructions>(NO_INSTRUCTIONS);
+  /** logic.md 6.7 SG2: the picked bench; null until the coach saves one, then it is worked out (GD3). */
+  const [benchIds, setBenchIds] = useState<number[] | null>(null);
   const [selectedSlotId, setSelectedSlotId] = useState('gk');
   const [message, setMessage] = useState<LineupMessage>(NO_MESSAGE);
   const [savedSignature, setSavedSignature] = useState(EMPTY_SIGNATURE);
@@ -179,8 +187,10 @@ export function useLineupEditor(teamId: string) {
     setSlotOverrides(saved.overrides);
     const savedInstructions = loaded.instructions ?? NO_INSTRUCTIONS;
     setInstructions(savedInstructions);
+    const savedBench = loaded.bench ?? null;
+    setBenchIds(savedBench);
     const savedSlots = applyOverrides(FORMATION_SLOTS[saved.formation], saved.overrides);
-    setSavedSignature(signatureOf(saved.formation, savedSlots, saved.lineup, loaded, savedInstructions));
+    setSavedSignature(signatureOf(saved.formation, savedSlots, saved.lineup, loaded, savedInstructions, savedBench));
   }, [loaded]);
 
   useEffect(() => {
@@ -227,12 +237,16 @@ export function useLineupEditor(teamId: string) {
   );
   const starterCount = slots.filter((slot) => lineup[slot.slotId]).length;
   // logic.md 1.9 TU2: the tour waits for Loki in the XI (shown, not faked).
+  /** Who sits on the bench now. */
+  const bench = useMemo(() => {
+    const starters = startingLineup.flatMap(({ card }) => (card ? [card] : []));
+    return benchIds ? cleanBench(benchIds, starters, cardsById) : autoBench(cards, starters);
+  }, [benchIds, cards, cardsById, startingLineup]);
   const lokiInXi = startingLineup.some(({ card }) => card && identityOf(card) === 'loki');
 
   /**
-   * Everyone, best for the selected slot first (as the web's roster), then
-   * split the way a matchday squad is: the XI, the bench (one version per
-   * footballer) and the versions left waiting (logic.md 6.5).
+   * Everyone, best for the selected slot first, in the three groups of
+   * logic.md 6.7: the XI, the bench and the youth team.
    */
   // Slot ids and roles only: the list does not change while a slot is merely dragged inside its zone.
   const slotRoleKey = slots.map((slot) => `${slot.slotId}:${slot.label}`).join('|');
@@ -254,7 +268,6 @@ export function useLineupEditor(teamId: string) {
           score: lineupPositionScore(card, selected.role),
           fit: positionFit(card, selected.role),
           overall,
-          rating: Math.round(overall),
           blocked: !canPlaceCardInSlot(card, selected) || Boolean(clash),
           clash,
           playsAt: slotOfPlayer.get(card.userPlayerId) ?? null,
@@ -263,26 +276,22 @@ export function useLineupEditor(teamId: string) {
       })
       .sort((a, b) => b.score * b.fit - a.score * a.fit || b.score - a.score);
 
-    const order = new Map(ranked.map((row, index) => [row.card.userPlayerId, index]));
-    const byOrder = (a: RosterRow, b: RosterRow) =>
-      (order.get(a.card.userPlayerId) ?? 0) - (order.get(b.card.userPlayerId) ?? 0);
-
     const starters = ranked.filter((row) => slotOfPlayer.has(row.card.userPlayerId));
-    const outside = ranked.filter((row) => !slotOfPlayer.has(row.card.userPlayerId));
-    const split = splitBenchAndWaiting(
-      outside,
-      starters.map((row) => row.card),
-    );
+    const seated = new Set(bench.map((card) => card.userPlayerId));
+    // logic.md 6.5 S1–S2: one version of a footballer in the XI and on the bench.
+    const holders = new Map([...starters.map((row) => row.card), ...bench].map((card) => [identityOf(card), card]));
 
     return {
       total: cards.length,
       starters,
-      bench: [...split.bench].sort(byOrder),
-      waiting: [...split.waiting].sort((a, b) => byOrder(a.item, b.item)),
+      bench: ranked.filter((row) => seated.has(row.card.userPlayerId)),
+      youth: ranked
+        .filter((row) => !slotOfPlayer.has(row.card.userPlayerId) && !seated.has(row.card.userPlayerId))
+        .map((row): YouthRow => ({ row, heldBy: holders.get(identityOf(row.card)) ?? null })),
     };
-  }, [cards, cardsById, lineup, selectedSlot.role, selectedSlot.slotId, slotRoleKey]);
+  }, [bench, cards, cardsById, lineup, selectedSlot.role, selectedSlot.slotId, slotRoleKey]);
 
-  const dirty = signatureOf(formation, slots, lineup, tactics, instructions) !== savedSignature;
+  const dirty = signatureOf(formation, slots, lineup, tactics, instructions, benchIds) !== savedSignature;
 
   // "Saved" is news for a moment; a refusal stays until the next move.
   useEffect(() => {
@@ -396,6 +405,16 @@ export function useLineupEditor(teamId: string) {
       return false;
     }
 
+    // A starter who only changes slot leaves nobody out; anyone else sends the replaced player off the pitch.
+    if (!sourceSlotId) {
+      setBenchIds(
+        benchAfterChange(
+          bench.map((item) => item.userPlayerId),
+          playerId,
+          targetPlayerId ? Number(targetPlayerId) : null,
+        ),
+      );
+    }
     setLineup((prev) => {
       const next = { ...prev };
 
@@ -413,10 +432,46 @@ export function useLineupEditor(teamId: string) {
     return true;
   }
 
-  /** Sends the slot's player back to the bench. */
+  /** Sends the slot's player back to the bench, or to the youth team when the bench is full. */
   function removePlayer(slotId: string) {
+    const playerId = Number(lineup[slotId] ?? 0);
+    if (playerId > 0) {
+      setBenchIds(
+        benchAfterChange(
+          bench.map((card) => card.userPlayerId),
+          null,
+          playerId,
+        ),
+      );
+    }
     setLineup((prev) => (prev[slotId] ? { ...prev, [slotId]: null } : prev));
     setMessage(NO_MESSAGE);
+  }
+
+  /** logic.md 6.7: a player goes up to the bench or down to the youth team. False when a rule refuses it. */
+  function movePlayer(playerId: number, to: 'bench' | 'youth') {
+    const card = cardsById.get(playerId);
+    if (!card) return false;
+    const ids = bench.map((item) => item.userPlayerId);
+    if (to === 'youth') {
+      setBenchIds(ids.filter((id) => id !== playerId));
+      setMessage(NO_MESSAGE);
+      return true;
+    }
+    const holder = [...startingLineup.map((item) => item.card), ...bench].find(
+      (other) => other && identityOf(other) === identityOf(card),
+    );
+    if (holder) {
+      setMessage({ text: t('squad.errorSameFootballer', { name: card.name, other: holder.name }), tone: 'error' });
+      return false;
+    }
+    if (ids.length >= BENCH_LIMIT) {
+      setMessage({ text: t('squad.errorBenchFull', { limit: BENCH_LIMIT }), tone: 'error' });
+      return false;
+    }
+    setBenchIds([...ids, playerId]);
+    setMessage(NO_MESSAGE);
+    return true;
   }
 
   /** logic.md 7.8 IU1: replaces every instruction of one player (null: he has none). Saved with the lineup. */
@@ -447,11 +502,16 @@ export function useLineupEditor(teamId: string) {
       next[slot.slotId] = picked?.userPlayerId ?? null;
     });
     setLineup(next);
+    const starters = Object.values(next).flatMap((id) => {
+      const card = id ? cardsById.get(id) : undefined;
+      return card ? [card] : [];
+    });
+    setBenchIds(autoBench(cards, starters).map((card) => card.userPlayerId));
     setMessage(NO_MESSAGE);
   }
 
   /**
-   * Saves the XI together with the tactics. Needs 11 starters. Returns true when saved.
+   * Saves the XI and the bench together with the tactics. Needs 11 starters. Returns true when saved.
    * `savedText` is what to say then; without it, that the lineup is saved.
    */
   async function saveLineup(savedText?: string) {
@@ -471,6 +531,7 @@ export function useLineupEditor(teamId: string) {
         ...tactics,
         formation,
         lineup: buildLineupPayload(slots, lineup),
+        bench: bench.map((card) => card.userPlayerId),
         // logic.md 7.8 IA: only the players whose instructions changed; the
         // server checks them against the lineup of this same save (PI10).
         instructionsPatch: diffTeamInstructions(loaded?.instructions, instructions),
@@ -525,6 +586,7 @@ export function useLineupEditor(teamId: string) {
     resetSlotPlacement,
     assignPlayer,
     removePlayer,
+    movePlayer,
     autoFill,
     saveLineup,
   };

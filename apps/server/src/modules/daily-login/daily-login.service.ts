@@ -10,6 +10,7 @@ import { AuthUser } from "../auth/types";
 import { PlayerEntity, PlayerSkillEntity } from "../player/entities/player-admin.entity";
 import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
 import { TeamEntity } from "../team/entities/team.entity";
+import { hasSquadRoom, SQUAD_FULL_MESSAGE } from "../team/squad-groups";
 import { getTemplatePlayStyleFields } from "../player/player-template-style";
 import {
   DAILY_LOGIN_REWARDS,
@@ -129,6 +130,11 @@ export class DailyLoginService {
         alreadyOwned = Boolean(ownedPlayer);
 
         if (!ownedPlayer) {
+          // logic.md 6.7 SG5: refused before anything is written, so the reward stays to claim.
+          const squadSize = await manager.count(UserPlayerEntity, { where: { userId: user.id } });
+          if (!hasSquadRoom(squadSize)) {
+            throw new ConflictException(SQUAD_FULL_MESSAGE);
+          }
           const userPlayer = await manager.save(
             UserPlayerEntity,
             manager.create(UserPlayerEntity, {

@@ -108,6 +108,11 @@ export const market = defineLocale({
   },
 
   // Gacha: why a spin did not happen, and what to do.
+  /** logic.md 6.7 SG5: the club owns as many players as it can. */
+  errorSquadFull: {
+    vi: 'Đội bóng đã đủ {limit} cầu thủ nên không quay thêm được. Lượt này không bị trừ tiền.',
+    en: 'Your club already has {limit} players, so you cannot spin again. This spin cost nothing.',
+  },
   errorBudget: {
     vi: 'Không đủ ngân sách để quay. Thắng thêm trận để nhận tiền thưởng rồi quay lại.',
     en: 'Not enough budget to spin. Win more matches to earn prize money, then come back.',

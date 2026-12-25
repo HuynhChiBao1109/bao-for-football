@@ -134,7 +134,7 @@ Enum `MatchMode` phía web có `casual` và `ai_campaign`. Server trả về `mo
 Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa:
 
 1. Trang `/team-setup` 3 bước: chọn logo (12 huy hiệu), đặt tên CLB, đặt tên HLV.
-2. `POST /api/v1/teams` `{ logo, name, managerName }` tạo đội USER (mỗi user chỉ được 1 đội) với đội khởi đầu chung 18 người (OB8) và đội hình 4-3-3 đã lưu.
+2. `POST /api/v1/teams` `{ logo, name, managerName }` tạo đội USER (mỗi user chỉ được 1 đội) với đội khởi đầu chung 20 người (OB8) và đội hình 4-3-3 đã lưu.
 3. Ngân sách khởi đầu: **360.000.000**.
 
 Đường cũ vẫn chạy cho client cũ: `POST /api/v1/teams/club/:clubId` copy toàn bộ cầu thủ mẫu của một CLB vào `user_players` (body tuỳ chọn `{ name }`, OB6).
@@ -167,6 +167,7 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 - Mỗi lượt quay tốn **360.000**, trừ vào budget. Chỉ có quay đơn.
 - Tỉ lệ "SSR" cơ bản **10%**. **Bảo hiểm cứng ở lượt 80**; từ lượt 70 hiện gợi ý "Đảm bảo tiếp theo". Bộ đếm reset khi ra SSR.
 - ⚠️ **Độ hiếm chỉ là nhãn**: cầu thủ được chọn ngẫu nhiên đều trong các dòng banner cùng `bannerCode`, không phụ thuộc rarity. Quay trùng vẫn tạo bản sao mới.
+- Đội đã đủ 50 cầu thủ (6.7 SG5) thì lượt quay bị từ chối và không trừ tiền. Trừ tiền và thêm cầu thủ nằm trong một transaction.
 - Banner seed: `redlock-loki`, `redlock-isagi`.
 
 ### 1.6 Điểm danh 7 ngày
@@ -231,13 +232,26 @@ Từ 2026-12-21 (1.9 OB7–OB8) người chơi không chọn CLB có sẵn nữa
 | OB5 | **Nơi sửa nội dung:** lời thoại, tên đội, tên cầu thủ, chú thích từng nhịp: `apps/web/src/onboarding/onboardingScript.ts` (cùng cú pháp với `story.md`: `[Cảnh: …]`, `**Tên:** …`, dòng khác là lời kể). Vị trí cầu thủ, đường bóng, thời lượng từng nhịp: `onboardingTimeline.ts` (đơn vị sân như engine: x 0–100 ngang, y 0–100 dọc, REDLOCK tấn công về y = 4) |
 | OB6 | **Tên CLB:** luật (web `lib/teamName.ts` và server `team/team-name.util.ts` giống nhau): sau khi bỏ khoảng trắng thừa còn 3–30 ký tự; chỉ chữ (có dấu tiếng Việt), số, khoảng trắng và `. ' - &`; có ít nhất một chữ cái. Server chuẩn hoá (NFC, gộp khoảng trắng) rồi lưu vào `teams.team_name` (VARCHAR 191, không cần migration). Tên sai luật bị từ chối (400, câu báo lỗi tiếng Việt), không tạo đội. Đường cũ `POST /api/v1/teams/club/:clubId` (chọn CLB có sẵn) vẫn chạy: body tuỳ chọn `{ name }`, không gửi thì tên đội là tên CLB |
 | OB7 | **Lập CLB 3 bước** (`/team-setup`, `TeamSetupPage`): (1) chọn **logo** trong 12 huy hiệu (`public/crests/<slug>.svg`, vẽ theo bảng màu "Đêm thẻ đỏ"; danh sách web `onboarding/crests.ts` và server `STARTER_CRESTS` phải giống nhau); (2) **tên CLB** (OB6); (3) **tên HLV** = tên người chơi: 2–24 ký tự sau khi bỏ khoảng trắng thừa, chỉ chữ (có dấu), khoảng trắng và `. ' -`, có ít nhất một chữ cái, không có số. Bên cạnh là ô xem trước (logo, tên CLB, "HLV …"). "Tạo đội" gọi `POST /api/v1/teams` với `{ logo, name, managerName }`; server kiểm tra cả ba trước khi ghi gì, lưu logo vào `teams.img_url` (`/crests/<slug>.svg`) và tên HLV vào `teams.manager_name` (VARCHAR 64, NULL được; migration `1788182400000-AddTeamManagerName`). **{hlv}** trong `story.md`, lời dẫn truyện và mọi hội thoại (cả tên người nói, ví dụ `**{hlv}:** …`) được thay bằng tên HLV. **Không có tên mặc định** (từ 2026-12-22; trước đó là "Huy"). Thứ tự lấy tên: (1) tên HLV của đội (`teams.manager_name`), tức tên người chơi đặt khi lập CLB; (2) đội chưa có tên HLV (tạo trước khi có bước đặt tên, hoặc qua đường cũ chọn CLB có sẵn) thì dùng **tên tài khoản** đặt lúc đăng ký (`users.userName`), viết đúng như đã đăng ký; (3) không có cả hai thì dùng từ chung **"HLV"** (tiếng Việt) / **"Coach"** (tiếng Anh) theo ngôn ngữ của đoạn chữ, không bao giờ là một tên người tự đặt ra. Mỗi phía quyết định ở đúng một chỗ: server `resolveManagerName` (`team/team-name.util.ts`; `GameModesService.getStory` đưa thêm tên tài khoản của người gọi; truyện hiện chỉ có bản tiếng Việt nên từ chung phía server là "HLV"), app `resolveManagerName` (`lib/story.ts`, từ chung ở từ điển `modes.coachNameFallback`), màn hình đọc qua hook `useManagerName()` (`hooks/useTeam.ts`) chứ không tự lấy từ session. Đoạn "Thắng" / "Thua" server gửi kèm kết quả trận còn nguyên `{hlv}` và `{doi_nha}`, app điền. Migration `1788614400000-BackfillTeamManagerName` điền `manager_name` đang trống bằng tên tài khoản cho đội của người chơi (type USER, chủ là một tài khoản có thật; không đụng đội tự sinh và đội bot) khi tên đó đúng luật tên HLV; tên tài khoản không đúng luật (có số, có `_`) thì để NULL và hiện qua bước (2); `down` không xoá tên. Sảnh CLB hiện "HLV <tên>" theo cùng thứ tự (không có tên nào thì chỉ hiện "HLV") |
-| OB8 | **Đội khởi đầu chung:** không còn chọn CLB có sẵn, mọi đội mới nhận cùng một đội hình cân bằng 18 người: 2 GK, 4 CB, LB, RB, CDM, 3 CM, CAM, LW, RW, 3 ST (`team/starter-squad.config.ts`, sửa được). Lấy từ cầu thủ mẫu của các CLB đã seed (có `club_id`, mùa `normal` / `CURRENT`; không lấy icon / legend / cầu thủ đặc biệt). Mỗi vị trí lấy người có OVR vị trí chính (5.8) gần 66 nhất, ưu tiên trong khoảng 60–71, rồi id nhỏ hơn; mỗi cầu thủ thật chỉ một bản (6.5); thiếu người ở một vị trí thì lấy vị trí thay thế trong cấu hình (ví dụ LB ← LM, CB). Cùng một bảng `players` luôn cho cùng một đội. Dưới 11 người thì báo lỗi và không tạo đội. Kèm theo là đội hình 4-3-3 đã lưu (`STARTER_LINEUP`, cùng ô và toạ độ với bảng đội hình trên web), nên trận đầu tiên bắt đầu được ngay. Loki đến từ điểm danh ngày 1 (TU2) |
+| OB8 | **Đội khởi đầu chung:** không còn chọn CLB có sẵn, mọi đội mới nhận cùng một đội hình cân bằng 20 người: 2 GK, 4 CB, 2 LB, 2 RB, CDM, 3 CM, CAM, LW, RW, 3 ST (`team/starter-squad.config.ts`, sửa được). Lấy từ cầu thủ mẫu của các CLB đã seed (có `club_id`, mùa `normal` / `CURRENT`; không lấy icon / legend / cầu thủ đặc biệt). Mỗi vị trí lấy người có OVR vị trí chính (5.8) gần 66 nhất, ưu tiên trong khoảng 60–71, rồi id nhỏ hơn; mỗi cầu thủ thật chỉ một bản (6.5); thiếu người ở một vị trí thì lấy vị trí thay thế trong cấu hình (ví dụ LB ← LM, CB). Cùng một bảng `players` luôn cho cùng một đội. Dưới 11 người thì báo lỗi và không tạo đội. Kèm theo là đội hình 4-3-3 đã lưu (`STARTER_LINEUP`, cùng ô và toạ độ với bảng đội hình trên web), nên trận đầu tiên bắt đầu được ngay. Loki đến từ điểm danh ngày 1 (TU2) |
 | OB9 | **Lời dẫn truyện** (ngay sau khi tạo đội, trên sảnh CLB, trước hướng dẫn): `PROLOGUE_SCRIPT` trong `onboardingScript.ts`, chạy bằng `StoryDialogue`: văn phòng tầng mười hai, {hlv} hai mươi tám tuổi vẽ sơ đồ lên mặt sau tờ hoá đơn, câu hỏi của Khánh, "Tại sao lại không?", rồi câu lạc bộ ở thị trấn nhỏ ({doi_nha}). "Bỏ qua" chỉ bỏ lời dẫn, hướng dẫn vẫn chạy |
 | TU1 | **Ai thấy hướng dẫn:** chỉ tài khoản vừa tạo đội qua OB7 (lúc tạo đội, `localStorage` khoá `b4f-tutorial:<userId>` được ghi `{ status: 'prologue' }`). Tài khoản cũ và admin không có khoá này nên không bao giờ thấy. Tiến độ (`prologue` → `running` + mã bước → `done`) lưu sau mỗi bước, tải lại trang thì tiếp đúng bước. "Bỏ qua hướng dẫn" (hỏi lại trước khi bỏ; Esc cũng mở câu hỏi này) hoặc xem hết đều ghi `done`. Trong lúc lời dẫn / hướng dẫn chạy, bảng điểm danh 7 ngày không tự mở; xong thì sảnh trở lại như thường |
 | TU2 | **Các bước** (`onboarding/tutorial/tutorialSteps.ts`, lời của "Trợ lý Thu Hà", gọi người chơi là "thầy {hlv}"): (a) chào, giới thiệu thanh trạng thái sảnh; (b) bấm thẻ Story → "Bắt đầu trận" của màn đang mở (Chương 1, Màn 1; màn đã qua thì là "Đá lại") → xem đoạn Mở đầu và thẻ ngôi sao như thường → "Bắt đầu trận" trong bảng đội hình; (c) trên màn trận, **trước khi giao bóng** (trận giữ nguyên, đồng hồ không chạy): bảng tỉ số, sân và hai thanh thể lực / nộ, thống kê và diễn biến, nút Chiến thuật / Dừng / Đặt lại; bấm "Giao bóng" thì trận chạy tới hết, hướng dẫn không hiện gì trong lúc đó; (d) bảng kết quả: thắng thì nói về tiền thưởng và EXP, thua thì "không sao, đá lại sau"; bấm nút để về sảnh, đóng cửa sổ Story; (e) Điểm danh → "Nhận quà ngày 1" (Loki) → đóng; (f) Đội hình → bấm ô ST → chọn Loki (người cũ ra dự bị; kéo thả để đổi chỗ) → "Lưu đội hình" → "Chi tiết" của Loki → giới thiệu vị trí / tổng chỉ số / Cấp và EXP, rồi chỉ số chi tiết và skill → "Đóng" → chiến thuật trước trận → đóng Đội hình; (g) Du đấu, Story, Gacha, Shop, PvP (sắp ra mắt), danh sách cầu thủ; (h) lời chào kết, người chơi tự chơi |
 | TU3 | **Nhận biết thao tác** (không bấm hộ): bước "info" có nút "Tiếp"; bước "action" tự qua khi điều kiện đúng: một phần tử `data-tutorial="…"` xuất hiện / biến mất (cửa sổ mở / đóng, ô ST đang chọn, Loki đã ở đội hình chính, quà ngày 1 đã nhận, bảng kết quả hiện), đổi trang (sảnh `/club` ↔ trận `/match/live/…`), hoặc tín hiệu (`lineup-saved-with-loki` khi lưu đội hình có Loki). Bước có điều kiện đã đúng sẵn thì tự bỏ qua. Bỏ qua theo dữ liệu: đã nhận Loki → không có bước điểm danh; không có Loki → không có phần Đội hình. Rời màn trận giữa chừng → quay lại bước "bấm thẻ Story"; đang ở trận khi hướng dẫn chờ ở sảnh → nhảy tới phần giải thích trận. Ở trang khác (danh sách cầu thủ…) hướng dẫn chờ. Logic chọn bước ở `tutorialMachine.ts` (hàm thuần) |
 | TU4 | **Màn hình:** lớp tối với một ô sáng quanh phần tử cần chú ý (viền trắng cho bước info, viền đỏ nhấp nháy cho bước action, bấm được vào ô sáng chỉ ở bước action), bong bóng thoại của Trợ lý Thu Hà (huy hiệu chữ cái đầu, số bước "n/N", "Tiếp", "Bỏ qua hướng dẫn") đặt dưới phần tử nếu đủ chỗ, không thì phía trên, không nữa thì sát đáy màn hình; phần tử được cuộn vào tầm nhìn. Hướng dẫn tạm ẩn khi có hội thoại Story hoặc thẻ ngôi sao trên màn hình (`data-tutorial-blocker`). Không tìm thấy phần tử sau 1,6 giây thì bong bóng hiện giữa màn hình |
 | TU5 | **Nơi sửa:** lời từng bước, thứ tự, điều kiện: `tutorialSteps.ts`; lời dẫn truyện: `PROLOGUE_SCRIPT` trong `onboardingScript.ts`. Đánh dấu phần tử mới bằng `data-tutorial="tên"`, không dùng bộ chọn CSS |
+
+### 1.10 Bảng xếp hạng đội hình (2026-12-25)
+
+> Yêu cầu: "Thêm bảng xếp hạng trên UI và sẽ show top 10 đội hình người chơi đang có ovr cao nhất".
+
+| Mã | Luật |
+|---|---|
+| LB1 | Chỉ xếp đội của người chơi (`teams.type` = USER, có chủ). Đội BOT và đội tự sinh không có mặt |
+| LB2 | Chỉ xếp đội đã lưu **đủ 11** cầu thủ đá chính |
+| LB3 | OVR đội = trung bình OVR của 11 người (5.8 G1: chỉ số hiện tại cả phần lên cấp, tính ở **vị trí chính** của từng người, không phải ô đang đứng), làm tròn 1 chữ số. Dự bị và đội trẻ không tính |
+| LB4 | Bằng OVR thì đội lập trước (id nhỏ hơn) đứng trên |
+| LB5 | `GET /api/v1/teams/leaderboard` trả `{ total, top, me }`: 10 đội đầu kèm đội hình chính, và hạng của người gọi kể cả khi ngoài top 10 (null khi chưa đủ 11 người). Không trả id hay tên tài khoản của chủ đội. Tính lại ở mỗi lần gọi, chưa có cache |
+| LB6 | App: mục "Bảng xếp hạng" ở Sảnh, màn `/leaderboard`; chạm một đội để xem đội hình của họ trên sân |
 
 ---
 
@@ -1061,6 +1075,21 @@ Lý do cho "rồi 3", "rồi 11": dữ liệu thẻ ghi hậu vệ biên là `FB
 
 **Mục tiêu:** mọi đội luôn có áo; không trận nào hai đội mặc áo trùng màu; không đội nào có hai cầu thủ trùng số; thêm tính năng này không làm đổi kết quả mô phỏng.
 
+### 6.7 Đội hình chính, dự bị và đội trẻ (2026-12-25)
+
+> Yêu cầu: "khi edit đội hình sẽ gồm đội hình chính, dự bị và đội trẻ. giới hạn tổng 1 đội bóng 50 cầu thủ". Luật thuần: server `team/squad-groups.ts`, app `lib/squadGroups.ts`; test `test/squad-groups.test.js`.
+
+| Mã | Luật |
+|---|---|
+| SG1 | Mỗi cầu thủ thuộc đúng một nhóm: **đội hình chính** (11 ô), **dự bị** (tối đa 7, bằng `benchSize` của trận), **đội trẻ** (tất cả người còn lại, không lưu riêng). Tổng ba nhóm tối đa **50** |
+| SG2 | Dự bị lưu ở `teams.bench_player_ids` (JSON, migration `1788787200000-AddTeamBenchPlayers`). NULL = HLV chưa lưu lần nào: server tự chọn theo 7.9 GD3, app hiện sẵn đúng cách chọn đó. Từ lần lưu đầu tiên, cầu thủ mới về vào đội trẻ |
+| SG3 | `POST /api/v1/tactics` nhận thêm `bench: userPlayerId[]` (không gửi thì giữ nguyên). Từ chối cả lần lưu khi: quá 7 người, trùng, không thuộc đội, đang đá chính, hoặc trùng danh tính (6.5) với người trong đội hình chính / dự bị |
+| SG4 | Lúc tạo trận, ghế lấy từ danh sách đã lưu, bỏ qua người đã rời đội, đang đá chính hoặc trùng danh tính; không tự điền thêm. Đội trẻ không vào sân thay người được |
+| SG5 | Đủ 50 người: gacha bị từ chối và không trừ tiền; quà điểm danh là cầu thủ chưa có thì bị từ chối, quà vẫn còn để nhận sau. **Ngoại lệ:** cầu thủ thưởng của Story chỉ trao một lần nên vẫn vào đội, kể cả khi vượt 50 |
+| SG6 | "Hàng chờ" của 6.5 S2 nay là một phần của đội trẻ: phiên bản thứ hai hiện mờ, ghi "Đã chọn A" |
+| SG7 | EXP không đổi: đội trẻ vẫn nhận EXP dự bị như trước, trừ phiên bản trùng (6.5 S5) |
+| SG8 | App: cầu thủ dự bị / đội trẻ vào thay một người đá chính thì người bị thay lấy đúng ghế vừa trống, hết ghế thì xuống đội trẻ. Mũi tên lên / xuống ở mỗi dòng chuyển nhóm. "Tự xếp" xếp cả dự bị |
+
 ---
 
 ## 7. Chiến thuật HLV & can thiệp trong trận
@@ -1686,7 +1715,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 |---|---|
 | GD1 | Ghế dự bị của trận **chốt lúc tạo trận**, cùng lúc với đội hình xuất phát, lưu ở `matches.home_bench` / `matches.away_bench` (JSON, NULL được; migration `AddMatchBench`). Trận tạo trước bản này (NULL): không có thay người, đá như cũ |
 | GD2 | Tối đa **7 người** (`benchSize`); đội không đủ thì ít hơn. Đội đúng 11 người: ghế trống, mọi lệnh thay bị từ chối `no_bench` |
-| GD3 | **Đội của người chơi và CLB BOT có đội hình lưu:** lấy từ dự bị theo 6.5 S2 (ngoài 11 người đá chính, mỗi danh tính một người, không trùng danh tính với người đá chính; hàng chờ không được ngồi ghế). Đợt này server tự chọn 7 người: (1) thủ môn có OVR cao nhất trong số còn lại, nếu có; (2) mỗi tuyến hậu vệ, tiền vệ, tiền đạo một người có OVR cao nhất; (3) các chỗ còn lại theo OVR, hoà thì id nhỏ hơn. Giai đoạn sau HLV tự xếp 7 người (GT5) |
+| GD3 | **Đội của người chơi và CLB BOT có đội hình lưu:** lấy từ dự bị theo 6.5 S2 (ngoài 11 người đá chính, mỗi danh tính một người, không trùng danh tính với người đá chính; hàng chờ không được ngồi ghế). Đợt này server tự chọn 7 người: (1) thủ môn có OVR cao nhất trong số còn lại, nếu có; (2) mỗi tuyến hậu vệ, tiền vệ, tiền đạo một người có OVR cao nhất; (3) các chỗ còn lại theo OVR, hoà thì id nhỏ hơn. HLV đã lưu ghế dự bị ở trang Đội hình thì dùng đúng danh sách đó (6.7 SG4) |
 | GD4 | **Đối thủ sinh tự động** (du đấu, story, campaign): sinh thêm 7 dự bị từ seed của đội bằng **dòng ngẫu nhiên riêng**, nên 11 người đá chính không đổi một chỉ số nào: 1 GK, 2 hậu vệ, 2 tiền vệ, 2 tiền đạo, sức mạnh thấp hơn đội hình chính `benchStrengthDrop` = 3 điểm. Id nằm trong khối 100 id của đội (`800_000_000 + generatedTeamId × 100 + 20..26`), không đụng các id của ngôi sao |
 | GD5 | **Đội mô phỏng** (`sim:batch`): mặc định không có ghế, baseline không đổi. Cờ `--subs` cho mỗi đội 7 dự bị và bật HLV máy cho cả hai phe |
 | GD6 | **Dự bị bị bán / xoá:** ghế lấy từ danh sách cầu thủ đang sở hữu lúc tạo trận, nên người đã bán trước đó không có mặt. Trận đã tạo thì ghế là bản chụp (như đội hình xuất phát hôm nay): bán sau đó không đổi trận; EXP cuối trận chỉ cộng cho cầu thủ còn thuộc đội |
@@ -1838,7 +1867,7 @@ Lý do từ chối mới (thêm vào bộ có sẵn `match_not_found`, `not_in_p
 | GT2 | Xếp lệnh | Chạm người trên sân → chạm người dự bị → "Thay ở lần bóng chết tới". Xếp được nhiều cặp; app ghi rõ các cặp áp trong cùng một lần dừng chỉ tính 1 lần dừng |
 | GT3 | Trạng thái của lệnh | "Đang chờ bóng chết" kèm nút Huỷ → "Đã vào sân phút 63" hoặc "Không thực hiện: <lý do>". Nguồn: `match:command_accepted`, `match:command_applied`, `match:command_rejected`, `match:command_cancelled`, và `pendingSubstitutions` khi mở lại app |
 | GT4 | Trên sân | Bảng thông báo thay người của cả hai đội (từ `match:substitution`); người ra đi ra đường biên (TH4), người vào chạy từ biên vào; mũi tên xanh / đỏ cạnh tên trong danh sách cầu thủ |
-| GT5 | Trang Đội hình (giai đoạn sau) | 7 ô dự bị do HLV xếp; khi có thì GD3 dùng lựa chọn của HLV. Chỉ đạo cá nhân cho dự bị (đã lưu được từ 7.8) ghi chú "Có tác dụng khi vào sân" |
+| GT5 | Trang Đội hình (đã làm 2026-12-25, mục 6.7) | 7 ô dự bị do HLV xếp; GD3 dùng lựa chọn của HLV. Chỉ đạo cá nhân cho dự bị (đã lưu được từ 7.8) ghi chú "Có tác dụng khi vào sân" |
 | GT6 | Công tắc "Trợ lý tự thay người" | Gửi LA5; hiện rõ trạng thái đang bật |
 | GT7 | Hết lượt / hết lần dừng | Nút mờ kèm lý do. Hết lần dừng trong hiệp một: "Sẽ thay ở giờ nghỉ" |
 | GT8 | Cảnh báo trước khi xếp lệnh | Đá trái vị trí (RV5); ô thủ môn (RV4); người ra đang có thẻ vàng thì ghi chú để HLV biết |
@@ -1967,7 +1996,6 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 
 | Việc | Ghi chú |
 |---|---|
-| Ghế do HLV tự xếp | 7 ô dự bị ở trang Đội hình (GT5); đợt này server tự chọn (GD3) |
 | Hiệp phụ | Lượt thứ 6, lần dừng thứ 4 (plan 2.2), khi engine có hiệp phụ |
 | Bù giờ, thời lượng thay người | Khi engine có bù giờ (TN11) |
 | Điểm trận từng cầu thủ, bảng `match_player_stats` | NR4 |

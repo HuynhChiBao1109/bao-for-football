@@ -79,6 +79,7 @@ export function normalizeTacticsResponse(data: RawTacticsResponse): Tactics {
     mode: String(data.mode ?? DEFAULT_TACTICS.mode),
     lineup: normalizeLineup(data.lineup),
     instructions: normalizeTeamInstructions(data.instructions),
+    bench: Array.isArray(data.bench) ? data.bench.map(Number).filter((id) => id > 0) : null,
     gameplay: {
       passSpeedScale: Number(
         data.gameplay?.passSpeedScale ?? DEFAULT_TACTICS.gameplay.passSpeedScale,
@@ -154,6 +155,8 @@ export function useSaveTactics() {
               y: normalizeCoordinate(item.y),
             }))
             : [],
+          // logic.md 6.7 SG3: left out, the stored bench stays as it is.
+          ...(body.bench ? { bench: body.bench } : {}),
           gameplay: body.gameplay,
         },
       });
@@ -162,6 +165,7 @@ export function useSaveTactics() {
     },
     onSuccess: (updated, variables) => {
       qc.setQueryData(['tactics', variables.teamId], updated);
+      void qc.invalidateQueries({ queryKey: ['leaderboard'] });
       void qc.invalidateQueries({ queryKey: ['tactics', variables.teamId] });
     },
   });

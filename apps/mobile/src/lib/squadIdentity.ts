@@ -42,38 +42,6 @@ export function identityOf(card: Pick<UserPlayerCard, 'identityKey' | 'name'>): 
   return String(card.identityKey ?? '').trim().toLowerCase() || deriveIdentityKey(card.name);
 }
 
-export type WaitingPlayer<T> = { item: T; blockedBy: UserPlayerCard };
-
-/**
- * Bench: the players outside the XI, one per footballer (the best rated keeps
- * the place). Waiting list: versions of a footballer who is already in the XI
- * or on the bench.
- */
-export function splitBenchAndWaiting<T extends { card: UserPlayerCard; rating: number }>(
-  outside: T[],
-  starters: UserPlayerCard[],
-): { bench: T[]; waiting: Array<WaitingPlayer<T>> } {
-  const holder = new Map<string, UserPlayerCard>();
-  starters.forEach((card) => {
-    if (!holder.has(identityOf(card))) holder.set(identityOf(card), card);
-  });
-  const bench: T[] = [];
-  const waiting: Array<WaitingPlayer<T>> = [];
-  [...outside]
-    .sort((left, right) => right.rating - left.rating || left.card.userPlayerId - right.card.userPlayerId)
-    .forEach((item) => {
-      const key = identityOf(item.card);
-      const taken = holder.get(key);
-      if (taken) {
-        waiting.push({ item, blockedBy: taken });
-        return;
-      }
-      holder.set(key, item.card);
-      bench.push(item);
-    });
-  return { bench, waiting };
-}
-
 /**
  * The starter who already holds this footballer's place, if placing `card` in
  * `targetSlotId` would put two versions of him in the XI (the player being

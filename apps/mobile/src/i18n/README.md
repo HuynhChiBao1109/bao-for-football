@@ -266,6 +266,7 @@ the owner of `common.ts` adds to it.
 | `modes.ts` | `modes` | `src/features/modes`, `src/hooks/useGameModes.ts`, `src/components/StoryDialogue.tsx`, `src/lib/story.ts` |
 | `match.ts` | `match` | `src/match` |
 | `substitutions.ts` | `substitutions` | `src/lib/substitutions.ts`, `src/match/MatchSubstitutions.tsx`, `src/match/SubstitutionLayer.tsx`, the substitution list of `src/match/MatchResult.tsx` |
+| `leaderboard.ts` | `leaderboard` | `src/features/leaderboard` |
 | `kit.ts` | `kit` | `src/features/club`, `src/lib/kit.ts`, `src/components/KitShirt.tsx` |
 
 A new feature gets a new file: create `locales/<name>.ts` with `defineLocale({ … })`, import it in

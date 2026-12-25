@@ -1340,7 +1340,7 @@ Nguyên tắc làm: không thay người thì trận đá đúng như cũ (TN1: 
 | 44.8 | Test: từng tình huống của bảng TC có test hoặc ghi rõ lý do chưa có; `getSubstitutionStoppage` khớp engine trên mọi khung của nhiều trận; trung tính (DT1, DT2); phát lại ra cùng hash (DT3); test cũ nào lệch mẫu thì ghi lại | `apps/server/test/match-substitution*.test.js` | ✅ |
 | 44.9 | Đo: `sim:batch -- --subs` 200 trận theo bảng DT4 (lượt thay mỗi phe, thời điểm, thể lực cuối trận, bàn thắng 2,2–3,2); cân `SUBSTITUTION_BALANCE.ai` rồi mới bật `enabled`; ghi kết quả vào logic.md 7.9 | `simulation-lab/`, logic.md | ⬜ |
 | 44.10 | Mobile: thẻ "Thay người" trong trận, xếp và huỷ lệnh, trạng thái lệnh, thông báo và hoạt cảnh ra / vào sân, công tắc trợ lý, danh sách cuối trận (GT1–GT4, GT6–GT9) | `apps/mobile/src/features/match/`, `components/TacticsControls.tsx`, `hooks/useSocketSession.tsx`, `i18n/` | 🟡 2026-12-23: code xong GT1–GT4, GT6–GT9 (`apps/mobile/src/match/MatchSubstitutions.tsx`, `SubstitutionLayer.tsx`, `MatchResult.tsx`, `lib/substitutions.ts`, `hooks/useMatchCommandFeed.ts`, `i18n/locales/substitutions.ts`). Kiểm bằng mobile `tsc` 0 lỗi, `expo lint` sạch, `check-i18n --strict` đạt, `test/substitution-mobile.test.js` 5/5 (đọc khung thật, luật so với server, bảng lý do từ chối, trạng thái lệnh). Trên server đang chạy: đã gọi thật `GET /matches/:id`, `POST …/substitutions` (từ chối `no_bench`, bật / tắt trợ lý), `DELETE …/commands/:id` và nghe socket. **Chưa xem màn hình nào chạy, và chưa có lượt thay người thật nào qua server đang chạy**: tài khoản thử chỉ có 11 thẻ nên không có ghế dự bị. Chỗ khác đặc tả: logic.md 7.9 GT, mục "Bản dựng mobile" |
-| 44.11 | Để sau: ghế do HLV tự xếp (GT5), hiệp phụ (lượt thứ 6, lần dừng thứ 4), bù giờ, điểm trận từng cầu thủ, người ra đi bộ ra biên trong mô phỏng | – | ⬜ |
+| 44.11 | Để sau: hiệp phụ (lượt thứ 6, lần dừng thứ 4), bù giờ, điểm trận từng cầu thủ, người ra đi bộ ra biên trong mô phỏng | – | ⬜ |
 | 44.12 | Bộ lọc lỗi HTTP (ER1, logic.md 7.9): thêm `reason` / `retryAfterFrames` vào lỗi từ chối; `stack` và nguyên văn lỗi bất ngờ chỉ gửi khi `NODE_ENV` là `development` / `test`; lỗi 5xx ghi log ở server | `src/common/filters/exception.filter.ts`, `test/exception-filter.test.js` | ✅ 2026-12-23: test 4/4; `tsc` 0 lỗi; gọi thật backend 3002 (đang `development`): từ chối thay người ở trận không có trả 404 kèm `reason: "match_not_found"`. Chưa thử với `NODE_ENV=production` trên server chạy thật (chỉ test). Còn lại: app đọc `reason` thay vì dò nguyên văn lời server |
 
 Thứ tự và phụ thuộc: 44.1 → 44.2 → 44.3 → 44.4 → 44.5 → 44.6 nối tiếp (cùng đụng engine và hàng đợi lệnh). 44.7 chốt hợp đồng dữ liệu cho 44.10, nên mobile bắt đầu được ngay khi 44.7 xong. 44.9 cần một tiến trình đo riêng và làm sau cùng của phần server. Phần server (44.1–44.8) được dựng trên bản sao ngoài repo, đặt trên nền Phase 36, và giao dưới dạng một patch, vì engine đang được sửa bởi các việc khác; đưa patch vào repo và chạy migration là một bước riêng.
@@ -1436,6 +1436,18 @@ Kết quả (2026-12-23):
 - Không lối chơi nào làm đổi khoảng cách sút, số lỗi, tỉ lệ người cầm bóng bị áp sát trong 4 m, hay thể lực cuối trận (65,7–66,1).
 - Giới hạn của mẫu: một cặp 96 trận chỉ thấy được chênh lệch từ khoảng 0,08; thành tích chung khoảng 0,035. Chưa đo: số lần tắc hụt, bẫy việt vị, đội hình thật, style cầu thủ, chỉ đạo cá nhân, thay người, ma trận hai đội cùng sức mạnh, ma trận đầy đủ trên chỉ số 24–47.
 - Thư mục runner là thư mục tạm: cần sao `style-matrix.js`, `extra-checks.js`, `NOTES.md` và `results\report-before.*` ra chỗ khác trước khi dọn, nếu còn muốn làm 47.6.
+
+## Phase 48 – Đội trẻ, giới hạn 50 cầu thủ, bảng xếp hạng (2026-12-25)
+
+> Đặc tả: logic.md 1.9 OB8, 6.7, 1.10.
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 48.1 | Đội khởi đầu 20 người (thêm 1 LB, 1 RB); đường cũ chọn CLB cũng lấy 20 người | ✅ |
+| 48.2 | Ba nhóm đội hình chính / dự bị / đội trẻ: cột `bench_player_ids`, API, ghế dự bị của trận, trang Đội hình | ✅ |
+| 48.3 | Giới hạn 50 cầu thủ ở gacha và điểm danh | ✅ |
+| 48.4 | Bảng xếp hạng top 10: API và màn `/leaderboard` | ✅ |
+| 48.5 | Cho cầu thủ rời đội (thanh lý). Chưa có, nên đội đủ 50 người không quay gacha được nữa | ⬜ |
 
 ## 8. Lộ trình đề xuất
 

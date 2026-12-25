@@ -14,12 +14,12 @@ export const STARTER_SQUAD_CONFIG = {
   maxOverall: 71,
   /** Seasons a starter card may come from (EPlayerSeason). */
   seasons: ["normal", "CURRENT"],
-  /** Main position → how many. 18 players: a 4-3-3 XI and a 7-man bench. */
+  /** Main position → how many. 20 players: a 4-3-3 XI, a 7-man bench and 2 in the youth team. */
   slots: [
     { position: "GK", count: 2 },
     { position: "CB", count: 4 },
-    { position: "LB", count: 1 },
-    { position: "RB", count: 1 },
+    { position: "LB", count: 2 },
+    { position: "RB", count: 2 },
     { position: "CDM", count: 1 },
     { position: "CM", count: 3 },
     { position: "CAM", count: 1 },

@@ -27,7 +27,7 @@ below.
 ## The game
 
 The player is the head coach. A new account picks a crest, names the club and the coach, receives a
-starting squad of 18 players, and is walked through the first match by an assistant.
+starting squad of 20 players, and is walked through the first match by an assistant.
 
 Matches are not computed in advance. The server simulates them tick by tick: each tick is produced
 from the state of the previous one plus the coach's orders, then sent to viewers over Socket.IO. A
@@ -38,6 +38,7 @@ tactical change made during a match takes effect on the next tick.
 | Story | Playable | 5 chapters, 50 stages. Each stage is a match with its own objectives, with dialogue before and after |
 | Tour (Du đấu) | Playable | Friendlies across 8 countries. Beating every club in one country unlocks the next |
 | Line-up and tactics | Playable | Formation, each player's position and the coach's playing style, all adjustable during a match |
+| Leaderboard | Playable | The ten clubs whose starting XI has the highest overall |
 | Players | Playable | Stats, individual skills and a personal playing style. They level up with EXP from matches or training cards |
 | Gacha | Playable | Draw on banners to recruit players |
 | Shop | Playable | Buy training cards with the club budget |

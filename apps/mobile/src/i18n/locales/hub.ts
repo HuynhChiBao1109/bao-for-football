@@ -66,6 +66,7 @@ export const hub = defineLocale({
   comingSoon: { vi: 'Sắp ra mắt', en: 'Coming soon' },
   storyNoChapters: { vi: 'Chưa có chương nào', en: 'No chapters yet' },
   storyAllCleared: { vi: 'Đã qua hết các chương', en: 'All chapters cleared' },
+  modeLeaderboardStatus: { vi: 'Top 10 đội hình', en: 'Top 10 lineups' },
   storyChapterProgress: {
     vi: 'Chương {chapter}, {cleared}/{total} màn',
     en: 'Chapter {chapter}, {cleared}/{total} stages',

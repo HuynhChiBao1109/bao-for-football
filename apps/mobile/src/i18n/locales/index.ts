@@ -10,6 +10,7 @@ import { common } from './common';
 import { hub } from './hub';
 import { instructions } from './instructions';
 import { kit } from './kit';
+import { leaderboard } from './leaderboard';
 import { market } from './market';
 import { match } from './match';
 import { modes } from './modes';
@@ -30,6 +31,7 @@ export const dictionaries = {
   hub,
   instructions,
   kit,
+  leaderboard,
   market,
   match,
   modes,

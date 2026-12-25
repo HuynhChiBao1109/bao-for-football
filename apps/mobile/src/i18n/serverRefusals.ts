@@ -27,3 +27,6 @@ export const SERVER_REFUSAL_MESSAGES: Readonly<Partial<Record<SubstitutionRefusa
   not_in_progress: ['Match is not in progress', 'Match runtime cache not found'],
   not_your_match: ['You do not own a team in this match'],
 };
+
+/** logic.md 6.7 SG5: how the server's refusal of a full squad starts, in lower case (SQUAD_FULL_MESSAGE). */
+export const SERVER_SQUAD_FULL_WORDS = 'đội bóng đã đủ';

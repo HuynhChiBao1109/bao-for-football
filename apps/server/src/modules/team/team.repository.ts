@@ -6,7 +6,7 @@ import { ETeamType } from "./enums/team-type.enum";
 import { TeamFormationEntity } from "./entities/team-formatition.entity";
 import { UserPlayerEntity } from "../player/entities/player-user.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
-import { In } from "typeorm";
+import { In, IsNull, Not } from "typeorm";
 import type { TeamTactics } from "./team-tactics";
 import type { TeamKits } from "./team-kit.util";
 import type { MatchAppearanceSide } from "./match-appearance.util";
@@ -91,6 +91,7 @@ export class TeamRepository {
         | "shotRatio"
         | "pressure"
         | "playerInstructions"
+        | "benchPlayerIds"
         | keyof TeamTactics
       >
     >,
@@ -147,6 +148,32 @@ export class TeamRepository {
       order: { id: "ASC" },
     });
     return slots.map((slot) => Number(slot.userPlayerId));
+  }
+
+  /** logic.md 1.10 LB1: every club of a player with its saved XI, the cards in it and their templates. */
+  async getLeaderboardSources(): Promise<{
+    teams: TeamEntity[];
+    owned: UserPlayerEntity[];
+    templates: PlayerEntity[];
+  }> {
+    const teams = await this.repository.find({
+      where: { type: ETeamType.USER, userId: Not(IsNull()) },
+      relations: { teamFormations: true },
+      order: { id: "ASC", teamFormations: { id: "ASC" } },
+    });
+    const ownedIds = teams.flatMap((team) =>
+      (team.teamFormations ?? []).map((slot) => Number(slot.userPlayerId)),
+    );
+    const owned = ownedIds.length
+      ? await this.userPlayerRepository.find({ where: { id: In(ownedIds) } })
+      : [];
+    const templateIds = [...new Set(owned.map((item) => Number(item.playerId)))];
+    const templates = templateIds.length
+      ? await this.userPlayerRepository.manager
+          .getRepository(PlayerEntity)
+          .find({ where: { id: In(templateIds) } })
+      : [];
+    return { teams, owned, templates };
   }
 
   /** logic.md 6.6 KT4: the checked kits of a team. */

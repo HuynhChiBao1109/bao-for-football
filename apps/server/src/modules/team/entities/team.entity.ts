@@ -85,6 +85,13 @@ export class TeamEntity extends AbstractEntity {
   @Column({ name: "player_instructions", type: "json", nullable: true })
   playerInstructions!: TeamPlayerInstructions | null;
 
+  /**
+   * logic.md 6.7 SG2: the bench the coach picked, by userPlayerId; NULL = never
+   * picked (the server picks the bench of a match). Migration 1788787200000.
+   */
+  @Column({ name: "bench_player_ids", type: "json", nullable: true })
+  benchPlayerIds!: number[] | null;
+
   @Column({ name: "rank_point", type: "int", default: 0 })
   rankPoint: number;
 

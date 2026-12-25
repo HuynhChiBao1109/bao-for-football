@@ -72,6 +72,7 @@ import {
   toClientSubstitutions,
 } from "./match-substitution.util";
 import type { MatchBenchPlayer, MatchSubstitutions } from "./match-types";
+import { resolveSavedBench } from "../team/squad-groups";
 import {
   appendMatchHistory,
   buildEngineHistory,
@@ -2037,7 +2038,10 @@ export class MatchService implements IMatchService {
       homeBench: selectMatchBench(
         {
           players: homePlayers,
-          bench: homeGeneratedBench,
+          // logic.md 6.7 SG4: the coach's own bench, when he picked one.
+          bench:
+            homeGeneratedBench ??
+            resolveSavedBench(homeTeam.benchPlayerIds, homePlayers, lineups.homeLineup),
           playerInstructions: this.readTeamInstructions(homeTeam),
         },
         lineups.homeLineup,
@@ -2045,7 +2049,9 @@ export class MatchService implements IMatchService {
       awayBench: selectMatchBench(
         {
           players: awayPlayers,
-          bench: awayGeneratedBench,
+          bench:
+            awayGeneratedBench ??
+            resolveSavedBench(awayTeam.benchPlayerIds, awayPlayers, lineups.awayLineup),
           playerInstructions: this.readTeamInstructions(awayTeam),
         },
         lineups.awayLineup,

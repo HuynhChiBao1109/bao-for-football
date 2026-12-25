@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
 import { GachaRepository, GachaRollResult } from "./gacha.repository";
+import { SQUAD_FULL_MESSAGE } from "../team/squad-groups";
 import { GachaServiceInterface } from "./interfaces/gacha-service.interface";
 
 @Injectable()
@@ -42,17 +43,12 @@ export class GachaService implements GachaServiceInterface {
     };
 
     const costDeducted = 360000;
-    const budget = await this.repository.getTeamBudget(userId);
-    if (budget < costDeducted) {
+    const signed = await this.repository.signPlayer(userId, selectedPlayer.id, costDeducted);
+    if (signed === "insufficient_budget") {
       throw new BadRequestException("insufficient budget");
     }
-    const budgetOk = await this.repository.deductBudget(userId, costDeducted);
-    if (!budgetOk) {
-      throw new BadRequestException("insufficient budget");
-    }
-
-    if (selectedPlayer.id) {
-      await this.repository.addUserPlayer(userId, selectedPlayer.id);
+    if (signed === "squad_full") {
+      throw new BadRequestException(SQUAD_FULL_MESSAGE);
     }
 
     await this.repository.roll(userId, bannerCode, {

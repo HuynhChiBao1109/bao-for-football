@@ -21,6 +21,12 @@ export class TeamController {
     });
   }
 
+  /** logic.md 1.10: the ten players' clubs whose starting XI has the highest overall. */
+  @Get("leaderboard")
+  async getLeaderboard(@CurrentUser() user: AuthUser) {
+    return this.teamService.getLeaderboard(user);
+  }
+
   @Post("club/:clubId")
   async createByClub(
     @Param("clubId") clubId: number,

@@ -183,6 +183,11 @@ export function SquadScreen() {
     }
   }, []);
 
+  const moveGroup = useCallback((userPlayerId: number, to: 'bench' | 'youth') => {
+    if (editorRef.current.movePlayer(userPlayerId, to)) hapticTap();
+    else hapticWarning();
+  }, []);
+
   /** The tour points at Loki's row: bring it on screen when it is below the fold. */
   const showLokiRow = useCallback(() => {
     if (scrollState.lokiY < 0 || scrollState.viewport <= 0) return;
@@ -381,9 +386,11 @@ export function SquadScreen() {
               role={editor.selectedSlot.role}
               bench={editor.roster.bench}
               starters={editor.roster.starters}
-              waiting={editor.roster.waiting}
+              youth={editor.roster.youth}
+              total={editor.roster.total}
               disabled={editor.isSaving}
               onPick={pickPlayer}
+              onMove={moveGroup}
               onOpenDetail={openDetail}
               onLokiLayout={handleLokiLayout}
             />

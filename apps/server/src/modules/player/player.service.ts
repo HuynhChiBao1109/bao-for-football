@@ -251,17 +251,7 @@ export class PlayerService implements IPlayerService {
     user: AuthUser,
   ): Promise<Array<StarterPick & { userPlayerId: number }>> {
     const pool = await this.repository.getStarterPool(STARTER_SQUAD_CONFIG.seasons);
-    const picks = pickStarterSquad(
-      pool.map((player) =>
-        Object.assign(player, {
-          heading: resolveHeading(player),
-          jumping: resolveJumping(player),
-          kickingPower: resolveKickingPower(player),
-          attackAwareness: resolveAttackAwareness(player),
-          defenseAwareness: resolveDefenseAwareness(player),
-        }),
-      ) as unknown as StarterCandidate[],
-    );
+    const picks = this.pickSquad(pool);
     if (picks.length < 11) {
       throw new BadRequestException("Chưa đủ cầu thủ mẫu để lập đội khởi đầu. Hãy chạy seed dữ liệu cầu thủ.");
     }
@@ -272,6 +262,21 @@ export class PlayerService implements IPlayerService {
     }
     await this.numberStarterSquad(Number(user.id), owned);
     return owned;
+  }
+
+  /** logic.md 1.9 OB8: the 20 players of a new team out of a pool of template players. */
+  private pickSquad(pool: PlayerEntity[]): StarterPick[] {
+    return pickStarterSquad(
+      pool.map((player) =>
+        Object.assign(player, {
+          heading: resolveHeading(player),
+          jumping: resolveJumping(player),
+          kickingPower: resolveKickingPower(player),
+          attackAwareness: resolveAttackAwareness(player),
+          defenseAwareness: resolveDefenseAwareness(player),
+        }),
+      ) as unknown as StarterCandidate[],
+    );
   }
 
   /**
@@ -321,10 +326,9 @@ export class PlayerService implements IPlayerService {
       throw new BadRequestException("No players found for the specified club");
     }
 
-    // insert all player to user
-    // Assuming you have a method in your repository to handle the insertion
-    for (const player of listPlayerByClub) {
-      await this.repository.createPlayerUser(user.id, player.id);
+    // logic.md 1.9 OB8: a new team has 20 players on this older route too, not the whole club.
+    for (const pick of this.pickSquad(listPlayerByClub)) {
+      await this.repository.createPlayerUser(user.id, pick.id);
     }
   }
 

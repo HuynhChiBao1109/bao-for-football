@@ -254,7 +254,38 @@ export type Tactics = {
   }>;
   /** logic.md 7.8 PI8: the stored player instructions, by userPlayerId ({} when none). */
   instructions?: TeamPlayerInstructions;
+  /** logic.md 6.7 SG2: the bench by userPlayerId; null = the coach never picked one. */
+  bench?: number[] | null;
   gameplay: TacticsGameplay;
+};
+
+// ─── Leaderboard (logic.md 1.10) ──────────────────────────────────────────────
+
+export type LeaderboardRow = {
+  rank: number;
+  teamId: number;
+  teamName: string;
+  managerName: string | null;
+  imgUrl: string | null;
+  formation: string;
+  /** Mean overall of the XI, one decimal. */
+  overall: number;
+  mine: boolean;
+  lineup: {
+    slotId: string;
+    position: string;
+    x: number | null;
+    y: number | null;
+    name: string;
+    shirtNumber: number | null;
+    overall: number;
+  }[];
+};
+
+export type Leaderboard = {
+  total: number;
+  top: LeaderboardRow[];
+  me: { rank: number; overall: number } | null;
 };
 
 // ─── AI Campaign ──────────────────────────────────────────────────────────────

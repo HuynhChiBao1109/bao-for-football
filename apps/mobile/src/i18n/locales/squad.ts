@@ -53,8 +53,8 @@ export const squad = defineLocale({
   autoPickShort: { vi: 'Tự xếp', en: 'Auto-pick' },
   autoPickConfirmTitle: { vi: 'Tự xếp đội?', en: 'Auto-pick the team?' },
   autoPickConfirmMessage: {
-    vi: 'Cả 11 vị trí được xếp lại bằng những cầu thủ hợp nhất. Đội hình đang xếp sẽ bị thay.',
-    en: 'All 11 positions are filled again with the players who fit best. The lineup you are setting will be replaced.',
+    vi: 'Cả 11 vị trí và ghế dự bị được xếp lại bằng những cầu thủ hợp nhất. Đội hình đang xếp sẽ bị thay.',
+    en: 'All 11 positions and the bench are filled again with the players who fit best. The lineup you are setting will be replaced.',
   },
   saveLineup: { vi: 'Lưu đội hình', en: 'Save lineup' },
   lineupSaved: { vi: 'Đã lưu đội hình chính.', en: 'Lineup saved.' },
@@ -105,16 +105,28 @@ export const squad = defineLocale({
   // The list under the pitch (RosterList).
   bench: { vi: 'Dự bị', en: 'Bench' },
   ratingAt: { vi: 'Điểm ở {role}', en: 'Rating at {role}' },
-  benchEmpty: { vi: 'Không còn cầu thủ dự bị.', en: 'No substitutes left.' },
+  benchEmpty: {
+    vi: 'Chưa có ai trên ghế dự bị. Đưa cầu thủ lên từ đội trẻ.',
+    en: 'Nobody is on the bench. Move players up from the youth team.',
+  },
+  youth: { vi: 'Đội trẻ', en: 'Youth team' },
+  youthNote: {
+    vi: 'Cầu thủ đội trẻ không vào sân thay người được. Đưa lên dự bị để dùng trong trận.',
+    en: 'Youth players cannot come on as substitutes. Move them to the bench to use them in a match.',
+  },
+  youthEmpty: { vi: 'Đội trẻ chưa có cầu thủ.', en: 'The youth team has no players.' },
+  countOf: { vi: '{count}/{limit}', en: '{count}/{limit}' },
+  squadTotal: { vi: 'Cả đội {count}/{limit} cầu thủ', en: 'Squad {count}/{limit} players' },
+  toBenchA11y: { vi: 'Đưa {name} lên dự bị', en: 'Move {name} up to the bench' },
+  toYouthA11y: { vi: 'Đưa {name} xuống đội trẻ', en: 'Move {name} down to the youth team' },
+  errorBenchFull: {
+    vi: 'Ghế dự bị đã đủ {limit} người. Đưa một người xuống đội trẻ trước.',
+    en: 'The bench already has {limit} players. Move one down to the youth team first.',
+  },
   tapToSwap: { vi: 'Chạm để đổi chỗ', en: 'Tap to swap places' },
   selectedSlot: { vi: 'Ô đang chọn', en: 'Selected slot' },
   playingAt: { vi: 'Đang đá {position}', en: 'Playing at {position}' },
   playing: { vi: 'Đang đá', en: 'Playing' },
-  waitingList: { vi: 'Hàng chờ', en: 'Waiting list' },
-  waitingNote: {
-    vi: 'Phiên bản khác của cầu thủ đã có trong đội hình hoặc dự bị. Mỗi cầu thủ chỉ được chọn một phiên bản.',
-    en: 'Other versions of players who are already in the lineup or on the bench. Only one version of each player can be picked.',
-  },
   /** Why a version waits: {name} is the version that holds the place. */
   alreadyPicked: { vi: 'Đã chọn {name}', en: '{name} is picked' },
   overall: { vi: 'Tổng {overall}', en: 'Overall {overall}' },

@@ -70,6 +70,7 @@ next to a web app that is no longer in this repository; the types, hooks and API
 | `/home`, `/squad`, `/players`, `/market` | the four dock tabs (`market?tab=gacha` or `shop`) |
 | `/story`, `/tour`, `/pvp` | game modes, pushed over the tabs |
 | `/kit` | the club's home and away shirts (logic.md 6.6), opened from the hub |
+| `/leaderboard` | the ten clubs with the best starting XI (logic.md 1.10), opened from the hub |
 | `/settings` | settings, built from a list of items (logic.md 29.3): language, app version; opened from the hub |
 | `/pre-match?campaignMatchId=` | review the saved lineup, then start the match |
 | `/match/[id]` | the live match |
