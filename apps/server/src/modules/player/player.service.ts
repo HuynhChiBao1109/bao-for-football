@@ -393,7 +393,7 @@ export class PlayerService implements IPlayerService {
     // logic.md 1.9 OB8: this older route gives a default club too, never one of the strong BOT clubs.
     const picks = this.pickSquad(listPlayerByClub);
     if (picks.length < 11) {
-      throw new BadRequestException("CLB này không phải đội khởi đầu. Hãy chọn một trong 10 đội mặc định.");
+      throw new BadRequestException("CLB này không phải đội khởi đầu. Hãy chọn một trong 20 đội mặc định.");
     }
     for (const pick of picks) {
       await this.repository.createPlayerUser(user.id, pick.id);

@@ -4,20 +4,23 @@ import { randomInt } from "node:crypto";
 import type { AuthUser } from "../auth/types";
 import { CampainRepository } from "../campain/campain.respository";
 import { generateTeamRoster } from "../campain/generated-team.util";
+import { buildStarterClubRoster, STARTER_XI_SIZE } from "../campain/starter-club-roster.util";
 import { hashSeed } from "../campain/tour.config";
 import { EMatchStatus } from "../match/enums";
 import { getMatchGoals } from "../match/match-player-tally.util";
 import type { MatchSnapshot, SimulationRosterPlayer } from "../match/match-types";
 import { createSimRandom } from "../match/simulation-lab/sim-roster";
 import { computeOvr } from "../player/player-progress.util";
+import type { PlayerEntity } from "../player/entities/player-admin.entity";
 import type { TeamEntity } from "../team/entities/team.entity";
-import type { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
+import type { GeneratedTeamEntity, GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
 import type { LeagueClubEntity } from "./entities/league-club.entity";
 import type { LeagueFixtureEntity } from "./entities/league-fixture.entity";
 import type { LeagueSeasonEntity } from "./entities/league-season.entity";
 import {
   getLeagueClubSpecs,
   getNextDivision,
+  getStarterClubSpecs,
   LEAGUE_BALANCE,
   LEAGUE_ROUNDS,
   resolveOutcome,
@@ -175,7 +178,7 @@ export class LeagueService {
     const [latest = null] = await this.repository.findSeasons(teamId);
     if (latest?.status !== "active") {
       const { number, division } = this.getNextSeason(latest);
-      const bots = await this.ensureClubs(division);
+      const bots = await this.ensureClubs(division, await this.repository.findTeam(teamId));
       const seed = randomInt(2 ** 32);
       const clubs = [{ teamId, isUser: true, rating: null }, ...bots];
       const places = shuffle([...clubs.keys()], createSimRandom(seed));
@@ -204,9 +207,12 @@ export class LeagueService {
   }
 
   /** LG9: the nineteen clubs of a division; made once, shared by every user. */
-  private ensureClubs(division: LeagueDivision) {
+  private async ensureClubs(division: LeagueDivision, own: TeamEntity) {
+    const specs =
+      division === LEAGUE_BALANCE.lowestDivision ? getStarterClubSpecs(own) : getLeagueClubSpecs(division);
+    const players = await this.findStarterPlayers(specs.map((club) => club.spec));
     return Promise.all(
-      getLeagueClubSpecs(division).map(async (club) => {
+      specs.map(async (club) => {
         const generated = await this.campainRepository.ensureGeneratedTeam({
           key: club.key,
           kind: "league",
@@ -217,7 +223,7 @@ export class LeagueService {
           spec: club.spec,
         });
         const team = await this.repository.findTeam(Number(generated.teamId));
-        return { teamId: Number(generated.teamId), isUser: false, rating: getRating(buildRoster(generated, team)) };
+        return { teamId: Number(generated.teamId), isUser: false, rating: getRating(buildRoster(generated, team, players)) };
       }),
     );
   }
@@ -336,13 +342,19 @@ export class LeagueService {
       this.repository.findTeams(teamIds),
       this.repository.findGeneratedTeams(teamIds),
     ]);
+    const players = await this.findStarterPlayers(generated.map((item) => item.spec));
     return new Map<number, LeagueMatchTeam>(
       needed.map((club) => {
         const source = generated.find((item) => Number(item.teamId) === Number(club.teamId));
         const team = teams.find((item) => Number(item.id) === Number(club.teamId));
-        return [club.id, { strength: Number(source.strength), players: buildRoster(source, team) }];
+        return [club.id, { strength: Number(source.strength), players: buildRoster(source, team, players) }];
       }),
     );
+  }
+
+  /** The players of the default clubs among these teams. */
+  private findStarterPlayers(specs: Array<GeneratedTeamSpec | null>): Promise<PlayerEntity[]> {
+    return this.repository.findPlayersOfClubs(specs.flatMap((spec) => spec?.starterClub ?? []));
   }
 
   // ─── Views ─────────────────────────────────────────────────────────────────
@@ -447,7 +459,19 @@ export class LeagueService {
 }
 
 /** The XI MatchService would build for this club (1.7 T5). */
-function buildRoster(generated: GeneratedTeamEntity, team: TeamEntity): SimulationRosterPlayer[] {
+function buildRoster(
+  generated: GeneratedTeamEntity,
+  team: TeamEntity,
+  starterPlayers: PlayerEntity[],
+): SimulationRosterPlayer[] {
+  const starterClub = generated.spec?.starterClub;
+  if (starterClub) {
+    return buildStarterClubRoster({
+      generatedTeamId: Number(generated.id),
+      teamId: Number(team.id),
+      players: starterPlayers.filter((player) => player.club?.slug === starterClub),
+    }).slice(0, STARTER_XI_SIZE);
+  }
   return generateTeamRoster({
     generatedTeamId: Number(generated.id),
     teamId: Number(team.id),

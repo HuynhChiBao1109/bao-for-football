@@ -3,6 +3,7 @@ import { InjectRepository } from "@nestjs/typeorm";
 import { EntityManager, In, IsNull, Not, Repository } from "typeorm";
 import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { MatchEntity } from "../match/entities/match.entity";
+import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { TeamEntity } from "../team/entities/team.entity";
 import type { LeagueDivision, LeagueOutcome } from "./league.config";
 import type { LeagueGoal } from "./league-match.util";
@@ -47,6 +48,8 @@ export class LeagueRepository {
     private readonly generatedTeams: Repository<GeneratedTeamEntity>,
     @InjectRepository(MatchEntity)
     private readonly matches: Repository<MatchEntity>,
+    @InjectRepository(PlayerEntity)
+    private readonly players: Repository<PlayerEntity>,
   ) {}
 
   findTeam(teamId: number): Promise<TeamEntity | null> {
@@ -59,6 +62,12 @@ export class LeagueRepository {
 
   findGeneratedTeams(teamIds: number[]): Promise<GeneratedTeamEntity[]> {
     return this.generatedTeams.find({ where: { teamId: In(teamIds) } });
+  }
+
+  /** LG9: the template players of these default clubs, each with his club. */
+  findPlayersOfClubs(clubSlugs: string[]): Promise<PlayerEntity[]> {
+    if (!clubSlugs.length) return Promise.resolve([]);
+    return this.players.find({ where: { club: { slug: In(clubSlugs) } }, relations: { club: true, skills: true } });
   }
 
   /** The seasons of a club, newest first. */

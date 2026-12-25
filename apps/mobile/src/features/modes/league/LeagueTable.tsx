@@ -8,7 +8,7 @@ import { GameImage, hapticTap, Sheet, Txt } from '@/ui';
 import { divisionName, RESULT_TONE, scoreOf, signed } from './leagueText';
 
 /** LG10: the lowest division has no place to go down to. */
-const LOWEST_DIVISION = 5;
+const LOWEST_DIVISION = 6;
 
 type Place = 'top' | 'bottom' | null;
 
@@ -166,7 +166,7 @@ export function LeagueTable({ season }: { season: LeagueSeason }) {
         <PlaceNote tone="ok">
           {division === 0
             ? t('league.placeChampion')
-            : t('league.placePromoted', { division: t(`league.division.${(division - 1) as 0 | 1 | 2 | 3 | 4}`) })}
+            : t('league.placePromoted', { division: t(`league.division.${(division - 1) as 0 | 1 | 2 | 3 | 4 | 5}`) })}
         </PlaceNote>
         {division === LOWEST_DIVISION ? (
           <Txt variant="small" tone="ash">
@@ -174,7 +174,7 @@ export function LeagueTable({ season }: { season: LeagueSeason }) {
           </Txt>
         ) : (
           <PlaceNote tone="danger">
-            {t('league.placeRelegated', { division: t(`league.division.${(division + 1) as 1 | 2 | 3 | 4 | 5}`) })}
+            {t('league.placeRelegated', { division: t(`league.division.${(division + 1) as 1 | 2 | 3 | 4 | 5 | 6}`) })}
           </PlaceNote>
         )}
       </View>

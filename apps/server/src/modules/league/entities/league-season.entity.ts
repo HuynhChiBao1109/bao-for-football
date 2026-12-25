@@ -19,7 +19,7 @@ export class LeagueSeasonEntity extends AbstractEntity {
   @Column({ name: "number", type: "int", unsigned: true })
   number: number;
 
-  /** 5 = the lowest division, 0 = the elite division. */
+  /** 6 = the lowest division, 0 = the elite division. */
   @Column({ name: "division", type: "tinyint", unsigned: true })
   division: LeagueDivision;
 

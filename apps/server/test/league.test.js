@@ -19,7 +19,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const src = (file) => require(path.join(root, "src", file));
-const { LEAGUE_ROUNDS, getLeagueClubSpecs, getNextDivision, resolveOutcome } = src(
+const { LEAGUE_ROUNDS, getLeagueClubSpecs, getNextDivision, getStarterClubSpecs, resolveOutcome } = src(
   "modules/league/league.config.ts",
 );
 const { buildDoubleRoundRobin } = src("modules/league/league-schedule.util.ts");
@@ -29,6 +29,10 @@ const { LeagueService } = src("modules/league/league.service.ts");
 const { MatchService } = src("modules/match/match.service.ts");
 const { generateTeamRoster } = src("modules/campain/generated-team.util.ts");
 const { ETeamFormation } = src("modules/team/enums/team-formation.enum.ts");
+const { STARTER_CLUBS } = src("modules/team/starter-squad.config.ts");
+const { buildStarterClubRoster } = src("modules/campain/starter-club-roster.util.ts");
+const { computeOvr } = src("modules/player/player-progress.util.ts");
+const { normalizeLeague } = src("database/migrations/migrate.js");
 const { createSimRandom } = src("modules/match/simulation-lab/sim-roster.ts");
 
 const DIVISIONS = [0, 1, 2, 3, 4, 5];
@@ -84,17 +88,19 @@ test("LG4: goal difference, goals scored, the matches between them, then a lot t
 });
 
 test("LG10: first goes up, last goes down, the ends of the ladder hold", () => {
-  assert.equal(resolveOutcome(5, 1), "promoted");
-  assert.equal(resolveOutcome(5, 20), "stayed");
+  assert.equal(resolveOutcome(6, 1), "promoted");
+  assert.equal(resolveOutcome(6, 20), "stayed");
+  assert.equal(resolveOutcome(5, 20), "relegated");
   assert.equal(resolveOutcome(4, 20), "relegated");
   assert.equal(resolveOutcome(3, 2), "stayed");
   assert.equal(resolveOutcome(0, 1), "champion");
   assert.equal(resolveOutcome(0, 20), "relegated");
-  assert.equal(getNextDivision(5, "promoted"), 4);
+  assert.equal(getNextDivision(6, "promoted"), 5);
+  assert.equal(getNextDivision(5, "relegated"), 6);
   assert.equal(getNextDivision(1, "promoted"), 0);
   assert.equal(getNextDivision(0, "champion"), 0);
   assert.equal(getNextDivision(0, "relegated"), 1);
-  assert.equal(getNextDivision(5, "stayed"), 5);
+  assert.equal(getNextDivision(6, "stayed"), 6);
 });
 
 test("LG9: nineteen clubs a division, no name twice, stronger with every division", () => {
@@ -105,8 +111,47 @@ test("LG9: nineteen clubs a division, no name twice, stronger with every divisio
   }
   const mean = (clubs) => clubs.reduce((sum, club) => sum + club.spec.strength, 0) / clubs.length;
   all.slice(1).forEach((clubs, index) => assert.ok(mean(clubs) < mean(all[index])));
-  assert.deepEqual([all[5][0].spec.strength, all[5][18].spec.strength], [46, 58]);
+  assert.deepEqual([all[5][0].spec.strength, all[5][18].spec.strength], [53, 65]);
+  all.forEach((clubs) => assert.equal(new Set(clubs.map((club) => club.imgUrl)).size, 19, "every club its own crest"));
   all.flat().forEach((club) => assert.deepEqual([club.spec.stars, club.spec.formation], [[], null]));
+});
+
+/** The template players of the default clubs, as the database holds them. */
+const camel = (row) =>
+  Object.fromEntries(Object.entries(row).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()), value]));
+const starterPlayers = normalizeLeague(
+  JSON.parse(fs.readFileSync(path.join(root, "src/database/migrations/starter_clubs.json"), "utf8"))[0],
+).clubs.flatMap((club, clubIndex) =>
+  club.players.map((player, index) => ({
+    ...camel(player), id: clubIndex * 20 + index + 1, clubId: clubIndex + 1, club: { slug: club.slug }, skills: [],
+  })),
+);
+
+test("LG9: division 6 is the nineteen default clubs the user did not choose", () => {
+  for (const [index, club] of STARTER_CLUBS.entries()) {
+    const names = getStarterClubSpecs({ id: 1, imgUrl: `/crests/${club.crest}.svg` }).map((spec) => spec.name);
+    assert.deepEqual(names, STARTER_CLUBS.filter((_, other) => other !== index).map((item) => item.name));
+  }
+  const older = getStarterClubSpecs({ id: 7, imgUrl: null });
+  assert.equal(older.length, 19, "a club without a default crest");
+  assert.deepEqual(older, getStarterClubSpecs({ id: 7, imgUrl: null }));
+});
+
+test("LG9: a default club plays with its own 20 players, their stats as on the card", () => {
+  for (const club of STARTER_CLUBS) {
+    const players = starterPlayers.filter((player) => player.club.slug === club.slug);
+    const roster = buildStarterClubRoster({ generatedTeamId: 3, teamId: 9, players });
+    assert.equal(roster.length, 20);
+    assert.deepEqual(roster.map((player) => player.name).sort(), players.map((player) => player.name).sort());
+    assert.ok(roster.slice(0, 11).every((player) => player.savedSlotId) && roster.slice(11).every((player) => !player.savedSlotId));
+    assert.equal(new Set(roster.map((player) => player.userPlayerId)).size, 20);
+    for (const player of roster) {
+      const card = players.find((item) => item.id === player.playerId);
+      for (const key of ["finish", "tackle", "speed", "vision", "gkReflex"]) assert.equal(player.stats[key], card[key], key);
+      const overall = Math.round(computeOvr(player.stats, player.positions[0].position));
+      assert.ok(overall >= 60 && overall <= 65, `${player.name} ${overall}`);
+    }
+  }
 });
 
 const makeTeam = (strength, id) => ({
@@ -158,7 +203,7 @@ const USER_TEAM = 1;
 
 /** The tables of LG11 in memory, with the same methods as LeagueRepository. */
 function createWorld() {
-  const teams = new Map([[USER_TEAM, { id: USER_TEAM, userId: USER.id, teamName: "My club", imgUrl: null }]]);
+  const teams = new Map([[USER_TEAM, { id: USER_TEAM, userId: USER.id, teamName: "My club", imgUrl: "/crests/iron-lion.svg" }]]);
   const generated = new Map();
   const [seasons, clubs, fixtures, matches] = [[], [], [], new Map()];
   const stats = new Map();
@@ -169,6 +214,7 @@ function createWorld() {
     findTeam: async (id) => copy(teams.get(Number(id))),
     findTeams: async (ids) => ids.map((id) => copy(teams.get(Number(id)))),
     findGeneratedTeams: async (ids) => [...generated.values()].filter((item) => ids.includes(item.teamId)),
+    findPlayersOfClubs: async (slugs) => starterPlayers.filter((player) => slugs.includes(player.club.slug)),
     findSeasons: async (teamId) =>
       seasons.filter((item) => item.teamId === teamId).sort((a, b) => b.number - a.number).map(copy),
     findSeason: async (id) => copy(seasons.find((item) => item.id === id)),
@@ -260,14 +306,15 @@ function createWorld() {
   return { service, repository, campain, seasons, clubs, fixtures, matches, stats, generated, trimmed, finish };
 }
 
-test("LG1, LG2: joining makes a season of division 5 with every round and the next opponent", async () => {
+test("LG1, LG2: joining makes a season of division 6 with every round and the next opponent", async () => {
   const world = createWorld();
   const before = await world.service.getLeague(USER_TEAM, USER);
-  assert.deepEqual(before, { season: null, nextSeason: { number: 1, division: 5 }, history: [] });
+  assert.deepEqual(before, { season: null, nextSeason: { number: 1, division: 6 }, history: [] });
 
   const { season, nextSeason } = await world.service.startSeason(USER_TEAM, USER);
   assert.equal(nextSeason, null);
-  assert.deepEqual([season.number, season.division, season.status, season.currentRound, season.rounds], [1, 5, "active", 1, 38]);
+  assert.deepEqual([season.number, season.division, season.status, season.currentRound, season.rounds], [1, 6, "active", 1, 38]);
+  assert.ok(season.table.every((row) => row.isUser || STARTER_CLUBS.some((club) => club.name === row.name && club.crest !== "iron-lion")));
   assert.equal(world.fixtures.length, 380);
   assert.equal(season.table.length, 20);
   assert.deepEqual(season.table.map((row) => row.rank), range(1, 20));
@@ -352,9 +399,9 @@ test("LG10: winning everything goes up a division, losing everything goes back d
   };
   await world.service.startSeason(USER_TEAM, USER);
   const up = await playSeason(3, 0);
-  assert.deepEqual([up.points, up.rank, up.seasonFinished, up.outcome, up.nextDivision], [114, 1, true, "promoted", 4]);
+  assert.deepEqual([up.points, up.rank, up.seasonFinished, up.outcome, up.nextDivision], [114, 1, true, "promoted", 5]);
   const ended = await world.service.getLeague(USER_TEAM, USER);
-  assert.deepEqual(ended.nextSeason, { number: 2, division: 4 });
+  assert.deepEqual(ended.nextSeason, { number: 2, division: 5 });
   assert.deepEqual([ended.season.status, ended.season.next, ended.season.finalRank], ["finished", null, 1]);
   assert.equal(ended.season.topScorers[0].name, "Steven");
   assert.equal(ended.season.topScorers[0].goals, 114);
@@ -362,15 +409,15 @@ test("LG10: winning everything goes up a division, losing everything goes back d
   assert.equal(ended.season.table.reduce((sum, row) => sum + row.goalsFor - row.goalsAgainst, 0), 0);
 
   const second = await world.service.startSeason(USER_TEAM, USER);
-  assert.deepEqual([second.season.number, second.season.division, second.season.table.find((row) => row.isUser).points], [2, 4, 0]);
+  assert.deepEqual([second.season.number, second.season.division, second.season.table.find((row) => row.isUser).points], [2, 5, 0]);
   assert.deepEqual(second.season.topScorers, []);
   const down = await playSeason(0, 4);
-  assert.deepEqual([down.points, down.rank, down.outcome, down.nextDivision], [0, 20, "relegated", 5]);
+  assert.deepEqual([down.points, down.rank, down.outcome, down.nextDivision], [0, 20, "relegated", 6]);
   const { history, nextSeason } = await world.service.getLeague(USER_TEAM, USER);
-  assert.deepEqual(nextSeason, { number: 3, division: 5 });
+  assert.deepEqual(nextSeason, { number: 3, division: 6 });
   assert.deepEqual(history.map((item) => [item.number, item.division, item.rank, item.points, item.outcome]), [
-    [2, 4, 20, 0, "relegated"],
-    [1, 5, 1, 114, "promoted"],
+    [2, 5, 20, 0, "relegated"],
+    [1, 6, 1, 114, "promoted"],
   ]);
 });
 

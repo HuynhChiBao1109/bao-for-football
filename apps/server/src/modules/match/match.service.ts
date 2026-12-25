@@ -97,6 +97,7 @@ import {
   placeCustomStars,
   placeNamedPlayers,
 } from "../campain/generated-team.util";
+import { buildStarterClubRoster } from "../campain/starter-club-roster.util";
 import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
 import type { StoryStep } from "../campain/story.parser";
 import type { CampainEntity } from "../campain/entities/campain.entity";
@@ -2245,6 +2246,15 @@ export class MatchService implements IMatchService {
       formation: null,
       stars: [],
     };
+    // logic.md 1.11 LG9: a default club plays with its own players.
+    if (stored.starterClub) {
+      return buildStarterClubRoster({
+        generatedTeamId: Number(generated.id),
+        teamId: Number(team.id),
+        players: await this.repository.getPlayersOfClub(stored.starterClub),
+        aiProfileOf: (player) => this.playerAiService.getProfileForPlayer(player),
+      });
+    }
     // logic.md 1.8 S17: who stands out in a story opponent follows story.md as it is
     // now, also for a chapter that was opened before the file changed.
     const spec = generated.kind === "story" ? withCurrentStoryPlayers(stored, generated.key) : stored;
@@ -2280,7 +2290,8 @@ export class MatchService implements IMatchService {
     const generated = team.userId
       ? null
       : await this.repository.findGeneratedTeamByTeamId(Number(team.id));
-    if (!generated) return undefined;
+    // A default club (1.11 LG9) has its substitutes in its squad.
+    if (!generated || generated.spec?.starterClub) return undefined;
     return generateTeamBench({
       generatedTeamId: Number(generated.id),
       teamId: Number(team.id),

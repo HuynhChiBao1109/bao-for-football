@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Logo CLB">
+  <path d="M44 24h168v152l-84 62-84-62z" fill="#14285A" stroke="#E85D9A" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M62 42h132v126l-66 48-66-48z" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="3"/>
+  <path d="M92 68h72l28 34-64 78-64-78z" fill="#E85D9A"/><path d="M92 68l12 34 24 78-64-78zM104 102h48l-24 78z" fill="#FFFFFF" fill-opacity=".45"/><path d="M64 102h128M92 68l12 34 24-34 24 34 12-34" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M90 200h76" stroke="#E85D9A" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+</svg>

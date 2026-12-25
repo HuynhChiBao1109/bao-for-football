@@ -8,7 +8,7 @@ export const divisionName = (t: TFunction, division: LeagueDivision) => t(`leagu
 /** LG10: where the club plays next: one division up or down, or the same one. */
 export function divisionAfter(division: LeagueDivision, outcome: LeagueOutcome): LeagueDivision {
   if (outcome === 'promoted') return Math.max(0, division - 1) as LeagueDivision;
-  if (outcome === 'relegated') return Math.min(5, division + 1) as LeagueDivision;
+  if (outcome === 'relegated') return Math.min(6, division + 1) as LeagueDivision;
   return division;
 }
 

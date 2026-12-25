@@ -21,6 +21,11 @@ export type GeneratedTeamSpec = {
    * the seed (pickGeneratedCoachStyle). Missing on specs saved before it.
    */
   coachStyle?: CoachPlayStyle | null;
+  /**
+   * logic.md 1.11 LG9: clubs.slug of a default club; the team is then its own 20
+   * template players and nothing is generated.
+   */
+  starterClub?: string;
 };
 
 /** logic.md 1.8 S17: only the name is his own; stats are the team's, no skill, no star card. */
@@ -53,7 +58,7 @@ export class GeneratedTeamEntity extends AbstractEntity {
   @PrimaryGeneratedColumn({ type: "int", unsigned: true })
   id: number;
 
-  /** "tour:vietnam:3", "story:chuong-1/man-2" or "league:5:12". */
+  /** "tour:vietnam:3", "story:chuong-1/man-2" or "league:5:12", "league:6:iron-lions". */
   @Column({ name: "key", type: "varchar", length: 96 })
   key: string;
 

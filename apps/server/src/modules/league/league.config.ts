@@ -1,25 +1,29 @@
 /**
- * logic.md 1.11: the league. Six divisions, twenty clubs each: the user's and
- * nineteen generated ones that are the same for every user (LG9).
+ * logic.md 1.11: the league. Seven divisions, twenty clubs each: the user's
+ * and nineteen others. In the lowest one those are the default clubs he did not
+ * choose (1.9 OB8); above it, generated clubs that are the same for every user (LG9).
  */
 import { TOUR_COUNTRIES, hashSeed } from "../campain/tour.config";
 import type { GeneratedTeamSpec } from "../campain/entities/generated-team.entity";
 import { pickGeneratedCoachStyle } from "../campain/generated-team.util";
+import { crestImageUrl, STARTER_CLUBS, STARTER_CRESTS, STARTER_LINEUP } from "../team/starter-squad.config";
 
-/** 5 = the lowest division, 1 = the second highest, 0 = the elite division. */
-export type LeagueDivision = 0 | 1 | 2 | 3 | 4 | 5;
+/** 6 = the lowest division, 1 = the second highest, 0 = the elite division. */
+export type LeagueDivision = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export type LeagueOutcome = "promoted" | "relegated" | "champion" | "stayed";
 
 export const LEAGUE_BALANCE = Object.freeze({
   /** LG1: where a new club starts, and the top. */
-  lowestDivision: 5,
+  lowestDivision: 6,
   eliteDivision: 0,
   clubCount: 20,
   /** LG3 */
   winPoints: 3,
   drawPoints: 1,
   /** LG9: mean generator level by division, [elite, 1, 2, 3, 4, 5]. */
-  meanStrength: [78, 72, 67, 62, 57, 52],
+  meanStrength: [79, 75, 71, 67, 63, 59],
+  /** LG9: what the default clubs (OVR about 62) are worth on that scale. */
+  starterStrength: 56,
   /** LG9: the weakest and the strongest club of a division are this far from the mean. */
   strengthSpread: 6,
   /**
@@ -50,10 +54,6 @@ const TOWN_STARTS = [
 ];
 const TOWN_ENDS = ["mere", "haven", "wick", "brook", "gate", "field"];
 const CLUB_ENDS = ["United", "City", "Athletic", "Rovers", "Wanderers", "Town", "Albion", "Rangers", "County"];
-const CRESTS = [
-  "black-bull", "crown-shield", "iron-lion", "mountain-peak", "night-hawk", "phoenix-flame",
-  "red-card", "red-star", "river-waves", "stadium-light", "thunder-bolt", "twin-keys",
-];
 
 export type LeagueClubSpec = {
   /** The stable key of the club (generated_teams.key). */
@@ -64,7 +64,32 @@ export type LeagueClubSpec = {
   spec: GeneratedTeamSpec;
 };
 
-/** LG9: the nineteen generated clubs of a division, weakest first. */
+/** LG9: the nineteen default clubs the user did not choose; his own is known by its crest. */
+export function getStarterClubSpecs(team: { id: number; imgUrl?: string | null }): LeagueClubSpec[] {
+  const chosen = STARTER_CLUBS.findIndex((club) => team.imgUrl === crestImageUrl(club.crest));
+  // A club older than the default ones wears another crest: one club sits out, always the same.
+  const absent = chosen >= 0 ? chosen : Number(team.id) % STARTER_CLUBS.length;
+  return STARTER_CLUBS.filter((_, index) => index !== absent).map((club) => {
+    const key = `league:${LEAGUE_BALANCE.lowestDivision}:${club.slug}`;
+    const seed = hashSeed(key);
+    return {
+      key,
+      name: club.name,
+      imgUrl: crestImageUrl(club.crest),
+      seed,
+      spec: {
+        strength: LEAGUE_BALANCE.starterStrength,
+        countrySlug: null,
+        formation: STARTER_LINEUP.formation,
+        stars: [],
+        coachStyle: pickGeneratedCoachStyle(seed, false),
+        starterClub: club.slug,
+      },
+    };
+  });
+}
+
+/** LG9: the nineteen generated clubs of a division above the lowest, weakest first. */
 export function getLeagueClubSpecs(division: LeagueDivision): LeagueClubSpec[] {
   const mean = LEAGUE_BALANCE.meanStrength[division];
   return Array.from({ length: BOT_CLUBS }, (_, index) => {
@@ -77,8 +102,8 @@ export function getLeagueClubSpecs(division: LeagueDivision): LeagueClubSpec[] {
     return {
       key,
       name: `${town} ${CLUB_ENDS[number % CLUB_ENDS.length]}`,
-      // Twelve crests: a crest is worn by two clubs of a division at most.
-      imgUrl: `/crests/${CRESTS[(index * 5 + division) % CRESTS.length]}.svg`,
+      // Twenty crests: no two clubs of a division wear the same one.
+      imgUrl: crestImageUrl(STARTER_CRESTS[(index * 7 + division) % STARTER_CRESTS.length]),
       seed,
       spec: {
         strength: Math.round(mean + step * LEAGUE_BALANCE.strengthSpread),

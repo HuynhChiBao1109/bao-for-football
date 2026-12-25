@@ -231,7 +231,7 @@ export function HubScreen() {
           onPress={() => router.push('/tour')}
           tut="hub-card-campaign"
         />
-        {/* logic.md 1.11: the football league, six divisions. */}
+        {/* logic.md 1.11: the football league, seven divisions. */}
         <ModeRow
           name={t('league.title')}
           status={league.isError ? t('common.loadFailed') : leagueProgressLabel(league.data) || t('common.loading')}

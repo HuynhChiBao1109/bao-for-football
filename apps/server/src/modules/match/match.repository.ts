@@ -400,6 +400,11 @@ export class MatchRepository {
       .getMany();
   }
 
+  /** logic.md 1.11 LG9: the template players of a default club. */
+  async getPlayersOfClub(clubSlug: string): Promise<PlayerEntity[]> {
+    return this.playerRepository.find({ where: { club: { slug: clubSlug } }, relations: { skills: true } });
+  }
+
   /** logic.md 1.7 T5: the generated opponent behind a BOT team, if any. */
   async findGeneratedTeamByTeamId(teamId: number): Promise<GeneratedTeamEntity | null> {
     return this.generatedTeamRepository.findOne({ where: { teamId } });

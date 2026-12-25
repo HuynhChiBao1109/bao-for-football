@@ -82,7 +82,7 @@ const FALLBACK_SHIRT_COLOURS = [C.white, C.ink, C.gold, C.red, C.blue] as const;
 
 type KitSeed = readonly [pattern: KitPattern, primary: string, secondary: string];
 
-/** KT3: the kit that goes with a known crest (12 starter crests, 6 seeded clubs). */
+/** KT3: the kit that goes with a known crest (20 starter crests, 6 seeded clubs). */
 const CREST_KITS: Readonly<Record<string, KitSeed>> = {
   "red-card": ["solid", C.red, C.ink],
   "iron-lion": ["solid", C.gold, C.navy],
@@ -96,6 +96,14 @@ const CREST_KITS: Readonly<Record<string, KitSeed>> = {
   "mountain-peak": ["solid", C.white, C.navy],
   "black-bull": ["stripes", C.cyan, C.ink],
   "phoenix-flame": ["sash", C.cyan, C.gold],
+  "sea-anchor": ["hoops", C.navy, C.white],
+  "gear-wheel": ["solid", C.grey, C.orange],
+  "oak-tree": ["halves", C.green, C.white],
+  "wolf-fang": ["sash", C.ink, C.red],
+  "castle-gate": ["solid", C.purple, C.white],
+  "swift-arrow": ["stripes", C.sky, C.navy],
+  "diamond-gem": ["solid", C.pink, C.navy],
+  "crescent-moon": ["hoops", C.purple, C.gold],
   "crimson-unit": ["solid", C.maroon, C.white],
   "eclipse-pulse": ["hoops", C.navy, C.purple],
   "vortex-crown": ["sash", C.teal, C.white],

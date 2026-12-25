@@ -222,9 +222,9 @@ test("OB8: the starter XI fills every slot from the squad, using fallbacks", () 
 
 test("createStarterTeam refuses a bad crest, club name or manager name and writes nothing", async () => {
   for (const [input, message] of [
-    [{ logo: "../etc/passwd", name: "Sao Đỏ", managerName: "Huy" }, "Hãy chọn một trong 10 đội mặc định."],
+    [{ logo: "../etc/passwd", name: "Sao Đỏ", managerName: "Huy" }, "Hãy chọn một trong 20 đội mặc định."],
     // A crest that belongs to no default club.
-    [{ logo: "twin-keys", name: "Sao Đỏ", managerName: "Huy" }, "Hãy chọn một trong 10 đội mặc định."],
+    [{ logo: "old-crest", name: "Sao Đỏ", managerName: "Huy" }, "Hãy chọn một trong 20 đội mặc định."],
     [{ logo: "red-card", name: "x", managerName: "Huy" }, TEAM_NAME_RULE_MESSAGE],
     [{ logo: "red-card", name: "Sao Đỏ", managerName: "H1" }, MANAGER_NAME_RULE_MESSAGE],
     [{ logo: "red-card", name: "Sao Đỏ" }, MANAGER_NAME_RULE_MESSAGE],
@@ -245,8 +245,8 @@ test("createStarterTeam: one team per user; an empty pool leaves no team row", a
   assert.equal(empty.created.length, 0);
 });
 
-test("OB7: twelve crests, slugs only", () => {
-  assert.equal(STARTER_CRESTS.length, 12);
+test("OB7: twenty crests, slugs only", () => {
+  assert.equal(STARTER_CRESTS.length, 20);
   for (const slug of STARTER_CRESTS) assert.match(slug, /^[a-z0-9-]+$/);
 });
 

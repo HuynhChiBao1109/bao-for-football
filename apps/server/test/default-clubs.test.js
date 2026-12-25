@@ -1,5 +1,5 @@
 /**
- * logic.md 1.9 OB8 (ten default clubs), 1.6 (daily login players), 1.8 S15 (a
+ * logic.md 1.9 OB8 (twenty default clubs), 1.6 (daily login players), 1.8 S15 (a
  * stage that cannot be lost) and S16 (a stage that needs a given player).
  * Reads the real seed files and story.md. No database.
  *
@@ -54,8 +54,10 @@ const toEntity = (row, id, clubId = 1) => ({
 });
 const overall = (row) => Math.round(computeOvr(toEntity(row, 1), row.positions[0].position));
 
-test("OB8: ten default clubs of 20 ordinary players, every overall 60–65, no skill", () => {
-  assert.equal(STARTER_CLUBS.length, 10);
+test("OB8: twenty default clubs of 20 ordinary players, every overall 60–65, no skill", () => {
+  assert.equal(STARTER_CLUBS.length, 20);
+  const names = starterLeague.clubs.flatMap((club) => club.players.map((player) => player.identity_key ?? player.name));
+  assert.equal(new Set(names).size, 400, "no footballer in two clubs");
   assert.deepEqual(starterLeague.clubs.map((club) => club.slug), STARTER_CLUBS.map((club) => club.slug));
   for (const club of starterLeague.clubs) {
     assert.equal(club.players.length, 20, club.name);

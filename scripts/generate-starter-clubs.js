@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * logic.md 1.9 OB8: writes the ten default clubs a new manager chooses from,
+ * logic.md 1.9 OB8: writes the twenty default clubs a new manager chooses from,
  * apps/server/src/database/migrations/starter_clubs.json (read by migrate.js).
  *
  *   node scripts/generate-starter-clubs.js
  *
- * 10 clubs × 20 players, every overall (logic.md 5.8, main position) between 60
+ * 20 clubs × 20 players, every overall (logic.md 5.8, main position) between 60
  * and 65, no skill. Deterministic: the same script always writes the same file.
  * Running it again after editing CLUBS or NAMES changes the players of new
  * teams only by name: a renamed player is a new template, the old one stays.
@@ -40,6 +40,16 @@ const CLUBS = {
   "stadium-light": { country: "Germany", lean: { defenseAwareness: 4, kickingPower: 3 } },
   "mountain-peak": { country: "Norway", lean: { jumping: 5, heading: 4 } },
   "black-bull": { country: "Argentina", lean: { finish: 4, attackAwareness: 3 } },
+  "phoenix-flame": { country: "Italy", lean: { finish: 3, vision: 3 } },
+  "twin-keys": { country: "Switzerland", lean: { defenseAwareness: 5, lowPass: 2 } },
+  "sea-anchor": { country: "Denmark", lean: { balance: 4, stamina: 3 } },
+  "gear-wheel": { country: "Belgium", lean: { stamina: 4, tackle: 3 } },
+  "oak-tree": { country: "Ireland", lean: { heading: 5, tackle: 2 } },
+  "wolf-fang": { country: "Poland", lean: { attackAwareness: 5, acceleration: 2 } },
+  "castle-gate": { country: "Croatia", lean: { loftedPass: 5, vision: 2 } },
+  "swift-arrow": { country: "Japan", lean: { acceleration: 5, lowPass: 2 } },
+  "diamond-gem": { country: "Brazil", lean: { dribbling: 4, finish: 2 } },
+  "crescent-moon": { country: "Sweden", lean: { kickingPower: 5, jumping: 2 } },
 };
 
 /** 20 first and 20 last names per country, joined with a different offset each. */
@@ -54,6 +64,16 @@ const NAMES = {
   Germany: ["Anton Benno Clemens Dieter Emil Fabian Georg Henrik Ingo Jannik Konrad Lukas Moritz Nils Oskar Philipp Ralf Sebastian Till Valentin", "Adler Bergmann Dahlke Ebert Falk Gerlach Hartwig Imhof Jansen Kessler Lindner Metzger Neubauer Ohlsen Pfeiffer Rademacher Scholz Thiele Ulrich Wegener"],
   Norway: ["Aksel Birk Didrik Eirik Fredrik Gard Havard Isak Jonas Kristian Leif Mathias Njal Odin Petter Rune Sander Tarjei Ulrik Vetle", "Aasen Bakken Dahl Engen Foss Grindheim Hauge Iversen Jensrud Kvam Lunde Moen Nygard Opdal Rostad Solheim Tangen Ulvestad Vik Brekke"],
   Argentina: ["Agustin Benjamin Ciro Dante Ezequiel Facundo Gaston Hernan Joaquin Kevin Lautaro Mateo Nahuel Octavio Patricio Ramiro Sergio Thiago Valentino Walter", "Acosta Bustos Cabrera Dominguez Espinola Farias Godoy Heredia Juarez Ledesma Molina Nievas Ojeda Peralta Quiroga Rojas Sosa Toledo Vallejos Zarate"],
+  Italy: ["Alessio Bruno Claudio Dario Enzo Fabrizio Giulio Ivano Lapo Marco Nico Orlando Pietro Renato Silvio Tommaso Ugo Vito Zeno Corrado", "Amadori Bellandi Cattaneo Donadio Esposti Ferraro Gallo Lombardi Marchetti Negri Orsini Pellegrino Rinaldi Santoro Tedesco Valenti Zanetti Barone Conti Moretti"],
+  Switzerland: ["Andri Beat Curdin Dominic Elias Flurin Gian Hannes Ivan Jonin Levin Marcel Noah Pascal Reto Severin Timo Urs Yannick Loris", "Aebischer Brunner Caduff Egli Frei Gisler Huber Inauen Keller Luthi Meier Niederer Odermatt Portmann Ruegg Stalder Tobler Vogel Wyss Zbinden"],
+  Denmark: ["Anders Bjarke Carsten Emil Frederik Gustav Henning Jeppe Kasper Lasse Mikkel Nikolaj Oliver Peder Rasmus Soren Tobias Viggo Villads Asger", "Andersen Bruun Clausen Dalgaard Enevoldsen Frandsen Gregersen Holm Iversen Juhl Kjaer Lauritsen Mortensen Norgaard Ostergaard Poulsen Rask Skov Thomsen Winther"],
+  Belgium: ["Arne Brecht Cedric Dries Emiel Ferre Gilles Hannes Jarne Kobe Lander Maxim Nathan Olivier Pieter Robbe Senne Thibo Wannes Yarne", "Aerts Baert Claes Declercq Everaert Goossens Hendrickx Jacobs Lambrecht Maes Nijs Peeters Renders Segers Thys Vermeulen Wauters Dhondt Callens Pauwels"],
+  Ireland: ["Aidan Brendan Cathal Declan Eoin Finbar Garrett Kevin Liam Malachy Niall Oisin Padraig Ronan Shane Tadhg Cormac Darragh Fintan Diarmuid", "Brannigan Callaghan Devlin Fallon Gallagher Hanrahan Keane Lafferty McGrath Noonan Rafferty Sheehan Tierney Whelan Moriarty Costello Donnelly Farrelly Kinsella Mulcahy"],
+  Poland: ["Adam Bartosz Cezary Damian Filip Grzegorz Hubert Igor Jakub Kamil Lukasz Maciej Norbert Oskar Pawel Radoslaw Szymon Tomasz Wojciech Zbigniew", "Adamski Borkowski Czarnecki Dudek Gorski Jablonski Kaminski Lewicki Majewski Nowicki Olszewski Pawlak Rutkowski Sikora Tomaszewski Urban Wisniewski Zalewski Kubiak Malinowski"],
+  Croatia: ["Ante Boris Damir Dino Filip Goran Hrvoje Ivan Josip Karlo Luka Marin Nikola Petar Roko Stipe Tin Vedran Zvonimir Zoran", "Babic Cavar Dragovic Grgic Horvat Jukic Knezevic Lovric Matic Novak Pavlovic Radic Saric Tomic Vukovic Zoric Bilic Filipovic Maric Petrovic"],
+  Japan: ["Akira Daichi Eiji Fumiya Goro Haruto Itsuki Jun Kaito Kenta Makoto Naoki Osamu Ryota Sho Takumi Tsubasa Yuma Yusuke Hiroto", "Abe Endo Fujita Goto Hayashi Inoue Kato Matsuda Nakamura Ogawa Sakamoto Takahashi Ueda Watanabe Yamada Ishikawa Kimura Mori Shimizu Okada"],
+  Brazil: ["Anderson Breno Caio Danilo Everton Fabricio Gustavo Heitor Igor Jefferson Kaua Leonardo Murilo Nathan Otavio Pedro Renan Samuel Thales Wesley", "Almeida Barbosa Cavalcante Dantas Fagundes Gomes Junqueira Lacerda Medeiros Nascimento Oliveira Peixoto Ribeiro Siqueira Teixeira Vasconcelos Xavier Amaral Rocha Batista"],
+  Sweden: ["Albin Bertil Christoffer David Edvin Folke Gustaf Hampus Isak Joakim Kalle Linus Melker Nils Olle Pontus Rasmus Sixten Theodor Viktor", "Ahlgren Bergstrom Carlsson Dahlberg Ekstrom Forsberg Gustavsson Hedlund Isaksson Johansson Lindqvist Mattsson Nordin Olofsson Palmgren Rosen Sandberg Tornqvist Wallin Zetterberg"],
 };
 
 /** The shape of each position at about 62; `gk*` only matter in goal. Height range in cm. */

@@ -1524,6 +1524,21 @@ Kết quả (2026-12-23):
 
 **Còn lại:** chưa có tiền thưởng theo thứ hạng hay cho vua phá lưới, vua kiến tạo.
 
+## Phase 54 – 20 đội mặc định, Hạng 6 (2026-12-25)
+
+> Đặc tả: logic.md 1.9 OB8, 1.11 LG1, LG9, LG10.
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 54.1 | Thêm 10 đội mặc định × 20 cầu thủ OVR 60–65; 10 đội cũ giữ nguyên, không cầu thủ nào thuộc hai đội | ✅ đã nạp trên DB dev |
+| 54.2 | 8 huy hiệu và bộ áo mới; màn chọn đội có 20 đội | ✅ |
+| 54.3 | Hạng 6: người chơi và 19 đội mặc định còn lại, đá bằng cầu thủ thật của các đội đó | ✅ |
+| 54.4 | Nâng mức đội máy từ Hạng 5 trở lên để mỗi lần lên hạng đều khó hơn | ✅ |
+
+**Kết quả:** đá thử 4 vòng Hạng 6 trên server thật bằng một đội mới (Swift Arrows): 19 đối thủ đúng là các đội mặc định còn lại, bảng xếp hạng khớp. Test: `league.test.js`, `default-clubs.test.js`, `kit-shirt-number.test.js`, `team-name.test.js`.
+
+**Khi cập nhật máy khác:** chạy `npm run migrate` trong `apps/server` để nạp 10 đội mới. Mùa Hạng 5 đang đá dở giữ nguyên cho tới hết.
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

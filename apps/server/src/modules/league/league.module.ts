@@ -3,6 +3,7 @@ import { TypeOrmModule } from "@nestjs/typeorm";
 import { CampainModule } from "../campain/campain.module";
 import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { MatchEntity } from "../match/entities/match.entity";
+import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { TeamEntity } from "../team/entities/team.entity";
 import { LeagueClubEntity } from "./entities/league-club.entity";
 import { LeagueFixtureEntity } from "./entities/league-fixture.entity";
@@ -24,6 +25,7 @@ import { LeagueService } from "./league.service";
       TeamEntity,
       GeneratedTeamEntity,
       MatchEntity,
+      PlayerEntity,
     ]),
   ],
   controllers: [LeagueController],

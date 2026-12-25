@@ -129,7 +129,7 @@ export function LeagueScreen() {
       ) : null}
 
       {!season ? (
-        <JoinPanel division={data.nextSeason?.division ?? 5} {...enter} />
+        <JoinPanel division={data.nextSeason?.division ?? 6} {...enter} />
       ) : season.status === 'finished' ? (
         <SeasonOverPanel season={season} next={data.nextSeason} {...enter} />
       ) : next ? (

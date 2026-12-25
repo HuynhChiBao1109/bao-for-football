@@ -161,7 +161,7 @@ export class TeamService implements ITeamService {
   }
 
   /**
-   * logic.md 1.9 OB7–OB8: the 3-step set-up. `logo` is the crest of one of the ten
+   * logic.md 1.9 OB7–OB8: the 3-step set-up. `logo` is the crest of one of the twenty
    * default clubs (STARTER_CLUBS), whose 20 players the team gets; then the club
    * name (OB6 rule) and the manager name (OB7 rule).
    * Every rule is checked before anything is written.
@@ -176,7 +176,7 @@ export class TeamService implements ITeamService {
     const logo = typeof data.logo === "string" ? data.logo.trim() : "";
     const starterClub = STARTER_CLUBS.find((club) => club.crest === logo);
     if (!starterClub) {
-      throw new BadRequestException("Hãy chọn một trong 10 đội mặc định.");
+      throw new BadRequestException("Hãy chọn một trong 20 đội mặc định.");
     }
     const teamName = normalizeTeamName(data.name);
     if (!teamName) {

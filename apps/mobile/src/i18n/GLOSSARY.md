@@ -467,7 +467,7 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Mở khoá | Unlock | |
 | Chiến dịch | Campaign | |
 | Đấu giải | League | the mode, logic.md 1.11 |
-| Hạng 5 … Hạng 1, Cấp cao | Division 5 … Division 1, Elite Division | "Hạng" with a number is a division, never a place in the table |
+| Hạng 6 … Hạng 1, Cấp cao | Division 6 … Division 1, Elite Division | "Hạng" with a number is a division, never a place in the table |
 | Mùa, mùa giải | Season | |
 | Vòng, vòng đấu | Round | |
 | Lịch, lịch thi đấu | Fixtures | |

@@ -327,6 +327,14 @@ export const CREST_IMAGES: Record<string, number> = {
   "stadium-light": require('../../assets/game/crests/stadium-light.svg'),
   "thunder-bolt": require('../../assets/game/crests/thunder-bolt.svg'),
   "twin-keys": require('../../assets/game/crests/twin-keys.svg'),
+  "sea-anchor": require('../../assets/game/crests/sea-anchor.svg'),
+  "gear-wheel": require('../../assets/game/crests/gear-wheel.svg'),
+  "oak-tree": require('../../assets/game/crests/oak-tree.svg'),
+  "wolf-fang": require('../../assets/game/crests/wolf-fang.svg'),
+  "castle-gate": require('../../assets/game/crests/castle-gate.svg'),
+  "swift-arrow": require('../../assets/game/crests/swift-arrow.svg'),
+  "diamond-gem": require('../../assets/game/crests/diamond-gem.svg'),
+  "crescent-moon": require('../../assets/game/crests/crescent-moon.svg'),
 };
 
 export const SKILL_ICON_IMAGES: Record<string, number> = {

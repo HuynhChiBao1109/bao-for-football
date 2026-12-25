@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Logo CLB">
+  <path d="M44 24h168v152l-84 62-84-62z" fill="#3A4B55" stroke="#F2711C" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M62 42h132v126l-66 48-66-48z" fill="none" stroke="#FFFFFF" stroke-opacity=".16" stroke-width="3"/>
+  <g fill="#F2711C"><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(0 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(45 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(90 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(135 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(180 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(225 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(270 128 120)"/><rect x="118" y="60" width="20" height="24" rx="3" transform="rotate(315 128 120)"/><circle cx="128" cy="120" r="44"/></g><circle cx="128" cy="120" r="22" fill="#3A4B55"/><circle cx="128" cy="120" r="9" fill="#FFFFFF"/>
+  <path d="M90 200h76" stroke="#F2711C" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+</svg>

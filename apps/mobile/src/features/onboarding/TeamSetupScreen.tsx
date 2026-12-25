@@ -142,7 +142,7 @@ function QuietLink({ label, onPress, disabled }: { label: string; onPress: () =>
 
 /**
  * logic.md 1.9 OB7: a new account (after the opening, OB1) builds its club in
- * three steps: one of the ten default clubs (its crest and its 20 players, OB8),
+ * three steps: one of the twenty default clubs (its crest and its 20 players, OB8),
  * club name, manager name; the prologue and the guided tour follow on the hub.
  *
  * One question per screen. The route (app/team-setup.tsx) has already checked

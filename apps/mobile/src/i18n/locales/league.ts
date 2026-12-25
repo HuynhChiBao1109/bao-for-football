@@ -9,13 +9,14 @@ import { defineLocale } from '../define';
 
 export const league = defineLocale({
   title: { vi: 'Đấu giải', en: 'League' },
-  /** By the number of the division: 5 is the lowest, 0 the highest. */
+  /** By the number of the division: 6 is the lowest, 0 the highest. */
   'division.0': { vi: 'Cấp cao', en: 'Elite Division' },
   'division.1': { vi: 'Hạng 1', en: 'Division 1' },
   'division.2': { vi: 'Hạng 2', en: 'Division 2' },
   'division.3': { vi: 'Hạng 3', en: 'Division 3' },
   'division.4': { vi: 'Hạng 4', en: 'Division 4' },
   'division.5': { vi: 'Hạng 5', en: 'Division 5' },
+  'division.6': { vi: 'Hạng 6', en: 'Division 6' },
   seasonLine: { vi: '{division}, mùa {number}', en: '{division}, season {number}' },
   loading: { vi: 'Đang tải giải đấu…', en: 'Loading the league…' },
   loadFailed: { vi: 'Chưa tải được giải đấu', en: 'Could not load the league' },
@@ -25,7 +26,7 @@ export const league = defineLocale({
   },
 
   // Before the first season.
-  introHint: { vi: '6 hạng đấu, mỗi hạng 20 đội.', en: 'Six divisions of 20 clubs each.' },
+  introHint: { vi: '7 hạng đấu, mỗi hạng 20 đội.', en: 'Seven divisions of 20 clubs each.' },
   introTitle: { vi: 'Bắt đầu từ {division}', en: 'Start in {division}' },
   introRounds: {
     vi: '20 đội, 38 vòng. Gặp mỗi đội một trận sân nhà và một trận sân khách.',

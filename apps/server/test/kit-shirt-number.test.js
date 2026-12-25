@@ -99,7 +99,7 @@ test("KT3: every default kit obeys the rules a manager's kit must obey", () => {
     assert.deepEqual(checked.kits, kits);
     assert.equal(kit.kitsClash(kits.home, kits.away), false);
   }
-  assert.equal(STARTER_CRESTS.length, 12);
+  assert.equal(STARTER_CRESTS.length, 20);
   for (const crest of STARTER_CRESTS) {
     // A starter crest never falls back to the name hash.
     assert.deepEqual(

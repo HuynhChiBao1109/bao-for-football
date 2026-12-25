@@ -26,7 +26,7 @@ below.
 
 ## The game
 
-The player is the head coach. A new account picks one of ten default clubs, names the club and the coach,
+The player is the head coach. A new account picks one of twenty default clubs, names the club and the coach,
 receives that club's 20 players, and is walked through the first match by an assistant.
 
 Matches are not computed in advance. The server simulates them tick by tick: each tick is produced

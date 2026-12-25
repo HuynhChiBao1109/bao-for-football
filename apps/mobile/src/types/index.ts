@@ -1233,8 +1233,8 @@ export type MatchNextTickResponse = {
 
 // ─── Football league (logic.md 1.11) ─────────────────────────────────────────
 
-/** logic.md 1.11: 5 = the lowest division, 1 = the second highest, 0 = the elite division. */
-export type LeagueDivision = 0 | 1 | 2 | 3 | 4 | 5;
+/** logic.md 1.11: 6 = the lowest division, 1 = the second highest, 0 = the elite division. */
+export type LeagueDivision = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 /** `champion`: first in the elite division, which has nothing above it. */
 export type LeagueOutcome = 'promoted' | 'relegated' | 'champion' | 'stayed';
 export type LeagueResult = 'win' | 'draw' | 'loss';

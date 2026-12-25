@@ -15,7 +15,7 @@ for (let at = 0; at < STARTER_CLUBS.length; at += COLUMNS) {
 }
 
 /**
- * logic.md 1.9 OB7: the ten default clubs, by their crests. They stand on the white page;
+ * logic.md 1.9 OB7: the twenty default clubs, by their crests. They stand on the white page;
  * the chosen one sits on a pale cyan card with a cyan-ink edge of 2 points.
  */
 export function CrestGrid({
