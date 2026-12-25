@@ -1502,6 +1502,7 @@ Kết quả (2026-12-23):
 | 52.3 | Migration `AddPlayerMatchTotals`: đếm lại trận cũ, bỏ dữ liệu AI trong khung cuối, bỏ bảng `match_events` | ✅ đã chạy trên DB dev |
 | 52.4 | Redis: trận đã xong chỉ giữ 1 giờ | ✅ |
 | 52.5 | Mobile: mục "Thành tích" ở màn chi tiết cầu thủ | ✅ |
+| 52.6 | Số trận tham gia, tính cả dự bị (TK8); migration `AddPlayerMatchCount` đếm lại trận cũ | ✅ đã chạy trên DB dev |
 
 **Kết quả:** DB dev từ khoảng 318 MB còn 9,2 MB. Sao lưu trước khi xoá: `apps/server/tmp/backup-2026-12-25-*.jsonl.gz` (git bỏ qua). Thống kê đội cũng được sửa hai lỗi nhỏ: đường chuyền bổng hỏng bị trừ hai lần, và quả phạt góc bị cắt được đếm thành hai đường chuyền. Baseline mô phỏng đã ghi lại.
 

@@ -1004,7 +1004,7 @@ Batch thường 200 trận (sức mạnh lệch nhau, nửa số trận chiến 
 | S2 | **Dự bị:** những cầu thủ ngoài đội hình chính, mỗi danh tính một người: phiên bản có chỉ số cao nhất giữ chỗ. Ai trùng danh tính với người đá chính hoặc người dự bị đã giữ chỗ thì vào **hàng chờ** (web hiện riêng, ghi rõ "Đã chọn A") |
 | S3 | **Tự xếp đội hình** (nút tự động ở trang Chiến thuật và Câu lạc bộ) bỏ qua phiên bản thứ hai và chọn người tốt kế tiếp |
 | S4 | **Lúc vào trận (phòng hai lớp):** khi chọn 11 người (`selectLineup`), nếu đội hình đã lưu từ trước lỡ có hai phiên bản, người ở ô xét trước giữ chỗ, ô còn lại lấy người hợp nhất trong số còn lại; không bao giờ lỗi trận. Đội mô phỏng (sim) không có danh tính thì giữ nguyên cách chọn cũ |
-| S5 | **EXP (5.8):** người ở hàng chờ không thuộc đội hình trận nên không nhận EXP dự bị |
+| S5 | **EXP (5.8):** người ở hàng chờ không thuộc đội hình trận nên không nhận EXP dự bị. HLV đặt phiên bản nào lên ghế dự bị thì phiên bản đó nhận, dù phiên bản kia mạnh hơn |
 
 **Mục tiêu:** không trận nào có hai phiên bản của một cầu thủ trên sân; lưu đội hình trùng luôn bị từ chối với thông báo rõ.
 
@@ -3366,12 +3366,15 @@ File: `match-player-tally.util.ts` (đếm trong trận), `match.service.ts` / `
 | TK3 | **Kiến tạo** = đường chuyền cuối cùng của đồng đội tới người ghi bàn, miễn là người đó giữ bóng tới lúc sút (rê bao lâu, qua mấy người cũng được). Hết hiệu lực khi có cú sút khác, tiếng còi, đối phương lấy được bóng, hoặc bóng sang một đồng đội khác. Pha tranh bóng mà người ghi bàn vẫn giữ được thì không mất. Phạt đền và đá bồi sau cú sút không có kiến tạo |
 | TK4 | **Đường chuyền:** đếm đúng như thống kê đội ở đầu mục 22, ghi cho người chuyền. Khi một đường chuyền bổng bị sửa lại thành hỏng, trừ ở người chuyền gần nhất của đội. Tổng của các cầu thủ bằng số của đội (97 trận giả lập, không trận nào lệch) |
 | TK5 | **Rê qua người** = vượt qua một đối thủ đang chặn: thắng pha đối đầu 1 đấu 1, làm hậu vệ tắc trượt, hoặc qua người bằng skill rê bóng. Dẫn bóng ở khoảng trống không tính |
-| TK6 | **Cộng dồn:** trận kết thúc thì cộng vào `user_players` của đội người chơi: `goals`, `assists`, `passes`, `passes_completed`, `dribbles`. Ghi trong cùng transaction với EXP, dùng khoá duy nhất của `match_exp_awards` nên mỗi lượt đá chỉ cộng một lần. Đá lại một màn là lượt mới và được cộng tiếp. Trận bị reset giữa chừng không cộng |
+| TK6 | **Cộng dồn:** trận kết thúc thì cộng vào `user_players` của đội người chơi: `matches` (TK8), `goals`, `assists`, `passes`, `passes_completed`, `dribbles`. Ghi trong cùng transaction với EXP, dùng khoá duy nhất của `match_exp_awards` nên mỗi lượt đá chỉ cộng một lần. Đá lại một màn là lượt mới và được cộng tiếp. Trận bị reset giữa chừng không cộng |
 | TK7 | **Lưu và gửi gì:** app nhận danh sách bàn thắng, không nhận bảng từng cầu thủ. DB giữ khung cuối đã bỏ dữ liệu AI. Redis: xem 20.5 |
+| TK8 | **Số trận tham gia:** mỗi lượt đá xong tính 1 trận cho người đá chính, người vào thay **và người ngồi dự bị cả trận**. Đội trẻ (6.7) không có tên trong trận nên không tính, dù vẫn nhận EXP dự bị (SG7) |
 
-**Hiển thị:** màn chi tiết cầu thủ có mục "Thành tích" phía trên "Chỉ số": bàn thắng, kiến tạo, tỉ lệ chuyền (đường chuyền tới đồng đội / tổng đường chuyền, làm tròn), rê qua người, và dòng "Chuyền X đường, Y đường tới đồng đội". Chưa chuyền lần nào thì tỉ lệ hiện "–".
+**Hiển thị:** màn chi tiết cầu thủ có mục "Thành tích" phía trên "Chỉ số", hai hàng ba ô: số trận, bàn thắng, kiến tạo / đường chuyền, tỉ lệ chuyền (đường chuyền tới đồng đội / tổng đường chuyền, làm tròn), rê qua người. Bên dưới ghi rõ số trận tính cả trận ngồi dự bị. Chưa chuyền lần nào thì tỉ lệ hiện "–".
 
 **Trận đá trước 2026-12-25** được đếm lại từ `match_events` khi chạy migration `AddPlayerMatchTotals`: bàn thắng đủ, đường chuyền khoảng 99 %, rê qua người thấp hơn thực tế một chút. Chỉ có lượt đá cuối của mỗi màn, vì các lượt trước đã bị xoá khi đá lại.
+
+Số trận của các trận cũ do migration `AddPlayerMatchCount` đếm từ `match_exp_awards` và ghế dự bị đã lưu. Trận chưa lưu ghế dự bị thì mọi người ngoài đội hình chính lúc đó đều là dự bị. Trận trước khi có EXP (2026-12-18) chỉ biết 11 người đá chính.
 
 ---
 
