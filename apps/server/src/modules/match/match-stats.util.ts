@@ -19,6 +19,7 @@ import type {
 import { oppositeSide } from "./match-geometry.util";
 import { shouldFreezeMatchClock, getDisplayMatchMinute } from "./match-clock.util";
 import { getMatchMinuteLabel } from "./match-added-time.util";
+import { clonePlayerTallies, updatePlayerTallies } from "./match-player-tally.util";
 
 function createEmptyTeamSummary(): MatchTeamSummary {
   return {
@@ -44,6 +45,7 @@ export function cloneMatchSummary(summary?: MatchSummary): MatchSummary {
       minutes: [...scorer.minutes],
       ...(scorer.minuteLabels ? { minuteLabels: [...scorer.minuteLabels] } : {}),
     })),
+    ...clonePlayerTallies(summary),
   };
 }
 
@@ -66,6 +68,8 @@ export function updateMatchSummary(input: {
   homeLineup: InternalLineupPlayer[];
   awayLineup: InternalLineupPlayer[];
   passCredit?: PassCredit;
+  /** logic.md 22.2 TK5: the actor went past a man in this frame. */
+  beatsMan?: boolean;
 }): MatchSummary {
   const summary = cloneMatchSummary(input.previous);
   const event = input.highlight.event;
@@ -84,17 +88,19 @@ export function updateMatchSummary(input: {
     summary[possessionCreditSide].possessionMs += Math.max(0, input.durationMs);
   }
 
-  if (input.passCredit) {
-    const team = summary[input.passCredit.side];
-    team.passesAttempted = Math.max(0, team.passesAttempted + input.passCredit.attempted);
-    team.passesCompleted = Math.max(0, team.passesCompleted + input.passCredit.completed);
-  } else if (event === EMatchEvent.PASS) {
-    summary[eventSide].passesAttempted += 1;
-    summary[eventSide].passesCompleted += 1;
-  } else if (event === EMatchEvent.INTERCEPTION) {
-    // logic.md 25.39 OF6: an offside frame counts no pass. The pass was counted
-    // in the frame it was played; the offside frame only takes its completion back.
-    summary[oppositeSide(eventSide)].passesAttempted += 1;
+  // logic.md 25.39 OF6: an offside frame counts no pass. The pass was counted
+  // in the frame it was played; the offside frame only takes its completion back.
+  const passCredit: PassCredit | null =
+    input.passCredit ??
+    (event === EMatchEvent.PASS
+      ? { side: eventSide, attempted: 1, completed: 1 }
+      : event === EMatchEvent.INTERCEPTION
+        ? { side: oppositeSide(eventSide), attempted: 1, completed: 0 }
+        : null);
+  if (passCredit) {
+    const team = summary[passCredit.side];
+    team.passesAttempted = Math.max(0, team.passesAttempted + passCredit.attempted);
+    team.passesCompleted = Math.max(0, team.passesCompleted + passCredit.completed);
   }
 
   if (
@@ -157,6 +163,16 @@ export function updateMatchSummary(input: {
       });
     }
   }
+
+  updatePlayerTallies(summary, {
+    highlight: input.highlight,
+    eventSide,
+    passCredit,
+    beatsMan: input.beatsMan,
+    minuteLabel: getMatchMinuteLabel(input.second, input.phase),
+    homeLineup: input.homeLineup,
+    awayLineup: input.awayLineup,
+  });
 
   return summary;
 }

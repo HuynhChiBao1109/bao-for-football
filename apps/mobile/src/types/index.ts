@@ -90,6 +90,15 @@ export type ClubPlayerPreview = {
 
 export type PlayerStats = Record<StatKey, number>;
 
+/** logic.md 22.2 TK6: `dribbles` counts the men he went past. */
+export type PlayerMatchTotals = {
+  goals: number;
+  assists: number;
+  passes: number;
+  passesCompleted: number;
+  dribbles: number;
+};
+
 export type UserPlayerCard = {
   userPlayerId: number;
   templateId: number;
@@ -115,6 +124,8 @@ export type UserPlayerCard = {
   playStyleName?: string | null;
   /** logic.md 6.6 SN1: shirt number 1–99, unique in the squad. */
   shirtNumber?: number | null;
+  /** logic.md 22.2 TK6: his totals over the finished matches. */
+  matchTotals?: PlayerMatchTotals;
   level: number;
   /** logic.md 5.8: 30. */
   maxLevel?: number;
@@ -989,7 +1000,6 @@ export type MatchState = {
   substitutions?: unknown;
   /** logic.md 7.9 TH7: the substitutions of the caller's own side that still wait for a stoppage. */
   pendingSubstitutions?: PendingSubstitution[] | null;
-  matchEvents?: MatchEventRecord[];
   matchPlayerStats?: MatchPlayerStats[];
   campainMatch?: {
     id: number | string;

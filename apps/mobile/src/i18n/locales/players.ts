@@ -115,6 +115,21 @@ export const players = defineLocale({
   'detail.shirtStatus': { vi: 'Số {number}', en: 'No. {number}' },
   'detail.shirtNone': { vi: 'Chưa có số', en: 'No number yet' },
 
+  // What he has done in the finished matches (logic.md 22.2).
+  'detail.record': { vi: 'Thành tích', en: 'Match record' },
+  'detail.recordGoals': { vi: 'Bàn thắng', en: 'Goals' },
+  'detail.recordAssists': { vi: 'Kiến tạo', en: 'Assists' },
+  'detail.recordPassRate': { vi: 'Tỉ lệ chuyền', en: 'Pass accuracy' },
+  'detail.recordDribbles': { vi: 'Rê qua người', en: 'Dribbles past' },
+  'detail.recordPasses': {
+    vi: 'Chuyền {passes} đường, {completed} đường tới đồng đội.',
+    en: '{completed} of {passes} passes reached a team-mate.',
+  },
+  'detail.recordEmpty': {
+    vi: 'Chưa có số liệu. Các con số được cộng sau mỗi trận cầu thủ này ra sân.',
+    en: 'Nothing here yet. The numbers grow after every match this player takes part in.',
+  },
+
   'detail.attributes': { vi: 'Chỉ số', en: 'Attributes' },
   'detail.addPoints': { vi: 'Cộng điểm', en: 'Add points' },
   'detail.addPointsCount': {

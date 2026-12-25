@@ -11,7 +11,6 @@ import {
 } from "typeorm";
 import { EMatchStatus } from "../enums/match-status.enum";
 import { CampainMatchEntity } from "src/modules/campain/entities/campain-match.entity";
-import { MatchEventEntity } from "./match-event.entity";
 import { MatchPlayerStatsEntity } from "./match-player-stats.entity";
 import { TeamEntity } from "src/modules/team/entities/team.entity";
 import type { MatchReplayLog } from "../match-commands.util";
@@ -94,11 +93,6 @@ export class MatchEntity extends AbstractEntity {
   @ManyToOne(() => TeamEntity, { nullable: true, onDelete: "CASCADE" })
   @JoinColumn({ name: "away_team_id" })
   awayTeam: TeamEntity | null;
-
-  @OneToMany(() => MatchEventEntity, (matchEvent) => matchEvent.match, {
-    onDelete: "CASCADE",
-  })
-  matchEvents: MatchEventEntity[];
 
   @OneToMany(() => MatchPlayerStatsEntity, (matchPlayerStats) => matchPlayerStats.match, {
     onDelete: "CASCADE",

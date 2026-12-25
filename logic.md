@@ -229,7 +229,7 @@ Từ 2026-12-25 (1.9 OB7–OB8) người chơi chọn một trong 10 đội mặ
 | S12 | **Giới thiệu ngôi sao lúc giao bóng:** trận Story còn ở phút 0 thì trước khung hình đầu tiên hiện một thẻ cho mỗi ngôi sao của đối thủ (tên, vị trí, chỉ số, tên và biểu tượng skill, `gioi_thieu`; ngôi sao lấy từ `ngoi_sao` thì chỉ số là OVR ở vị trí chính). Bấm để sang thẻ sau; thẻ cuối ("Vào trận") mới cho trận chạy. Chỉ hiện một lần mỗi lần mở trận; "Đặt lại trận" không hiện lại |
 | S13 | **Thưởng cầu thủ đặc biệt (2026-12-21):** khoá `cau_thu: <tên>` trong khối ` ```man ` (tên trong bảng `players`). Lần đầu đạt mục tiêu của màn, người chơi nhận **một bản của cầu thủ đó như một lượt gacha** (`user_players` mới, EXP 0, vị trí và skill của bản gốc), trong cùng giao dịch trả tiền / thẻ nên chỉ một lần. Đã có một phiên bản của cầu thủ đó (cùng danh tính, 6.5) thì bản mới vẫn được thêm, luật một phiên bản đưa nó vào danh sách chờ; không bao giờ chặn. Tên không có trong dữ liệu: cảnh báo ở Story popup, màn vẫn chơi và trả thưởng khác, không có cầu thủ. Màn hiện "Phần thưởng: cầu thủ đặc biệt" (tên, vị trí, skill, OVR); danh sách màn có dòng "+ tên"; bảng kết quả hiện "Cầu thủ mới gia nhập". `story.md` (5 chương × 10 màn) đặt `cau_thu` ở màn 10 mỗi chương: Tiago Marlen → Dario Brask → Oren Kastell → Caio Venturim → Isagi Yoichi |
 | S14 | **Chân dung và ảnh nền (2026-12-22):** `story/art/manifest.json` liệt kê nhân vật (`names`: tên người nói viết trong truyện, ví dụ `Thu Hà`, `{hlv}`), 9 cảm xúc (`binh-thuong` mặc định, `vui`, `cuoi`, `buon`, `gian`, `ngac-nhien`, `lo-lang`, `suy-tu`, `met`; có tên tiếng Việt và tên gọi khác) và bối cảnh (`keywords`). Câu thoại ghi cảm xúc trong ngoặc sau tên: `**Thu Hà (vui):** …` (viết có dấu được: `(ngạc nhiên)`); người nói là `Thu Hà`, không ghi là bình thường; cảm xúc lạ chỉ bị cảnh báo. Server gắn vào mỗi bước: câu thoại có `emotion` (khi có ghi) và `portrait` = `/story-art/characters/<nhân vật>/<cảm xúc>.<webp|png|svg>` (thiếu file cảm xúc đó thì dùng file bình thường; không có nhân vật thì `null`); thẻ cảnh có `background` = `/story-art/scenes/<bối cảnh>.<…>`, chọn bối cảnh đầu tiên trong manifest có từ khoá xuất hiện trên thẻ cảnh (so theo nguyên từ, không dấu; `a+b` là phải có cả hai). Cùng một tên mà có `.webp` / `.png` thì dùng trước `.svg` (ảnh vẽ tay thay ảnh sinh tự động mà không cần sửa gì). Ảnh phục vụ ở `/story-art` (`app.module.ts`, `STORY_ART_DIR` đổi được thư mục). Ảnh sinh bằng `node scripts/generate-story-art.js` (đọc manifest; chân dung 600 × 800 vẽ nửa người từ đầu tới giữa đùi, mắt ở y ≈ 170, mỗi cảm xúc kèm một cử chỉ tay; ảnh nền 1600 × 900). Màn hình (web `StoryDialogue`, mobile `components/StoryDialogue`): ảnh nền phủ kín phía sau, tối ở trên (thanh trên cùng) và ở dưới (hộp thoại), thẻ cảnh cho thấy ảnh rõ hơn; chân dung người đang nói đứng bên trái cột chữ (giữa màn hình khi màn hẹp), hộp thoại che từ khoảng hông trở xuống; người nói mới thì chân dung trượt vào, cùng người đổi cảm xúc thì chỉ đổi ảnh; huy hiệu tên dùng mặt của chân dung (không có chân dung thì vẫn là chữ cái đầu). Ảnh được tải trước khi bắt đầu hội thoại. Phần mở đầu cho tài khoản mới (1.9) đọc được cú pháp cảm xúc nhưng chưa có ảnh. Cầu thủ đặc biệt (`players` trong manifest) có 9 cảm xúc trong áo đấu đặc biệt ở `story/art/players/<id>/` và một ảnh thẻ vuông `apps/mobile/assets/game/player/<identity key>.svg`; mobile dùng ảnh thẻ khi cầu thủ không có ảnh tải lên (danh sách, trang cầu thủ) và ưu tiên nó khi quay gacha (ảnh của lượt quay là ảnh banner) |
-| S15 | **Màn chắc thắng (2026-12-25):** khoá `chac_thang: co`, hoặc `chac_thang: N` (1–5) để thắng cách biệt ít nhất N bàn; `co` là N = 1. Người chơi luôn thắng màn đó, dù đội hình yếu. Không có kịch bản: khung hình nào làm hỏng lời hứa thì engine chạy lại đúng khung đó với hạt giống khác (`match/match-assured-win.util.ts`). (a) Đối thủ không được ghi bàn khi bàn đó xoá mất cách biệt đã hứa; với N > 1 thì N bàn được chia đều theo thời gian: bàn hứa thứ k tới hạn ở k/N của các mốc phút 55 và 75 dưới đây; (b) từ phút 55, đội người chơi chưa dẫn thì cú sút của họ được chạy lại tới khi vào; (c) từ phút 75, có bóng gần khung thành cũng có thể thành bàn; (d) hết giờ mà chưa dẫn thì đồng hồ đứng ở 90 và trận đá tiếp tới bàn thắng (tối đa tick 2400). Trận vẫn tất định theo seed; cờ `assuredWin` nằm trong replay log. Trận không có khoá này không đi qua đoạn mã đó. Dùng ở Chương 1 Màn 1 (`co`) và Chương 1 Màn 2 (`3`, tức thắng hơn 2 bàn). Đo màn 1: khoảng 184 trận giả lập có khoá đều thắng (cả khi đội 32–45 gặp đội tới 85); không có khoá, đội 62 gặp đội 40 thắng 19/31. Đo màn 2 (`3`): 70 trận giả lập, đội 50–63 gặp đội 43, đều thắng cách biệt ít nhất 3 bàn |
+| S15 | **Màn chắc thắng (2026-12-25):** khoá `chac_thang: co`, hoặc `chac_thang: N` (1–5) để thắng cách biệt ít nhất N bàn; `co` là N = 1. Người chơi luôn thắng màn đó, dù đội hình yếu. Không có kịch bản: khung hình nào làm hỏng lời hứa thì engine chạy lại đúng khung đó với hạt giống khác (`match/match-assured-win.util.ts`). (a) Đối thủ không được ghi bàn khi bàn đó xoá mất cách biệt đã hứa; với N > 1 thì N bàn được chia đều theo thời gian: bàn hứa thứ k tới hạn ở k/N của các mốc phút 55 và 75 dưới đây; (b) từ phút 55, đội người chơi chưa dẫn thì cú sút của họ được chạy lại tới khi vào; (c) từ phút 75, có bóng gần khung thành cũng có thể thành bàn; (d) **cách biệt phải có trong 90 phút + bù giờ, trọng tài không bao giờ chờ bàn thắng** (sửa ngày 2026-12-25; bản trước cho đồng hồ đứng ở 90 và đá tiếp tới khi đủ bàn). Khi một bàn hứa bị trễ (mốc k/N của phút 75): đội người chơi ép sân, mỗi khung lấy lần chạy có lợi nhất trong 7 (17 từ phút 84); cầu thủ của họ vào phong độ cao, đối thủ xuống phong độ (chỉ số tạm kéo một nửa, từ phút 78 kéo hết, về 95 và 40; thể lực giữ nguyên). Từ phút 78 còn chưa đủ thì engine chạy thử trước 12 khung với 9 hạt giống và đi theo lần có bàn. Phong độ tạm chỉ dùng trong lúc tính khung: chỉ số thật của cầu thủ không đổi, hết trễ là hết. Trận vẫn tất định theo seed; cờ `assuredWin` nằm trong replay log. Trận không có khoá này không đi qua đoạn mã đó. Dùng ở Chương 1 Màn 1 (`co`) và Chương 1 Màn 2 (`3`, tức thắng hơn 2 bàn). Đo: 277 trận giả lập có khoá (`co` và `3`) đều đủ cách biệt, và đủ trước phút 90:00; không có khoá, đội 62 gặp đội 40 thắng 19/31 |
 | S16 | **Màn cần một cầu thủ (2026-12-25):** khoá `can_cau_thu: <tên>`. Bắt đầu trận khi cầu thủ đó không ở đội hình chính thì bị từ chối (400) kèm lời nhắc xếp người đó vào, và chỗ nhận nếu là quà điểm danh. Mục tiêu của màn có thêm dòng "Có <tên> trong đội hình chính". So theo tên, không phân biệt hoa thường và dấu. Màn đã qua thì đá lại không cần nữa. Dùng ở Chương 1 Màn 2: Hao Steven (`campain/story.required-player.ts`) |
 | S17 | **Chỉ màn cuối chương có cầu thủ đặc biệt (2026-12-25):** màn 1–9 của mọi chương không có ` ```sao ` hay `ngoi_sao`. Nhân vật của truyện vẫn có mặt nhờ khoá `nhan_vat: Tên (VT), Tên (VT)`: cầu thủ tự sinh ở vị trí đó (hoặc gần nhất, cùng cách chọn với S10) chỉ **đổi tên**, không có skill, chỉ số như cả đội, không có thẻ giới thiệu lúc giao bóng. Lời giới thiệu cũ của họ giữ trong `story.md` dưới dạng chú thích HTML. Đội đối thủ đã sinh trước ngày này được sửa theo khi vào trận, không cần tạo lại chương (`withCurrentStoryPlayers`) |
 | S18 | **Màn cần nâng chỉ số (2026-12-25):** khoá `can_nang_chi_so: co`. Khi chưa có cầu thủ nào của người chơi được cộng điểm (5.8), bắt đầu trận bị từ chối (400) kèm lời nhắc cách cộng. Mục tiêu của màn có thêm dòng "Đã nâng chỉ số cho ít nhất một cầu thủ". Tài khoản có chỉ số tăng từ luật tự tăng cũ được tính là đã nâng. Màn đã qua thì đá lại không cần nữa. Dùng ở Chương 1 Màn 3; hướng dẫn ở 1.9 TU6 |
@@ -334,7 +334,7 @@ Từ 2026-12-25 (1.9 OB7–OB8) người chơi chọn một trong 10 đội mặ
 | `SIM_TICK_MS` | **400 ms** (2.5 tick/giây) |
 | `MATCH_ACTIVE_DURATION_MS` | **240.000 ms** = 4 phút bóng lăn thực tế (2026-12-21; trước đó 5 phút, và 6 phút trước 2026-12-17) |
 | `MATCH_CLOCK_SECONDS` | 240 |
-| Đồng hồ hiển thị | `displaySecond = second/240 × 5400` → 0:00–90:00 (thời gian thực nhân 22,5) |
+| Đồng hồ hiển thị | `displaySecond = second/240 × 5400` → 0:00–90:00 (thời gian thực nhân 22,5); trong bù giờ đứng ở 45:00 / 90:00, phần bù giờ đếm riêng bên cạnh (25.43 BG4) |
 | `FRAMES_PER_ACTION` | 7 (số điểm trên một quỹ đạo bóng) |
 | `TRANSITION_PHASE_TICKS` | 6 tick (~2.4 s) |
 | `SHOT_CADENCE_TICKS` | 2 |
@@ -345,7 +345,7 @@ Từ 2026-12-25 (1.9 OB7–OB8) người chơi chọn một trong 10 đội mặ
 - OFFSIDE, PASS và GOAL **không** đóng băng đồng hồ.
 - Tổng thời gian trình chiếu thực tế ≈ 5–10 phút (test với seed 41337: từ 300 s đến 600 s).
 - **Thể lực:** tốc độ mất thể lực được chỉnh trên trận 360 s, nên nhân thêm 360/240 = 1,5 (tự tính theo `MATCH_ACTIVE_DURATION_MS`) để tới 90:00 cầu thủ vẫn mệt như trước. Số pha bóng mỗi trận giảm theo độ dài trận (so với 5 phút ít hơn khoảng 1/5).
-- **Không có bù giờ.** Enum FIRST/SECOND_HALF_STOPPAGE có định nghĩa nhưng không dùng.
+- **Có bù giờ từ 2026-12-25 (25.43):** `second` chạy quá 120 / 240 thêm số phút trên bảng; hiệp 2 vẫn bắt đầu lại từ 120. Enum FIRST/SECOND_HALF_STOPPAGE có định nghĩa nhưng không dùng.
 
 ### 3.2 Thời lượng snapshot (ms)
 
@@ -1725,7 +1725,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 | TN8 | **Đã ra là không vào lại.** Người đã vào sân có thể bị thay ra sau đó (tốn thêm một lượt) |
 | TN9 | **Xét hai lần:** lúc nhận (sai thì từ chối kèm lý do, bảng LA) và lúc áp (trận đã đổi: người ra vừa bị thẻ đỏ, hết lượt, trận kết thúc). Lệnh không còn hợp lệ lúc áp thì bị bỏ, không ghi replay log, HLV nhận `match:command_rejected` kèm lý do; các lệnh khác trong cùng lần dừng vẫn áp |
 | TN10 | **Tất định:** lệnh của người được ghi vào replay log với khung đã áp. Quyết định của HLV máy và việc đổi thủ môn khẩn cấp (RV7) nằm trong engine, dùng số ngẫu nhiên tất định (mục 19). Phát lại từ seed + đội hình + ghế dự bị + log lệnh ra đúng trận đó |
-| TN11 | **Không thêm khung, không cộng giờ.** Sự kiện của khung áp lệnh vẫn là sự kiện bóng chết sẵn có (ném biên, đá phạt...), nên dòng sự kiện, thống kê và đồng hồ không lệch. Thời lượng khung bóng chết vẫn do engine tính như cũ từ quãng chạy về vị trí, trong khoảng ngắn nhất / dài nhất của từng loại bóng chết (`RESTART_BALANCE.setupMs`); người vào chạy từ đường biên nên khung đó có thể dài hơn một chút, không bao giờ vượt mức dài nhất. Bù giờ cho thay người để dành tới khi engine có bù giờ |
+| TN11 | **Không thêm khung, không cộng giờ.** Sự kiện của khung áp lệnh vẫn là sự kiện bóng chết sẵn có (ném biên, đá phạt...), nên dòng sự kiện, thống kê và đồng hồ không lệch. Thời lượng khung bóng chết vẫn do engine tính như cũ từ quãng chạy về vị trí, trong khoảng ngắn nhất / dài nhất của từng loại bóng chết (`RESTART_BALANCE.setupMs`); người vào chạy từ đường biên nên khung đó có thể dài hơn một chút, không bao giờ vượt mức dài nhất. Thời gian mất vì thay người được cộng vào bù giờ cuối hiệp (25.43 BG1), không cộng vào khung |
 | TN12 | **Thứ tự trong một lần dừng:** (1) lệnh của HLV người, theo thứ tự nhận; (2) đổi thủ môn khẩn cấp RV7; (3) HLV máy. Xong cả ba mới xếp bóng chết, nên người đá và người đứng chắn được chọn trong số người trên sân sau khi thay |
 
 #### GD – Ghế dự bị
@@ -1779,7 +1779,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 |---|---|---|
 | NR1 | Thống kê | Bàn, kiến tạo, cứu thua, lỗi nằm trong dòng sự kiện của trận, không mất. Thống kê đội (mục 22) tính như cũ |
 | NR2 | Thẻ | Ghi trong hồ sơ rời sân `off[]`. Thẻ vàng của người đã ra không liên quan người vào |
-| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
+| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút; bù giờ không tính cho ai). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
 | NR4 | Điểm trận | Engine **chưa có** điểm trận cho từng cầu thủ; khi có thì tính trên phút đã đá. Chưa làm ở đợt này |
 | NR5 | EXP (5.8) | Vào sân là "đã đá". EXP ra sân và thưởng kết quả tính theo phút: `tỉ lệ = clamp(phút / 45, 0, 1)`; EXP ra sân = EXP dự bị + (EXP ra sân − EXP dự bị) × tỉ lệ; thưởng thắng / hoà × tỉ lệ; thưởng bàn, kiến tạo, cứu thua giữ đủ; thưởng giữ sạch lưới chỉ cho người đá từ 45 phút. Người đá trọn trận nhận đúng như cũ. Lý do: không để 5 dự bị vào sân phút 89 lấy đủ EXP |
 | NR6 | Mục tiêu story theo tên người ghi bàn | Đọc tên cả ở những người đã rời sân |
@@ -2016,7 +2016,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 | Việc | Ghi chú |
 |---|---|
 | Hiệp phụ | Lượt thứ 6, lần dừng thứ 4 (plan 2.2), khi engine có hiệp phụ |
-| Bù giờ, thời lượng thay người | Khi engine có bù giờ (TN11) |
+| ~~Bù giờ, thời lượng thay người~~ | Đã làm ngày 2026-12-25: mục 25.43 |
 | Điểm trận từng cầu thủ, bảng `match_player_stats` | NR4 |
 | Đổi ô, đổi sơ đồ khi thay | Plan 2.3 |
 | Người ra đi bộ ra biên trong mô phỏng | Đợt này là hoạt cảnh của app (TH4) |
@@ -3390,7 +3390,7 @@ Bảng dưới đối chiếu các yêu cầu refactor AI trước đây (tactic
 3. ~~`tryActivateSkill` không ai gọi~~ → **đã sửa (plan 1.2)**: là cổng duy nhất, có kiểm tra vai trò.
 4. ~~Hai hệ tầm sút~~ → **đã sửa (plan 1.3)**: một bảng tầm sút theo mét, xG hiệu chỉnh, cú sút bị chặn thành BLOCK.
 5. ~~Rê bóng không skill chỉ để hiển thị~~ → **đã sửa (plan 1.6)**: rê qua người và dẫn bóng vào hậu vệ là tranh chấp thật.
-6. **Không có bù giờ.** Không có thay người. Không đổi sơ đồ trong trận.
+6. ~~Không có bù giờ~~ → **đã làm (25.43)**. ~~Không có thay người~~ → **đã làm (7.9)**. Không đổi sơ đồ trong trận.
 7. ~~`attackingWidth` chưa tác động tới vị trí đứng~~ → **đã sửa (plan 2.6)**: dời W / FB khi có bóng (mục 7.6). `playersInBox` quyết định 2 / 3 / 5 người giữ vị trí trong vòng cấm và lao vào vòng cấm khi tạt (mục 7.6, 10.3).
 8. ~~Chuẩn hoá vai trò không thống nhất~~ → **đã sửa (plan 1.4)**: `match-roles.util.ts`. Khung thành dùng chung `match-pitch.util.ts` (y = 96 / 4) ở AI tấn công, AI phòng ngự, run timing. `keeperBaseLineY` (92 / 8) trong movement là vạch đứng của thủ môn, không phải khung thành.
 9. ~~Cắt bóng tính theo vị trí neo~~ → **đã sửa (plan 1.5)**: mô hình thời gian bóng bay so với thời gian hậu vệ chạy tới, dùng vị trí thực.
@@ -3844,6 +3844,8 @@ Bốc thăm tất định theo nhịp và người nhận, nên cùng một nh�
 ### 25.16 Thổi hết hiệp: chỉ khi không bên nào đang có lợi thế
 
 > Đặc tả viết trước khi code (2026-12-17). Trước đây hết 45:00 / 90:00 là thổi ngay, kể cả khi bóng đang trong vòng cấm hay đang chờ đá penalty.
+>
+> Từ 2026-12-25, "hết giờ" là hết số phút bù giờ trên bảng (25.43), và E7 tính từ lúc đó. Trước đó đồng hồ bị chặn ở 240 giây nên E7 không bao giờ chạy ở cuối trận.
 
 | Mã | Lúc hết giờ | Thổi? |
 |---|---|---|
@@ -4861,6 +4863,23 @@ Bàn thắng vào khoảng mục tiêu 2,2–3,2 (trước đó thấp hơn): ng
 | Penalty (ngoài vòng cấm) | 0,42 (31 quả) | 0,22 (0) | 0,41 (22 quả) | 0,18 (0) |
 
 Bàn thắng gần như không đổi: cơ hội rõ ràng được sút nhiều hơn, còn penalty ít đi một nửa. Baseline `test/fixtures/sim-baseline.json` đã ghi lại ngày 2026-12-25. Test: `match-goal-chances.test.js`.
+
+### 25.43 Bù giờ (2026-12-25)
+
+> Phản hồi: trận đấu chưa hiện thời gian bù giờ. Engine lúc đó chưa có bù giờ: đồng hồ dừng ở 90:00, phần đá thêm (25.16) không ai thấy.
+
+| Mã | Luật |
+|---|---|
+| BG1 | **Đếm thời gian mất** của từng hiệp, tính bằng giây thi đấu: mỗi hiệp mất sẵn 20; bàn thắng 35; phạt đền 40; thẻ đỏ 40; thẻ vàng 15; một lượt dừng để thay người 25 (dù thay mấy người); phạm lỗi 6; phạt góc 5; phát bóng lên 3; ném biên 2 |
+| BG2 | **Bảng bù giờ** hiện khi đồng hồ tới 45:00 và 90:00, là số phút nguyên: thời gian mất cộng sai số của trọng tài (±30 giây, theo seed), làm tròn. Hiệp 1 từ 1 đến 5 phút, hiệp 2 từ 2 đến 8 phút. Đã hiện thì không đổi nữa |
+| BG3 | **Thổi còi:** hiệp đá đủ số phút trên bảng rồi mới xét luật 25.16 (pha tấn công, phạt đền...), nên có thể đá quá bảng tối đa 2 phút (E7), trừ phạt đền phải đá xong |
+| BG4 | **Hiển thị:** đồng hồ đứng ở 45:00 / 90:00, bên cạnh là ô "+1:24"; dòng trạng thái "Hiệp 2, bù giờ 4 phút"; bảng "Bù giờ 4 phút" hiện trên sân khoảng 2 giây; sự kiện và bàn thắng ghi phút dạng 90+2' |
+
+- Dữ liệu: `snapshot.addedTime = { half, lostSeconds, minutes }`, `minutes` là `null` khi bảng chưa hiện. Trận lưu từ trước không có trường này: đếm từ khung tiếp theo.
+- Phút ra sân của cầu thủ vẫn tính cả trận là 90 phút (7.9 NR3).
+- File: `match/match-added-time.util.ts` (server), `match/addedTime.ts` (mobile). Test: `match-added-time.test.js`.
+
+**Kết quả:** bảng trung bình 2,1 phút ở hiệp 1 và 2,3 phút ở hiệp 2 khi không thay người; có ghế dự bị (32 trận) hiệp 1 từ 1 đến 4, hiệp 2 từ 2 đến 6. Batch 200 trận cùng hạt giống, trước và sau: 375 và 392 khung, 317 và 329 giây xem mỗi trận; bàn 2,26 và 2,39; cú sút 13,6 và 14,0; phạm lỗi 10,2 và 10,6; tỉ lệ chuyền thành công giữ 0,825. Các chỉ số tăng theo độ dài trận. Baseline đã ghi lại.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

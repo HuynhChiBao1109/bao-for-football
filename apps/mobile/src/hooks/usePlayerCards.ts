@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
 import { useAuth } from './useAuth';
-import type { UserPlayerCard } from '../types';
+import type { PlayerMatchTotals, UserPlayerCard } from '../types';
 import { DEFAULT_STATS, STAT_KEYS } from '../lib/constants';
 import { emitTutorialSignal } from '../tutorial/tutorialSignals';
 
@@ -15,6 +15,17 @@ function normalizeStats(input: unknown) {
   return STAT_KEYS.reduce((acc, key) => ({ ...acc, [key]: toNumber(source[key]) }), {
     ...DEFAULT_STATS,
   });
+}
+
+function normalizeMatchTotals(input: unknown): PlayerMatchTotals {
+  const source = (input ?? {}) as Record<string, unknown>;
+  return {
+    goals: toNumber(source.goals),
+    assists: toNumber(source.assists),
+    passes: toNumber(source.passes),
+    passesCompleted: toNumber(source.passesCompleted),
+    dribbles: toNumber(source.dribbles),
+  };
 }
 
 function normalizePlayerCard(input: unknown): UserPlayerCard {
@@ -44,6 +55,7 @@ function normalizePlayerCard(input: unknown): UserPlayerCard {
     growthStats: normalizeStats(card.growthStats),
     totalStats,
     shirtNumber: toNumber(card.shirtNumber) || null,
+    matchTotals: normalizeMatchTotals(card.matchTotals),
     positions: Array.isArray(card.positions)
       ? card.positions.map((item) => ({
           position: String((item as Record<string, unknown>)?.position ?? ''),

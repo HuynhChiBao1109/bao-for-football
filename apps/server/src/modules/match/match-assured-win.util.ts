@@ -12,8 +12,10 @@
  * The promise is kept within ninety minutes and the added time: the referee
  * never waits for a goal. While a goal is overdue the assured side presses:
  * each frame is the best of a few rolls for it, so the ball gets to the goal.
- * Late in the match it also plays a few rolls some frames ahead and follows
- * one that ends in a goal.
+ * Its players are on form and the others are not until the goal comes (only
+ * inside the frame: the snapshot keeps everybody's own stats). Late in the match
+ * a few rolls are also played some frames ahead, and one that ends in a goal is
+ * followed.
  *
  * `by` is the margin that is promised (`chac_thang: 3`). Its goals are due one
  * after another: the k-th of N from k/N of the minutes below, so a wide win is
@@ -21,7 +23,7 @@
  */
 import { MATCH_CLOCK_SECONDS } from "./match-constants";
 import { EMatchEvent } from "./enums";
-import type { MatchNextTickResult, MatchSnapshot, Side } from "./match-types";
+import type { MatchNextTickResult, MatchRenderPlayer, MatchSnapshot, Side } from "./match-types";
 
 const MATCH_MINUTE_SECONDS = MATCH_CLOCK_SECONDS / 90;
 
@@ -43,6 +45,12 @@ export const ASSURED_WIN_BALANCE = Object.freeze({
   planFromMinute: 78,
   planRolls: 8,
   planFrames: 12,
+  /** Form while a goal is overdue, and from `planFromMinute` on (0 = everybody's own stats, 1 = all the way). */
+  overdueForm: 0.5,
+  lateForm: 1,
+  /** The stats form moves the two sides toward. */
+  onFormStat: 95,
+  offFormStat: 40,
 });
 
 /** The side that is certain to win, and by at least how many goals. A bare side (stored before `by`): by 1. */
@@ -55,6 +63,38 @@ function readAssured(assured: AssuredWin): { side: Side; by: number } {
 /** How many goals of the promised lead are due at `minute` when the last one is due from `lastFrom`. */
 function dueLead(by: number, minute: number, lastFrom: number) {
   return Math.min(by, Math.floor((minute * by) / lastFrom));
+}
+
+/** How much the assured side is on form in the frame after `latest` (0–1): only while a goal is overdue. */
+export function getAssuredForm(latest: MatchSnapshot | null, assured: AssuredWin): number {
+  if (!latest) return 0;
+  const { side, by } = readAssured(assured);
+  const lead = leadOf(latest, side);
+  const minute = Number(latest.second ?? 0) / MATCH_MINUTE_SECONDS;
+  if (lead >= by) return 0;
+  if (minute >= ASSURED_WIN_BALANCE.planFromMinute) return ASSURED_WIN_BALANCE.lateForm;
+  return lead < dueLead(by, minute, ASSURED_WIN_BALANCE.forceGoalFromMinute) ? ASSURED_WIN_BALANCE.overdueForm : 0;
+}
+
+/** The lineup as it plays with `form`: up for the assured side, down for the other. Stamina is left alone. */
+export function withForm(players: MatchRenderPlayer[], isAssured: boolean, form: number): MatchRenderPlayer[] {
+  const target = isAssured ? ASSURED_WIN_BALANCE.onFormStat : ASSURED_WIN_BALANCE.offFormStat;
+  return players.map((player) => {
+    const stats = { ...player.stats } as Record<string, unknown>;
+    for (const [key, value] of Object.entries(stats)) {
+      if (key === "stamina" || typeof value !== "number") continue;
+      if (isAssured ? value < target : value > target) stats[key] = value + (target - value) * form;
+    }
+    return { ...player, stats: stats as MatchRenderPlayer["stats"] };
+  });
+}
+
+/** Everybody's own stats back in the frame that was played with `withForm`. */
+export function restoreStats(snapshot: MatchSnapshot, own: MatchRenderPlayer[]) {
+  const statsById = new Map(own.map((player) => [player.userPlayerId, player.stats]));
+  for (const player of [...snapshot.homePlayers, ...snapshot.awayPlayers]) {
+    player.stats = statsById.get(player.userPlayerId) ?? player.stats;
+  }
 }
 
 type Roll = (seedOffset: number) => MatchNextTickResult | null;

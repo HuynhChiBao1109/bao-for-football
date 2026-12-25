@@ -3,12 +3,15 @@ import { EntityManager, In, Repository } from "typeorm";
 import { InjectRepository } from "@nestjs/typeorm";
 import { MatchEntity } from "./entities/match.entity";
 import { CampainMatchEntity } from "../campain/entities/campain-match.entity";
-import { MatchEventEntity } from "./entities/match-event.entity";
 import { MatchPlayerStatsEntity } from "./entities/match-player-stats.entity";
 import { MatchExpAwardEntity } from "./entities/match-exp-award.entity";
 import { TeamEntity } from "../team/entities/team.entity";
 import { TeamFormationEntity } from "../team/entities/team-formatition.entity";
-import { UserPlayerEntity, UserPlayerSkillEntity } from "../player/entities/player-user.entity";
+import {
+  UserPlayerEntity,
+  UserPlayerSkillEntity,
+  type PlayerMatchTotals,
+} from "../player/entities/player-user.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import { GeneratedTeamEntity } from "../campain/entities/generated-team.entity";
 import { EMatchStatus } from "./enums";
@@ -105,9 +108,6 @@ export class MatchRepository {
     @InjectRepository(CampainMatchEntity)
     private readonly campainMatchRepository: Repository<CampainMatchEntity>,
 
-    @InjectRepository(MatchEventEntity)
-    private readonly matchEventRepository: Repository<MatchEventEntity>,
-
     @InjectRepository(MatchPlayerStatsEntity)
     private readonly matchPlayerStatsRepository: Repository<MatchPlayerStatsEntity>,
 
@@ -133,51 +133,37 @@ export class MatchRepository {
     private readonly generatedTeamRepository: Repository<GeneratedTeamEntity>,
   ) {}
 
-  /** logic.md 5.8: the events of the current run (a replay deletes the old ones). */
-  /**
-   * logic.md 5.8: the events the EXP award needs (who did what, in order).
-   * Ordered by (minute, id) so MySQL reads them straight from
-   * IDX_match_events_match_minute_id instead of sorting; and without the JSON
-   * payload, whose size made that sort overflow ("Out of sort memory") on long
-   * matches. Events are written in time order, so this is the id order too.
-   */
-  async getMatchEvents(matchId: number): Promise<MatchEventEntity[]> {
-    return this.matchEventRepository.find({
-      select: {
-        id: true,
-        matchId: true,
-        event: true,
-        minute: true,
-        teamId: true,
-        actorPlayerId: true,
-        secondaryPlayerId: true,
-      },
-      where: { matchId },
-      order: { minute: "ASC", id: "ASC" },
-    });
-  }
-
   async findExpAwards(matchId: number, runId: string): Promise<MatchExpAwardEntity[]> {
     return this.matchExpAwardRepository.find({ where: { matchId, runId }, order: { id: "ASC" } });
   }
 
   /**
-   * logic.md 5.8: save the awards and the players' new EXP, level and growth in
-   * one transaction. Returns false when this run was already awarded (unique key).
+   * logic.md 5.8: save the awards and the players' new EXP and level in one
+   * transaction, with what the match adds to their totals (22.2 TK6). Returns
+   * false when this run was already awarded (unique key): nothing is added twice.
    */
   async saveExpAwards(
     awards: Partial<MatchExpAwardEntity>[],
-    players: Array<Pick<UserPlayerEntity, "id" | "exp" | "level">>,
+    players: Array<Pick<UserPlayerEntity, "id" | "exp" | "level"> & { totals: PlayerMatchTotals }>,
   ): Promise<boolean> {
     if (!awards.length) return true;
     try {
       await this.matchExpAwardRepository.manager.transaction(async (manager) => {
         await manager.insert(MatchExpAwardEntity, awards);
         for (const player of players) {
+          const plus = (column: string, value: number) => () => `${column} + ${Math.trunc(Number(value) || 0)}`;
           await manager.update(
             UserPlayerEntity,
             { id: player.id },
-            { exp: player.exp, level: player.level },
+            {
+              exp: player.exp,
+              level: player.level,
+              goals: plus("goals", player.totals.goals),
+              assists: plus("assists", player.totals.assists),
+              passes: plus("passes", player.totals.passes),
+              passesCompleted: plus("passes_completed", player.totals.passesCompleted),
+              dribbles: plus("dribbles", player.totals.dribbles),
+            },
           );
         }
       });
@@ -205,32 +191,12 @@ export class MatchRepository {
       return null;
     }
 
-    // Loading both one-to-many collections in the match query multiplies
-    // events by player stats before TypeORM sorts/de-duplicates the result.
-    // Fetch each bounded collection separately to avoid exhausting MySQL's
-    // sort buffer on long simulations.
-    const [matchEvents, matchPlayerStats] = await Promise.all([
-      this.matchEventRepository.find({
-        where: { matchId },
-        order: {
-          minute: "ASC",
-          id: "ASC",
-        },
-      }),
-      this.matchPlayerStatsRepository.find({
-        where: { matchId },
-        order: {
-          id: "ASC",
-        },
-      }),
-    ]);
-
-    Object.assign(match, {
-      matchEvents,
-      matchPlayerStats,
+    // Its own query: joined, the rows of the collection would multiply the match.
+    const matchPlayerStats = await this.matchPlayerStatsRepository.find({
+      where: { matchId },
+      order: { id: "ASC" },
     });
-
-    return match;
+    return Object.assign(match, { matchPlayerStats });
   }
 
   async findMatchByCampaignMatchId(campaignMatchId: number): Promise<MatchEntity | null> {
@@ -306,7 +272,6 @@ export class MatchRepository {
       Partial<Pick<MatchEntity, "homeBench" | "awayBench">>,
   ): Promise<void> {
     await this.matchRepository.manager.transaction(async (manager) => {
-      await manager.delete(MatchEventEntity, { matchId });
       await manager.delete(MatchPlayerStatsEntity, { matchId });
       await manager.update(
         MatchEntity,
@@ -376,15 +341,6 @@ export class MatchRepository {
 
   async deleteById(matchId: number): Promise<void> {
     await this.matchRepository.delete({ id: matchId });
-  }
-
-  async saveEvents(events: Partial<MatchEventEntity>[]): Promise<MatchEventEntity[]> {
-    if (!events.length) {
-      return [];
-    }
-
-    const entities = this.matchEventRepository.create(events);
-    return this.matchEventRepository.save(entities);
   }
 
   async savePlayerStats(

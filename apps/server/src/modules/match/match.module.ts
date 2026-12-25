@@ -7,7 +7,6 @@ import { MatchRepository } from "./match.repository";
 import { MatchService } from "./match.service";
 import { MatchGateway } from "./match.gateway";
 import { TeamEntity } from "../team/entities/team.entity";
-import { MatchEventEntity } from "./entities/match-event.entity";
 import { MatchPlayerStatsEntity } from "./entities/match-player-stats.entity";
 import { MatchExpAwardEntity } from "./entities/match-exp-award.entity";
 import { CampainMatchEntity } from "../campain/entities/campain-match.entity";
@@ -30,7 +29,6 @@ import { PlayerModule } from "../player/player.module";
       TeamFormationEntity,
       CampainMatchEntity,
       MatchEntity,
-      MatchEventEntity,
       MatchPlayerStatsEntity,
       MatchExpAwardEntity,
       UserPlayerEntity,

@@ -185,6 +185,8 @@ export function buildSnapshot(input: {
   /** The owner runs to a loose ball and collects it during this frame. */
   collectsLooseBall?: boolean;
   passCredit?: PassCredit;
+  /** logic.md 22.2 TK5: the actor went past a man in this frame. */
+  beatsMan?: boolean;
   /** Off for deliveries whose runs are set by a set-piece routine. */
   ballRace?: boolean;
   /** logic.md 25.21 AD13: defenders who read a lofted ball attack or cover the drop. */
@@ -535,6 +537,7 @@ export function buildSnapshot(input: {
     homeLineup: input.homeLineup,
     awayLineup: input.awayLineup,
     passCredit: input.passCredit,
+    beatsMan: input.beatsMan,
   });
   const lastTouchSide =
     input.lastTouchSide ??

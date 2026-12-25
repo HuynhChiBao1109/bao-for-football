@@ -4,7 +4,7 @@ import { PlayerRepository } from "./player.repository";
 import { AuthUser } from "../auth/types";
 import { getPlayerSkillSlug } from "./enum/player-skill.enum";
 import { PlayerEntity } from "./entities/player-admin.entity";
-import { UserPlayerEntity } from "./entities/player-user.entity";
+import { UserPlayerEntity, type PlayerMatchTotals } from "./entities/player-user.entity";
 import {
   resolveAttackAwareness,
   resolveDefenseAwareness,
@@ -116,6 +116,8 @@ export type UserPlayerCardResponse = {
   playStyleName: string | null;
   /** logic.md 6.6 SN1: shirt number 1–99, unique in the squad; null only past 99 players. */
   shirtNumber: number | null;
+  /** logic.md 22.2 TK6: his totals over the finished matches. */
+  matchTotals: PlayerMatchTotals;
   level: number;
   maxLevel: number;
   /** EXP inside the current level (logic.md 5.8). */
@@ -493,6 +495,13 @@ export class PlayerService implements IPlayerService {
       ...getTemplatePlayStyleFields(player),
       // logic.md 6.6 SN1.
       shirtNumber,
+      matchTotals: {
+        goals: Number(userPlayer.goals ?? 0),
+        assists: Number(userPlayer.assists ?? 0),
+        passes: Number(userPlayer.passes ?? 0),
+        passesCompleted: Number(userPlayer.passesCompleted ?? 0),
+        dribbles: Number(userPlayer.dribbles ?? 0),
+      },
       // The applied level (growth given), never below what the EXP reached.
       level: Math.max(1, Number(userPlayer.level ?? 1)),
       maxLevel: PLAYER_PROGRESS_BALANCE.maxLevel,

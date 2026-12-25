@@ -1171,6 +1171,10 @@ export function resolveCornerDeliveryTick(tick: TickClockState): MatchNextTickRe
       forceLooseBall: cornerDelivery.forceLooseBall,
       loose: cornerDelivery.loose,
       forceAttachBall: cornerDelivery.forceAttachBall,
+      // The corner was counted when it was taken: cut out, it only did not arrive.
+      ...(cornerDelivery.event === EMatchEvent.INTERCEPTION
+        ? { passCredit: { side: cornerAttackingSide, attempted: 0, completed: -1 } }
+        : {}),
       durationMsOverride: cornerDelivery.durationMsOverride,
       positionState: previousPositionState,
     });

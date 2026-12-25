@@ -68,6 +68,24 @@ export class UserPlayerEntity extends AbstractEntity {
   @Column({ name: "shirt_number", type: "tinyint", unsigned: true, nullable: true })
   shirtNumber: number | null;
 
+  /** logic.md 22.2 TK6: his totals over every finished match, added with the EXP of the match. */
+  @Column({ type: "int", unsigned: true, default: 0 })
+  goals: number;
+
+  @Column({ type: "int", unsigned: true, default: 0 })
+  assists: number;
+
+  /** Passes played, completed or not. */
+  @Column({ type: "int", unsigned: true, default: 0 })
+  passes: number;
+
+  @Column({ name: "passes_completed", type: "int", unsigned: true, default: 0 })
+  passesCompleted: number;
+
+  /** Men he went past with the ball. */
+  @Column({ type: "int", unsigned: true, default: 0 })
+  dribbles: number;
+
   @OneToMany(() => UserPlayerSkillEntity, (skill) => skill.userPlayer)
   skills: UserPlayerSkillEntity[];
 
@@ -75,6 +93,12 @@ export class UserPlayerEntity extends AbstractEntity {
   @JoinColumn({ name: "user_id" })
   user: UserEntity;
 }
+
+/** logic.md 22.2 TK6: his match totals, or what one match adds to them. */
+export type PlayerMatchTotals = Pick<
+  UserPlayerEntity,
+  "goals" | "assists" | "passes" | "passesCompleted" | "dribbles"
+>;
 
 @Entity("user_player_skills")
 @Unique(["userPlayerId", "skill"])

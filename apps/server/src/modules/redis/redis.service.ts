@@ -27,8 +27,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return value ? (JSON.parse(String(value)) as T) : null;
   }
 
-  async setJson<T>(key: string, value: T): Promise<void> {
-    await this.client.set(key, JSON.stringify(value));
+  /** `ttlSeconds`: the key goes away by itself after that long; without it, it stays. */
+  async setJson<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+    await this.client.set(key, JSON.stringify(value), ttlSeconds ? { EX: ttlSeconds } : undefined);
   }
 
   async del(key: string): Promise<void> {

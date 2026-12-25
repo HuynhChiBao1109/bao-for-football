@@ -1478,6 +1478,19 @@ Kết quả (2026-12-23):
 
 **Còn lại:** engine đặt bóng phạt đền ở y 12 (cách khung thành khoảng 8,4 m thay vì 11 m), nên khi đá phạt đền bóng nằm trước chấm vẽ trên sân.
 
+## Phase 51 – Bù giờ, trận chắc thắng không câu giờ (2026-12-25)
+
+> Đặc tả: logic.md 25.43 (BG1–BG4), 25.16, 1.8 S15 (d).
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 51.1 | Engine: đếm thời gian mất, bảng bù giờ hai hiệp, đá đủ bù giờ mới thổi | ✅ |
+| 51.2 | Mobile: ô "+m:ss", trạng thái và bảng "Bù giờ N phút", phút dạng 90+2' | ✅ |
+| 51.3 | Màn chắc thắng: đủ cách biệt trong 90 phút + bù giờ, bỏ đồng hồ đứng ở 90 | ✅ |
+| 51.4 | Baseline mô phỏng ghi lại | ✅ |
+
+**Kiểm tra (51.3):** 277 trận giả lập có khoá `chac_thang` đều đủ cách biệt trước phút 90:00. Hai lần đá Màn 2 qua server thật: thắng 3-0 và 4-0, bảng 2 và 3 phút, hết trận trong khoảng phút 90+4.
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

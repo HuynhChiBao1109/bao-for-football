@@ -40,6 +40,7 @@ const SERVER_ONLY_PLAYER_FIELDS = [
 
 const SERVER_ONLY_SNAPSHOT_FIELDS = [
   "tactical",
+  "assuredRoll",
 ] as const satisfies readonly (keyof MatchSnapshot)[];
 
 export type ClientMatchPlayer = Omit<MatchRenderPlayer, (typeof SERVER_ONLY_PLAYER_FIELDS)[number]>;
@@ -103,6 +104,20 @@ export function withoutCoachOrders<T extends { homeLineup?: unknown; awayLineup?
   });
 }
 
+/**
+ * logic.md 22.2 TK7: a finished match as it is stored: the final frame with its
+ * statistics, without the AI's working data, which nothing reads any more. The
+ * benches stay whole: `toClientSubstitutions` rates them when they are sent.
+ */
+export function toStoredMatchSnapshot(snapshot: MatchSnapshot): MatchSnapshot {
+  if (isMatchSnapshotDebugEnabled()) return snapshot;
+  const copy = omit(snapshot, SERVER_ONLY_SNAPSHOT_FIELDS);
+  copy.homePlayers = toClientMatchLineup(snapshot.homePlayers);
+  copy.awayPlayers = toClientMatchLineup(snapshot.awayPlayers);
+  if (snapshot.matchStats) copy.matchStats = omit(snapshot.matchStats, ["passTrail"]);
+  return copy;
+}
+
 /** Does not add keys that the source snapshot lacks. */
 export function toClientMatchSnapshot<T extends MatchSnapshot | null | undefined>(
   snapshot: T,
@@ -113,6 +128,8 @@ export function toClientMatchSnapshot<T extends MatchSnapshot | null | undefined
     copy.homePlayers = toClientMatchLineup(snapshot.homePlayers);
   if (Array.isArray(snapshot.awayPlayers))
     copy.awayPlayers = toClientMatchLineup(snapshot.awayPlayers);
+  // logic.md 22.2: the count of each player is for the totals at the end.
+  if (snapshot.matchStats) copy.matchStats = omit(snapshot.matchStats, ["players", "passTrail"]);
   // logic.md 25.39 OF1 / OF2: an offside decided at the pass is not announced
   // before the touch. Clients get the pass frame without it.
   if (snapshot.ball?.loose?.offside) {

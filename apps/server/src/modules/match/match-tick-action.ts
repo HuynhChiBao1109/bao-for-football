@@ -680,6 +680,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           activeSkill: null,
           focusId: actor.userPlayerId,
           pressId: null,
+          beatsMan: true,
           durationMsOverride: tackleDurationMs,
           forceAttachBall: true,
           setPieceTargetsOverride: tacklePlayerTargets,
@@ -863,6 +864,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       ),
       activeSkill: skill,
       focusId: actor.userPlayerId,
+      beatsMan: Boolean((skill && dribbleDuel.defender) || uncontestedTakeOnTargets),
       pressId:
         dribbleDuel.defender?.userPlayerId ?? tempoDecision.pressDefender?.userPlayerId ?? null,
       setPieceTargetsOverride: mergeAttackingTargets(

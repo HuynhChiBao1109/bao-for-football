@@ -87,8 +87,10 @@ import {
 import {
   toClientMatchLineup,
   toClientMatchSnapshot,
+  toStoredMatchSnapshot,
   withoutCoachOrders,
 } from "./match-client-snapshot.util";
+import { createPlayerTally, getMatchGoals } from "./match-player-tally.util";
 import {
   generateTeamBench,
   generateTeamRoster,
@@ -281,6 +283,9 @@ export type PlayerProgressAward = {
   /** logic.md 5.8 G4: stat points the new levels gave, for the manager to spend. */
   pointsGained: number;
 };
+
+/** logic.md 22.2 TK7: a finished match stays in Redis this long; the database has it for good. */
+const FINISHED_MATCH_CACHE_SECONDS = 60 * 60;
 
 @Injectable()
 export class MatchService implements IMatchService {
@@ -679,7 +684,11 @@ export class MatchService implements IMatchService {
     }
 
     await Promise.all([
-      this.redisService.setJson(this.getMatchRuntimeKey(matchId), nextRuntimeState),
+      this.redisService.setJson(
+        this.getMatchRuntimeKey(matchId),
+        nextRuntimeState,
+        isFinished ? FINISHED_MATCH_CACHE_SECONDS : undefined,
+      ),
       replayLog ? this.redisService.setJson(this.getMatchReplayKey(matchId), replayLog) : null,
       appliedCommands.length && !isFinished
         ? this.repository.update(matchId, { replayLog: replayLog ?? null })
@@ -690,7 +699,7 @@ export class MatchService implements IMatchService {
       await this.repository.update(matchId, {
         currentMinute: nextTick.snapshot.minute,
         clockSeconds: nextTick.snapshot.second,
-        latestSnapshot: nextTick.snapshot,
+        latestSnapshot: toStoredMatchSnapshot(nextTick.snapshot),
         homeLineup: nextTick.snapshot.homePlayers,
         awayLineup: nextTick.snapshot.awayPlayers,
         homeScore: nextTick.snapshot.homeScore,
@@ -702,6 +711,8 @@ export class MatchService implements IMatchService {
             ? replayLog
             : await this.redisService.getJson<MatchReplayLog>(this.getMatchReplayKey(matchId)),
       });
+      // logic.md 22.2 TK7: the database has it now.
+      await this.redisService.del(this.getMatchReplayKey(matchId));
 
       campaignCompletion = await this.completeCampaignProgress(matchId);
       // logic.md 5.8: EXP must never stop a match from finishing.
@@ -716,18 +727,6 @@ export class MatchService implements IMatchService {
         playerProgress,
       };
     }
-
-    await this.repository.saveEvents([
-      {
-        matchId,
-        event: nextTick.event.event,
-        minute: nextTick.event.minute,
-        teamId: nextTick.event.teamId,
-        actorPlayerId: nextTick.event.actorPlayerId,
-        secondaryPlayerId: nextTick.event.secondaryPlayerId,
-        payload: nextTick.event.payload,
-      },
-    ]);
 
     if (shouldEmitSocket) {
       this.emitTickResult(
@@ -783,7 +782,8 @@ export class MatchService implements IMatchService {
   /**
    * logic.md 5.8: EXP for the players of the user teams (never BOT teams), once
    * per finished run; levels them up and stores the stat growth on the owned
-   * copies. A run already awarded returns the stored awards.
+   * copies. What each did in the match joins his totals with it (22.2 TK6).
+   * A run already awarded returns the stored awards.
    */
   private async awardPlayerExp(
     matchId: number,
@@ -795,7 +795,8 @@ export class MatchService implements IMatchService {
     const existing = await this.repository.findExpAwards(matchId, runId);
     if (existing.length) return this.describeExpAwards(existing);
 
-    const events = await this.repository.getMatchEvents(matchId);
+    // logic.md 22.2 TK1: everybody who was on the pitch, with what he did.
+    const tallies = snapshot.matchStats?.players ?? {};
     const sides = [
       {
         team: match.homeTeam ?? (await this.repository.findTeamById(Number(match.homeTeamId))),
@@ -815,7 +816,7 @@ export class MatchService implements IMatchService {
     // logic.md 7.9 NR3: minutes on the pitch, read for those who came on or went off.
     const minutesPlayed = getMinutesPlayed(snapshot);
     const awards: Array<Omit<PlayerProgressAward, "name"> & { runId: string }> = [];
-    const updates: Array<Pick<UserPlayerEntity, "id" | "exp" | "level">> = [];
+    const updates: Parameters<MatchRepository["saveExpAwards"]>[1] = [];
 
     for (const { team, onPitch, substitutions, scored, conceded } of sides) {
       if (!team?.userId || Number(team.type) === ETeamType.BOT) continue;
@@ -826,45 +827,17 @@ export class MatchService implements IMatchService {
           item,
         ]),
       );
-      const squadIds = new Set(squad.map((item) => item.id));
-      // Played: on the pitch at the end, or in any event of this run (a player sent off).
+      // Played: on the pitch at the end, or at any time before (a player sent off).
       const played = new Set(onPitch.map((player) => Number(player.userPlayerId)));
+      squad.forEach((owned) => {
+        if (tallies[owned.id]) played.add(owned.id);
+      });
       // logic.md 7.9 NR5: a player who was substituted off played too; he and
       // the one who came on earn the appearance by the minute.
       (substitutions?.off ?? []).forEach((player) => played.add(Number(player.userPlayerId)));
       const partMatch = new Set(
         (substitutions?.made ?? []).flatMap((record) => [record.offId, record.onId]),
       );
-      events.forEach((event) =>
-        [event.actorPlayerId, event.secondaryPlayerId].forEach((id) => {
-          if (id != null && squadIds.has(Number(id))) played.add(Number(id));
-        }),
-      );
-      const goals = new Map<number, number>();
-      const assists = new Map<number, number>();
-      const saves = new Map<number, number>();
-      const add = (map: Map<number, number>, id: number) => map.set(id, (map.get(id) ?? 0) + 1);
-      events.forEach((event, index) => {
-        if (event.event === EMatchEvent.GOAL && Number(event.teamId) === Number(team.id)) {
-          const scorer = Number(event.actorPlayerId);
-          if (!squadIds.has(scorer)) return;
-          add(goals, scorer);
-          // X3: the last pass of the team to the scorer within the 4 events before.
-          const assist = events
-            .slice(Math.max(0, index - 4), index)
-            .reverse()
-            .find((item) => item.event === EMatchEvent.PASS);
-          const passer = Number(assist?.actorPlayerId);
-          if (assist && Number(assist.secondaryPlayerId) === scorer && squadIds.has(passer) && passer !== scorer) {
-            add(assists, passer);
-          }
-        }
-        if (event.event === EMatchEvent.GOALKEEPER_SAVE) {
-          [event.actorPlayerId, event.secondaryPlayerId].forEach((id) => {
-            if (id != null && squadIds.has(Number(id))) add(saves, Number(id));
-          });
-        }
-      });
       const result = scored > conceded ? "win" : scored === conceded ? "draw" : "loss";
       // logic.md 6.5 S5: a second version of a footballer who played waits outside
       // the squad and earns nothing; the bench is one version per footballer.
@@ -893,12 +866,13 @@ export class MatchService implements IMatchService {
         if (!template) continue;
         if (!inSquad.has(owned.id) && !played.has(owned.id)) continue;
         const position = getOwnedPrimaryPosition(template, owned);
+        const tally = tallies[owned.id] ?? createPlayerTally();
         const gained = computeMatchExp({
           played: played.has(owned.id),
           result,
-          goals: goals.get(owned.id) ?? 0,
-          assists: assists.get(owned.id) ?? 0,
-          saves: saves.get(owned.id) ?? 0,
+          goals: tally.goals,
+          assists: tally.assists,
+          saves: tally.saves,
           cleanSheet: conceded === 0,
           position,
           seed: hashProgressSeed(`${matchId}:${runId}:${owned.id}`),
@@ -929,6 +903,13 @@ export class MatchService implements IMatchService {
           id: owned.id,
           exp: gain.totalExp,
           level: gain.levelAfter,
+          totals: {
+            goals: tally.goals,
+            assists: tally.assists,
+            passes: tally.passes,
+            passesCompleted: tally.passesCompleted,
+            dribbles: tally.dribbles,
+          },
         });
       }
     }
@@ -1811,9 +1792,9 @@ export class MatchService implements IMatchService {
     const isHome = Number(match.homeTeamId) === teamId;
     const goalsFor = Number((isHome ? match.homeScore : match.awayScore) ?? 0);
     const goalsAgainst = Number((isHome ? match.awayScore : match.homeScore) ?? 0);
-    const goals = (await this.repository.getMatchEvents(Number(match.id))).filter(
-      (event) => event.event === EMatchEvent.GOAL,
-    );
+    // logic.md 22.2 TK2: in the order they were scored.
+    const goals = getMatchGoals((match.latestSnapshot as MatchSnapshot | null)?.matchStats);
+    const side = isHome ? "home" : "away";
     const lineup = (isHome ? match.homeLineup : match.awayLineup) ?? [];
     const nameById = new Map(
       lineup.map((player) => [Number(player.userPlayerId), String(player.name ?? "")]),
@@ -1829,9 +1810,9 @@ export class MatchService implements IMatchService {
       goalsFor,
       goalsAgainst,
       scorers: goals
-        .filter((goal) => Number(goal.teamId) === teamId)
-        .map((goal) => nameById.get(Number(goal.actorPlayerId)) ?? ""),
-      concededFirst: Boolean(goals[0]) && Number(goals[0].teamId) !== teamId,
+        .filter((goal) => goal.side === side)
+        .map((goal) => nameById.get(Number(goal.playerId)) ?? goal.name),
+      concededFirst: Boolean(goals[0]) && goals[0].side !== side,
       // S16: he counts when he started, or came on, whoever took his place later.
       players: [...nameById.values()],
       requiredPlayer: stage.requiredPlayer,

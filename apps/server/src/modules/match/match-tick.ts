@@ -50,7 +50,7 @@ import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
 import { advanceAddedTime } from "./match-added-time.util";
-import { playAssuredFrame } from "./match-assured-win.util";
+import { getAssuredForm, playAssuredFrame, restoreStats, withForm } from "./match-assured-win.util";
 import type { MatchSnapshot } from "./match-types";
 import {
   finishSubstitutionFrame,
@@ -94,14 +94,26 @@ function getLatestSnapshot(input: MatchTickInput): MatchSnapshot | null {
 /** logic.md 1.8 S15: only a match with an assured side may play a frame more than once. */
 function playFrame(input: MatchTickInput): MatchNextTickResult | null {
   if (!input.assuredWin) return generateMatchFrame(input);
+  const latest = getLatestSnapshot(input);
+  const side = typeof input.assuredWin === "string" ? input.assuredWin : input.assuredWin.side;
+  const form = getAssuredForm(latest, input.assuredWin);
+  const inForm: MatchTickInput = form
+    ? {
+        ...input,
+        homeLineup: withForm(input.homeLineup, side === "home", form),
+        awayLineup: withForm(input.awayLineup, side === "away", form),
+      }
+    : input;
   const rolled = (offset: number): MatchTickInput =>
-    offset ? { ...input, simulationSeed: (input.simulationSeed ?? 0) + offset } : input;
-  return playAssuredFrame(
-    getLatestSnapshot(input),
+    offset ? { ...inForm, simulationSeed: (input.simulationSeed ?? 0) + offset } : inForm;
+  const result = playAssuredFrame(
+    latest,
     input.assuredWin,
     (offset) => generateMatchFrame(rolled(offset)),
     (offset) => playOn(rolled(offset)),
   );
+  if (result && form) restoreStats(result.snapshot, [...input.homeLineup, ...input.awayLineup]);
+  return result;
 }
 
 /** The frames that would follow with this seed and nobody's orders, until full time. */
@@ -533,7 +545,8 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
       loose: looseBallContest.loose,
       lastTouchSide: looseBallContest.lastTouchSide,
       // AD16: a header away travels at a header's pace, and the pass was lost.
-      passCredit: looseBallContest.passCredit,
+      // One still pending was never counted as completed: nothing to take back.
+      passCredit: latestTick.ball.loose?.passPending ? undefined : looseBallContest.passCredit,
       durationMsOverride: looseBallContest.durationMs ?? LOOSE_BALL_BALANCE.raceFrameDurationMs,
       positionState: previousPositionState,
     });

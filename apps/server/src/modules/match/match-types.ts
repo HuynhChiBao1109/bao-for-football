@@ -508,10 +508,45 @@ export type MatchGoalScorer = {
   minuteLabels?: string[];
 };
 
+/** logic.md 22.2 TK1: what one player did in the match. */
+export type MatchPlayerTally = {
+  goals: number;
+  assists: number;
+  passes: number;
+  passesCompleted: number;
+  /** TK5: men he went past with the ball. */
+  dribbles: number;
+  saves: number;
+};
+
+/** logic.md 22.2 TK2: one goal, with who set it up (null: nobody did). */
+export type MatchGoalRecord = {
+  side: Side;
+  /** "34", "90+2" (logic.md 25.43). */
+  minute: string;
+  playerId: number;
+  name: string;
+  assistId: number | null;
+  assistName: string | null;
+};
+
+/** logic.md 22.2 TK3 / TK4: who played each side's last pass, and the pass that may become an assist. */
+export type MatchPassTrail = {
+  home: number | null;
+  away: number | null;
+  assist: { side: Side; passerId: number; receiverId: number; isReceived: boolean } | null;
+};
+
 export type MatchSummary = {
   home: MatchTeamSummary;
   away: MatchTeamSummary;
   scorers: MatchGoalScorer[];
+  /** logic.md 22.2; missing in a match begun before 2026-12-25. */
+  goals?: MatchGoalRecord[];
+  /** By userPlayerId, everybody who has been on the pitch. Server only. */
+  players?: Record<string, MatchPlayerTally>;
+  /** Server only. */
+  passTrail?: MatchPassTrail;
 };
 
 /** logic.md 25.43: added time of the half being played. */

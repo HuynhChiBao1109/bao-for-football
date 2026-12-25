@@ -6,7 +6,7 @@ import { TrainingCardPanel } from '@/components/TrainingCards';
 import { SKILL_META, skillName, type EPlayerSkill } from '@/enums/skill';
 import { usePlayerCards } from '@/hooks/usePlayerCards';
 import { useShop } from '@/hooks/useShop';
-import { useT } from '@/i18n';
+import { formatNumber, useT } from '@/i18n';
 import { playerOverall } from '@/lib/lineupRating';
 import { preferredFootLabel, weakFootLabel } from '@/lib/playerFoot';
 import { MAX_PLAYER_LEVEL } from '@/lib/playerProgress';
@@ -144,6 +144,54 @@ function ActionRow({
       </Txt>
       <Icon name="chevron-right" size={22} tone="smoke" />
     </Pressable>
+  );
+}
+
+/** logic.md 22.2 TK6: what he has done in the matches so far. */
+function MatchRecord({ card }: { card: UserPlayerCard }) {
+  const t = useT();
+  const totals = card.matchTotals;
+  const passes = totals?.passes ?? 0;
+  const completed = totals?.passesCompleted ?? 0;
+  const figures = [
+    { label: t('players.detail.recordGoals'), value: formatNumber(totals?.goals ?? 0) },
+    { label: t('players.detail.recordAssists'), value: formatNumber(totals?.assists ?? 0) },
+    {
+      label: t('players.detail.recordPassRate'),
+      value: passes > 0 ? `${Math.round((completed / passes) * 100)}%` : '—',
+    },
+    { label: t('players.detail.recordDribbles'), value: formatNumber(totals?.dribbles ?? 0) },
+  ];
+
+  return (
+    <View style={styles.section}>
+      <Txt variant="h2" accessibilityRole="header">
+        {t('players.detail.record')}
+      </Txt>
+      <View style={styles.record}>
+        {figures.map((figure) => (
+          <View
+            key={figure.label}
+            accessible
+            accessibilityLabel={`${figure.label}: ${figure.value}`}
+            style={styles.recordCell}
+          >
+            <Txt variant="h1">{figure.value}</Txt>
+            <Txt variant="small" tone="ash">
+              {figure.label}
+            </Txt>
+          </View>
+        ))}
+      </View>
+      <Txt variant="small" tone="ash">
+        {passes > 0
+          ? t('players.detail.recordPasses', {
+              passes: formatNumber(passes),
+              completed: formatNumber(completed),
+            })
+          : t('players.detail.recordEmpty')}
+      </Txt>
+    </View>
   );
 }
 
@@ -353,6 +401,8 @@ function Profile({ card, cards }: { card: UserPlayerCard; cards: UserPlayerCard[
         ) : null}
       </View>
 
+      <MatchRecord card={card} />
+
       <View style={styles.section}>
         <View style={styles.sectionHead}>
           <Txt variant="h2" accessibilityRole="header" style={styles.sectionTitle}>
@@ -495,6 +545,14 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: space.xl, paddingTop: space.xxl, gap: space.md },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   sectionTitle: { flex: 1 },
+  record: {
+    flexDirection: 'row',
+    gap: space.md,
+    paddingTop: space.md,
+    borderTopWidth: 1,
+    borderTopColor: color.line,
+  },
+  recordCell: { flex: 1, gap: 2 },
   groups: { gap: space.lg },
   groupTitle: { paddingBottom: space.xs },
   stat: {
