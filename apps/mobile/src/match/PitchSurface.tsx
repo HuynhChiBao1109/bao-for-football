@@ -15,9 +15,14 @@ import { EASE_IN_OUT, useLoop } from './motion';
 const EDGE = 4;
 const FAR = 100 - EDGE;
 const BANDS = 10;
-const PENALTY = { left: 24, right: 76, depth: 16.5 };
+/**
+ * The engine's penalty area (logic.md 16.4), so a foul given as a penalty is
+ * also inside the lines on screen: 40.32 × 16.5 m, with x 100 = 68 m and y 100 = 105 m.
+ */
+const PENALTY = { left: 50 - 20.16 / 0.68, right: 50 + 20.16 / 0.68, depth: 16.5 / 1.05 };
 const SIX_YARD = { left: 36, right: 64, depth: 6.4 };
-const SPOT_Y = 15.5;
+/** 11 m from the goal line. */
+const SPOT_Y = EDGE + 11 / 1.05;
 const GOAL = { left: 41.5, right: 58.5, depth: 2.4 };
 /** The centre circle and the penalty arcs: 9.15 m on a pitch 68 m across. */
 const CIRCLE_SHARE = (9.15 / 68) * ((FAR - EDGE) / 100);

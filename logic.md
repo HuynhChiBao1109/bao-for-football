@@ -70,6 +70,7 @@
 | `match/match-attacking-structure.util.ts` | Cấu trúc tấn công: độ rộng, hỗ trợ, rest-defense, người xâm nhập vòng cấm |
 | `match/match-defensive-ai.util.ts` | Utility AI phòng ngự: pressing, cover, kèm người, chặn đường chuyền, tắc, rút về |
 | `match/match-tackle.util.ts` | Máy trạng thái tắc bóng, tắc đứng/xoạc, phạm lỗi, thẻ |
+| `match/match-dogso.util.ts` | Phạm lỗi chặn cơ hội ghi bàn rõ ràng: độ rõ của cơ hội, thẻ, mức cân nhắc của hậu vệ (16.3) |
 | `match/match-skills.util.ts` | Metadata skill, công thức hiệu ứng, quỹ đạo skill |
 | `match/match-flow.util.ts` | Thời lượng action, đồng hồ, thể lực, "match flow" (điều chỉnh theo tỉ số và thời gian) |
 | `match/match.service.ts` | Bắt đầu/tiếp tục trận, auto-tick, đổi chiến thuật trong trận, kết thúc, campaign |
@@ -298,7 +299,7 @@ Từ 2026-12-25 (1.9 OB7–OB8) người chơi chọn một trong 10 đội mặ
 | Vạch khung thành dùng khi sút | y = 4 (home tấn công) / 96 (away tấn công) |
 | Cột dọc | x = 41.5 và 58.5. Sút **trúng đích** khi x ∈ [40.5, 59.5] và bóng tới cách vạch ≤ 3.6 |
 | Bàn thắng (frontend) | Home: y ≤ 5.6 và x ∈ 39.5–60.5. Away: y ≥ 94.4 |
-| Vùng phạt đền (để thổi penalty) | x ∈ [20, 80] và y ≤ 22 (home tấn công) / y ≥ 78 (away tấn công) |
+| Vùng phạt đền (để thổi penalty, 16.4) | 16,5 m × 40,32 m: x ∈ [20,35, 79,65] và y ≤ 19,71 (home tấn công) / y ≥ 80,29 (away tấn công) |
 | Chấm penalty | (50, 12) / (50, 88) |
 | Mép vòng cấm khi xếp người đá penalty | y = 22.5 / 77.5 |
 | Một phần ba cuối sân | y ≤ 35 (home) / y ≥ 65 (away) |
@@ -3039,7 +3040,7 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 
 | Kết quả | Hệ quả |
 |---|---|
-| **Phạm lỗi** | Chọn thẻ theo mức độ (dưới đây). Trong vùng phạt đền → **penalty**; ngoài vùng → **đá phạt trực tiếp** |
+| **Phạm lỗi** | Chọn thẻ theo mức độ (dưới đây), nặng hơn nếu chặn một cơ hội rõ ràng (16.3). Chỗ phạm lỗi trong vùng phạt đền → **penalty**; ngoài vùng → **đá phạt trực tiếp** (16.4) |
 | **Thành công** | Giữ được bóng với xác suất `(đứng 0.7 / xoạc 0.34) + … + Tank 0.2` (0.18–0.94). Không giữ được → bóng bật ra lỏng (lệch ngang 6 / 8.5) |
 | **Chạm bóng** | Bóng lỏng |
 | **Bị qua người** | Bóng tiến thêm 3.4 / 4.8; hậu vệ hồi phục lâu hơn |
@@ -3061,6 +3062,32 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
   - Mất hậu vệ: DM/CM gần nhất lùi vào vị trí bị trống.
   - Mất tiền vệ hoặc tiền đạo: đội đá thiếu ở tuyến đó.
 - Đội thiếu người: match flow giảm pressing (−0.12), tăng độ chặt (+0.06), giảm mạo hiểm (−0.04) cho mỗi người thiếu, tối đa 2.
+
+### 16.3 Phạm lỗi chặn cơ hội ghi bàn rõ ràng (`match-dogso.util.ts`, 2026-12-25)
+
+> Phản hồi (issue.md 25-12-2026): phạm lỗi ở tình huống ăn bàn rõ ràng bị phạt quá nhẹ, và cầu thủ không cân nhắc trước khi phạm lỗi. Đo 300 trận: 196 lỗi ngoài vòng cấm chặn một cơ hội rõ ràng, chỉ 13 thẻ đỏ, 134 lỗi không có thẻ. Nguyên nhân: thẻ chỉ xét cú tắc nặng hay nhẹ, không xét cơ hội bị chặn; và phạm lỗi chiến thuật (TF6) lại **dễ xảy ra hơn** khi sau lưng hậu vệ không còn ai (tới 85 %).
+
+| Mã | Luật |
+|---|---|
+| DG1 | **Độ rõ của cơ hội (0–1)** = tích của năm phần, theo bốn điều trọng tài xét. **Khoảng cách:** đủ tới 25 m, về 0 ở 42 m. **Vị trí:** đủ trong 10 m quanh trục khung thành và góc tới 50°, giảm còn 0,15 ở 21 m hoặc 78°. **Hướng chạy:** quay lưng về khung thành còn 0,3; trong 12 m thì không xét, từ 20 m xét đủ. **Người che:** mỗi hậu vệ (không tính thủ môn và người phạm lỗi) đứng trên đường tới khung thành còn 0,2, đứng lệch thì giảm ít hơn; người ngang hàng hoặc chậm hơn một bước trong 5 m còn 0,6. **Kiểm soát bóng:** đang dẫn 1; đón bóng 0,85; vừa chuyền hoặc tranh 50/50 là 0,6 |
+| DG2 | Từ 0,55 là **cơ hội rõ ràng**; 0,25–0,55 là **pha tấn công hứa hẹn**; dưới 0,25 xét thẻ như TF7 |
+| DG3 | **Thẻ khi chặn cơ hội rõ ràng.** Ngoài vòng cấm: đỏ trực tiếp 82 % (độ rõ 0,55) tới 98 % (độ rõ 1). Trong vòng cấm theo luật FIFA: penalty, và nếu có ý chơi bóng thì thẻ vàng (đỏ 8 %); kéo, đẩy, phạm lỗi khi đã bị qua, hoặc phạm lỗi từ phía sau khi bóng ngoài tầm với 2,35 m thì đỏ 90 %. Không đỏ thì 97 % là vàng (vàng thứ hai thành đỏ) |
+| DG4 | **Chặn pha hứa hẹn:** vàng 60 %, không có ý chơi bóng 85 %. Trong vòng cấm mà có ý chơi bóng thì không phạt thêm ngoài penalty. Thẻ không bao giờ nhẹ hơn thẻ của chính cú phạm lỗi (TF6, TF7) |
+| DG5 | **Hậu vệ cân nhắc trước khi vào bóng.** Mức cân nhắc tăng từ độ rõ 0,1, đủ từ 0,5, nhân với 0,5 + 0,35 × (đọc tình huống − 50)/50 + 0,15 × (tắc − 50)/50 − 0,4 × (mạo hiểm − 0,5), kẹp 0,15–0,95 (hai chỉ số 90 → 0,90; đọc tình huống 30, tắc 40 → 0,33). Ở mức 1: vào bóng từ phía trước −20 %, từ phía sau −80 %, xoạc −50 %, phạm lỗi −65 %, kéo người −85 %, thắng bóng −6 %. Luôn là tỉ lệ, không cấm hẳn |
+
+Áp dụng cho tắc đứng, xoạc, kéo người, phạm lỗi khi đã bị qua, va chạm lúc đón bóng và tranh 50/50. **Không** áp dụng cho tranh bóng bổng. Khung FOUL có thêm `deniedGoalChance` (độ rõ của cơ hội).
+
+**Kết quả (500 trận, hai hạt giống):** 77 lỗi ngoài vòng cấm chặn cơ hội rõ ràng theo DG1 → 70 đỏ, 6 vàng. Pha hứa hẹn ngoài vòng cấm: 101 lỗi → 63 vàng, 8 đỏ. Thẻ đỏ mỗi trận từ khoảng 0,15 lên khoảng 0,32.
+
+### 16.4 Penalty chỉ khi phạm lỗi trong vùng 16,5 m (2026-12-25)
+
+> Phản hồi (issue.md 25-12-2026): "phạm lỗi trong vòng 16m mới penalty". Đo 500 trận: 53 trong 207 quả penalty (26 %) có chỗ phạm lỗi nằm **ngoài** vòng cấm thật; không có lỗi nào trong vòng cấm bị bỏ sót. Hai nguyên nhân: vùng thổi penalty sâu 22 đơn vị = 18,9 m thay vì 16,5 m; và chỗ phạm lỗi bị dời 0,9 đơn vị theo đường bóng.
+
+- **Một định nghĩa duy nhất** ở `match-pitch.util.ts`: `PENALTY_AREA` (sâu 16,5 m, mỗi bên 20,16 m), dùng qua `isInPenaltyArea` và `isInOwnPenaltyArea`. Vạch thuộc vùng phạt đền.
+- Xét cả chiều dài và chiều rộng, ở đúng phía khung thành của đội phạm lỗi.
+- **Chỗ phạm lỗi** là chỗ người có bóng bị phạm lỗi, không phải chỗ bóng lăn tới sau đó.
+
+**Kết quả (500 trận):** 0 penalty ngoài vùng, 0 lỗi trong vùng bị bỏ sót. Penalty mỗi trận từ 0,41 còn khoảng 0,2, đúng mục tiêu TF12 (0,2–0,3).
 
 ---
 
@@ -3999,13 +4026,13 @@ Giới hạn còn lại: trong một khung bay, cầu thủ chỉ di chuyển ~7
 | TF3 | **Pha đối đầu do người cầm bóng chủ động** (rê qua người, dẫn thẳng vào hậu vệ đang đối mặt) | Vẫn bắt buộc tranh chấp như trước (plan 1.6): người cầm bóng chọn đối đầu |
 | TF4 | **Đứng hay xoạc** | Bóng trong tầm tắc đứng: xoạc khẩn cấp chỉ khi nguy hiểm > 0,45, tỉ lệ = 0,6 × (nguy hiểm − 0,45) + 0,2 × (mạo hiểm − 0,5), tối đa 35 %. Bóng ngoài tầm tắc đứng nhưng trong tầm xoạc: xoạc với tỉ lệ 0,85 × nguy hiểm² + 0,25 × (mạo hiểm − 0,5), kẹp 1–85 % (nguy hiểm 0,2 → ~3 %, 0,5 → ~21 %, 1 → ~85 %); không xoạc thì tiếp tục áp sát, hoặc (người cầm bóng đang lao vào anh ta, TF3) tắc đứng khi người kia tới gần. Tỉ lệ này được thử lại ở mỗi nhịp, nên tỉ lệ từng nhịp phải nhỏ. Vô hại → xoạc rất hiếm; một mình đối mặt khung thành, sắp sút, sắp tạt → xoạc nhiều |
 | TF5 | **Tỉ lệ phạm lỗi** của pha đã vào bóng | Gốc: tắc đứng 7 %, xoạc 13 %. Cộng: từ phía sau +20 % (xoạc +30 %); lao quá nhanh (trên 5,5 m/s) tới +10 % (xoạc +15 %); va chạm trong pha tranh chấp sát người +3 % (TF11); người cầm bóng khéo hơn (rê, thăng bằng, tốc độ) + 0,25 × chênh lệch; mạo hiểm +(mạo hiểm − 0,5) × 0,08 (xoạc 0,14); **pha liều lúc nguy** + 55 % × liều, với liều = ((nguy hiểm − 0,4)/0,6)², bằng 0 khi nguy hiểm ≤ 0,4 (vô hại không bị ảnh hưởng), 0,25 ở nguy hiểm 0,7, 1 ở nguy hiểm 1; đuổi muộn +12 % × đuổi muộn (TF10). Trừ: kỹ năng tắc (tắc − 70)/100 × 0,12; đọc tình huống (TF9). Kẹp 2–60 %. Đã có thẻ vàng: × 0,7. Trong vòng cấm nhà: xem TF12. Ví dụ: tắc đứng đối diện, hai người ngang nhau → ~10 %; tắc đứng từ phía sau → ~30 %; phản công, xoạc từ phía sau → 60 % |
-| TF6 | **Phạm lỗi chiến thuật** | Khi hậu vệ sắp bị vượt qua trong pha phản công (nguy cơ phản công ≥ 0,3): tỉ lệ kéo người = nguy cơ × (0,7 + 0,3 × mạo hiểm), đã có thẻ vàng thì × 0,7, trong vòng cấm nhà × 0,15. Thẻ vàng ~85 %. Nhãn: "kéo người phạm lỗi chiến thuật" |
-| TF7 | **Thẻ** | Theo mức độ: thẻ vàng = 10 % + 0,5 × mức độ (xoạc, từ phía sau, lao nhanh, đuổi muộn làm nặng hơn; kỹ năng tắc làm nhẹ hơn), thẻ đỏ trực tiếp khi mức độ > 0,55. Lỗi thường ở giữa sân ~15–20 % có thẻ; phạm lỗi chiến thuật như TF6 |
+| TF6 | **Phạm lỗi chiến thuật** | Khi hậu vệ sắp bị vượt qua trong pha phản công (nguy cơ phản công ≥ 0,3): tỉ lệ kéo người = nguy cơ × (0,7 + 0,3 × mạo hiểm), đã có thẻ vàng thì × 0,7, trong vòng cấm nhà × 0,15. Thẻ vàng ~85 %. Nhãn: "kéo người phạm lỗi chiến thuật". Từ 2026-12-25: người đọc tình huống tốt kéo người ít hơn hẳn khi đó là cơ hội rõ ràng, và kéo người khi đó gần như chắc chắn là thẻ đỏ (16.3) |
+| TF7 | **Thẻ** | Theo mức độ: thẻ vàng = 10 % + 0,5 × mức độ (xoạc, từ phía sau, lao nhanh, đuổi muộn làm nặng hơn; kỹ năng tắc làm nhẹ hơn), thẻ đỏ trực tiếp khi mức độ > 0,55. Lỗi thường ở giữa sân ~15–20 % có thẻ; phạm lỗi chiến thuật như TF6. Lỗi chặn cơ hội rõ ràng hoặc pha hứa hẹn: thẻ theo 16.3 DG3–DG4 |
 | TF8 | **Chỉ số** | Hậu vệ: tắc (vào bóng sạch hơn, thắng nhiều hơn), đọc tình huống (TF9), tốc độ / tăng tốc / thăng bằng (căn thời điểm), mạo hiểm (tính cách: vào bóng, xoạc, lỗi nhiều hơn). Người cầm bóng: rê, thăng bằng, tốc độ, tăng tốc (thoát tốt hơn, dễ bị phạm lỗi hơn) |
 | TF9 | **Đọc tình huống phòng ngự (defenseAwareness)** | Lệch = (defenseAwareness − 70)/100. Người đọc tốt: từ phía sau vào bóng ít hơn (−0,3 × lệch), đối diện vào bóng nhiều hơn chút (+0,1 × lệch); xoạc ít hơn khi vô hại và nhiều hơn khi đáng xoạc (+0,4 × lệch × (nguy hiểm − 0,5)); chọn thời điểm tốt hơn (dứt khoát + 0,4 × lệch × (thời điểm − 0,5)); lỗi ít hơn (−6 % × lệch); chạm bóng sạch hơn (+6 % × lệch). Cầu thủ chưa có chỉ số này: lấy theo `resolveDefenseAwareness` (mục 5.0 / 25.27) |
 | TF10 | **Đuổi muộn** (hậu vệ đuổi từ phía sau người cầm bóng đang lao về khung thành) | Mức đuổi muộn = (người cầm bóng hướng về khung thành, 0–1) × nguy hiểm. Hậu vệ dễ vào bóng hơn (+0,3 × mức), dễ phạm lỗi hơn (+12 % × mức), thẻ nặng hơn (mức độ +0,25 × mức) |
 | TF11 | **Va chạm khi tranh chấp sát người** | Pha tranh chấp do áp sát hoặc đối đầu: +3 % lỗi (tì vai, chạm chân) |
-| TF12 | **Trong vòng cấm nhà** (một lỗi là penalty) | Hậu vệ đứng vững: tỉ lệ lỗi × 0,45 và không có "pha liều" (TF5) hay đuổi muộn; vào bóng từ phía sau × 0,6; xoạc × 0,6; phạm lỗi chiến thuật × 0,15. Pha liều xảy ra trước vòng cấm, không phải trong đó. Mục tiêu ~0,2–0,3 penalty mỗi trận |
+| TF12 | **Trong vòng cấm nhà** (một lỗi là penalty) | Hậu vệ đứng vững: tỉ lệ lỗi × 0,45 và không có "pha liều" (TF5) hay đuổi muộn; vào bóng từ phía sau × 0,6; xoạc × 0,6; phạm lỗi chiến thuật × 0,15. Pha liều xảy ra trước vòng cấm, không phải trong đó. Mục tiêu ~0,2–0,3 penalty mỗi trận. Vùng phạt đền theo 16.4 |
 
 **Mục tiêu (trận 5 phút, hiệu chỉnh lần 2):**
 - 4–5 lỗi mỗi trận; thẻ vàng 0,8–1,2 mỗi trận (thẻ mỗi lỗi ~0,2–0,25); 0,2–0,3 penalty mỗi trận.
@@ -4800,6 +4827,41 @@ Khung còn chậm sau khi sửa: qua người (đổi hướng sát đối thủ
 
 Bàn thắng vào khoảng mục tiêu 2,2–3,2 (trước đó thấp hơn): người dẫn bóng không còn khựng nên vào được vòng cấm nhiều hơn (+17 % quyết định trong vòng cấm), cú sút +19 %. Tắc bóng −9 %, phạm lỗi −10 % (người dẫn bóng khó bị bắt kịp hơn một chút), trong ngưỡng ±20 %.
 
+### 25.42 Có cơ hội rõ ràng thì sút, không chuyền (2026-12-25)
+
+> Phản hồi (issue.md 25-12-2026): gần khung thành cầu thủ lại chuyền thay vì sút, bỏ lỡ cơ hội rõ ràng. Đo 300 trận: trong các quyết định có cơ hội rõ ràng chỉ 65,7 % là sút, 12,7 % là chuyền; 119 trong 142 đường chuyền đó đưa bóng tới một cơ hội **kém hơn**. Nguyên nhân:
+> - Điểm cú sút gần như chạm trần từ xG 0,08: cơ hội nào cũng khoảng 95–97 điểm. Đường chuyền thì vẫn được cộng điểm cho cơ hội của đồng đội (98–106), dù cơ hội đó kém hơn.
+> - Luật S1 (dẫn tiếp để sút gần hơn) trừ tới 46 điểm của cú sút, nên đường chuyền thắng thay vì pha dẫn bóng.
+
+| Mã | Luật |
+|---|---|
+| CC1 | **Cơ hội rõ ràng** tính theo xG của cú sút đang có: bắt đầu từ 0,12, đủ từ 0,26, tăng dần ở giữa |
+| CC2 | **Nhận ra nên sút** là một lần rút: 0,86 + 0,06 × (dứt điểm − 50)/50 + 0,06 × (nhận thức tấn công − 50)/50 − 0,06 × bị áp sát − 0,12 × (thiên hướng kiến tạo − 1), kẹp 0,60–0,98. Ai cũng thường nhận ra, chỉ số chỉ làm lệch |
+| CC3 | **Đường chuyền bỏ phí cơ hội** bị trừ tới 40 điểm. Đường chuyền đáng khi (tỉ lệ tới chân × xG của người nhận) hơn xG của mình ít nhất 0,03: khi đó không bị trừ. Kém hơn mốc đó 0,1 thì trừ đủ. Vì vậy chuyền ngang cho đồng đội trước khung thành trống vẫn xảy ra |
+| CC4 | **"Sút luôn" (BL11)** cao hơn ở cơ hội tốt: 0,55 ở xG 0,20 và 0,82 từ 0,35 (trước 0,38 và 0,40). Sút xa giữ như cũ |
+
+**Kết quả (300 trận cùng hạt giống):**
+
+| Chỉ số | Trước | Sau |
+|---|---|---|
+| Quyết định khi có cơ hội rõ ràng: sút / chuyền | 65,7 % / 12,7 % | 75,8 % / 3,8 % |
+| … trong 11 m: sút / chuyền | 80,8 % / 11,7 % | 92,2 % / 3,3 % |
+| Cơ hội rõ ràng kết thúc bằng sút / chuyền | 79,3 % / 12,7 % | 92,0 % / 3,9 % |
+| Chuyền khi đồng đội có cơ hội hơn hẳn (≥ 0,05 xG) | 49,1 % | 50,0 % |
+
+**Cả ba thay đổi 16.3, 16.4 và 25.42, mỗi trận:**
+
+| Chỉ số | Trước (300 trận) | Sau (300 trận) | Trước (200 trận, hạt giống baseline) | Sau (200 trận) |
+|---|---|---|---|---|
+| Bàn | 2,31 | 2,49 | 2,36 | 2,26 |
+| Cú sút / trúng đích | 12,8 / 5,5 | 13,1 / 5,7 | 12,9 / 5,4 | 13,6 / 5,6 |
+| Phạm lỗi | 10,8 | 10,5 | 10,7 | 10,2 |
+| Thẻ vàng | 2,32 | 2,27 | 2,25 | 2,12 |
+| Thẻ đỏ | 0,15 | 0,33 | 0,16 | 0,32 |
+| Penalty (ngoài vòng cấm) | 0,42 (31 quả) | 0,22 (0) | 0,41 (22 quả) | 0,18 (0) |
+
+Bàn thắng gần như không đổi: cơ hội rõ ràng được sút nhiều hơn, còn penalty ít đi một nửa. Baseline `test/fixtures/sim-baseline.json` đã ghi lại ngày 2026-12-25. Test: `match-goal-chances.test.js`.
+
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
 > Đặc tả viết trước khi code (plan.md Phase 9). Trạng thái dùng cùng ký hiệu với mục 25: ✅ / 🟡 / 🆕.
@@ -5458,7 +5520,7 @@ Nguyên tắc cho mọi mã BL: **mọi kết cục là một xác suất**, kh�
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BL11 | **Thấy cửa thì có thể sút.** Mỗi quyết định có một phương án sút không bị loại: rút một lần "sút luôn" với xác suất theo xG của cú sút (khoảng 0,06 ở xG 0,01, 0,35 ở 0,05, 0,70 từ 0,15 trở lên), nhân theo thiên hướng sút của cầu thủ, ưu tiên sút của chiến thuật, sút xa (ngoài 20 m: lực sút và dứt điểm), và giảm khi một đồng đội đang ở thế rõ ràng ngon hơn. Trúng thì cú sút không bị S1 chuyển điểm sang dẫn bóng và được cộng điểm để thắng. Cổng xG tối thiểu và tầm sút tối đa giữ nguyên | đã code (`match-shot-selection.util.ts`, nối ở `match-attacking-ai.util.ts`). Đường cong sau khi đo: 0,09 ở xG 0,008; 0,24 ở 0,025; 0,34 ở 0,05; 0,36 ở 0,10; 0,38 ở 0,20; 0,40 từ 0,35 (đường cong dốc của đặc tả cho cùng số cú sút với xG thấp hơn: cú sút sớm chỉ thay cú sút ngon hơn mà anh ta đang chạy tới). Nhân: thiên hướng sút (0,6 mỗi đơn vị), ưu tiên sút của chiến thuật (0,5), dứt điểm (0,85–1,15), ngoài 20 m theo chất lượng sút xa (0,45–1,25), bị áp sát (tới + 25 %), đồng đội ở thế tốt hơn (tới − 70 %), có đường chạy thoáng tới cú sút tốt hơn (tới − 95 %); kẹp 0,01–0,90. Trúng thì cú sút được chọn ngay, không qua cộng điểm |
+| BL11 | **Thấy cửa thì có thể sút.** Mỗi quyết định có một phương án sút không bị loại: rút một lần "sút luôn" với xác suất theo xG của cú sút (khoảng 0,06 ở xG 0,01, 0,35 ở 0,05, 0,70 từ 0,15 trở lên), nhân theo thiên hướng sút của cầu thủ, ưu tiên sút của chiến thuật, sút xa (ngoài 20 m: lực sút và dứt điểm), và giảm khi một đồng đội đang ở thế rõ ràng ngon hơn. Trúng thì cú sút không bị S1 chuyển điểm sang dẫn bóng và được cộng điểm để thắng. Cổng xG tối thiểu và tầm sút tối đa giữ nguyên | đã code (`match-shot-selection.util.ts`, nối ở `match-attacking-ai.util.ts`). Đường cong sau khi đo: 0,09 ở xG 0,008; 0,24 ở 0,025; 0,34 ở 0,05; 0,36 ở 0,10; 0,38 ở 0,20; 0,40 từ 0,35 (từ 2026-12-25: 0,55 ở 0,20 và 0,82 từ 0,35, xem 25.42 CC4) (đường cong dốc của đặc tả cho cùng số cú sút với xG thấp hơn: cú sút sớm chỉ thay cú sút ngon hơn mà anh ta đang chạy tới). Nhân: thiên hướng sút (0,6 mỗi đơn vị), ưu tiên sút của chiến thuật (0,5), dứt điểm (0,85–1,15), ngoài 20 m theo chất lượng sút xa (0,45–1,25), bị áp sát (tới + 25 %), đồng đội ở thế tốt hơn (tới − 70 %), có đường chạy thoáng tới cú sút tốt hơn (tới − 95 %); kẹp 0,01–0,90. Trúng thì cú sút được chọn ngay, không qua cộng điểm |
 | BL12 | **Sút trượt theo chiều cao.** Sai số chiều cao áp cho mọi cú sút (trước chỉ cú sút căng quá lực): cùng bán kính sai số (khoảng cách, áp lực, góc hẹp, độ chính xác của người sút), nên cú sút gần của người dứt điểm tốt không bay vọt xà, cú sút xa hoặc bị áp sát thì có. Xác suất trúng đích dùng cho phép neo xG tính cả chiều cao | đã code (`match-shot.util.ts`): sai số chiều cao = bán kính sai số × kẹp(4,2 × khoảng cách / 20 m; 0,9; 5,5). Hệ số không theo khoảng cách làm 54 % cú sút từ 8–12 m bay trượt, trái nguyên tắc "việc dễ ai cũng làm được", nên sát khung thành giữ hệ số cũ 0,9. Xác suất trúng đích của phép neo tính cả chiều cao và cú sút quá lực |
 | BL13 | **Lao vào chắn cú sút.** Hậu vệ trong 5 m quanh người sút, ở phía khung thành, có thể lao vào chắn: xác suất theo độ gần, nhận thức phòng ngự và tắc bóng của anh ta, giảm theo độ nhanh của cú dứt điểm (một chạm, dứt điểm tốt). Cộng vào xác suất bị chắn của phép neo xG | đã code: hậu vệ trong 8 m (đầy đủ từ 2 m), lệch hướng sút không quá cos 0,35. Xác suất = kẹp(0,62 × độ gần × độ thẳng hướng × (1 + 0,3 × (tắc bóng − 70) / 100 + 0,3 × (nhận thức phòng ngự − 70) / 100) × (1 − 0,5 × (độ nhả bóng − 0,7)) × kiểu sút (một chạm / đánh đầu 0,7; bấm bóng 0,6; sút căng 1,15); 0; 0,70); gộp với xác suất bị chắn của đường sút và đi vào phép neo |
 | BL14 | **Cân lại lần cuối.** Sau BL1–BL13, chỉnh các hằng số của chính các luật trên để bàn thắng 2,2–3,2 và tỉ lệ hoà ≤ 0,32; không thêm luật | đã làm (bước s7b–s9a ở 30.6) |
