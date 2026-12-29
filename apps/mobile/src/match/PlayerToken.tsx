@@ -254,9 +254,12 @@ export const ShirtPattern = memo(function ShirtPattern({
 /** logic.md 25.55: he goes in standing, slides in, or is the man who is knocked over, or only off his stride (play goes on). */
 type FoulPart = 'lunge' | 'slide' | 'fall' | 'stumble';
 
-/** The last strides of the lunge before the two meet, and how long it takes him to get back up (ms). */
-const LUNGE_IN_MS = 240;
-const LUNGE_BACK_MS = 380;
+/** He gathers himself, then the last stride into the man, then back on his feet (ms). */
+const LUNGE_WIND_MS = 170;
+const LUNGE_IN_MS = 130;
+const LUNGE_BACK_MS = 420;
+/** How far back he leans before he goes in (share of the lunge). */
+const LUNGE_WIND = -0.5;
 /** Knocked over: down within this time of the contact, on the grass, up again (ms). */
 const FALL_DOWN_MS = 130;
 const FALL_STAY_MS = 230;
@@ -267,7 +270,8 @@ type FoulMotion = { key: number; part: FoulPart; x: number; y: number; dustDelay
 /**
  * logic.md 25.55: the shirt's own movement in a foul, timed to the contact. It
  * plays to its end even when the next frame is on by then (play that goes on).
- * `drive` runs 0 (standing) to 1 (at full stretch, or down) and back.
+ * `drive` runs 0 (standing) to 1 (at full stretch, or down) and back; the
+ * offender first leans back (LUNGE_WIND), so that the lunge is seen coming.
  */
 function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: number, y: number) {
   const drive = useRef(new Animated.Value(0)).current;
@@ -285,6 +289,7 @@ function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: numb
     const step = (toValue: number, duration: number, easing: (value: number) => number) =>
       Animated.timing(drive, { toValue, duration, easing, useNativeDriver: NATIVE });
     const inMs = Math.max(1, Math.min(LUNGE_IN_MS, contactMs));
+    const windMs = Math.max(1, Math.min(LUNGE_WIND_MS, contactMs - inMs));
     const run =
       part === 'fall' || part === 'stumble'
         ? Animated.sequence([
@@ -294,7 +299,8 @@ function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: numb
             step(0, FALL_UP_MS, Easing.inOut(Easing.quad)),
           ])
         : Animated.sequence([
-            Animated.delay(Math.max(0, contactMs - inMs)),
+            Animated.delay(Math.max(0, contactMs - inMs - windMs)),
+            step(LUNGE_WIND, windMs, Easing.out(Easing.quad)),
             step(1, inMs, Easing.in(Easing.quad)),
             step(0, LUNGE_BACK_MS, Easing.out(Easing.quad)),
           ]);
@@ -498,7 +504,7 @@ const TokenBody = memo(function TokenBody({
               { rotate: foulDrive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', x < 0 ? '-20deg' : '20deg'] }) },
             ];
           }
-          const stretch = part === 'slide' ? 10 : 7;
+          const stretch = part === 'slide' ? 15 : 12;
           return [
             { translateX: between(x * stretch) },
             { translateY: between(y * stretch) },
@@ -844,7 +850,7 @@ export function PlayerTokens({
                 width: size,
                 height: size,
                 // Whoever wears a name tag stands over his neighbours, of either side, so the tag stays readable.
-                zIndex: casting ? 11 : player.hasBall ? 9 : highlighted ? 8 : slide || foulPart ? 7 : 4,
+                zIndex: casting ? 11 : foulPart === 'lunge' || foulPart === 'slide' ? 10 : player.hasBall ? 9 : highlighted ? 8 : slide || foulPart ? 7 : 4,
                 transform: [{ translateX: centre.x - half }, { translateY: centre.y - half }],
               },
             ]}

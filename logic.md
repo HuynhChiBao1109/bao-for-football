@@ -5168,13 +5168,13 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 | Mã | Luật | Giá trị |
 |---|---|---|
-| FT1 | **Có va chạm thật.** Mỗi khung phạm lỗi có một thời điểm chạm: người phạm lỗi chạy tới sát người bị lỗi, theo tốc độ và quãng đường của hai người | Hai người cách nhau không quá 1,2 m lúc chạm; 200–1 100 ms từ đầu khung |
+| FT1 | **Có va chạm thật.** Mỗi khung phạm lỗi có một thời điểm chạm: người phạm lỗi chạy tới sát người bị lỗi, theo tốc độ và quãng đường của hai người | Lúc còi hai người đứng cách nhau không quá 2 m (áo trên sân rộng khoảng 4 m, gần hơn nữa thì người này che người kia; cú lao trên app lấp phần còn lại); va chạm ở 300–1 000 ms từ đầu khung |
 | FT2 | **Bước vào chặn đường dẫn (BL1) gặp nhau ở chỗ cả hai tới được:** điểm đầu tiên trên đường dẫn mà hậu vệ tới kịp lúc người dẫn tới đó, không phải điểm gần hậu vệ nhất. Áp dụng cho mọi kết quả (đoạt bóng, bóng bật ra, bị qua, phạm lỗi) | Bóng đi cùng người dẫn, không chạy trước một mình |
 | FT3 | **Còi sau va chạm.** Tiếng còi, bảng "Phạm lỗi" và thẻ trên áo hiện sau lúc chạm một nhịp ngắn (`whistleAtMs`), như việt vị (OF3) | Chạm + 140 ms |
 | FT4 | Từ lúc còi: mọi người đứng lại, người bị lỗi loạng choạng, rồi mới tới khung đá phạt | Đứng khoảng 600 ms |
 | FT5 | **Lợi thế (25.52):** bảng "Lợi thế" cũng chỉ hiện từ lúc chạm; trận không dừng. Lỗi bị thổi lại sau lợi thế thì còi ngay đầu khung, vì pha va chạm đã xem rồi | – |
 | FT6 | Lỗi ở chạm đầu tiên, tranh 50/50 và tranh bóng bổng theo cùng FT1, FT3, FT4 | – |
-| FT7 | **Động tác trên app:** người phạm lỗi lao tới (xoạc nếu là xoạc bóng), người bị lỗi ngã nghiêng, đúng lúc chạm | – |
+| FT7 | **Động tác trên app:** người phạm lỗi lấy đà rồi lao tới (xoạc nếu là xoạc bóng), được vẽ nằm trên; người bị lỗi ngã nghiêng, đúng lúc chạm | – |
 
 - Chỉ đổi thời điểm và vị trí trong khung; khả năng phạm lỗi (25.53) không đổi.
 

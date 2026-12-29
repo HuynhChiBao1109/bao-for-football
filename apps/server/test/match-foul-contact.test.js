@@ -109,7 +109,7 @@ test("FT1, FT3: the further he has to come, the later the contact and the whistl
     assert.ok(contact.contactAtMs <= FOUL_CONTACT_BALANCE.maxContactMs);
     assert.equal(contact.whistleAtMs, contact.contactAtMs + FOUL_CONTACT_BALANCE.whistleDelayMs);
     assert.equal(contact.durationMs, contact.whistleAtMs + FOUL_CONTACT_BALANCE.holdMs);
-    assert.ok(metres(contact.offenderAt, contact.fouledAt) <= 1.2);
+    assert.ok(metres(contact.offenderAt, contact.fouledAt) <= 2);
     const path = getFoulBallPath({ x: 50, y: 50 }, contact);
     assert.deepEqual(path.at(-1), contact.spot);
   }
@@ -142,7 +142,7 @@ test("FT6: a foul in a 50/50 waits for the later of the two", () => {
   });
   assert.ok(contact.contactAtMs > 500, `${contact.contactAtMs}`);
   assert.deepEqual(contact.spot, spot);
-  assert.ok(metres(contact.offenderAt, contact.fouledAt) <= 1.2);
+  assert.ok(metres(contact.offenderAt, contact.fouledAt) <= 2);
 });
 
 test("FT1–FT4: in a match the offender is at his man when every foul is whistled", () => {
@@ -155,7 +155,7 @@ test("FT1–FT4: in a match the offender is at his man when every foul is whistl
     assert.equal(whistleAtMs + restartHoldMs, frame.durationMs, label);
     const fouled = findPlayer(frame, actorPlayerId);
     const offender = findPlayer(frame, secondaryPlayerId);
-    assert.ok(metres(fouled, offender) <= 1.2, `${label}: ${metres(fouled, offender)} m apart`);
+    assert.ok(metres(fouled, offender) <= 2, `${label}: ${metres(fouled, offender)} m apart`);
     assert.ok(metres(fouled, frame.ball) <= 3, `${label}: ball ${metres(fouled, frame.ball)} m`);
     for (const id of [actorPlayerId, secondaryPlayerId]) {
       const pace =

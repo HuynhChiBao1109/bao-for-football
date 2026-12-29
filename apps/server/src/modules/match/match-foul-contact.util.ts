@@ -19,8 +19,14 @@ export const FOUL_CONTACT_BALANCE = Object.freeze({
   maxContactMs: 1_000,
   /** Before he starts to run (s). */
   reactSeconds: 0.08,
-  /** How far apart the two stand when they collide (m). */
+  /** He is on his man from this close (m). */
   bodyMeters: 0.7,
+  /**
+   * How far apart the two stand when the whistle goes (m). A shirt is drawn
+   * about 4 m wide: any nearer and the one hides the other; the client's
+   * lunge covers the rest.
+   */
+  standMeters: 1.9,
   /** The ball lies this far in front of the fouled man (m). */
   footMeters: 0.6,
   /** A man about to be caught does not run away flat out: share of his pace, and its limit (m/s). */
@@ -128,6 +134,17 @@ function besides(body: Metres, comesFrom: Metres, metres: number): Metres {
   return gapOf(body, comesFrom) <= metres ? { ...comesFrom } : advance(body, comesFrom, metres);
 }
 
+/** Beside the fouled man on the side the offender comes from, both shirts to be seen. */
+function standOff(fouledAt: Metres, comesFrom: Metres, offender: InternalLineupPlayer): Metres {
+  const metres = FOUL_CONTACT_BALANCE.standMeters;
+  const gap = gapOf(fouledAt, comesFrom);
+  const way =
+    gap > 0.15
+      ? { x: (comesFrom.x - fouledAt.x) / gap, y: (comesFrom.y - fouledAt.y) / gap }
+      : { x: 0, y: offender.side === "home" ? 1 : -1 };
+  return { x: fouledAt.x + way.x * metres, y: fouledAt.y + way.y * metres };
+}
+
 /** FT1: a foul on the man with the ball (tackle, pull, a challenge on the release). */
 export function getTackleFoulContact(input: {
   offender: InternalLineupPlayer;
@@ -188,7 +205,7 @@ export function getTackleFoulContact(input: {
   );
   const offenderAt = runTo(
     offenderFrom,
-    besides(fouledAt, toMetres(offenderFrom), balance.bodyMeters),
+    standOff(fouledAt, toMetres(offenderFrom), input.offender),
     timing.whistleAtMs,
   );
   return { spot, fouledAt: toUnits(fouledAt), offenderAt: toUnits(offenderAt), ...timing };
@@ -219,7 +236,7 @@ export function getLooseFoulContact(input: {
   );
   const offenderAt = runTo(
     offenderFrom,
-    besides(fouledAt, toMetres(offenderFrom), balance.bodyMeters),
+    standOff(fouledAt, toMetres(offenderFrom), input.offender),
     timing.whistleAtMs,
   );
   return {
