@@ -97,6 +97,24 @@ export const match = defineLocale({
   'foul.withYellow': { vi: '{line}. Thẻ vàng.', en: '{line}. Yellow card.' },
   'foul.withRed': { vi: '{line}. Thẻ đỏ.', en: '{line}. Red card.' },
 
+  // logic.md 25.52: a foul that is played on, given after all, or booked once the ball is dead.
+  'advantage.title': { vi: 'Lợi thế!', en: 'Advantage' },
+  'advantage.playOn': {
+    vi: '{offender} phạm lỗi với {fouled}, trọng tài cho đá tiếp',
+    en: '{offender} fouls {fouled}, the referee plays on',
+  },
+  'advantage.calledBack': { vi: 'Hết lợi thế: {line}', en: 'No advantage: {line}' },
+  'advantage.yellowTitle': { vi: 'Thẻ vàng', en: 'Yellow card' },
+  'advantage.redTitle': { vi: 'Thẻ đỏ', en: 'Red card' },
+  'advantage.lateYellow': {
+    vi: '{offender} nhận thẻ vàng vì pha phạm lỗi trước đó',
+    en: '{offender} is booked for the earlier foul',
+  },
+  'advantage.lateRed': {
+    vi: '{offender} nhận thẻ đỏ vì pha phạm lỗi trước đó',
+    en: '{offender} is sent off for the earlier foul',
+  },
+
   // matchEvents.ts: the title of a line of commentary, by the case id of logic.md section 25.
   'event.B7': { vi: 'Giành bóng', en: 'Ball won' },
   'event.B8': { vi: 'Tranh chấp', en: 'Duel' },

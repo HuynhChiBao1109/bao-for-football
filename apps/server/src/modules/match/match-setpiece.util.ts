@@ -32,6 +32,7 @@ import type {
   PassTargetIntent,
   ShotType,
   KeeperReactionAction,
+  BallTouch,
   LooseBallState,
   MatchShotView,
   MatchRestart,
@@ -60,6 +61,8 @@ import {
   lerp,
   clamp,
 } from "./match-geometry.util";
+import { getLoftedFlightSeconds, metersBetween } from "./match-ball-flight.util";
+import { getTouchPath, planAwayAtDrop, planAwayOnDelivery } from "./match-clearance-flight.util";
 import { isOutOfPlayBall, advanceLooseBall, pathBetween } from "./match-ball.util";
 import {
   resolveKeeperAerialClaim,
@@ -402,6 +405,9 @@ export function resolveFreeKickAction(input: {
   forceAttachBall?: boolean;
   forceLooseBall?: boolean;
   loose?: LooseBallState;
+  /** logic.md 25.51 CB1, CB6: a delivery headed away has its own time and touch. */
+  ballTouch?: BallTouch;
+  durationMs?: number;
   /** logic.md 25.13 F16: the pass's intent (to feet, through, lead). */
   passTargetIntent?: PassTargetIntent;
   /** F17: "short" (ground) or "long" (lofted), for its pace and drawing. */
@@ -657,6 +663,18 @@ export function resolveFreeKickAction(input: {
           random: createDeterministicSkillRandom(input.nextTick * 23 + 31, clearer.userPlayerId),
         });
     const landing = clearance?.target ?? deliveryTarget;
+    const away = clearance
+      ? planAwayOnDelivery({
+          by: clearer,
+          contact: deliveryTarget,
+          incomingSeconds: getLoftedFlightSeconds(
+            metersBetween(input.ball, deliveryTarget),
+            "cross",
+          ),
+          target: landing,
+          positions: input.previousPositionState,
+        })
+      : null;
     return {
       event: won ? EMatchEvent.PASS : EMatchEvent.INTERCEPTION,
       label: won ? `da phat treo vao cho ${header.shortName}` : `da phat bi ${clearer.shortName} pha ra`,
@@ -668,6 +686,7 @@ export function resolveFreeKickAction(input: {
             contact: deliveryTarget,
             target: landing,
             frames: FRAMES_PER_ACTION,
+            ...(away ? { contactShare: away.ballTouch.atMs / away.durationMs } : {}),
           })
         : pathBetween(input.ball, landing),
       nextOwner: won ? header : clearer,
@@ -684,7 +703,12 @@ export function resolveFreeKickAction(input: {
             highlightActorId: clearer.userPlayerId,
             outcome: (clearance?.result === "C13" ? "A4" : "A3") as MatchOutcomeCode,
             forceLooseBall: true,
-            loose: { source: "clearance" as const, side: oppositeSide(input.possession) },
+            loose: {
+              source: "clearance" as const,
+              side: oppositeSide(input.possession),
+              ...(away ? { rollSpeed: away.rollSpeed } : {}),
+            },
+            ...(away ? { ballTouch: away.ballTouch, durationMs: away.durationMs } : {}),
           }),
     };
   }
@@ -881,6 +905,8 @@ export function isOutOfPlayRestartEvent(event: EMatchEvent | null) {
 function getOutOfPlayProbeBall(snapshot: MatchSnapshot): TrajectoryPoint {
   const current = { x: snapshot.ball.x, y: snapshot.ball.y };
   if (isOutOfPlayBall(current) || snapshot.ball.ownerPlayerId != null) return current;
+  // logic.md 25.51 CB5: a cleared ball is seen rolling over the line first.
+  if (snapshot.ball.loose?.source === "clearance") return current;
 
   const event = snapshot.highlight?.event ?? null;
   const canRollOut =
@@ -1312,6 +1338,15 @@ export function resolveCornerDeliveryResult(input: {
     random: createDeterministicSkillRandom(input.nextTick * 53 + 5, keeper.userPlayerId),
   });
   if (keeperClaim) {
+    const punch = keeperClaim.caught
+      ? null
+      : planAwayAtDrop({
+          by: keeper,
+          ball: deliveryPoint,
+          target: keeperClaim.target,
+          positions: input.previousPositionState,
+          isPunch: true,
+        });
     return {
       event: EMatchEvent.INTERCEPTION,
       outcome: keeperClaim.outcome,
@@ -1322,7 +1357,9 @@ export function resolveCornerDeliveryResult(input: {
       secondaryPlayerId: attacker.userPlayerId,
       possession: keeper.side,
       target: keeperClaim.target,
-      ballPath: pathBetween(deliveryPoint, keeperClaim.target),
+      ballPath: punch
+        ? getTouchPath(deliveryPoint, punch, keeperClaim.target)
+        : pathBetween(deliveryPoint, keeperClaim.target),
       nextOwner: keeper,
       isGoal: false,
       keeperAction: {
@@ -1333,8 +1370,13 @@ export function resolveCornerDeliveryResult(input: {
       },
       forceAttachBall: keeperClaim.caught,
       forceLooseBall: !keeperClaim.caught,
-      loose: { source: "clearance", side: keeper.side },
-      durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
+      loose: {
+        source: "clearance",
+        side: keeper.side,
+        ...(punch ? { rollSpeed: punch.rollSpeed } : {}),
+      },
+      ...(punch ? { ballTouch: punch.ballTouch } : {}),
+      durationMsOverride: punch?.durationMs ?? CORNER_FINISH_FRAME_DURATION_MS,
       payload: { cornerOutcome: keeperClaim.caught ? "keeper_claim" : "keeper_punch" },
     };
   }
@@ -1357,22 +1399,33 @@ export function resolveCornerDeliveryResult(input: {
       ),
     });
     const clearTarget = clearance.target;
+    const away = planAwayAtDrop({
+      by: nearestDefender.player,
+      ball: deliveryPoint,
+      target: clearTarget,
+      positions: input.previousPositionState,
+    });
 
     return {
       event: EMatchEvent.INTERCEPTION,
       outcome: clearance.result === "C13" ? "A4" : "A3",
       forceLooseBall: true,
-      loose: { source: "clearance", side: nearestDefender.player.side },
+      loose: {
+        source: "clearance",
+        side: nearestDefender.player.side,
+        rollSpeed: away.rollSpeed,
+      },
+      ballTouch: away.ballTouch,
       label: `${nearestDefender.player.shortName} danh dau pha bong tu phat goc`,
       actor: nearestDefender.player,
       secondaryPlayerId: attacker.userPlayerId,
       possession: nearestDefender.player.side,
       target: clearTarget,
-      ballPath: pathBetween(deliveryPoint, clearTarget),
+      ballPath: getTouchPath(deliveryPoint, away, clearTarget),
       nextOwner: nearestDefender.player,
       isGoal: false,
       keeperAction: null,
-      durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
+      durationMsOverride: away.durationMs,
       payload: {
         cornerOutcome: "clearance",
         aerialWinnerPlayerId: nearestDefender.player.userPlayerId,

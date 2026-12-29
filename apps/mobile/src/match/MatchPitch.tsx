@@ -6,12 +6,15 @@ import { color, radius } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import type { MatchAppearance } from '@/types';
 import { Ball } from './Ball';
+import { BallWake } from './BallWake';
+import { useAdvantageFrame } from './useAdvantageFrame';
 import { MarkingLines, type MatchMarking } from './MarkingLines';
 import { getBoardTitle } from './addedTime';
 import {
   MATCH_EVENT,
   activeSkillOf,
   ballSkillOf,
+  getAdvantageInfo,
   getGoalCall,
   getGoalLine,
   getStoppageInfo,
@@ -132,8 +135,10 @@ export function MatchPitch({
       null)
     : null;
   const stoppage = getStoppageInfo(snapshot);
+  const advantageFrame = useAdvantageFrame(snapshot);
   // logic.md 25.43: the board with the added minutes; a goal or a skill is announced first.
   const boardTitle = goalCelebration || isGoalEvent(snapshot) || activeSkill ? '' : getBoardTitle(snapshot);
+  const advantage = advantageFrame && !stoppage && !boardTitle ? getAdvantageInfo(advantageFrame) : null;
   // Where the ball is drawn: a name tag keeps out from under it.
   const ballAt = measured
     ? ballPoint({ x: snapshot.ball.x, y: snapshot.ball.y, width, height, size: ballSize, mirrorY })
@@ -223,6 +228,14 @@ export function MatchPitch({
               ballSize={ballSize}
               mirrorY={mirrorY}
             />
+            <BallWake
+              wake={snapshot.ball.wake ?? null}
+              landing={snapshot.ball.landing ?? null}
+              width={width}
+              height={height}
+              size={ballSize}
+              mirrorY={mirrorY}
+            />
             <Ball
               x={snapshot.ball.x}
               y={snapshot.ball.y}
@@ -264,6 +277,14 @@ export function MatchPitch({
             />
             {stoppage ? (
               <StoppageOverlay key={frameKey} title={stoppage.title} detail={stoppage.detail} height={height} />
+            ) : advantage && !goalCelebration && !isGoalEvent(snapshot) ? (
+              <StoppageOverlay
+                key={`advantage-${advantageFrame?.frameId ?? ''}`}
+                icon={advantageFrame?.highlight.advantage?.kind === 'late_card' ? 'card' : 'hand-back-right'}
+                title={advantage.title}
+                detail={advantage.detail}
+                height={height}
+              />
             ) : boardTitle ? (
               <StoppageOverlay key="added-time" icon="timer-outline" title={boardTitle} detail="" height={height} />
             ) : null}

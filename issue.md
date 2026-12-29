@@ -22,3 +22,4 @@
 29-12-2026
 - các tình huống phá bóng => trái bóng văng ra ngoài rồi đứng im và văng ra rất nhanh => trái banh phải banh di chuyển chậm hơn và có quỹ đạo rõ ràng hơn để người chơi có thể can thiệp vào tình huống phá bóng => và hiện tại khi chạm đất trái banh đứng im, nó phải lăn tiếp giống thực tế
 - hậu vệ cắt banh => hoạt ảnh hậu vệ giật quá nhanh => cần cải thiện hoạt ảnh hậu vệ cắt banh để nó diễn ra chậm hơn và có quỹ đạo rõ ràng dễ nhìn.
+- phạt góc trái banh banh di chuyển quá nhanh => cần cải thiện tốc độ di chuyển của trái banh khi phạt góc để người chơi có thể can thiệp vào tình huống phạt góc tốt hơn.

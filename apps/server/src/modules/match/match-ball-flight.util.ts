@@ -15,16 +15,19 @@ export const BALL_FLIGHT_BALANCE = Object.freeze({
   /** BF1: the moment of the touch itself (s). */
   contactSeconds: 0.1,
   /** BF2: horizontal speed (m/s) of a headed clearance, weak to strong in the air. */
-  headerSpeedMin: 11,
-  headerSpeedMax: 17,
+  headerSpeedMin: 9,
+  headerSpeedMax: 13,
   /** BF2: random spread on a header's speed (±). */
   headerSpeedSpread: 0.15,
   /** BF2: share of the incoming speed a ball keeps off a leg or a body. */
   deflectionKeepMin: 0.25,
   deflectionKeepMax: 0.45,
-  /** BF3: kicked clearance speed (m/s), poor to clean strike. */
-  kickedSpeedMin: 16,
-  kickedSpeedMax: 24,
+  /** logic.md 25.51 CB2: a ball the keeper punches (m/s), short to long reach. */
+  punchSpeedMin: 10,
+  punchSpeedMax: 13,
+  /** BF3 (25.51 CB2): kicked clearance speed (m/s), poor to clean strike. */
+  kickedSpeedMin: 13,
+  kickedSpeedMax: 18,
   kickedSpeedSpread: 0.1,
   kickedContactSeconds: 0.12,
   /** BF6: horizontal speed a lofted pass keeps after it bounces: best and worst passer. */
@@ -34,6 +37,11 @@ export const BALL_FLIGHT_BALANCE = Object.freeze({
   /** BF6: a headed or kicked clearance keeps this share. */
   clearanceBounceKeepMin: 0.4,
   clearanceBounceKeepMax: 0.6,
+  /** 25.51 CB5: a clearance that ends out of play slows down over the line. */
+  outOfPlayTimeScale: 1.15,
+  /** 25.51 CB4: share of its pace in the frame a ball off a leg or a body rolls on with. */
+  looseRollKeep: 0.6,
+  looseRollMaxSpeed: 10,
   /** BF7: speed (m/s) a bouncing, rolling ball loses every second. */
   rollDeceleration: 4,
   /** BF7: below this (m/s) it has stopped. */
@@ -173,10 +181,145 @@ export function getKickedClearanceSpeed(quality: number, random: BallFlightRando
   );
 }
 
+/** logic.md 25.51 CB2: speed of a ball the keeper punches. `reach` is 0–1. */
+export function getPunchClearanceSpeed(reach: number, random: BallFlightRandom): number {
+  const balance = BALL_FLIGHT_BALANCE;
+  return (
+    lerp(balance.punchSpeedMin, balance.punchSpeedMax, clamp(reach, 0, 1)) *
+    spread(random, balance.headerSpeedSpread)
+  );
+}
+
+/**
+ * logic.md 25.51 CB1 / CB5: seconds a cleared ball flies over `meters`, always
+ * from its own speed; one that ends out of play slows down on its way out.
+ */
+export function getClearanceFlightSeconds(
+  meters: number,
+  speed: number,
+  goesOut = false,
+): number {
+  return (
+    (Math.max(0, meters) / Math.max(1, speed)) *
+    (goesOut ? BALL_FLIGHT_BALANCE.outOfPlayTimeScale : 1)
+  );
+}
+
+/** logic.md 25.51 CB6–CB9: how a player meets the ball inside a frame. */
+export const BALL_TOUCH_BALANCE = Object.freeze({
+  /** CB7: nobody is drawn running to the ball faster than this (m/s). */
+  maxRunSpeed: 7.5,
+  /** CB7: time to get going (s). */
+  startSeconds: 0.1,
+  /** Body to ball at the touch (m): a foot or a head, the keeper's hands. */
+  bodyMeters: 0.5,
+  handsMeters: 1,
+  /** CB8: a pass that is cut out comes in this much slower than one that arrives. */
+  cutPaceScale: 1.25,
+  /** CB8: shortest way in, and the touch he takes afterwards. */
+  minIncomingSeconds: 0.35,
+  controlSeconds: 0.4,
+  controlMeters: 1.4,
+  /** CB9: the last part of the flight towards the man who gets there first. */
+  driftSpeed: 5,
+  maxDriftSpeed: 12,
+  maxDriftSeconds: 0.45,
+  minDriftSeconds: 0.25,
+});
+
+/** CB7: seconds he needs to be a body's length from the ball. */
+export function getTouchRunSeconds(input: {
+  from: BallFlightPoint;
+  point: BallFlightPoint;
+  sprintSpeed: number;
+  bodyMeters?: number;
+}): number {
+  const balance = BALL_TOUCH_BALANCE;
+  const run = metersBetween(input.from, input.point) - (input.bodyMeters ?? balance.bodyMeters);
+  if (run <= 0) return 0;
+  return balance.startSeconds + run / clamp(input.sprintSpeed, 4, balance.maxRunSpeed);
+}
+
+/** Where his body is when he plays the ball at `point`: a body's length short of it. */
+export function getTouchBodySpot(
+  from: BallFlightPoint,
+  point: BallFlightPoint,
+  bodyMeters: number = BALL_TOUCH_BALANCE.bodyMeters,
+): BallFlightPoint {
+  return metersBetween(from, point) <= bodyMeters
+    ? { x: from.x, y: from.y }
+    : stepAlong(point, from, bodyMeters);
+}
+
+/**
+ * CB9: the ball is already where the duel is. It flies on towards the man who
+ * gets to it while he steps in; both meet at `point` after `seconds`.
+ */
+export function planTouchAtBall(input: {
+  ball: BallFlightPoint;
+  from: BallFlightPoint;
+  sprintSpeed: number;
+  bodyMeters?: number;
+}): { point: BallFlightPoint; seconds: number } {
+  const balance = BALL_TOUCH_BALANCE;
+  const body = input.bodyMeters ?? balance.bodyMeters;
+  const gap = metersBetween(input.from, input.ball) - body;
+  if (gap <= 0) return { point: { ...input.ball }, seconds: balance.minDriftSeconds };
+  const run = clamp(input.sprintSpeed, 4, balance.maxRunSpeed);
+  // Both close the gap: he after getting going, the ball all the time.
+  const closing = (ballSpeed: number) =>
+    (gap + run * balance.startSeconds) / (run + ballSpeed);
+  let ballSpeed: number = balance.driftSpeed;
+  let seconds = closing(ballSpeed);
+  if (seconds > balance.maxDriftSeconds) {
+    ballSpeed = clamp(
+      (gap - run * (balance.maxDriftSeconds - balance.startSeconds)) / balance.maxDriftSeconds,
+      balance.driftSpeed,
+      balance.maxDriftSpeed,
+    );
+    seconds = closing(ballSpeed);
+  }
+  seconds = Math.max(balance.minDriftSeconds, seconds);
+  return {
+    point: stepAlong(input.ball, input.from, Math.min(gap, ballSpeed * seconds)),
+    seconds,
+  };
+}
+
+/** CB8: he takes the ball a step on, the way he was running and towards his attack. */
+export function getCutOutTouch(input: {
+  from: BallFlightPoint;
+  point: BallFlightPoint;
+  attackDirection: number;
+}): { ball: BallFlightPoint; body: BallFlightPoint } {
+  const balance = BALL_TOUCH_BALANCE;
+  const run = {
+    x: (input.point.x - input.from.x) * METERS_PER_UNIT_X,
+    y: (input.point.y - input.from.y) * METERS_PER_UNIT_Y,
+  };
+  const length = Math.hypot(run.x, run.y);
+  const share = length > 0.3 ? 1 / length : 0;
+  const heading = { x: run.x * share, y: run.y * share + input.attackDirection * 0.6 };
+  const size = Math.max(1e-6, Math.hypot(heading.x, heading.y));
+  const ahead = (meters: number) => ({
+    x: clamp(input.point.x + ((heading.x / size) * meters) / METERS_PER_UNIT_X, 4.6, 95.4),
+    y: clamp(input.point.y + ((heading.y / size) * meters) / METERS_PER_UNIT_Y, 4.6, 95.4),
+  });
+  return {
+    ball: ahead(balance.controlMeters),
+    body: ahead(balance.controlMeters - balance.bodyMeters),
+  };
+}
+
 /** BF3: presentation time (ms) of a kicked clearance over `meters`. */
-export function getKickedClearanceDurationMs(meters: number, speed: number): number {
+export function getKickedClearanceDurationMs(
+  meters: number,
+  speed: number,
+  goesOut = false,
+): number {
   return Math.round(
-    (BALL_FLIGHT_BALANCE.kickedContactSeconds + Math.max(0, meters) / Math.max(1, speed)) * 1000,
+    (BALL_FLIGHT_BALANCE.kickedContactSeconds + getClearanceFlightSeconds(meters, speed, goesOut)) *
+      1000,
   );
 }
 

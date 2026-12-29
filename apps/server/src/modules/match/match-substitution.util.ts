@@ -16,7 +16,7 @@ import {
   getNextMatchClockSecond,
   resolveMatchLifecycleAction,
 } from "./match-clock.util";
-import { distance, isPenaltyFoul, normalizeRole } from "./match-geometry.util";
+import { distance, getFoulSpot, isPenaltyFoul, normalizeRole } from "./match-geometry.util";
 import {
   SLOT_POSITION_MAP,
   applySendOffs,
@@ -330,6 +330,8 @@ export function getSubstitutionStoppage(
 ): SubstitutionStoppage | null {
   if (!latest || !Array.isArray(latest.homePlayers)) return null;
   if (latest.matchStep === "full_time" || latest.phase === "full_time") return null;
+  // logic.md 25.52 LT5: the whistle for the foul comes first; that frame is the stoppage.
+  if (latest.advantage?.status === "lost") return null;
   const event = latest.highlight?.event ?? null;
 
   if (event === EMatchEvent.GOAL || event === EMatchEvent.GOAL_RESET) return { kind: "goal" };
@@ -348,7 +350,7 @@ export function getSubstitutionStoppage(
   if (event === EMatchEvent.FREE_KICK || event === EMatchEvent.PENALTY) return null;
   if (event === EMatchEvent.FOUL) {
     // From the award of a penalty to the kick nobody is substituted (RV7 aside).
-    return isPenaltyFoul(latest.possession ?? "home", latest.ball) ? null : { kind: "free_kick" };
+    return isPenaltyFoul(latest.possession ?? "home", getFoulSpot(latest)) ? null : { kind: "free_kick" };
   }
   if (isOutOfPlayRestartEvent(event)) return null;
   if (isCornerDelivery(latest)) return null;

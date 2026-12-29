@@ -5,7 +5,7 @@
 import { toCoreMatchRole } from "./match-roles.util";
 import { isInPenaltyArea } from "./match-pitch.util";
 import { TrajectoryPoint } from "./match-skills.util";
-import type { Side, InternalLineupPlayer, PositionState } from "./match-types";
+import type { Side, InternalLineupPlayer, MatchSnapshot, PositionState } from "./match-types";
 import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS, PITCH_COORDINATE_MAX } from "./match-constants";
 
 export function oppositeSide(side: Side): Side {
@@ -18,6 +18,12 @@ export function oppositeSide(side: Side): Side {
  */
 export function isPenaltyFoul(fouledSide: Side, spot: TrajectoryPoint) {
   return isInPenaltyArea(spot, fouledSide);
+}
+
+/** Where the foul of a FOUL frame happened; called back after an advantage, not where the ball is now (LT5). */
+export function getFoulSpot(snapshot: Pick<MatchSnapshot, "ball" | "advantage">): TrajectoryPoint {
+  const called = snapshot.advantage?.status === "called_back" ? snapshot.advantage.spot : null;
+  return { x: called?.x ?? snapshot.ball.x, y: called?.y ?? snapshot.ball.y };
 }
 
 export function getPlayerPosition(

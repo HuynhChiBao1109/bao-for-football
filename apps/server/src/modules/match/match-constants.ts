@@ -33,7 +33,6 @@ export const DEAD_BALL_FRAME_DURATION_MS = 450;
 export const KEEPER_HOLD_FRAME_DURATION_MS = 1_500;
 /** Opponents leave this much room (units) in front of a keeper who holds the ball. */
 export const KEEPER_HOLD_RETREAT_DEPTH = 24;
-export const CORNER_DELIVERY_FRAME_DURATION_MS = 500;
 export const CORNER_FINISH_FRAME_DURATION_MS = 460;
 export const PENALTY_KICK_FRAME_DURATION_MS = 520;
 // Only free kicks deep in the team's own half are taken quickly by the

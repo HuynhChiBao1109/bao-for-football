@@ -91,6 +91,11 @@ export function resolveDebugDefensiveAction(input: {
   style: TackleStyle;
   card: TackleCard;
   isFoul: boolean;
+  /** logic.md 25.52 LT6: what he had before this challenge. */
+  previousCard: TackleCard;
+  /** logic.md 25.52 LT1: how he was fouled. */
+  tactical: boolean;
+  afterBeaten: boolean;
   skill?: EPlayerSkill | null;
   skillLabel?: string | null;
   distanceToCarrierMeters: number;
@@ -219,11 +224,12 @@ export function resolveDebugDefensiveAction(input: {
     input.actor.userPlayerId,
     input.nextTick,
   );
+  const previousCard = input.defender.card ?? null;
   if (resolution.card) input.defender.card = resolution.card;
   addSkillCharge(input.defender, EPlayerSkill.TANK_TACKLE, 25);
   consumeSkillCharge(input.defender, skill);
 
-  return toResolvedTackleAction(resolution, evaluation, skill);
+  return { ...toResolvedTackleAction(resolution, evaluation, skill), previousCard };
 }
 
 /**
@@ -365,6 +371,8 @@ function toResolvedTackleAction(
     style: resolution.style,
     card: resolution.card,
     isFoul: resolution.outcome === "foul",
+    tactical: Boolean(resolution.tactical),
+    afterBeaten: Boolean(resolution.afterBeaten),
     skill,
     skillLabel: skill ? getSkillLabel(skill) : null,
     distanceToCarrierMeters: evaluation.distanceToCarrierMeters,

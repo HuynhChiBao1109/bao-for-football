@@ -9,18 +9,26 @@ import {
 } from "src/modules/player/player-stats.util";
 import { KEEPER_SWEEP_BALANCE } from "./match-keeper-claim.util";
 import {
+  BALL_TOUCH_BALANCE,
   getClearanceBounceKeep,
+  getClearanceFlightSeconds,
+  getCutOutTouch,
   getDeflectionSpeed,
   getHeaderClearanceSpeed,
   getKickFlightScale,
+  getKickedClearanceSpeed,
   getLoftedFlightKind,
   getLoftedFlightSeconds,
   getLoftedBounceKeep,
   getLoftedLandingSpeed,
-  getReboundFlightTiming,
+  getPunchClearanceSpeed,
+  getSprintMetersPerSecond,
+  getTouchBodySpot,
+  getTouchRunSeconds,
   metersBetween as ballFlightMeters,
   pathMeters as ballPathMeters,
 } from "./match-ball-flight.util";
+import { getAerialQuality, getPunchQuality } from "./match-clearance-flight.util";
 import { getKeeperStyleSweep } from "./match-player-style.util";
 import {
   isLoftedPassStyle,
@@ -45,7 +53,7 @@ import type {
   KeeperReactionAction,
   LooseBallState,
   AerialOut,
-  SetPiecePlayerTarget,
+  BallTouch,
   MatchSnapshot,
   InternalLineupPlayer,
   PositionState,
@@ -65,19 +73,8 @@ import {
   consumeSkillCharge,
   getChargedSkill,
 } from "./match-player.util";
-import { toRacePlayers } from "./match-ball.util";
+import { isOutOfPlayBall, toRacePlayers } from "./match-ball.util";
 import { resolveKeeperAerialClaim } from "./match-keeper.util";
-
-/** logic.md 25.23 BF2: 0–1 strength in the air (heading, jumping). */
-function getAerialQuality(player: InternalLineupPlayer) {
-  const stats = player.raw.stats;
-  return clamp(
-    (Number(stats.heading ?? stats.finish) * 0.6 + Number(stats.jumping ?? stats.balance) * 0.4) /
-      100,
-    0,
-    1,
-  );
-}
 
 /** An opponent who stops the pass: controlled (P3) or only touched (P2, P4, A3, A6). */
 type PassBreak = {
@@ -107,7 +104,8 @@ export function getPassBreakFrame(input: {
   const { passBreak } = input;
   const { defender, isControlled } = passBreak;
   const isKeeper = normalizeRole(defender.role) === "GK";
-  const ball = { x: passBreak.target.x, y: passBreak.target.y };
+  const target = input.timing?.target ?? passBreak.target;
+  const ball = { x: target.x, y: target.y };
   const rollSpeed = input.timing?.rollSpeed;
   return {
     // A touch does not win the ball: until somebody gets there it stays with
@@ -115,7 +113,7 @@ export function getPassBreakFrame(input: {
     possession: isControlled ? defender.side : input.possession,
     ballOwner: defender,
     ball,
-    ballPath: isControlled
+    ballPath: isControlled && !input.timing
       ? retargetMatchTrajectory(input.ballPath, ball)
       : buildReboundPath({
           incoming: [input.passOrigin],
@@ -134,18 +132,9 @@ export function getPassBreakFrame(input: {
     } as LooseBallState,
     lastTouchSide: defender.side,
     passCredit: { side: input.possession, attempted: 1, completed: 0 },
-    collectsLooseBall: isControlled && !isKeeper,
     committedIds: [defender.userPlayerId],
-    // logic.md 25.37 LB7: the web draws whoever meets the ball at the contact
-    // when it comes; his engine position (and the race after it) is unchanged.
-    setPieceTargetsOverride: isControlled
-      ? undefined
-      : new Map<number, SetPiecePlayerTarget>([
-          [
-            defender.userPlayerId,
-            { target: passBreak.contact, intent: "press", aiState: "PRESS_BALL" },
-          ],
-        ]),
+    // logic.md 25.51 CB6–CB8: he has the time to get to the ball, so he is there.
+    ballTouch: input.timing?.touch ?? null,
     keeperAction: isKeeper
       ? ({
           playerId: defender.userPlayerId,
@@ -159,7 +148,17 @@ export function getPassBreakFrame(input: {
   };
 }
 
-type PassBreakTiming = { durationMs: number; contactShare: number; rollSpeed?: number };
+type PassBreakTiming = {
+  durationMs: number;
+  contactShare: number;
+  rollSpeed?: number;
+  touch: BallTouch;
+  /** CB8: where he takes a ball he keeps. */
+  target?: TrajectoryPoint;
+};
+
+/** A frame with both legs lasts at most this long (ms). */
+const MAX_PASS_BREAK_MS = 4_600;
 
 /**
  * logic.md 25.23 BF11: how the passer's kick stretches or shortens a lofted
@@ -218,42 +217,97 @@ export function getLoftedLandingRollSpeed(input: {
 }
 
 /**
- * logic.md 25.23 BF1–BF2: a ball that meets a player and comes off him flies
- * in at the pass's speed and out at its own: a headed clearance by the
- * header's strength in the air, a deflection with part of the incoming pace.
+ * logic.md 25.23 BF1–BF2, 25.51 CB1–CB8: a ball that meets a player flies in at
+ * the pass's pace, but never before he can be there (CB7), and comes off him at
+ * its own: a header or a punch by his strength in the air, a deflection with
+ * part of the incoming pace. One he keeps comes in a little slower and goes on
+ * with his first step (CB8). Null: a keeper who holds it, drawn as before (LB5).
  */
 export function getPassBreakTiming(input: {
   passBreak: PassBreak;
   passOrigin: TrajectoryPoint;
   ballPath: TrajectoryPoint[];
   passDurationMs: number;
+  positionState: PositionState;
 }): PassBreakTiming | null {
   const { passBreak } = input;
-  if (passBreak.isControlled) return null;
+  const { defender, contact, isControlled } = passBreak;
+  const isKeeper = normalizeRole(defender.role) === "GK";
+  if (isControlled && isKeeper) return null;
   const passMeters = ballPathMeters([input.passOrigin, ...input.ballPath]);
   const incomingSpeed = passMeters / Math.max(0.2, input.passDurationMs / 1000);
-  const random = createDeterministicSkillRandom(
-    Math.round(passBreak.contact.x * 100) * 7 + Math.round(passBreak.contact.y * 100),
-    passBreak.defender.userPlayerId,
+  const incomingMeters = ballFlightMeters(input.passOrigin, contact);
+  const from = getPlayerPosition(input.positionState, defender);
+  const isPunch = passBreak.outcome === "A6";
+  const bodyMeters = isPunch ? BALL_TOUCH_BALANCE.handsMeters : BALL_TOUCH_BALANCE.bodyMeters;
+  const incomingSeconds = Math.max(
+    (incomingMeters / Math.max(1, incomingSpeed)) *
+      (isControlled ? BALL_TOUCH_BALANCE.cutPaceScale : 1),
+    getTouchRunSeconds({
+      from,
+      point: contact,
+      sprintSpeed: getSprintMetersPerSecond(defender.raw.stats.speed),
+      bodyMeters,
+    }),
+    isControlled ? BALL_TOUCH_BALANCE.minIncomingSeconds : BALL_TOUCH_BALANCE.minDriftSeconds,
   );
-  const isHeadedClearance = passBreak.source === "clearance";
+
+  if (isControlled) {
+    const touch = getCutOutTouch({
+      from,
+      point: contact,
+      attackDirection: attackDirection(defender.side),
+    });
+    const seconds = incomingSeconds + BALL_TOUCH_BALANCE.controlSeconds;
+    return {
+      durationMs: Math.round(seconds * 1000),
+      contactShare: incomingSeconds / seconds,
+      target: touch.ball,
+      touch: {
+        playerId: defender.userPlayerId,
+        point: contact,
+        atMs: Math.round(incomingSeconds * 1000),
+        spot: touch.body,
+        aiState: "RECEIVE_PASS",
+      },
+    };
+  }
+
+  const random = createDeterministicSkillRandom(
+    Math.round(contact.x * 100) * 7 + Math.round(contact.y * 100),
+    defender.userPlayerId,
+  );
+  const isClearance = passBreak.source === "clearance";
   const outgoingSpeed = Math.max(
     3,
-    isHeadedClearance
-      ? getHeaderClearanceSpeed(getAerialQuality(passBreak.defender), random)
-      : getDeflectionSpeed(incomingSpeed, random),
+    isPunch
+      ? getPunchClearanceSpeed(getPunchQuality(defender), random)
+      : isClearance && isKeeper
+        ? getKickedClearanceSpeed(0.6, random)
+        : isClearance
+          ? getHeaderClearanceSpeed(getAerialQuality(defender), random)
+          : getDeflectionSpeed(incomingSpeed, random),
   );
-  const timing = getReboundFlightTiming({
-    incomingMeters: ballFlightMeters(input.passOrigin, passBreak.contact),
-    incomingSpeed,
-    outgoingMeters: ballFlightMeters(passBreak.contact, passBreak.target),
+  const outgoingSeconds = getClearanceFlightSeconds(
+    ballFlightMeters(contact, passBreak.target),
     outgoingSpeed,
-  });
+    isClearance && isOutOfPlayBall(passBreak.target),
+  );
+  const seconds = clamp(incomingSeconds + outgoingSeconds, 0.4, MAX_PASS_BREAK_MS / 1000);
+  const scale = seconds / Math.max(0.01, incomingSeconds + outgoingSeconds);
+  const atSeconds = incomingSeconds * Math.min(1, scale);
   return {
-    durationMs: clamp(timing.durationMs, 400, 3_000),
-    contactShare: timing.contactShare,
-    // BF6: a headed clearance lands and runs on; a deflection keeps the old roll.
-    ...(isHeadedClearance ? { rollSpeed: outgoingSpeed * getClearanceBounceKeep(random) } : {}),
+    durationMs: Math.round(seconds * 1000),
+    contactShare: atSeconds / seconds,
+    touch: {
+      playerId: defender.userPlayerId,
+      point: contact,
+      atMs: Math.round(atSeconds * 1000),
+      spot: getTouchBodySpot(from, contact, bodyMeters),
+      ...(isKeeper ? { aiState: "KEEPER_CATCH" as const } : {}),
+    },
+    // BF6: a clearance lands and runs on; a deflection rolls on by CB4.
+    ...(isClearance ? { rollSpeed: outgoingSpeed * getClearanceBounceKeep(random) } : {}),
   };
 }
 

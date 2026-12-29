@@ -1618,6 +1618,18 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 - **Bàn thắng** giảm khoảng 9 % (còn 2,23–2,30 mỗi trận), sát ngưỡng dưới 2,2.
 - **Thẻ đỏ** 0,31–0,39 mỗi trận, vẫn trên mức tối đa 0,2 (Phase 55 chưa quyết).
 
+## Phase 57 – Phá bóng và cắt bóng dễ theo dõi (2026-12-29)
+
+> Yêu cầu: issue.md 29-12-2026. Luật và số đo trước khi sửa: logic.md 25.51 (CB1–CB11).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 57.1 | Server: một cách tính thời lượng, tốc độ và quãng lăn cho mọi cú phá bóng | CB1–CB5 | 🆕 |
+| 57.2 | Server: điểm chạm bóng `highlight.contact`, hậu vệ có đủ thời gian chạy tới, cắt bóng hai nhịp | CB6–CB9 | 🆕 |
+| 57.2b | Server: phạt góc bay như bóng bổng thường (yêu cầu thêm trong ngày) | CB11 | 🆕 |
+| 57.3 | App: vẽ theo điểm chạm, độ cao, nảy, vệt bóng, vòng chỗ rơi | CB3, CB5, CB6, CB8, CB10 | 🆕 |
+| 57.4 | Đo lại trên mã chuyển động của app, 200 trận so với baseline, test | Mốc ở 25.51 | 🆕 |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

@@ -19,11 +19,12 @@ import { getMatchActionDurationMs, getMatchPassPresentation } from "./match-flow
 import type { Side, SetPiecePlayerTarget, MatchNextTickResult } from "./match-types";
 import { FRAMES_PER_ACTION } from "./match-constants";
 import { createDeterministicSkillRandom } from "./match-random.util";
-import { getPlayerPosition, distance, attackDirection } from "./match-geometry.util";
+import { getPlayerPosition, distance, attackDirection, moveToward } from "./match-geometry.util";
+import { beginAdvantage, judgeAdvantage } from "./match-advantage.util";
 import { addSkillCharge, consumeSkillCharge, getChargedSkill } from "./match-player.util";
 import { hasPostChallengeControlProtection } from "./match-clock.util";
 import { createHighlight } from "./match-stats.util";
-import { pathBetween } from "./match-ball.util";
+import { isOutOfPlayBall, pathBetween } from "./match-ball.util";
 import {
   resolveDebugDefensiveAction,
   getTacklePlayerTargets,
@@ -111,7 +112,11 @@ export function resolveClearanceTick(tick: TickPlayState): MatchNextTickResult |
       lastTouchSide: possession,
       passCredit: { side: possession, attempted: 0, completed: 0 },
       committedIds: [actor.userPlayerId],
-      durationMsOverride: getKickedClearanceDurationMs(clearanceMeters, clearance.speed),
+      durationMsOverride: getKickedClearanceDurationMs(
+        clearanceMeters,
+        clearance.speed,
+        isOutOfPlayBall(clearance.target),
+      ),
       attackingDecision,
       positionState: previousPositionState,
     });
@@ -301,6 +306,11 @@ export function resolveShotTick(tick: TickTempoState): MatchNextTickResult | und
   }
   return undefined;
 }
+
+/** logic.md 25.52 LT4: how far he gets with the ball in the frame of the foul (as when he beats a tackle). */
+const ADVANTAGE_CARRY_UNITS = 3.4;
+/** LT1: how far the ball runs towards a team-mate in that frame. */
+const ADVANTAGE_RUN_ON_UNITS = 5;
 
 /** The carrier carries or dribbles, or a presser challenges before the release. */
 export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | undefined {
@@ -548,9 +558,51 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       : stepIn
         ? stepIn.candidate.defender
         : closeChallenger;
-    const tackleDecision = stepIn ? stepIn.decision : closeDecision;
+    const challengeDecision = stepIn ? stepIn.decision : closeDecision;
     // BL1: the duel happens where the defender meets the carry, not where it began.
     const challengePoint = stepIn ? stepIn.candidate.meetingPoint : latestTick.ball;
+    // logic.md 25.52: a foul is played on when his side goes on with the ball.
+    const advantage =
+      challengeDecision?.isFoul && challenger
+        ? judgeAdvantage({
+            running: latestTick.advantage,
+            situation: challengeDecision.afterBeaten
+              ? "after_beaten"
+              : releaseChallenge
+                ? "release"
+                : "tackle",
+            offender: challenger,
+            fouled: actor,
+            card: challengeDecision.card,
+            spot: challengeDecision.target,
+            players: [...homeLineup, ...awayLineup],
+            positionState: previousPositionState,
+            clarity: challengeDecision.chanceClarity,
+            sliding: challengeDecision.style === "sliding",
+            pulled: challengeDecision.tactical,
+            nextTick: actionTick,
+          })
+        : null;
+    if (advantage && challenger) challenger.card = challengeDecision?.previousCard ?? null;
+    const goesOn = advantage?.holder.userPlayerId === actor.userPlayerId;
+    if (advantage && goesOn && releaseChallenge) {
+      // LT4: caught as the ball leaves his foot: the pass is played.
+      tick.released.advantage = advantage.state;
+      return undefined;
+    }
+    const tackleDecision =
+      challengeDecision && advantage && goesOn
+        ? {
+            ...challengeDecision,
+            outcome: "beaten" as const,
+            isFoul: false,
+            target: moveToward(
+              challengeDecision.target,
+              tempoDecision.ballTarget,
+              ADVANTAGE_CARRY_UNITS,
+            ),
+          }
+        : challengeDecision;
 
     if (tackleDecision && challenger) {
       const tackleDurationMs = Math.max(
@@ -579,6 +631,69 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
             ? attackingDecision.selected.target
             : undefined,
       });
+      if (advantage && !goesOn) {
+        // LT1: he goes down, the ball runs on to a team-mate.
+        const mate = advantage.holder;
+        const target = moveToward(
+          tackleDecision.target,
+          getPlayerPosition(previousPositionState, mate),
+          ADVANTAGE_RUN_ON_UNITS,
+        );
+        const snapshot = buildSnapshot({
+          frameId,
+          minute,
+          second,
+          tick: nextTickValue,
+          matchStep: "play",
+          phase,
+          homeScore: Number(latestTick.homeScore ?? 0),
+          awayScore: Number(latestTick.awayScore ?? 0),
+          possession,
+          homeLineup,
+          awayLineup,
+          ballOwner: mate,
+          ball: target,
+          ballPath: pathBetween({ x: latestTick.ball.x, y: latestTick.ball.y }, target),
+          highlight: createHighlight(
+            EMatchEvent.TACKLE,
+            `Tick ${nextTickValue}: ${challenger.shortName} pham loi voi ${actor.shortName}, loi the cho ${mate.shortName}`,
+            possession,
+            mate.userPlayerId,
+            challenger.userPlayerId,
+            null,
+            { outcome: "B8" },
+          ),
+          activeSkill: null,
+          focusId: mate.userPlayerId,
+          pressId: null,
+          durationMsOverride: tackleDurationMs,
+          forceLooseBall: true,
+          loose: { source: "touch", side: possession },
+          setPieceTargetsOverride: tacklePlayerTargets,
+          attackingDecision,
+          positionState: previousPositionState,
+        });
+        beginAdvantage(snapshot, advantage.state);
+        return {
+          snapshot,
+          event: {
+            event: EMatchEvent.TACKLE,
+            minute,
+            teamId: actor.teamId,
+            actorPlayerId: mate.userPlayerId,
+            secondaryPlayerId: challenger.userPlayerId,
+            payload: {
+              label: snapshot.highlight.label,
+              advantage: true,
+              foulByPlayerId: challenger.userPlayerId,
+              fouledPlayerId: actor.userPlayerId,
+              from: { x: latestTick.ball.x, y: latestTick.ball.y },
+              to: target,
+            },
+          },
+        };
+      }
+
       if (tackleDecision.isFoul) {
         const snapshot = buildSnapshot({
           frameId,
@@ -687,6 +802,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           attackingDecision,
           positionState: previousPositionState,
         });
+        if (advantage) beginAdvantage(snapshot, advantage.state);
 
         return {
           snapshot,

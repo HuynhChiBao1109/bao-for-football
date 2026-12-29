@@ -5085,6 +5085,48 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 **Phát lại qua Redis:** ý định của cầu thủ có khoá mang giá trị `undefined` thì ghi đè khi gộp, nhưng khoá đó mất khi khung được lưu thành JSON, nên trận trực tiếp và bản phát lại đôi khi lệch nhau (có từ trước Phase 56: 1 trong 8 trận). `extractPositionState` nay bỏ các khoá này: 0 trong 28 trận lệch. Test: `match-determinism.test.js`.
 
+### 25.51 Phá bóng và cắt bóng: chậm hơn, có quỹ đạo rõ (2026-12-29)
+
+> Đặc tả viết trước khi code (issue.md 29-12-2026). Mở rộng 25.23 (BF1–BF8) và 25.37 (LB6–LB7). Đo 24 trận bằng chính mã chuyển động của app:
+> - **Cắt đường chuyền và giữ được bóng:** ngay ảnh đầu tiên bóng nhảy cóc về chân hậu vệ, trung bình 8,5 m (10 % số lần quá 18 m), nên không thấy bóng bay tới và không thấy cú cắt.
+> - **Hậu vệ chạm bóng rồi bóng bật ra** (P4, A3): app kéo anh ta tới chỗ chạm bóng cho kịp, 10 % số lần nhanh hơn 20 m/s. Thủ môn đấm bóng từ phạt góc: khoảng 108 m/s.
+> - **Đánh đầu phá từ phạt góc:** khung cố định 0,46 s, bóng đi khoảng 33 m/s, nằm sát đất, rồi còn 1,8 m/s và dừng.
+> - Đánh đầu phá sau tranh chấp, từ đá phạt và thủ môn đấm không mang tốc độ lăn, nên bóng chạm đất chỉ lăn thêm 1–3 m. Bóng tự do sau A3 đứng im 28 % thời gian, sau A6 50 %.
+
+| Mã | Luật | Chỉ số và tỉ lệ |
+|---|---|---|
+| CB1 | **Một cách tính cho mọi cú phá bóng:** bằng chân (C1–C13), đánh đầu (A3/A4) khi bóng đang bay, sau tranh chấp trên không, từ phạt góc, từ đá phạt, và thủ môn đấm bóng (A6). Thời lượng khung luôn tính từ quãng đường và tốc độ, không có khung cố định | – |
+| CB2 | **Bóng phá ra chậm hơn** để hai đội kịp chạy tới (thay số của BF2, BF3) | Bằng chân 13–18 m/s theo chất lượng phá bóng (trước 16–24). Đánh đầu 9–13 m/s theo sức không chiến (trước 11–17, phạt góc khoảng 33). Thủ môn đấm 10–13 m/s theo tầm với. Sai lệch ngẫu nhiên như cũ |
+| CB3 | **Chạm đất thì nảy và lăn tiếp:** mọi cú phá mang tốc độ lăn (BF6: giữ 40–60 %), chậm dần theo BF7. App vẽ thêm hai lần nảy thấp dần | Ngẫu nhiên có seed |
+| CB4 | **Bóng bật khỏi chân hoặc người** (P2, P4, AD5, AD7) và bóng văng ra sau tranh chấp cũng lăn tiếp bằng tốc độ còn lại, không dừng khi còn đà. Chuyền sệt hỏng giữ cách lăn hiện tại (BF8) | 60 % tốc độ trong khung |
+| CB5 | **Bóng lăn qua vạch:** bóng phá ra đang lăn được lăn qua vạch rồi mới tính ra ngoài, không dừng trước vạch. Bóng bay ra ngoài chậm dần ở cuối thay vì dừng đột ngột | – |
+| CB6 | **Điểm chạm bóng:** khung có người chạm bóng giữa đường mang `highlight.contact = { x, y, atMs }`. App vẽ bóng tới đúng điểm đó đúng lúc đó, rồi mới đổi hướng | Tất định |
+| CB7 | **Hậu vệ chạy tới bóng, không bị giật:** chặng bóng tới dài ít nhất bằng thời gian anh ta chạy tới điểm chạm (tối đa 7,5 m/s, có 0,1 s vào đà), nên trên màn hình không ai vượt tốc độ chạy thật | Quãng chạy và chỉ số speed |
+| CB8 | **Cắt bóng và giữ được có hai nhịp:** bóng và hậu vệ gặp nhau ở điểm cắt; sau đó anh ta đưa bóng đi một nhịp ngắn (0,4 s) theo hướng đang chạy. Bóng chỉ vào chân anh ta từ lúc chạm | Chặng bóng tới chậm hơn đường chuyền thường khoảng 25 % |
+| CB9 | **Bóng đã ở chỗ tranh chấp** (phạt góc, tranh chấp bóng bổng): bóng bay nốt đoạn cuối về phía người chạm trước trong lúc anh ta bước tới, tối đa 0,45 s | Khoảng cách người–bóng |
+| CB10 | **Dễ nhìn trên app:** bóng phá ra có độ cao trong mọi trường hợp ở CB1 và để lại vệt mờ ngắn; khi bóng còn trên không, chỗ sắp rơi có vòng mờ trên cỏ. Cắt bóng cũng có vệt này | Chỉ trình bày |
+| CB11 | **Phạt góc bay như chuyền bổng thường:** khung treo bóng trước đây cố định 0,5 s cho khoảng 33 m (hơn 60 m/s). Nay thời gian bay theo BF10–BF11 của bóng bổng thường, và cả hai đội chạy suốt lúc bóng bay | 0,45 + 0,042 s mỗi mét; kickingPower và loftedPass của người đá |
+
+- Ai chạm được bóng, giữ được hay không, phá đi hướng nào vẫn theo xác suất cũ. Phần đổi là bóng đi bao lâu, lăn tới đâu và người chạm bóng đứng ở đâu; vì thế ai lấy được bóng hai có thể khác trước.
+- **Mốc:** cắt bóng: bóng không nhảy quá 1,5 m giữa hai ảnh; người chạm bóng không quá 10 m/s; bóng phạt góc 15–25 m/s; chặng bật ra của bóng đánh đầu 8–15 m/s; bóng phá ra còn trong sân đứng im dưới 5 % thời gian khi chưa ai chạm; 200 trận: các chỉ số không xa `SIM_TARGETS` hơn trước.
+
+### 25.52 Lợi thế: phạm lỗi nhưng đội bị lỗi vẫn có lợi thì không thổi (2026-12-29)
+
+> Đặc tả viết trước khi code. Yêu cầu: "thêm tranh chấp phạm lỗi nhưng có lợi thế => không thổi phạm lỗi". Trước đây mọi lỗi đều dừng trận ngay, kể cả khi người bị phạm lỗi đã thoát qua và đang lao về khung thành.
+
+| Mã | Luật | Chỉ số và tỉ lệ |
+|---|---|---|
+| LT1 | **Còn bóng không?** Mỗi lỗi trong tranh chấp (tắc, xoạc, kéo người, va chạm lúc chuyền, lúc đón bóng, 50/50, trên không) được xét trước khi thổi: người bị phạm lỗi có đứng vững và giữ được bóng không. Không giữ được mà đồng đội đứng gần bóng hơn mọi đối thủ thì bóng lăn tới đồng đội đó | Theo tình huống 30–72 % (đã qua người rồi mới bị phạm lỗi thì cao nhất, trên không thấp nhất); thăng bằng và rê bóng của anh ta tăng, xoạc và kéo người làm giảm; luôn trong 8–88 % |
+| LT2 | **Đi tiếp có lợi hơn quả phạt không?** Trọng tài nhìn chỗ có bóng trên sân, số người hai đội phía trước và khoảng trống trước mặt. Phần sân nhà gần như luôn thổi; phản công trống trải thường cho đi tiếp; đá phạt gần khung thành có giá nên cần triển vọng rõ hơn | Một xác suất 0–95 % |
+| LT3 | **Luôn thổi:** lỗi trong vòng cấm (penalty); thẻ đỏ, trừ khi cơ hội đang rất rõ (16.3 DG2) và anh ta vẫn giữ được bóng; đang có một lợi thế khác chưa xong | – |
+| LT4 | **Cho đi tiếp:** không có còi. Bóng vẫn sống, người phạm lỗi mất vài nhịp mới đứng dậy như sau một cú tắc hụt. Lỗi lúc chuyền thì đường chuyền vẫn đi. App hiện "Lợi thế!" kèm tên hai người | – |
+| LT5 | **Thổi lại:** trong 4 giây sau đó, nếu đội bị phạm lỗi mất bóng, để bóng ra ngoài hoặc việt vị mà chưa kịp sút thì trọng tài thổi lại lỗi ban đầu: đá phạt tại **chỗ phạm lỗi**, không phải chỗ mất bóng. Đã sút, hoặc quá 4 giây, thì lợi thế đã dùng xong | Tính theo thời gian khung hình |
+| LT6 | **Thẻ không mất:** thẻ của lỗi được rút khi thổi lại, hoặc ở lần bóng chết kế tiếp. Theo luật bóng đá, lỗi chặn cơ hội rõ ràng mà đã cho lợi thế thì chỉ còn thẻ vàng; thẻ vàng thứ hai vẫn là đỏ | – |
+| LT7 | **Thống kê:** chỉ lỗi được thổi (kể cả thổi lại) mới tính vào số lỗi | – |
+
+- Trạng thái nằm trong `snapshot.advantage` (chỉ ở server), điều app cần nằm trong `highlight.advantage = { kind, offenderPlayerId, fouledPlayerId, card }` với `kind` là `play_on`, `called_back` hoặc `late_card`. Tất định theo seed; đi tiếp được từ khung lưu JSON.
+- **Mốc:** 0,8–2 lần cho lợi thế mỗi trận (10–15 % số lỗi), 20–45 % trong đó bị thổi lại; số lỗi được thổi vẫn trong 10–25 mỗi trận.
+
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
 > Đặc tả viết trước khi code (plan.md Phase 9). Trạng thái dùng cùng ký hiệu với mục 25: ✅ / 🟡 / 🆕.

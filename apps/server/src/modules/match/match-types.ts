@@ -236,6 +236,20 @@ export type KeeperReactionAction = {
   exact?: boolean;
 };
 
+/**
+ * logic.md 25.51 CB6: a player meets the ball on its way in this frame. He is
+ * drawn a body's length from `point` when it gets there, at `atMs`.
+ */
+export type BallTouch = {
+  playerId: number;
+  point: TrajectoryPoint;
+  /** Milliseconds from the kick (a set kick's run-up is added by buildSnapshot). */
+  atMs: number;
+  /** Where he is at the end of the frame; absent: he goes on with his own job. */
+  spot?: TrajectoryPoint;
+  aiState?: PlayerAIState;
+};
+
 /** How the ball came to have no owner (logic.md 25.2). */
 export type LooseBallState = {
   source: "pass" | "shot" | "tackle" | "clearance" | "touch";
@@ -329,6 +343,7 @@ export type CornerDeliveryResult = {
   forceLooseBall?: boolean;
   outcome?: MatchOutcomeCode;
   loose?: LooseBallState;
+  ballTouch?: BallTouch;
   durationMsOverride?: number;
   payload: Record<string, unknown>;
 };
@@ -560,6 +575,29 @@ export type MatchAddedTime = {
   minutes: number | null;
 };
 
+/** logic.md 25.52 LT5–LT6. */
+export type MatchAdvantage = {
+  /** `lost`: the whistle goes in the next frame; `over`: only a card is still to come. */
+  status: "running" | "lost" | "called_back" | "over";
+  /** The fouled side. */
+  side: Side;
+  /** Where the foul was: the free kick is taken here. */
+  spot: TrajectoryPoint;
+  offenderPlayerId: number;
+  fouledPlayerId: number;
+  /** The card of the foul, not shown yet. */
+  card: "yellow" | "red" | null;
+  elapsedMs: number;
+};
+
+export type MatchAdvantageNotice = {
+  kind: "play_on" | "called_back" | "late_card";
+  offenderPlayerId: number;
+  fouledPlayerId: number;
+  /** The card shown in this frame. */
+  card: "yellow" | "red" | null;
+};
+
 export type MatchSnapshot = {
   /** Identifies one reset-to-full-time simulation run for a match. */
   simulationRunId?: string;
@@ -575,6 +613,8 @@ export type MatchSnapshot = {
   addedTime?: MatchAddedTime;
   /** logic.md 25.50 TA1: how the attacks of both sides went; missing in a match begun before it. */
   teamMemory?: MatchTeamMemory;
+  /** logic.md 25.52: a foul that was played on, until it is over and its card shown. */
+  advantage?: MatchAdvantage;
   /** logic.md 1.8 S15: the roll that is being followed to an overdue goal (assured matches only). */
   assuredRoll?: number;
   homeScore: number;
@@ -656,6 +696,11 @@ export type MatchSnapshot = {
      * has stopped by the end of the frame.
      */
     whistleAtMs?: number;
+    /**
+     * logic.md 25.51 CB6: where and when (ms into the frame) the ball meets
+     * `actorPlayerId` and changes direction.
+     */
+    contact?: { x: number; y: number; atMs: number };
     /** logic.md 25.40 GK2: how high the shot of this frame is drawn. */
     shotHeight?: MatchShotHeight;
     /** logic.md 25.40 GK4 / GK7: why the keeper could not reach this goal. */
@@ -664,6 +709,8 @@ export type MatchSnapshot = {
     combination?: MatchCombination | null;
     /** Case id of logic.md section 25 when the event alone is ambiguous. */
     outcome?: MatchOutcomeCode;
+    /** logic.md 25.52: what the referee shows in this frame about a foul that was played on. */
+    advantage?: MatchAdvantageNotice;
   };
 };
 

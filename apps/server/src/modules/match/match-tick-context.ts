@@ -6,7 +6,7 @@ import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
 import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import { advanceTackleState } from "./match-tackle.util";
-import type { MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
+import type { MatchAdvantage, MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
 import type { AssuredWin } from "./match-assured-win.util";
 import { DEBUG_TICK_STEP } from "./match-constants";
 import { findNearestPlayer, distanceToAttackingGoal, normalizeRole } from "./match-geometry.util";
@@ -283,7 +283,11 @@ export function readTickTempo(tick: TickPlayState) {
     ball: latestTick.ball,
     preferredPressDefenderId: preActionDefensivePlan.primaryPresserId,
   });
-  return { tempoDecision } as const;
+  return {
+    tempoDecision,
+    /** logic.md 25.52 LT4: he is fouled as he plays the pass, and it is played on. */
+    released: { advantage: null } as { advantage: MatchAdvantage | null },
+  };
 }
 
 export type TickInputState = NonNullable<ReturnType<typeof readTickInput>>;

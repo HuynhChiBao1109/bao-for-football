@@ -10,7 +10,6 @@ import type { Side, AerialOut, MatchRestart, MatchNextTickResult } from "./match
 import {
   MATCH_CLOCK_SECONDS,
   KEEPER_HOLD_FRAME_DURATION_MS,
-  CORNER_DELIVERY_FRAME_DURATION_MS,
   PENALTY_KICK_FRAME_DURATION_MS,
   HALF_TIME_WHISTLE_DURATION_MS,
   HALF_TIME_TUNNEL_DURATION_MS,
@@ -20,6 +19,7 @@ import {
   FRAMES_PER_ACTION,
 } from "./match-constants";
 import {
+  getFoulSpot,
   isPenaltyFoul,
   findNearestPlayer,
   distance,
@@ -600,6 +600,7 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
       forceAttachBall: freeKick.forceAttachBall,
       forceLooseBall: freeKick.forceLooseBall,
       loose: freeKick.loose,
+      ballTouch: freeKick.ballTouch,
       // logic.md 25.13 F16: the receiver of a short free kick waits for the ball.
       passTargetIntent: freeKick.passTargetIntent,
       setPieceTargetsOverride:
@@ -616,14 +617,15 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
             })
           : undefined,
       durationMsOverride:
-        freeKick.decision === "shoot"
+        freeKick.durationMs ??
+        (freeKick.decision === "shoot"
           ? getMatchActionDurationMs({ kind: "shot", distance: freeKick.distanceToGoal })
           : getMatchActionDurationMs({
               kind: "pass",
               distance: distance(restart.spot, freeKick.target),
               // F17: crosses hang in the air; a short ball is a ground pass.
               style: freeKick.passStyle ?? "cross",
-            }),
+            })),
       positionState: previousPositionState,
     });
 
@@ -764,14 +766,17 @@ export function resolveFoulTick(tick: TickClockState): MatchNextTickResult | und
     const freeKickSide = latestTick.possession ?? "home";
     const attackingLineup = freeKickSide === "home" ? homeLineup : awayLineup;
     const defendingLineup = freeKickSide === "home" ? awayLineup : homeLineup;
+    // logic.md 25.52 LT5: called back, it is taken where the foul was, never "quick".
+    const spot = getFoulSpot(latestTick);
+    const isCalledBack = latestTick.advantage?.status === "called_back";
     const taker =
       attackingLineup.find(
         (player) => player.userPlayerId === latestTick.highlight?.actorPlayerId,
       ) ??
-      findNearestPlayer(attackingLineup, latestTick.ball, (player) => player.role !== "GK") ??
+      findNearestPlayer(attackingLineup, spot, (player) => player.role !== "GK") ??
       attackingLineup[0];
 
-    if (isPenaltyFoul(freeKickSide, latestTick.ball)) {
+    if (isPenaltyFoul(freeKickSide, spot)) {
       const penaltySpot = getPenaltySpot(freeKickSide);
       const penaltyTaker = choosePenaltyTaker(attackingLineup) ?? taker;
       const keeper = defendingLineup.find((player) => player.role === "GK") ?? defendingLineup[0];
@@ -838,15 +843,16 @@ export function resolveFoulTick(tick: TickClockState): MatchNextTickResult | und
       };
     }
 
-    const spot = { x: latestTick.ball.x, y: latestTick.ball.y };
     const quickTaker =
       findNearestOutfieldPlayer(attackingLineup, spot, previousPositionState) ?? taker;
-    const quick = shouldTakeQuickFreeKick({
-      possession: freeKickSide,
-      spot,
-      taker: quickTaker,
-      positionState: previousPositionState,
-    });
+    const quick =
+      !isCalledBack &&
+      shouldTakeQuickFreeKick({
+        possession: freeKickSide,
+        spot,
+        taker: quickTaker,
+        positionState: previousPositionState,
+      });
     const freeKickTaker =
       (quick ? quickTaker : null) ??
       chooseFreeKickTaker(attackingLineup, spot, previousPositionState) ??
@@ -898,7 +904,8 @@ export function resolveFoulTick(tick: TickClockState): MatchNextTickResult | und
       awayLineup,
       ballOwner: freeKickTaker,
       ball: spot,
-      ballPath: pathBetween(spot, spot),
+      // Called back, the ball is brought back from where play had got to.
+      ballPath: pathBetween({ x: latestTick.ball.x, y: latestTick.ball.y }, spot),
       highlight: createHighlight(
         EMatchEvent.FREE_KICK,
         `Tick ${nextTickValue}: ${freeKickTaker.shortName} ${
@@ -977,7 +984,8 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
     const presentation = getMatchPassPresentation({
       from: restartSpot,
       intendedTarget: restart.target,
-      style: restart.passStyle,
+      // logic.md 25.51 CB11: a corner hangs like a long or lofted pass.
+      style: restart.isCornerCross ? "long" : restart.passStyle,
       frames: FRAMES_PER_ACTION,
       curveSign: ((actionTick + restart.taker.userPlayerId) % 2) * 2 - 1,
       // logic.md 25.23 BF10–BF11: a goal kick hangs; the taker's kick shifts it.
@@ -1021,9 +1029,8 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
           passBreak,
           passOrigin: restartSpot,
           ballPath: restartPath,
-          passDurationMs: restart.isCornerCross
-            ? CORNER_DELIVERY_FRAME_DURATION_MS
-            : presentation.durationMs,
+          passDurationMs: presentation.durationMs,
+          positionState: previousPositionState,
         })
       : null;
     const cornerRoutine = restart.routine?.restart === "corner" ? restart.routine : null;
@@ -1120,8 +1127,7 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
           }
         : {}),
       durationMsOverride:
-        restartBreakTiming?.durationMs ??
-        (restart.isCornerCross ? CORNER_DELIVERY_FRAME_DURATION_MS : presentation.durationMs),
+        restartBreakTiming?.durationMs ?? presentation.durationMs,
       positionState: previousPositionState,
     });
     // The header that follows may still be part of the routine (BC2).
@@ -1215,6 +1221,7 @@ export function resolveCornerDeliveryTick(tick: TickClockState): MatchNextTickRe
       shot: cornerDelivery.shot,
       forceLooseBall: cornerDelivery.forceLooseBall,
       loose: cornerDelivery.loose,
+      ballTouch: cornerDelivery.ballTouch,
       forceAttachBall: cornerDelivery.forceAttachBall,
       // The corner was counted when it was taken: cut out, it only did not arrive.
       ...(cornerDelivery.event === EMatchEvent.INTERCEPTION

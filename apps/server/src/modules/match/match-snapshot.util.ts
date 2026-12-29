@@ -19,6 +19,7 @@ import type {
   PlayerMoveIntent,
   KeeperReactionAction,
   LooseBallState,
+  BallTouch,
   MatchShotView,
   PassCredit,
   SetPiecePlayerTarget,
@@ -79,7 +80,8 @@ import { resolveDefensiveUtilityPlan } from "./match-decision.util";
 /**
  * logic.md 25.23 BF15: a frame whose ball is in the air as a lofted ball: a
  * lofted pass, cross or goal kick, a clearance (C1–C13), or a lofted ball met
- * in the air and coming off a player (A3, A4, A6, AD5, AD7).
+ * in the air and coming off a player (A3, A4, A6, AD5, AD7), also from the
+ * duel where it drops (a TACKLE frame, logic.md 25.51 CB2).
  */
 function isLoftedFlightHighlight(highlight: MatchSnapshot["highlight"]): boolean {
   const outcome = String(highlight.outcome ?? "");
@@ -87,7 +89,10 @@ function isLoftedFlightHighlight(highlight: MatchSnapshot["highlight"]): boolean
     const style = highlight.passStyle;
     return (style != null && isLoftedPassStyle(style)) || /^C\d/.test(outcome);
   }
-  return highlight.event === EMatchEvent.INTERCEPTION && /^(A[346]|AD[57])$/.test(outcome);
+  return (
+    (highlight.event === EMatchEvent.INTERCEPTION && /^(A[346]|AD[57])$/.test(outcome)) ||
+    (highlight.event === EMatchEvent.TACKLE && /^(A[34]|AD5)$/.test(outcome))
+  );
 }
 
 /** Frames in which the ball is dead and the players take up their positions. */
@@ -193,6 +198,8 @@ export function buildSnapshot(input: {
   aerialChase?: Map<number, BallChaseOrder>;
   /** Players busy with the action itself (tackling, blocking): they do not chase. */
   committedIds?: number[];
+  /** logic.md 25.51 CB6: who meets the ball on its way in this frame, where and when. */
+  ballTouch?: BallTouch | null;
   positionState: PositionState;
 }): MatchSnapshot {
   const prevBall = input.positionState.ball;
@@ -282,6 +289,9 @@ export function buildSnapshot(input: {
       : new Map<number, BallChaseOrder>();
   // AD13: the reader goes for the drop point the race plan does not know about.
   input.aerialChase?.forEach((order, playerId) => raceChase.set(playerId, order));
+  // logic.md 25.51 CB7: he has been to the ball in this frame: he chases no more.
+  const touchSpot = input.ballTouch?.spot;
+  if (input.ballTouch && touchSpot) raceChase.delete(input.ballTouch.playerId);
   const attackingLineup = input.possession === "home" ? input.homeLineup : input.awayLineup;
   const defendingLineup = input.possession === "home" ? input.awayLineup : input.homeLineup;
   const defensiveCarrier =
@@ -318,7 +328,20 @@ export function buildSnapshot(input: {
         })
       : new Map<number, TrajectoryPoint>();
   const setPieceTargets = withTakerRunUp(
-    input.setPieceTargetsOverride ?? new Map<number, SetPiecePlayerTarget>(),
+    input.ballTouch && touchSpot
+      ? new Map<number, SetPiecePlayerTarget>([
+          ...(input.setPieceTargetsOverride ?? []),
+          [
+            input.ballTouch.playerId,
+            {
+              target: touchSpot,
+              intent: "press",
+              aiState: input.ballTouch.aiState ?? "PRESS_BALL",
+              exact: true,
+            },
+          ],
+        ])
+      : (input.setPieceTargetsOverride ?? new Map<number, SetPiecePlayerTarget>()),
     input,
   );
   // While the ball is dead players run to their restart positions; nobody is
@@ -526,6 +549,16 @@ export function buildSnapshot(input: {
           : {}),
       }
     : input.highlight;
+  // logic.md 25.51 CB6: the touch waits for the run-up of a set kick.
+  const touchHighlight = input.ballTouch
+    ? {
+        contact: {
+          x: Number(clamp(input.ballTouch.point.x, 0, 100).toFixed(3)),
+          y: Number(clamp(input.ballTouch.point.y, 0, 100).toFixed(3)),
+          atMs: Math.round(clamp(input.ballTouch.atMs + runUpMs, 0, durationMs - 1)),
+        },
+      }
+    : {};
   const matchStats = updateMatchSummary({
     previous: input.positionState.matchStats,
     durationMs,
@@ -633,8 +666,8 @@ export function buildSnapshot(input: {
             restartHoldMs: getRestartHoldMs(input.highlight.event, input.restart, input.possession),
           }
         : runUpMs > 0
-          ? { ...shotHighlight, runUpMs }
-          : shotHighlight,
+          ? { ...shotHighlight, ...touchHighlight, runUpMs }
+          : { ...shotHighlight, ...touchHighlight },
   };
 }
 

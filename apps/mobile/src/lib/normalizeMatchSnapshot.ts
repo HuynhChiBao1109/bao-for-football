@@ -20,6 +20,27 @@ function clampPercent(value: unknown, fallback: number) {
   return Math.min(100, Math.max(0, numeric));
 }
 
+/** logic.md 25.51 CB6: a contact with a number missing is no contact. */
+function toContact(value: unknown): MatchSnapshot['highlight']['contact'] {
+  const raw = value as { x?: unknown; y?: unknown; atMs?: unknown } | null | undefined;
+  if (typeof raw?.x !== 'number' || typeof raw.y !== 'number' || typeof raw.atMs !== 'number') return null;
+  if (![raw.x, raw.y, raw.atMs].every(Number.isFinite)) return null;
+  return { x: clampPercent(raw.x, 50), y: clampPercent(raw.y, 50), atMs: Math.max(0, raw.atMs) };
+}
+
+/** logic.md 25.52: a kind the app does not know shows nothing. */
+function toAdvantage(value: unknown): MatchSnapshot['highlight']['advantage'] {
+  const raw = value as Record<string, unknown> | null | undefined;
+  const kind = raw?.kind;
+  if (kind !== 'play_on' && kind !== 'called_back' && kind !== 'late_card') return null;
+  return {
+    kind,
+    offenderPlayerId: String(raw?.offenderPlayerId ?? ''),
+    fouledPlayerId: String(raw?.fouledPlayerId ?? ''),
+    card: raw?.card === 'yellow' || raw?.card === 'red' ? raw.card : null,
+  };
+}
+
 function parseClockLabel(value: unknown) {
   const match = /^(\d{1,3}):(\d{2})$/.exec(String(value ?? ''));
   if (!match) return null;
@@ -162,6 +183,8 @@ export function normalizeSnapshot(
       goalReason: GOAL_REASONS.has(String(snapshot?.highlight?.goalReason))
         ? (snapshot?.highlight?.goalReason as MatchGoalReason)
         : null,
+      contact: toContact(snapshot?.highlight?.contact),
+      advantage: toAdvantage(snapshot?.highlight?.advantage),
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>
       toPitchPlayer(player, ballOwnerId, 'home', index),

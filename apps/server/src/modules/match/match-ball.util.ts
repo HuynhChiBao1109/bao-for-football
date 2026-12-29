@@ -4,6 +4,7 @@
  */
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import {
+  BALL_FLIGHT_BALANCE,
   getGroundPassArrivalSpeed,
   metersBetween as ballFlightMeters,
   rollBall,
@@ -64,16 +65,32 @@ export function advanceLooseBall(snapshot: MatchSnapshot): TrajectoryPoint {
 }
 
 /**
+ * logic.md 25.51 CB4: a ball off a leg, a body or a challenge that carries no
+ * roll speed of its own rolls on with part of the pace it had in its frame.
+ * Passes along the ground, shots and what comes off a keeper keep their old
+ * roll (BF8).
+ */
+function getCarriedRollSpeed(snapshot: MatchSnapshot): number | null {
+  const loose = snapshot.ball.loose;
+  if (loose?.rollSpeed != null) return loose.rollSpeed;
+  if (snapshot.highlight?.event === EMatchEvent.PASS) return null;
+  return loose?.source === "touch" || loose?.source === "tackle" || loose?.source === "clearance"
+    ? getRollingBallSpeed(snapshot)
+    : null;
+}
+
+/**
  * Where a loose ball is after the next race frame. logic.md 25.23 BF7: a ball
- * that carries a roll speed (lofted pass, clearance) slows down over time and
- * keeps the speed it has left; any other ball keeps its old short roll.
+ * that carries a roll speed (lofted pass, clearance, 25.51 CB4) slows down over
+ * time and keeps the speed it has left, over the line too (CB5); any other
+ * ball keeps its old short roll.
  */
 export function advanceLooseBallWithSpeed(snapshot: MatchSnapshot): {
   point: TrajectoryPoint;
   rollSpeed?: number;
 } {
   const current = { x: snapshot.ball.x, y: snapshot.ball.y };
-  const rollSpeed = snapshot.ball.loose?.rollSpeed;
+  const rollSpeed = getCarriedRollSpeed(snapshot);
   if (rollSpeed != null) {
     const heading = getLooseBallHeading(snapshot);
     if (!heading) return { point: current, rollSpeed: 0 };
@@ -85,8 +102,8 @@ export function advanceLooseBallWithSpeed(snapshot: MatchSnapshot): {
     });
     return {
       point: {
-        x: clamp(rolled.point.x, 4.1, 95.9),
-        y: clamp(rolled.point.y, 4.1, 95.9),
+        x: clamp(rolled.point.x, 2, 98),
+        y: clamp(rolled.point.y, 2, 98),
       },
       rollSpeed: rolled.speed,
     };
@@ -102,6 +119,16 @@ export function advanceLooseBallWithSpeed(snapshot: MatchSnapshot): {
 export function getRollingBallSpeed(snapshot: MatchSnapshot): number {
   const rollSpeed = snapshot.ball.loose?.rollSpeed;
   if (rollSpeed != null) return rollSpeed;
+  // logic.md 25.51 CB4: off a player, only the way since his touch counts.
+  const contact = snapshot.highlight?.contact;
+  if (contact) {
+    const seconds = Math.max(0.2, (Number(snapshot.durationMs ?? 400) - contact.atMs) / 1000);
+    return clamp(
+      (ballFlightMeters(contact, snapshot.ball) / seconds) * BALL_FLIGHT_BALANCE.looseRollKeep,
+      0,
+      BALL_FLIGHT_BALANCE.looseRollMaxSpeed,
+    );
+  }
   const from = {
     x: Number(snapshot.ball.fromX ?? snapshot.ball.x),
     y: Number(snapshot.ball.fromY ?? snapshot.ball.y),

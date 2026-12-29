@@ -43,6 +43,7 @@ const SERVER_ONLY_SNAPSHOT_FIELDS = [
   "assuredRoll",
   "setPieceRoutine",
   "teamMemory",
+  "advantage",
 ] as const satisfies readonly (keyof MatchSnapshot)[];
 
 export type ClientMatchPlayer = Omit<MatchRenderPlayer, (typeof SERVER_ONLY_PLAYER_FIELDS)[number]>;

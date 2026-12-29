@@ -168,8 +168,11 @@ export const TANK_TACKLE_REACH_UNITS = 2.5;
 const TANK_TACKLE_REACH_METERS = 1.6;
 
 export const TACKLE_BALANCE = Object.freeze({
-  /** logic.md 25.22 TF5: a clean tackle from the front is a foul this often. */
-  standingFoulBase: 0.07,
+  /**
+   * logic.md 25.22 TF5: a clean tackle from the front is a foul this often. A
+   * little more than before 25.52: some are played on, so as many are whistled.
+   */
+  standingFoulBase: 0.08,
   slidingFoulBase: 0.13,
   /** TF5: extra foul chance from behind. */
   standingRearFoul: 0.2,
@@ -269,7 +272,7 @@ export const TACKLE_BALANCE = Object.freeze({
    * harmless play; more often near his goal, for a rash or clumsy defender and
    * against a trickier carrier. Measured: 6.5 beaten challenges a match.
    */
-  beatenFoulBase: 0.2,
+  beatenFoulBase: 0.23,
   beatenFoulDanger: 0.14,
   beatenFoulRisk: 0.2,
   /** BL4: per (70 − tackle) / 100 and per (defenseAwareness − 70) / 100 (taken off). */

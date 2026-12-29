@@ -22,6 +22,7 @@ import {
   getLooseBallHeading,
   pathBetween,
 } from "./match-ball.util";
+import { getTouchPath } from "./match-clearance-flight.util";
 import { resolveLooseBallContest } from "./match-loose-ball.util";
 import { buildSnapshot } from "./match-snapshot.util";
 import {
@@ -49,6 +50,8 @@ import {
 import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match-tick-action";
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
+import { resolveAdvantageCallTick } from "./match-tick-advantage";
+import { advanceAdvantage, beginAdvantage, judgeAdvantage } from "./match-advantage.util";
 import { advanceAddedTime } from "./match-added-time.util";
 import { advanceTeamMemory } from "./match-team-memory.util";
 import { getAssuredForm, playAssuredFrame, restoreStats, withForm } from "./match-assured-win.util";
@@ -75,6 +78,8 @@ export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResul
   }
   // logic.md 25.43: what the frame cost the half, and the board when the half is up.
   if (result) {
+    // logic.md 25.52: first, because it may show a card.
+    advanceAdvantage(getLatestSnapshot(input), result.snapshot);
     result.snapshot.addedTime = advanceAddedTime(
       getLatestSnapshot(input),
       result.snapshot,
@@ -127,6 +132,7 @@ function* playOn(start: MatchTickInput): Generator<MatchSnapshot> {
     const next = generateMatchFrame(input);
     if (!next) return;
     const { snapshot } = next;
+    advanceAdvantage(latest, snapshot);
     snapshot.addedTime = advanceAddedTime(latest, snapshot, input.simulationSeed ?? 0);
     snapshot.teamMemory = advanceTeamMemory(latest, snapshot);
     yield snapshot;
@@ -151,6 +157,7 @@ function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {
   }
   const clock = { ...tick, ...readTickClock(tick) };
   const clockSteps = [
+    resolveAdvantageCallTick,
     resolveLifecycleTick,
     resolveGoalCelebrationTick,
     resolveGoalResetTick,
@@ -184,7 +191,9 @@ function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {
   if (carry !== undefined) {
     return carry;
   }
-  return resolvePassTick(tempo);
+  const pass = resolvePassTick(tempo);
+  if (pass && tempo.released.advantage) beginAdvantage(pass.snapshot, tempo.released.advantage);
+  return pass;
 }
 
 /** Loose ball: first-time finish, foul in the duel, or the winner takes the ball. */
@@ -202,13 +211,42 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
     second,
     nextTickValue,
   } = tick;
-  const looseBallContest = resolveLooseBallContest({
+  const contest = resolveLooseBallContest({
     latestTick,
     homeLineup,
     awayLineup,
     previousPositionState,
     nextTick: actionTick,
   });
+  // logic.md 25.52: a foul in the duel is played on when his side goes on with the ball.
+  const foul = contest?.foul;
+  const advantage =
+    contest && foul
+      ? judgeAdvantage({
+          running: latestTick.advantage,
+          situation: foul.situation,
+          offender: foul.offender,
+          fouled: foul.fouled,
+          card: foul.card ?? null,
+          spot: { x: clamp(contest.ball.x, 3, 97), y: clamp(contest.ball.y, 3, 97) },
+          players: [...homeLineup, ...awayLineup],
+          positionState: previousPositionState,
+          clarity: foul.clarity,
+          nextTick: actionTick,
+        })
+      : null;
+  if (advantage && foul) foul.offender.card = foul.previousCard;
+  const looseBallContest =
+    contest && foul && advantage
+      ? {
+          ...contest,
+          foul: undefined,
+          winner: advantage.holder,
+          rival: foul.offender,
+          outcome: "B7" as const,
+          label: `${foul.offender.shortName} pham loi voi ${foul.fouled.shortName}, loi the cho ${advantage.holder.shortName}`,
+        }
+      : contest;
   if (looseBallContest?.offside) {
     // logic.md 25.39 OF3: the offside player touches the ball; the whistle goes.
     return buildOffsideTouchFrame(tick, {
@@ -482,6 +520,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
         passCredit,
         positionState: previousPositionState,
       });
+      if (advantage) beginAdvantage(snapshot, advantage.state);
 
       return {
         snapshot,
@@ -531,7 +570,15 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
       awayLineup,
       ballOwner: nearest,
       ball: looseBallContest.ball,
-      ballPath: pathBetween(from, looseBallContest.ball),
+      // logic.md 25.51 CB6: headed away, the path turns where he meets it.
+      ballPath: looseBallContest.ballTouch
+        ? getTouchPath(
+            from,
+            { ballTouch: looseBallContest.ballTouch, durationMs: looseBallContest.durationMs },
+            looseBallContest.ball,
+          )
+        : pathBetween(from, looseBallContest.ball),
+      ballTouch: looseBallContest.ballTouch,
       highlight: createHighlight(
         EMatchEvent.TACKLE,
         `Tick ${nextTickValue}: ${looseLabel}`,

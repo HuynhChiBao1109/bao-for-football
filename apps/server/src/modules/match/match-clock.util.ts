@@ -8,7 +8,7 @@ import type { MatchHistoryFrame } from "./match-history.util";
 import { getMatchClockAdvanceSeconds } from "./match-flow.util";
 import type { Side, MatchStep, MatchSnapshot } from "./match-types";
 import { MATCH_CLOCK_SECONDS, MATCH_TICK_MS, POST_CHALLENGE_CONTROL_MS } from "./match-constants";
-import { isPenaltyFoul, normalizeRole } from "./match-geometry.util";
+import { getFoulSpot, isPenaltyFoul, normalizeRole } from "./match-geometry.util";
 
 export function getNextMatchClockSecond(latestTick: MatchSnapshot) {
   const clockFrozen = shouldFreezeMatchClock(latestTick.highlight?.event ?? null);
@@ -107,7 +107,7 @@ function getEndOfHalfBlocker(latestTick: MatchSnapshot): "penalty" | "attack" | 
   const balance = END_OF_HALF_BALANCE;
   const event = latestTick.highlight?.event;
   const side: Side = latestTick.possession ?? "home";
-  const ball = latestTick.ball;
+  const ball = event === EMatchEvent.FOUL ? getFoulSpot(latestTick) : latestTick.ball;
   // E6: a penalty given is always taken.
   if (event === EMatchEvent.PENALTY) return "penalty";
   if (event === EMatchEvent.FOUL && isPenaltyFoul(side, ball)) return "penalty";
@@ -130,7 +130,7 @@ function getEndOfHalfBlocker(latestTick: MatchSnapshot): "penalty" | "attack" | 
   // E3: a counter-attack under way.
   const attackers = side === "home" ? latestTick.homePlayers : latestTick.awayPlayers;
   const defenders = side === "home" ? latestTick.awayPlayers : latestTick.homePlayers;
-  const carrier = attackers.find((player) => player.userPlayerId === ball.ownerPlayerId);
+  const carrier = attackers.find((player) => player.userPlayerId === latestTick.ball.ownerPlayerId);
   if (carrier && depthToAttackedGoal < 46) {
     const goalSide = defenders.filter(
       (player) =>

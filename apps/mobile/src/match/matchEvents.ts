@@ -207,7 +207,10 @@ function foulDetail(snapshot: MatchSnapshot) {
     fouled: playerNameOf(snapshot, snapshot.highlight?.actorPlayerId),
   });
   if (!line) return '';
-  const said = t(line.key, line.params);
+  const foul = t(line.key, line.params);
+  // logic.md 25.52 LT5: play had gone on; the banner says why the whistle comes only now.
+  const said =
+    snapshot.highlight?.advantage?.kind === 'called_back' ? t('match.advantage.calledBack', { line: foul }) : foul;
   if (line.card === 'yellow') return t('match.foul.withYellow', { line: said });
   if (line.card === 'red') return t('match.foul.withRed', { line: said });
   return said;
@@ -220,6 +223,35 @@ function offsideDetail(snapshot: MatchSnapshot) {
   return line ? t(line.key, line.params) : '';
 }
 
+/** logic.md 25.52 LT6: the card of a foul that was played on, shown at this stoppage; '' without one. */
+function lateCardLine(snapshot: MatchSnapshot) {
+  const notice = snapshot.highlight?.advantage;
+  if (notice?.kind !== 'late_card') return '';
+  const offender = playerNameOf(snapshot, notice.offenderPlayerId);
+  if (!offender) return '';
+  return t(notice.card === 'red' ? 'match.advantage.lateRed' : 'match.advantage.lateYellow', { offender });
+}
+
+/**
+ * logic.md 25.52: the banner of a frame in which play goes on after a foul, or
+ * a card is shown for one played on earlier. A foul given after all has the
+ * foul's own banner (getStoppageInfo).
+ */
+export function getAdvantageInfo(snapshot: MatchSnapshot): StoppageInfo | null {
+  const notice = snapshot.highlight?.advantage;
+  if (!notice || notice.kind === 'called_back') return null;
+  if (notice.kind === 'late_card') {
+    const title = t(notice.card === 'red' ? 'match.advantage.redTitle' : 'match.advantage.yellowTitle');
+    return { title, detail: lateCardLine(snapshot) };
+  }
+  const offender = playerNameOf(snapshot, notice.offenderPlayerId);
+  const fouled = playerNameOf(snapshot, notice.fouledPlayerId);
+  return {
+    title: t('match.advantage.title'),
+    detail: offender && fouled ? t('match.advantage.playOn', { offender, fouled }) : '',
+  };
+}
+
 /**
  * T9: what the referee has given, shown for the length of the frame.
  * logic.md 25.39 OF3: an offside is given when the offside player touches the
@@ -229,6 +261,13 @@ function offsideDetail(snapshot: MatchSnapshot) {
  * leaves before any text is read.
  */
 export function getStoppageInfo(snapshot: MatchSnapshot & { whistlePending?: boolean }): StoppageInfo | null {
+  const info = readStoppage(snapshot);
+  const card = info ? lateCardLine(snapshot) : '';
+  if (!info || !card) return info;
+  return { title: info.title, detail: info.detail ? `${info.detail.replace(/\.$/, '')}. ${card}` : card };
+}
+
+function readStoppage(snapshot: MatchSnapshot & { whistlePending?: boolean }): StoppageInfo | null {
   const event = Number(snapshot.highlight?.event ?? -1);
   if (!STOPPAGE_EVENTS.has(event) || snapshot.whistlePending) return null;
 

@@ -161,6 +161,7 @@ export function resolvePassTick(tick: TickTempoState): MatchNextTickResult {
       passOrigin,
       ballPath: intendedPassBallPath,
       passDurationMs: passPresentation.durationMs,
+      positionState: previousPositionState,
     });
     const breakFrame = getPassBreakFrame({
       passBreak: defensiveAction,

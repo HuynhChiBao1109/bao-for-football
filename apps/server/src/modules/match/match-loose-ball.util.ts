@@ -45,6 +45,7 @@ import {
 import type {
   Side,
   PassStyle,
+  BallTouch,
   LooseBallState,
   AerialDrop,
   PassCredit,
@@ -66,7 +67,9 @@ import {
   clamp,
 } from "./match-geometry.util";
 import { consumeSkillCharge, getChargedSkill } from "./match-player.util";
+import type { FoulSituation } from "./match-advantage.util";
 import { LOOSE_BALL_BALANCE, advanceLooseBallWithSpeed, toRacePlayers } from "./match-ball.util";
+import { planAwayAtDrop, planKnockDown } from "./match-clearance-flight.util";
 import { getCornerDefensiveAerialRating } from "./match-setpiece-setup.util";
 import {
   AERIAL_LANDING_BALANCE,
@@ -99,9 +102,15 @@ type LooseBallContest = {
     offender: InternalLineupPlayer;
     fouled: InternalLineupPlayer;
     card?: "yellow" | "red" | null;
+    /** logic.md 25.52: what the offender had before, how the man was fouled and what it stopped. */
+    previousCard: "yellow" | "red" | null;
+    situation: FoulSituation;
+    clarity?: number;
   };
   /** AD16: a header away or on travels for longer than a scramble. */
   durationMs?: number;
+  /** logic.md 25.51 CB6: who heads it, where and when. */
+  ballTouch?: BallTouch;
   /** AD16: the pass was played as completed, the defender won it in the air. */
   passCredit?: PassCredit;
   /** logic.md 8.5 TT2: the contest was a Tank Tackle on the receiver. */
@@ -113,17 +122,6 @@ type LooseBallContest = {
    */
   offside?: { offender: InternalLineupPlayer; pending: PendingOffside };
 };
-
-/** AD16: a header covers about this many metres a second. */
-const HEADER_FLIGHT_METERS_PER_SECOND = 14;
-
-function getHeaderFlightMs(from: TrajectoryPoint, to: TrajectoryPoint) {
-  return clamp(
-    (pitchDistanceMeters(from, to) / HEADER_FLIGHT_METERS_PER_SECOND) * 1000,
-    LOOSE_BALL_BALANCE.raceFrameDurationMs,
-    1600,
-  );
-}
 
 /**
  * logic.md 25.21 AD16: the aerial duel where a lofted ball drops, decided from
@@ -212,6 +210,13 @@ function resolveAerialDropContest(input: {
     playsFirstTime: false,
   };
   const lost: PassCredit = { side: input.side, attempted: 0, completed: -1 };
+  const playHeader = (by: InternalLineupPlayer, target: TrajectoryPoint) =>
+    planAwayAtDrop({ by, ball: landing, target, positions: input.positions });
+  // logic.md 25.51 CB6: off two heads it only drops; he goes on after it.
+  const dropOff = (by: InternalLineupPlayer, target: TrajectoryPoint) => ({
+    ball: target,
+    ...planKnockDown({ by, ball: landing, target, positions: input.positions }),
+  });
   const duelLabel = `${defender.shortName} tranh chap bong bong voi ${receiver.shortName}`;
   if (outcome === "defence_clear") {
     // A3 / A4: under a challenge the header goes away, not down.
@@ -223,23 +228,25 @@ function resolveAerialDropContest(input: {
       pressure: 0.7,
       random: input.random,
     });
+    const away = playHeader(defender, clearance.target);
     return {
       ...base,
-      loose: { source: "clearance", side: defender.side },
+      loose: { source: "clearance", side: defender.side, rollSpeed: away.rollSpeed },
       ball: clearance.target,
       winner: null,
       rival: defender,
       outcome: clearance.result === "C13" ? "A4" : "A3",
       lastTouchSide: defender.side,
       label: `${duelLabel}, danh dau pha bong ${clearance.result === "C13" ? "qua vach" : "ra xa"}`,
-      durationMs: getHeaderFlightMs(landing, clearance.target),
+      durationMs: away.durationMs,
+      ballTouch: away.ballTouch,
       passCredit: lost,
     };
   }
   const knockDown = (by: InternalLineupPlayer): LooseBallContest => ({
     ...base,
     loose: { source: "touch", side: by.side },
-    ball: getKnockDownSpot(landing, input.random),
+    ...dropOff(by, getKnockDownSpot(landing, input.random)),
     winner: null,
     rival: by,
     outcome: "AD7",
@@ -268,6 +275,7 @@ function resolveAerialDropContest(input: {
         x: clamp(mate.at.x + (input.random() - 0.5) * 2 * error, 3, 97),
         y: clamp(mate.at.y + (input.random() - 0.5) * 2 * error, 3, 97),
       };
+      const nod = playHeader(defender, target);
       return {
         ...base,
         loose: { source: "touch", side: defender.side },
@@ -277,7 +285,8 @@ function resolveAerialDropContest(input: {
         outcome: "AD5",
         lastTouchSide: defender.side,
         label: `${duelLabel}, danh dau cho ${mate.player.shortName}`,
-        durationMs: getHeaderFlightMs(landing, target),
+        durationMs: nod.durationMs,
+        ballTouch: nod.ballTouch,
         passCredit: lost,
       };
     }
@@ -308,7 +317,7 @@ function resolveAerialDropContest(input: {
       return {
         ...base,
         loose: { source: "touch", side: receiver.side },
-        ball: getKnockDownSpot(landing, input.random),
+        ...dropOff(receiver, getKnockDownSpot(landing, input.random)),
         winner: null,
         rival: receiver,
         outcome: "AD7",
@@ -320,7 +329,12 @@ function resolveAerialDropContest(input: {
         winner: null,
         rival: defender,
         outcome: "AD4",
-        foul: { offender: receiver, fouled: defender },
+        foul: {
+          offender: receiver,
+          fouled: defender,
+          previousCard: receiver.card ?? null,
+          situation: "aerial",
+        },
         label: `${receiver.shortName} day nguoi khi tranh chap tren khong voi ${defender.shortName}`,
       };
     case "foul_by_defender":
@@ -329,7 +343,12 @@ function resolveAerialDropContest(input: {
         winner: null,
         rival: receiver,
         outcome: "AD4",
-        foul: { offender: defender, fouled: receiver },
+        foul: {
+          offender: defender,
+          fouled: receiver,
+          previousCard: defender.card ?? null,
+          situation: "aerial",
+        },
         label: `${defender.shortName} pham loi khi tranh chap tren khong voi ${receiver.shortName}`,
       };
   }
@@ -404,8 +423,16 @@ function resolveFiftyFiftyFoul(input: {
     currentCard: offender.card ?? null,
     cardRoll,
   });
+  const previousCard = offender.card ?? null;
   if (card) offender.card = card;
-  return { offender, fouled, card };
+  return {
+    offender,
+    fouled,
+    card,
+    previousCard,
+    situation: "fifty_fifty",
+    clarity: chanceClarity,
+  };
 }
 
 /**
@@ -815,6 +842,7 @@ export function resolveLooseBallContest(input: {
           currentCard: defender.card ?? null,
           cardRoll,
         });
+        const previousCard = defender.card ?? null;
         if (card) defender.card = card;
         return {
           sourceEvent: event,
@@ -825,7 +853,14 @@ export function resolveLooseBallContest(input: {
           outcome: "B8",
           lastTouchSide,
           playsFirstTime: false,
-          foul: { offender: defender, fouled: winner, card },
+          foul: {
+            offender: defender,
+            fouled: winner,
+            card,
+            previousCard,
+            situation: "first_touch",
+            clarity: challenger.chanceClarity,
+          },
           label: `${defender.shortName} pham loi voi ${winner.shortName} o cham bong dau tien${
             card ? `, nhan the ${card}` : ""
           }`,

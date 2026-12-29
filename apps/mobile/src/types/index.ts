@@ -804,6 +804,18 @@ export type PendingSubstitution = {
   onUserPlayerId: number;
 };
 
+/**
+ * logic.md 25.52 LT4–LT6: `play_on` no whistle, the fouled side goes on;
+ * `called_back` nothing came of it, the foul is given after all; `late_card`
+ * the card of a foul that was played on, shown now that the ball is dead.
+ */
+export type MatchAdvantageNotice = {
+  kind: 'play_on' | 'called_back' | 'late_card';
+  offenderPlayerId: string;
+  fouledPlayerId: string;
+  card: 'yellow' | 'red' | null;
+};
+
 export type MatchSnapshot = {
   simulationRunId?: string;
   frameId?: number;
@@ -862,6 +874,13 @@ export type MatchSnapshot = {
     whistleAtMs?: number | null;
     /** logic.md 25.40 GK6: why a goal went in (unset: the engine gave no reason). */
     goalReason?: MatchGoalReason | null;
+    /**
+     * logic.md 25.51 CB6: `actorPlayerId` meets the ball here, `atMs` into the
+     * frame; the ball goes to this point first and only then where it ends.
+     */
+    contact?: { x: number; y: number; atMs: number } | null;
+    /** logic.md 25.52: what the referee shows in this frame about a foul that was played on. */
+    advantage?: MatchAdvantageNotice | null;
   };
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];

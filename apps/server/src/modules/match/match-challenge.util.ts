@@ -120,7 +120,7 @@ export const CHALLENGE_BALANCE = Object.freeze({
   receptionMaxChance: 0.75,
   receptionOwnBoxFactor: 0.5,
   /** BL4: such a challenge catches the man this often (average ratings, from the side). */
-  receptionFoulBase: 0.2,
+  receptionFoulBase: 0.22,
   /** BL4: more through the receiver's back. */
   receptionFoulFromBehind: 0.12,
   /** BL4: per (70 − tackle) / 100, per (70 − defenseAwareness) / 100, per unit of risk taking above 0.5. */

@@ -26,6 +26,9 @@ export type BallTrail = {
   seed: number;
 };
 
+/** A place the ball was drawn at: pitch units, metres up, and 1 (just now) to 0 (gone). */
+export type BallWakePoint = { x: number; y: number; height: number; fresh: number };
+
 export type RenderedMatchSnapshot = MatchSnapshot & {
   homePlayers: MatchPitchPlayer[];
   awayPlayers: MatchPitchPlayer[];
@@ -34,6 +37,10 @@ export type RenderedMatchSnapshot = MatchSnapshot & {
     height?: number;
     /** Presentation only: recent ball positions while a skill drives the ball. */
     trail?: BallTrail | null;
+    /** Presentation only (logic.md 25.51 CB10): where a cleared or cut-out ball has just been. */
+    wake?: BallWakePoint[] | null;
+    /** Presentation only (CB10): where a clearance still in the air will come down. */
+    landing?: { x: number; y: number } | null;
   };
   skillCast?: SkillCast | null;
   /**
@@ -436,8 +443,41 @@ const RUN_ON_EASE_POWER = 1.35;
 /** A lofted run-on ball is down on the grass over the last part of its path. */
 const RUN_ON_LANDING_SHARE = 0.95;
 
+/** logic.md 25.51 CB5: from this share of its flight on, a ball going out of play slows down. */
+const OUT_SLOWS_FROM_SHARE = 0.7;
+
+/** The ball ends this frame over a line. */
+function endsOutOfPlay(snapshot: MatchSnapshot) {
+  const { x, y } = snapshot.ball;
+  return x <= 4.2 || x >= 95.8 || y <= 4.2 || y >= 95.8;
+}
+
+/** CB5: an even pace, then down to nothing where the ball comes to lie. */
+function runOutAlpha(alpha: number) {
+  const value = clamp(alpha, 0, 1);
+  const slowing = 1 - OUT_SLOWS_FROM_SHARE;
+  const pace = 1 / (OUT_SLOWS_FROM_SHARE + slowing / 2);
+  if (value <= OUT_SLOWS_FROM_SHARE) return pace * value;
+  const since = value - OUT_SLOWS_FROM_SHARE;
+  return pace * (OUT_SLOWS_FROM_SHARE + since - (since * since) / (2 * slowing));
+}
+
+/** C1–C13: the man on the ball kicks it clear. */
+function isKickedClearanceSnapshot(snapshot: MatchSnapshot) {
+  return (
+    snapshot.highlight?.event === PASS_EVENT &&
+    !snapshot.ball.ownerPlayerId &&
+    /^C\d/.test(String(snapshot.highlight?.outcome ?? ''))
+  );
+}
+
 function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   const event = snapshot.highlight?.event;
+  // CB3, CB5: a clearance keeps its pace to where it lands and rolls on from there.
+  if (snapshot.highlight?.contact) return linear(alpha);
+  if (isKickedClearanceSnapshot(snapshot)) {
+    return endsOutOfPlay(snapshot) ? runOutAlpha(alpha) : linear(alpha);
+  }
   if (isRunOnFlightSnapshot(snapshot)) return runOnFlightAlpha(alpha);
   // OF3: the pass runs on to the offside player at the pace it had: no easing.
   if (getOffsideWhistleShare(snapshot) > 0) return linear(alpha);
@@ -622,6 +662,152 @@ type ContactTiming = {
   bodyMeters: number;
 };
 
+/**
+ * logic.md 25.51 CB6: the engine says where and when the ball meets the player.
+ * `frameShare` is that moment on the frame's own clock (the players'), and
+ * `ballShare` on the ball's, which starts later when a run-up opens the frame.
+ */
+type EngineContact = {
+  toucherId: string;
+  point: { x: number; y: number };
+  frameShare: number;
+  ballShare: number;
+};
+
+function getContactFrameShare(snapshot: MatchSnapshot) {
+  const contact = snapshot.highlight?.contact;
+  const frameMs = Number(snapshot.durationMs ?? 0);
+  return contact && frameMs > 0 ? clamp(contact.atMs / frameMs, 0, 0.98) : 0;
+}
+
+function getEngineContact(
+  next: MatchSnapshot,
+  clock: BallClock | undefined,
+  presentationDurationMs: number,
+): EngineContact | null {
+  const contact = next.highlight?.contact;
+  if (!contact || next.highlight?.actorPlayerId == null) return null;
+  const frameShare = getContactFrameShare(next);
+  const ballShare = clock
+    ? clamp(
+        (frameShare * presentationDurationMs - (clock.leadMs ?? 0)) / Math.max(1, clock.durationMs),
+        0,
+        0.98,
+      )
+    : frameShare;
+  return {
+    toucherId: String(next.highlight.actorPlayerId),
+    point: { x: contact.x, y: contact.y },
+    frameShare,
+    ballShare,
+  };
+}
+
+/** CB6: straight to the player, then straight on to where the frame ends it. */
+function getEngineContactBall(
+  next: MatchSnapshot,
+  from: { x: number; y: number },
+  contact: EngineContact,
+  alpha: number,
+) {
+  if (alpha < contact.ballShare) {
+    const share = alpha / contact.ballShare;
+    return { x: lerp(from.x, contact.point.x, share), y: lerp(from.y, contact.point.y, share) };
+  }
+  const after = (alpha - contact.ballShare) / (1 - contact.ballShare);
+  const share = !next.ball.ownerPlayerId && endsOutOfPlay(next) ? runOutAlpha(after) : after;
+  return {
+    x: lerp(contact.point.x, next.ball.x, share),
+    y: lerp(contact.point.y, next.ball.y, share),
+  };
+}
+
+/** CB10: how high the ball is when it meets him (m); any other outcome is on the grass. */
+const CONTACT_HEIGHT_M: Record<string, number> = {
+  A3: 2.2,
+  A4: 2.2,
+  AD5: 2.2,
+  AD7: 2.2,
+  A6: 2.6,
+  C5: 0.4,
+};
+/** Outcomes that send the ball away in the air, not just down off a head. */
+const AIR_CLEARANCES = new Set(['A3', 'A4', 'A6', 'C5']);
+
+/** CB10: down to him, then off him in its own arc. */
+function getEngineContactHeight(
+  next: MatchSnapshot,
+  from: { x: number; y: number },
+  contact: EngineContact,
+  alpha: number,
+  presentationDurationMs: number,
+) {
+  const outcome = String(next.highlight?.outcome ?? '');
+  const meets = next.ball.ownerPlayerId ? 0 : (CONTACT_HEIGHT_M[outcome] ?? 0);
+  if (meets === 0) return 0;
+  if (alpha < contact.ballShare) {
+    const share = alpha / contact.ballShare;
+    const metres = metresBetween(from, contact.point);
+    // Near him when the frame opens: it stays at that height for him.
+    if (metres < 4) return meets;
+    // No time to climb when only the end of its flight is left.
+    const seconds = (contact.frameShare * presentationDurationMs) / 1000;
+    const peak = Math.min(clamp(metres * 0.15, 2.5, 8), 8 * seconds * seconds);
+    return peak * arc(share) + meets * share;
+  }
+  const after = (alpha - contact.ballShare) / (1 - contact.ballShare);
+  const share = Math.min(
+    1,
+    after / (endsOutOfPlay(next) ? OUT_SLOWS_FROM_SHARE : RUN_ON_LANDING_SHARE),
+  );
+  const metres = metresBetween(contact.point, next.ball);
+  const peak = AIR_CLEARANCES.has(outcome)
+    ? clamp(metres * 0.2, 1.5, outcome === 'C5' ? 13 : 6)
+    : clamp(metres * 0.08, 0.2, 1.2);
+  return meets * (1 - share) + peak * arc(share);
+}
+
+/** CB7: nobody is drawn faster than this (m/s), also when he was drawn a little behind. */
+const CONTACT_RUN_MAX_MPS = 9;
+
+/** CB6–CB7: he runs to the ball, meets it, and goes on to where the engine leaves him. */
+function withEngineContact(
+  players: MatchPitchPlayer[],
+  previousPlayers: MatchPitchPlayer[],
+  nextPlayers: MatchPitchPlayer[],
+  contact: EngineContact,
+  frameAlpha: number,
+  presentationDurationMs: number,
+) {
+  return players.map((player) => {
+    if (String(player.id) !== contact.toucherId) return player;
+    const from = findPlayerById(previousPlayers, player.id);
+    const to = findPlayerById(nextPlayers, player.id);
+    if (!from || !to) return player;
+    const gap = metresBetween(from, contact.point);
+    const body = CONTACT_BODY_METERS.block;
+    const place =
+      gap > body
+        ? {
+            x: lerp(contact.point.x, from.x, body / gap),
+            y: lerp(contact.point.y, from.y, body / gap),
+          }
+        : { x: from.x, y: from.y };
+    const reachMetres = CONTACT_RUN_MAX_MPS * (Math.max(1, presentationDurationMs) / 1000);
+    const thereAt = Math.min(1, Math.max(contact.frameShare, metresBetween(from, place) / reachMetres));
+    if (frameAlpha < thereAt) {
+      const share = frameAlpha / thereAt;
+      return { ...player, x: lerp(from.x, place.x, share), y: lerp(from.y, place.y, share) };
+    }
+    const onMetres = metresBetween(place, to);
+    const onShare = Math.min(
+      thereAt < 1 ? (frameAlpha - thereAt) / (1 - thereAt) : 0,
+      onMetres > 0 ? ((frameAlpha - thereAt) * reachMetres) / onMetres : 1,
+    );
+    return { ...player, x: lerp(place.x, to.x, onShare), y: lerp(place.y, to.y, onShare) };
+  });
+}
+
 /** LB5–LB7: body to ball at the contact: a parry at arm's length, a header or block close. */
 const CONTACT_BODY_METERS = { parry: 1, block: 0.5 };
 
@@ -728,7 +914,12 @@ function getCachedUntouchedDiveTiming(
  * after a skill charge and a set kick's run-up, and the ball often arrives
  * before the frame ends.
  */
-type BallClock = { startMs: number; durationMs: number };
+type BallClock = {
+  startMs: number;
+  durationMs: number;
+  /** The run-up it waits for, on the frame's clock (no skill charge in it). */
+  leadMs?: number;
+};
 
 /** Milliseconds into the frame at which the ball is at this share of its progress. */
 function getBallTimeMs(
@@ -1048,6 +1239,10 @@ function getTackleBallPosition(input: {
   return interpolatePathByDistance(path, linear(contactAlpha));
 }
 
+function withoutBall(players: MatchPitchPlayer[]) {
+  return players.map((player) => (player.hasBall ? { ...player, hasBall: false } : player));
+}
+
 function interpolateSnapshot(
   previous: MatchSnapshot | null,
   next: MatchSnapshot,
@@ -1092,8 +1287,9 @@ function interpolateSnapshot(
       : null;
   // logic.md 25.23 BF4: a ball that meets a player and comes off him follows
   // the server's timing of each leg, not one even speed over both.
+  const engineContact = getEngineContact(next, ballClock, presentationDurationMs);
   const timedReboundPath =
-    isTimedReboundSnapshot(next) && next.ball.trajectory?.length
+    !engineContact && isTimedReboundSnapshot(next) && next.ball.trajectory?.length
       ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
       : null;
   // logic.md 25.37 LB4: taking the ball, it goes on to where he meets it, then
@@ -1111,6 +1307,9 @@ function interpolateSnapshot(
       ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
       : null;
   const ballPosition =
+    (engineContact
+      ? getEngineContactBall(next, { x: ballFromX, y: ballFromY }, engineContact, easedBallAlpha)
+      : null) ??
     passBallPosition ??
     tackleBallPosition ??
     (timedReboundPath
@@ -1142,12 +1341,25 @@ function interpolateSnapshot(
     timedReboundPath && isHeadedClearanceSnapshot(next)
       ? getHeadedClearanceHeight(timedReboundPath, easedBallAlpha)
       : null;
-  const landingProgress = isRunOnFlightSnapshot(next)
-    ? Math.min(1, flightProgress / RUN_ON_LANDING_SHARE)
-    : flightProgress;
+  const landingProgress =
+    isKickedClearanceSnapshot(next) && endsOutOfPlay(next)
+      ? // CB5: down on the grass when it starts to slow.
+        Math.min(1, flightProgress / runOutAlpha(OUT_SLOWS_FROM_SHARE))
+      : isRunOnFlightSnapshot(next)
+        ? Math.min(1, flightProgress / RUN_ON_LANDING_SHARE)
+        : flightProgress;
   // logic.md 25.37 LB6: the player the ball meets and comes off in this frame, if any.
-  const touch = getContactTiming(next, ballPath, timedReboundPath);
+  const touch = engineContact ? null : getContactTiming(next, ballPath, timedReboundPath);
   const ballHeight =
+    (engineContact
+      ? getEngineContactHeight(
+          next,
+          { x: ballFromX, y: ballFromY },
+          engineContact,
+          easedBallAlpha,
+          presentationDurationMs,
+        )
+      : null) ??
     headedClearanceHeight ??
     getShotHeight(next, { x: ballFromX, y: ballFromY }, flightProgress, touch) ??
     (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
@@ -1204,7 +1416,16 @@ function interpolateSnapshot(
         easedBallAlpha,
         contactTimeMs,
       )
-    : dribbledHomePlayers;
+    : engineContact
+      ? withEngineContact(
+          dribbledHomePlayers,
+          previous?.homePlayers ?? next.homePlayers,
+          next.homePlayers,
+          engineContact,
+          easedPlayerAlpha,
+          presentationDurationMs,
+        )
+      : dribbledHomePlayers;
   const awayPlayers = contact
     ? withContactTiming(
         dribbledAwayPlayers,
@@ -1214,7 +1435,29 @@ function interpolateSnapshot(
         easedBallAlpha,
         contactTimeMs,
       )
-    : dribbledAwayPlayers;
+    : engineContact
+      ? withEngineContact(
+          dribbledAwayPlayers,
+          previous?.awayPlayers ?? next.awayPlayers,
+          next.awayPlayers,
+          engineContact,
+          easedPlayerAlpha,
+          presentationDurationMs,
+        )
+      : dribbledAwayPlayers;
+  // CB8: nobody has a pass that is still on its way to the man who cuts it out.
+  const notYetHis =
+    engineContact !== null && Boolean(next.ball.ownerPlayerId) && easedBallAlpha < engineContact.ballShare;
+  // CB10: a clearance in the air shows where it will come down.
+  const flying =
+    engineContact !== null
+      ? easedBallAlpha >= engineContact.ballShare &&
+        AIR_CLEARANCES.has(String(next.highlight?.outcome ?? ''))
+      : isKickedClearanceSnapshot(next);
+  const landing =
+    flying && !next.ball.ownerPlayerId && !endsOutOfPlay(next) && ballAlpha < RUN_ON_LANDING_SHARE
+      ? { x: next.ball.x, y: next.ball.y }
+      : null;
 
   return {
     ...next,
@@ -1232,9 +1475,11 @@ function interpolateSnapshot(
       x: ballPosition.x,
       y: ballPosition.y,
       height: ballHeight,
+      landing,
+      ...(notYetHis ? { ownerPlayerId: null } : {}),
     },
-    homePlayers,
-    awayPlayers,
+    homePlayers: notYetHis ? withoutBall(homePlayers) : homePlayers,
+    awayPlayers: notYetHis ? withoutBall(awayPlayers) : awayPlayers,
     // OF3: until the offside player has the ball at his feet, play looks live.
     whistlePending: offsideShare > 0 && playerAlpha < 1,
   };
@@ -1284,7 +1529,22 @@ function keepBallAtCarrierFeet(
   next: MatchSnapshot,
   state: CarrierBallState,
   now: number,
+  frameAlpha: number,
 ): RenderedMatchSnapshot {
+  // logic.md 25.51 CB8: the ball is at his feet from the moment he cuts it out, not before.
+  if (next.highlight?.contact) {
+    const cutter = findPlayerById([...frame.homePlayers, ...frame.awayPlayers], next.ball.ownerPlayerId);
+    if (
+      frameAlpha < getContactFrameShare(next) ||
+      (cutter &&
+        state.carrierId !== String(next.ball.ownerPlayerId) &&
+        metresBetween(cutter, frame.ball) > COLLECT_ATTACH_GAP_M)
+    ) {
+      state.carrierId = null;
+      return frame;
+    }
+  }
+
   const ownerId = next.ball.ownerPlayerId ? String(next.ball.ownerPlayerId) : null;
   const players = [...frame.homePlayers, ...frame.awayPlayers];
   const carrier = ownerId ? findPlayerById(players, ownerId) : null;
@@ -1442,6 +1702,86 @@ function withBallTrail(
   };
 }
 
+/** logic.md 25.51 CB10: how long the ball's height takes to run on from the last frame's. */
+const HEIGHT_BLEND_MS = 200;
+
+/** Free fall (m/s²), for how long a bounce lasts. */
+const GRAVITY = 9.8;
+/** CB3: the second hop is this share of the first. */
+const SECOND_HOP_SHARE = 0.35;
+
+/** CB3: a cleared ball that has come down hops twice, lower the second time. */
+function getBounceHeight(peak: number, elapsedMs: number) {
+  let seconds = Math.max(0, elapsedMs) / 1000;
+  for (const hop of [peak, peak * SECOND_HOP_SHARE]) {
+    const hopSeconds = 2 * Math.sqrt((2 * hop) / GRAVITY);
+    if (seconds < hopSeconds) return hop * arc(seconds / hopSeconds);
+    seconds -= hopSeconds;
+  }
+  return 0;
+}
+
+/** How high the first hop goes (m) after this frame's clearance, 0 when it is none. */
+function getFirstHopPeak(snapshot: MatchSnapshot) {
+  if (snapshot.ball.ownerPlayerId || endsOutOfPlay(snapshot)) return 0;
+  const contact = snapshot.highlight?.contact;
+  const isAir =
+    contact != null && AIR_CLEARANCES.has(String(snapshot.highlight?.outcome ?? ''));
+  if (!isAir && !isKickedClearanceSnapshot(snapshot)) return 0;
+  const from = contact ?? {
+    x: Number(snapshot.ball.fromX ?? snapshot.ball.x),
+    y: Number(snapshot.ball.fromY ?? snapshot.ball.y),
+  };
+  return clamp(metresBetween(from, snapshot.ball) * 0.03, 0.35, 1.1);
+}
+
+/** A loose ball nobody has reached yet (logic.md 25.2 B9). */
+function isRollingOnSnapshot(snapshot: MatchSnapshot) {
+  return isScrambleSnapshot(snapshot) && snapshot.highlight?.outcome === 'B9';
+}
+
+type HeightState = {
+  /** What the last frame's height has over this frame's opening one (m). */
+  offset: number;
+  /** CB3: the first hop of a clearance that has landed or is about to, and when it landed. */
+  hopPeak: number;
+  hopSince: number | null;
+};
+
+/** CB10: the wake keeps this many places, taken this often, each seen this long (ms). */
+const WAKE_MAX_POINTS = 8;
+const WAKE_STEP_MS = 45;
+const WAKE_FADE_MS = 380;
+
+type WakeState = Array<{ x: number; y: number; height: number; at: number }>;
+
+/** CB10: a cleared ball, and one on its way to be cut out, leaves a short faint wake. */
+function withBallWake(
+  frame: RenderedMatchSnapshot,
+  next: MatchSnapshot,
+  points: WakeState,
+  frameAlpha: number,
+  now: number,
+): RenderedMatchSnapshot {
+  while (points.length && now - points[0].at >= WAKE_FADE_MS) points.shift();
+  const leavesWake = next.highlight?.contact
+    ? !next.ball.ownerPlayerId || frameAlpha < getContactFrameShare(next)
+    : isKickedClearanceSnapshot(next);
+  const last = points[points.length - 1];
+  if (leavesWake && (!last || now - last.at >= WAKE_STEP_MS)) {
+    points.push({ x: frame.ball.x, y: frame.ball.y, height: frame.ball.height ?? 0, at: now });
+    if (points.length > WAKE_MAX_POINTS) points.shift();
+  }
+  if (!points.length) return frame;
+  return {
+    ...frame,
+    ball: {
+      ...frame.ball,
+      wake: points.map(({ x, y, height, at }) => ({ x, y, height, fresh: 1 - (now - at) / WAKE_FADE_MS })),
+    },
+  };
+}
+
 export function useMatchMotion(
   snapshot: MatchSnapshot | null,
   options: {
@@ -1478,6 +1818,8 @@ export function useMatchMotion(
     time: 0,
   });
   const trailRef = useRef<TrailState>({ frameKey: -1, points: [] });
+  const heightRef = useRef<HeightState>({ offset: 0, hopPeak: 0, hopSince: null });
+  const wakeRef = useRef<WakeState>([]);
   const skillChargeRef = useRef(skillChargeEnabled);
   /** Charge time not yet won back by playing later frames a little faster. */
   const chargeDebtRef = useRef(0);
@@ -1562,7 +1904,7 @@ export function useMatchMotion(
     const promotionDuration = Math.max(120, durationRef.current - promotionLeadRef.current);
     ballDurationRef.current = instantFrame
       ? 16
-      : isRunOnFlightSnapshot(snapshot)
+      : isRunOnFlightSnapshot(snapshot) || snapshot.highlight?.contact
         ? // logic.md 25.23: a pass or a rebound flies on into the next frame, so it
           // keeps moving through the jitter buffer instead of waiting at its end.
           durationRef.current
@@ -1573,6 +1915,31 @@ export function useMatchMotion(
             Math.min(durationRef.current, getBallAnimationDuration(snapshot, durationRef.current)),
           );
     startRef.current = performance.now();
+    // logic.md 25.51 CB3, CB10: a landed clearance hops on, and the ball's height
+    // runs on from where the last frame left it instead of jumping.
+    const height = heightRef.current;
+    const hopPeak = instantFrame ? 0 : getFirstHopPeak(snapshot);
+    if (hopPeak > 0 || instantFrame || !isRollingOnSnapshot(snapshot)) {
+      height.hopPeak = hopPeak;
+      height.hopSince = null;
+    } else if (height.hopSince === null) {
+      height.hopSince = startRef.current;
+    }
+    if (instantFrame) wakeRef.current = [];
+    const hopHeight = (at: number) =>
+      height.hopSince === null ? 0 : getBounceHeight(height.hopPeak, at - height.hopSince);
+    height.offset = instantFrame
+      ? 0
+      : Number((previousRef.current as RenderedMatchSnapshot | null)?.ball.height ?? 0) -
+        Number(interpolateSnapshot(previousRef.current, snapshot, 0, 0, durationRef.current).ball.height ?? 0) -
+        hopHeight(startRef.current);
+    const withDrawnHeight = (frame: RenderedMatchSnapshot, sinceMs: number, at: number) => {
+      const drawn =
+        Number(frame.ball.height ?? 0) +
+        hopHeight(at) +
+        height.offset * Math.max(0, 1 - sinceMs / HEIGHT_BLEND_MS);
+      return { ...frame, ball: { ...frame.ball, height: Math.max(0, drawn) } };
+    };
     let didAcknowledgeTick = false;
     const acknowledgeTick = () => {
       if (didAcknowledgeTick) return;
@@ -1605,6 +1972,7 @@ export function useMatchMotion(
         runUpMs > 0
           ? {
               startMs: chargeMs + runUpMs,
+              leadMs: runUpMs,
               durationMs: Math.max(
                 120,
                 Math.min(ballDurationRef.current, durationRef.current - runUpMs),
@@ -1634,7 +2002,7 @@ export function useMatchMotion(
           ballClock,
         );
         setRendered(
-          withSkillCast(held, next, chargingSkill, 'charge', sinceStart / chargeMs),
+          withSkillCast(withDrawnHeight(held, 0, now), next, chargingSkill, 'charge', sinceStart / chargeMs),
         );
         frameRef.current = requestAnimationFrame(animate);
         return;
@@ -1675,15 +2043,23 @@ export function useMatchMotion(
           next,
           carrierBallRef.current,
           now,
+          playerProgress,
         ),
         next,
         trailRef.current,
         now,
       );
+      const drawn = withBallWake(
+        withDrawnHeight(moved, elapsed, now),
+        next,
+        wakeRef.current,
+        playerProgress,
+        now,
+      );
       const frame =
         castSkill && SKILL_CHARGE_MS[castSkill]
-          ? withSkillCast(moved, next, castSkill, 'release', ballProgress)
-          : moved;
+          ? withSkillCast(drawn, next, castSkill, 'release', ballProgress)
+          : drawn;
       lastRenderedRef.current = frame;
       setRendered(frame);
 
