@@ -255,7 +255,8 @@ export function getAdvantageInfo(snapshot: MatchSnapshot): StoppageInfo | null {
 /**
  * T9: what the referee has given, shown for the length of the frame.
  * logic.md 25.39 OF3: an offside is given when the offside player touches the
- * ball, so its frame shows nothing while the whistle is pending.
+ * ball, so its frame shows nothing while the whistle is pending. 25.55: nor
+ * does a foul's, until the offender has reached his man.
  *
  * The pitch asks on every animation frame, so a frame without a stoppage
  * leaves before any text is read.

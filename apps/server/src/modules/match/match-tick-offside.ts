@@ -33,6 +33,7 @@ import {
   oppositeSide,
 } from "./match-geometry.util";
 import { createHighlight } from "./match-stats.util";
+import { getStopTargets } from "./match-foul-contact.util";
 import { getLooseBallHeading, getRollingBallSpeed } from "./match-ball.util";
 import { buildSnapshot } from "./match-snapshot.util";
 import type { TickClockState } from "./match-tick-context";
@@ -48,10 +49,6 @@ export const OFFSIDE_TOUCH_BALANCE = Object.freeze({
   maxTouchMs: 1_000,
   /** He meets the ball with it this far in front of his body (m), as in a receive (LB3). */
   footMeters: 0.55,
-  /** Share of a frame's time the engine lets players move for (BF12). */
-  movementShare: 0.72,
-  /** After the whistle a run carries a player on for this long at his pace (s). */
-  brakeSeconds: 0.25,
 });
 
 /** When the offside frame ends and when, inside it, he touches the ball. */
@@ -161,22 +158,10 @@ export function buildOffsideTouchFrame(
   const timing = getOffsideTouchTiming(touchMs);
 
   // OF3: until the whistle everybody runs on as he was; then he slows and stands.
-  const carrySeconds =
-    (timing.whistleAtMs / 1000) * balance.movementShare + balance.brakeSeconds;
-  const stopTargets = new Map<number, SetPiecePlayerTarget>();
-  [...homeLineup, ...awayLineup].forEach((player) => {
-    const state = previousPositionState.players.get(player.userPlayerId);
-    const at = getPlayerPosition(previousPositionState, player);
-    stopTargets.set(player.userPlayerId, {
-      target: {
-        x: clamp(at.x + Number(state?.vx ?? 0) * carrySeconds, 1, 99),
-        y: clamp(at.y + Number(state?.vy ?? 0) * carrySeconds, 1, 99),
-      },
-      intent: "anchor",
-      aiState: "HOLD_POSITION",
-      exact: true,
-      stop: true,
-    });
+  const stopTargets = getStopTargets({
+    players: [...homeLineup, ...awayLineup],
+    positionState: previousPositionState,
+    whistleAtMs: timing.whistleAtMs,
   });
   stopTargets.set(offender.userPlayerId, {
     target: offenderAt,

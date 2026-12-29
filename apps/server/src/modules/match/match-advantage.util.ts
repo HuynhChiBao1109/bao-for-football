@@ -11,6 +11,7 @@
 import { EMatchEvent } from "./enums";
 import { isOutOfPlayBall } from "./match-ball.util";
 import { DOGSO_BALANCE } from "./match-dogso.util";
+import { FOUL_CONTACT_BALANCE } from "./match-foul-contact.util";
 import {
   distanceToAttackingGoal,
   getPlayerPosition,
@@ -240,9 +241,15 @@ function findMateAtBall(
 }
 
 /** LT4: this frame plays the advantage; the app announces it. */
-export function beginAdvantage(snapshot: MatchSnapshot, state: MatchAdvantage) {
+export function beginAdvantage(
+  snapshot: MatchSnapshot,
+  state: MatchAdvantage,
+  /** logic.md 25.55 FT5: the share of the frame after which the two run into each other. */
+  contactShare: number = FOUL_CONTACT_BALANCE.playOnShare,
+) {
   snapshot.advantage = state;
   snapshot.highlight.advantage = toNotice("play_on", state, null);
+  snapshot.highlight.contactAtMs = Math.round(snapshot.durationMs * contactShare);
 }
 
 export function toNotice(

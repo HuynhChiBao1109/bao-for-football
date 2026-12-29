@@ -29,6 +29,8 @@ export type LiveMatchEvent = {
   frameId?: number;
   tick?: number;
   createdAt: number;
+  /** logic.md 25.39 OF3, 25.55: the whistle goes this long after the frame starts; it is not told before. */
+  revealAfterMs?: number | null;
 };
 
 type SnapshotPacket = {
@@ -107,6 +109,7 @@ function eventFromSnapshot(snapshot: MatchSnapshot): LiveMatchEvent | null {
     frameId: frameIdOf(snapshot),
     tick: Number(snapshot.tick ?? snapshot.frameId ?? 0),
     createdAt: frameIdOf(snapshot),
+    revealAfterMs: highlight.whistleAtMs ?? null,
   };
 }
 
@@ -328,6 +331,7 @@ export function useMatchSocket(matchId: string | undefined) {
               addedMinute: snapshotEvent.addedMinute,
               event: snapshotEvent.event,
               outcome: snapshotEvent.outcome,
+              revealAfterMs: snapshotEvent.revealAfterMs,
             }
           : snapshotEvent;
 

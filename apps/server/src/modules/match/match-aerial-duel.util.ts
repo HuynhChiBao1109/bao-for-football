@@ -8,6 +8,7 @@
  */
 
 import { getLoftedFlightSeconds } from "./match-ball-flight.util";
+import { FOUL_RATE } from "./match-constants";
 
 export type AerialDuelPoint = { x: number; y: number };
 
@@ -381,7 +382,7 @@ export function getAttackWinChance(input: {
 export function getAerialFoulChance(receiver: AerialDuelPlayer, defender: AerialDuelPlayer) {
   const model = AERIAL_DUEL_MODEL;
   const gap = Math.abs(getAerialDuelRating(receiver) - getAerialDuelRating(defender));
-  return model.foulBase + model.foulByGap * clamp(gap / model.foulGapScale, 0, 1);
+  return FOUL_RATE * (model.foulBase + model.foulByGap * clamp(gap / model.foulGapScale, 0, 1));
 }
 
 /** 0–1: how close the landing point is to the defenders' own goal. */

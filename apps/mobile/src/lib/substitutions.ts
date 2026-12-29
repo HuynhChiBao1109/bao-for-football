@@ -152,6 +152,7 @@ function toRecord(value: unknown): MatchSubstitutionRecord | null {
     second: toNumber(value.second, 0),
     offId,
     onId,
+    ...(value.onName ? { onName: String(value.onName) } : {}),
     role: String(value.role ?? ''),
     window: value.window === null || value.window === undefined ? null : toNumber(value.window, 0),
     by: RECORD_SOURCES.has(String(value.by)) ? (value.by as MatchSubstitutionRecord['by']) : 'coach',
@@ -461,7 +462,7 @@ export function listSubstitutions(snapshot: SubstitutionFrame | null | undefined
         key: `${side}:${record.frameId}:${record.offId}:${record.onId}`,
         side,
         offName: names.get(record.offId) ?? '',
-        onName: names.get(record.onId) ?? '',
+        onName: names.get(record.onId) ?? record.onName ?? '',
       });
     });
   });
@@ -472,7 +473,8 @@ export function listSubstitutions(snapshot: SubstitutionFrame | null | undefined
 /**
  * NR3: minutes on the pitch of everybody who came on or went off, on the
  * match's own clock (the minute shown when the change was made). A player who
- * played the whole match is not in the map.
+ * played the whole match is not in the map, nor one who came on and was sent
+ * off: the frames do not say when (the server's getSecondsPlayed leaves him out too).
  */
 export function getSubstituteMinutes(snapshot: SubstitutionFrame & Pick<MatchSnapshot, 'minute'>): Map<string, number> {
   const minutes = new Map<string, number>();
@@ -486,7 +488,9 @@ export function getSubstituteMinutes(snapshot: SubstitutionFrame & Pick<MatchSna
       cameOn.set(record.onId, record.minute);
       wentOff.set(record.offId, record.minute);
     });
+    const onPitch = new Set((side === 'home' ? snapshot.homePlayers : snapshot.awayPlayers).map((player) => String(player.id)));
     new Set([...cameOn.keys(), ...wentOff.keys()]).forEach((id) => {
+      if (!wentOff.has(id) && !onPitch.has(id)) return;
       const from = cameOn.get(id) ?? 0;
       const to = wentOff.get(id) ?? Math.max(end, from);
       minutes.set(id, Math.max(0, to - from));

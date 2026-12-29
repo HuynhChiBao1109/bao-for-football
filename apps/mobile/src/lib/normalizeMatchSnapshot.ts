@@ -180,6 +180,11 @@ export function normalizeSnapshot(
         ? (snapshot?.highlight?.shotHeight as MatchShotHeight)
         : null,
       whistleAtMs: Number(snapshot?.highlight?.whistleAtMs ?? 0) || null,
+      contactAtMs: Number(snapshot?.highlight?.contactAtMs ?? 0) || null,
+      tackleStyle:
+        snapshot?.highlight?.tackleStyle === 'standing' || snapshot?.highlight?.tackleStyle === 'sliding'
+          ? snapshot.highlight.tackleStyle
+          : null,
       goalReason: GOAL_REASONS.has(String(snapshot?.highlight?.goalReason))
         ? (snapshot?.highlight?.goalReason as MatchGoalReason)
         : null,

@@ -660,6 +660,7 @@ export function swapPlayers(
     second: 0,
     offId: off.userPlayerId,
     onId: substitute.userPlayerId,
+    onName: substitute.name,
     role: substitute.role,
     window: swap.halfTime ? null : subWindowsUsed,
     by: swap.by,

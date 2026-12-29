@@ -292,7 +292,14 @@ test("TH6 / GT3 / GT9: a played match read by the app, frame by frame, with the 
 
   const appMinutes = mobile.getSubstituteMinutes(final);
   const serverMinutes = sub.getMinutesPlayed(result.last);
-  const involved = new Set(all.flatMap((line) => [line.onId, line.offId]));
+  // Came on and was sent off: in neither list of the final frame, his minutes are not known (NR3).
+  const known = new Set(
+    SIDES.flatMap((side) => [
+      ...(side === "home" ? final.homePlayers : final.awayPlayers),
+      ...final.substitutions[side].off,
+    ]).map((player) => String(player.id)),
+  );
+  const involved = new Set(all.flatMap((line) => [line.onId, line.offId]).filter((id) => known.has(id)));
   assert.deepEqual([...appMinutes.keys()].sort(), [...involved].sort(), "only those who came on or went off");
   for (const [id, minutes] of appMinutes) {
     // The app counts whole minutes of the clock on screen; the server counts seconds.

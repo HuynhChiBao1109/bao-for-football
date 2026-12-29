@@ -1,3 +1,4 @@
+import { FOUL_RATE } from "./match-constants";
 import { DOGSO_BALANCE, getDogsoCard, getDogsoRestraint } from "./match-dogso.util";
 import { isInOwnPenaltyArea } from "./match-pitch.util";
 
@@ -168,11 +169,8 @@ export const TANK_TACKLE_REACH_UNITS = 2.5;
 const TANK_TACKLE_REACH_METERS = 1.6;
 
 export const TACKLE_BALANCE = Object.freeze({
-  /**
-   * logic.md 25.22 TF5: a clean tackle from the front is a foul this often. A
-   * little more than before 25.52: some are played on, so as many are whistled.
-   */
-  standingFoulBase: 0.08,
+  /** logic.md 25.22 TF5: a clean tackle from the front is a foul this often (all fouls × FOUL_RATE). */
+  standingFoulBase: 0.07,
   slidingFoulBase: 0.13,
   /** TF5: extra foul chance from behind. */
   standingRearFoul: 0.2,
@@ -272,7 +270,7 @@ export const TACKLE_BALANCE = Object.freeze({
    * harmless play; more often near his goal, for a rash or clumsy defender and
    * against a trickier carrier. Measured: 6.5 beaten challenges a match.
    */
-  beatenFoulBase: 0.23,
+  beatenFoulBase: 0.2,
   beatenFoulDanger: 0.14,
   beatenFoulRisk: 0.2,
   /** BL4: per (70 − tackle) / 100 and per (defenseAwareness − 70) / 100 (taken off). */
@@ -659,6 +657,7 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
   // A booked player tackles with more care (fewer second yellows); TF12: so
   // does anyone in his own box.
   const foulChance =
+    FOUL_RATE *
     rawFoulChance *
     (1 - restraint * DOGSO_BALANCE.lessFoul) *
     (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
@@ -811,7 +810,8 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
   const counterThreat = clamp(evaluation.counterThreat ?? 0, 0, 1);
   const tacticalFoulChance =
     counterThreat >= TACKLE_BALANCE.tacticalFoulMinThreat
-      ? counterThreat *
+      ? FOUL_RATE *
+        counterThreat *
         (TACKLE_BALANCE.tacticalFoulBase + TACKLE_BALANCE.tacticalFoulRisk * riskTaking) *
         (input.currentCard === "yellow" ? TACKLE_BALANCE.bookedFoulFactor : 1) *
         (evaluation.inOwnBox ? TACKLE_BALANCE.boxTacticalFactor : 1) *
@@ -844,6 +844,7 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
   // logic.md 30 BL4: beaten, he catches the man as he goes past. A chance of
   // its own (the roll left over from the tactical foul), never a certainty.
   const beatenFoulChance =
+    FOUL_RATE *
     clamp(
       TACKLE_BALANCE.beatenFoulBase +
         TACKLE_BALANCE.beatenFoulDanger * evaluation.danger +

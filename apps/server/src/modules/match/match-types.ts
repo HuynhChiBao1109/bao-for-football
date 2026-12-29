@@ -697,6 +697,14 @@ export type MatchSnapshot = {
      */
     whistleAtMs?: number;
     /**
+     * logic.md 25.55 FT1: ms into a foul frame (or one in which a foul is
+     * played on) at which the offender runs into the fouled man; the whistle,
+     * the banner and the card come after it.
+     */
+    contactAtMs?: number;
+    /** logic.md 25.55 FT7: how the offender went in; absent in the air and in a 50/50. */
+    tackleStyle?: "standing" | "sliding";
+    /**
      * logic.md 25.51 CB6: where and when (ms into the frame) the ball meets
      * `actorPlayerId` and changes direction.
      */
@@ -764,6 +772,8 @@ export type MatchSubstitutionRecord = {
   second: number;
   offId: number;
   onId: number;
+  /** His name: sent off later he is in neither list (applySendOffs) and the app could not name him. */
+  onName?: string;
   role: string;
   /** Which stoppage of the side it used (1-based); null = half-time (TN5). */
   window: number | null;

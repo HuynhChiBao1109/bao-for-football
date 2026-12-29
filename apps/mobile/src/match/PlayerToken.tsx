@@ -1,8 +1,8 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { EPlayerSkill, skillName } from '@/enums/skill';
-import { getDiveDirection } from '@/hooks/useMatchMotion';
+import { getDiveDirection, type FoulContact } from '@/hooks/useMatchMotion';
 import { useT } from '@/i18n';
 import { displayPosition } from '@/lib/formations';
 import { pickNumberColour } from '@/lib/kit';
@@ -75,8 +75,8 @@ const ReadyAura = memo(function ReadyAura({ size, tone }: { size: number; tone: 
 });
 
 /** Grass thrown up by a slide tackle: a skid under the player and a ring round him, once. */
-const SlideDust = memo(function SlideDust({ size }: { size: number }) {
-  const run = useOnce(500);
+const SlideDust = memo(function SlideDust({ size, delay = 0 }: { size: number; delay?: number }) {
+  const run = useOnce(500, { delay });
   const skidWidth = size * 1.9;
   const skidHeight = size * 0.34;
 
@@ -251,6 +251,65 @@ export const ShirtPattern = memo(function ShirtPattern({
   );
 });
 
+/** logic.md 25.55: he goes in standing, slides in, or is the man who is knocked over, or only off his stride (play goes on). */
+type FoulPart = 'lunge' | 'slide' | 'fall' | 'stumble';
+
+/** The last strides of the lunge before the two meet, and how long it takes him to get back up (ms). */
+const LUNGE_IN_MS = 240;
+const LUNGE_BACK_MS = 380;
+/** Knocked over: down within this time of the contact, on the grass, up again (ms). */
+const FALL_DOWN_MS = 130;
+const FALL_STAY_MS = 230;
+const FALL_UP_MS = 290;
+
+type FoulMotion = { key: number; part: FoulPart; x: number; y: number; dustDelayMs: number };
+
+/**
+ * logic.md 25.55: the shirt's own movement in a foul, timed to the contact. It
+ * plays to its end even when the next frame is on by then (play that goes on).
+ * `drive` runs 0 (standing) to 1 (at full stretch, or down) and back.
+ */
+function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: number, y: number) {
+  const drive = useRef(new Animated.Value(0)).current;
+  const [motion, setMotion] = useState<FoulMotion | null>(null);
+  const runRef = useRef<Animated.CompositeAnimation | null>(null);
+  const timingRef = useRef({ atMs, x, y });
+  timingRef.current = { atMs, x, y };
+
+  useEffect(() => {
+    // The frame without a foul that follows does not end the movement.
+    if (!part) return;
+    const { atMs: contactMs, x: wayX, y: wayY } = timingRef.current;
+    runRef.current?.stop();
+    drive.setValue(0);
+    const step = (toValue: number, duration: number, easing: (value: number) => number) =>
+      Animated.timing(drive, { toValue, duration, easing, useNativeDriver: NATIVE });
+    const inMs = Math.max(1, Math.min(LUNGE_IN_MS, contactMs));
+    const run =
+      part === 'fall' || part === 'stumble'
+        ? Animated.sequence([
+            Animated.delay(Math.max(0, contactMs)),
+            step(1, FALL_DOWN_MS, Easing.out(Easing.quad)),
+            Animated.delay(part === 'fall' ? FALL_STAY_MS : 0),
+            step(0, FALL_UP_MS, Easing.inOut(Easing.quad)),
+          ])
+        : Animated.sequence([
+            Animated.delay(Math.max(0, contactMs - inMs)),
+            step(1, inMs, Easing.in(Easing.quad)),
+            step(0, LUNGE_BACK_MS, Easing.out(Easing.quad)),
+          ]);
+    runRef.current = run;
+    setMotion({ key, part, x: wayX, y: wayY, dustDelayMs: Math.max(0, contactMs - inMs) });
+    run.start(({ finished }) => {
+      if (finished) setMotion(null);
+    });
+  }, [drive, key, part]);
+
+  useEffect(() => () => runRef.current?.stop(), []);
+
+  return { drive, motion };
+}
+
 type TokenBodyProps = TokenShirt & {
   size: number;
   side: 'home' | 'away';
@@ -263,6 +322,13 @@ type TokenBodyProps = TokenShirt & {
   highlight: boolean;
   celebrating: boolean;
   slide: boolean;
+  /** logic.md 25.55: his part in the foul of this frame, null without one. */
+  foulPart: FoulPart | null;
+  /** The frame of that foul; when the two meet (ms into it); the way the offender goes in (as drawn). */
+  foulKey: number;
+  foulAtMs: number;
+  foulX: number;
+  foulY: number;
   /** Charging a skill: lit above the frozen pitch. */
   casting: boolean;
   castTone: SkillTone;
@@ -301,6 +367,11 @@ const TokenBody = memo(function TokenBody({
   highlight,
   celebrating,
   slide,
+  foulPart,
+  foulKey,
+  foulAtMs,
+  foulX,
+  foulY,
   casting,
   castTone,
   readySkill,
@@ -366,6 +437,8 @@ const TokenBody = memo(function TokenBody({
     return () => motion.stop();
   }, [drive, pose]);
 
+  const { drive: foulDrive, motion: foulMotion } = useFoulMotion(foulKey, foulPart, foulAtMs, foulX, foulY);
+
   const poseTransform = useMemo(() => {
     const reach = size / 24;
     const steps = [0, 0.58, 1];
@@ -405,9 +478,36 @@ const TokenBody = memo(function TokenBody({
           { scale: drive.interpolate({ inputRange: steps, outputRange: [1, 1.12, 1.04] }) },
         ];
       default:
+        if (foulMotion) {
+          const { part, x, y } = foulMotion;
+          const between = (value: number) => foulDrive.interpolate({ inputRange: [0, 1], outputRange: [0, value * reach] });
+          if (part === 'fall') {
+            // Knocked the way the challenge came: he tips over and sinks.
+            const tip = x < 0 ? -62 : 62;
+            return [
+              { translateX: between(x * 7) },
+              { translateY: between(y * 7 + 2) },
+              { rotate: foulDrive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', `${tip}deg`] }) },
+              { scale: foulDrive.interpolate({ inputRange: [0, 1], outputRange: [1, 0.84] }) },
+            ];
+          }
+          if (part === 'stumble') {
+            return [
+              { translateX: between(x * 4) },
+              { translateY: between(y * 4) },
+              { rotate: foulDrive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', x < 0 ? '-20deg' : '20deg'] }) },
+            ];
+          }
+          const stretch = part === 'slide' ? 10 : 7;
+          return [
+            { translateX: between(x * stretch) },
+            { translateY: between(y * stretch) },
+            { scale: foulDrive.interpolate({ inputRange: [0, 1], outputRange: [1, part === 'slide' ? 0.9 : 1.14] }) },
+          ];
+        }
         return casting ? [{ scale: 1.12 }] : undefined;
     }
-  }, [casting, drive, longDive, pose, size]);
+  }, [casting, drive, foulDrive, foulMotion, longDive, pose, size]);
 
   const hasStamina = stamina >= 0;
   const barCount = (hasStamina ? 1 : 0) + bars.length;
@@ -444,6 +544,9 @@ const TokenBody = memo(function TokenBody({
     <View accessible accessibilityRole="image" accessibilityLabel={spoken} style={{ width: size, height: size }}>
       {readySkill ? <ReadyAura size={size} tone={READY_WHITE.has(readySkill) ? 'white' : 'cyan'} /> : null}
       {slide ? <SlideDust size={size} /> : null}
+      {foulMotion?.part === 'slide' ? (
+        <SlideDust key={foulMotion.key} size={size} delay={foulMotion.dustDelayMs} />
+      ) : null}
 
       {hasBall ? (
         <View
@@ -604,6 +707,9 @@ type PlayerTokensProps = {
   highlightedPlayerId?: string | null;
   celebratingSide?: 'home' | 'away' | null;
   slideTackleActorId?: string | null;
+  /** logic.md 25.55: the foul of this frame and the frame's number: the offender goes in, his man goes down. */
+  foul?: FoulContact | null;
+  foulKey?: number;
   castingPlayerId?: string | null;
   castTone: SkillTone;
   /** logic.md 6.6 KT8: what this side wears in this match; without it the plain side colours are used. */
@@ -640,6 +746,8 @@ export function PlayerTokens({
   highlightedPlayerId,
   celebratingSide,
   slideTackleActorId,
+  foul = null,
+  foulKey = 0,
   castingPlayerId,
   castTone,
   kit,
@@ -661,6 +769,17 @@ export function PlayerTokens({
         const id = String(player.id);
         const casting = Boolean(castingPlayerId && id === castingPlayerId);
         const slide = Boolean(slideTackleActorId && id === String(slideTackleActorId));
+        const foulPart: FoulPart | null = !foul
+          ? null
+          : id === foul.offenderId
+            ? foul.sliding
+              ? 'slide'
+              : 'lunge'
+            : id === foul.fouledId
+              ? foul.staysUp
+                ? 'stumble'
+                : 'fall'
+              : null;
         const skillCharges = player.skillCharges ?? [];
         // A full bar wraps the player in the skill's colour until he uses it.
         const readySkill = player.activeSkill ? 0 : (skillCharges.find((item) => item.charge >= 100)?.skill ?? 0);
@@ -725,7 +844,7 @@ export function PlayerTokens({
                 width: size,
                 height: size,
                 // Whoever wears a name tag stands over his neighbours, of either side, so the tag stays readable.
-                zIndex: casting ? 11 : player.hasBall ? 9 : highlighted ? 8 : slide ? 7 : 4,
+                zIndex: casting ? 11 : player.hasBall ? 9 : highlighted ? 8 : slide || foulPart ? 7 : 4,
                 transform: [{ translateX: centre.x - half }, { translateY: centre.y - half }],
               },
             ]}
@@ -746,6 +865,11 @@ export function PlayerTokens({
               highlight={highlighted}
               celebrating={Boolean(celebratingSide && side === celebratingSide)}
               slide={slide}
+              foulPart={foulPart}
+              foulKey={foulPart ? foulKey : 0}
+              foulAtMs={foulPart && foul ? foul.atMs : 0}
+              foulX={foulPart && foul ? foul.x : 0}
+              foulY={foulPart && foul ? (mirrorY ? -foul.y : foul.y) : 0}
               casting={casting}
               castTone={castTone}
               readySkill={readySkill}

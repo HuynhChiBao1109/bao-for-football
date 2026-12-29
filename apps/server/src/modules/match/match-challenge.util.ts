@@ -7,7 +7,7 @@
 import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import type { TrajectoryPoint } from "./match-skills.util";
 import type { InternalLineupPlayer, PositionState } from "./match-types";
-import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
+import { FOUL_RATE, PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { clamp, getPlayerPosition, pitchDistanceMeters } from "./match-geometry.util";
 import { getClampedPlayerAiTendency } from "./match-player.util";
 import { applyInstructionTackleRisk } from "./match-player-instruction.util";
@@ -18,12 +18,15 @@ import {
   getGoalChanceClarity,
 } from "./match-dogso.util";
 import { isInOwnPenaltyArea } from "./match-pitch.util";
+import { getFirstMeeting } from "./match-foul-contact.util";
+import { getSprintMetersPerSecond } from "./match-ball-flight.util";
 import { toMatchRole } from "./match-roles.util";
 
 /**
  * Every number was set against the 200-match batch (seed 20261216) and the
  * 30-match duel probe of logic.md 30.1: 14.5 challenges, 4.07 fouls and 7.5
- * won tackles a match before; targets 10–25 fouls, 12–26 won tackles.
+ * won tackles a match before; targets 10–25 fouls, 12–26 won tackles. Every
+ * foul chance is then × FOUL_RATE (logic.md 25.53: 4–6 fouls a match).
  */
 export const CHALLENGE_BALANCE = Object.freeze({
   /** BL1: a defender standing this close to the carry path is already there (metres). */
@@ -120,7 +123,7 @@ export const CHALLENGE_BALANCE = Object.freeze({
   receptionMaxChance: 0.75,
   receptionOwnBoxFactor: 0.5,
   /** BL4: such a challenge catches the man this often (average ratings, from the side). */
-  receptionFoulBase: 0.22,
+  receptionFoulBase: 0.2,
   /** BL4: more through the receiver's back. */
   receptionFoulFromBehind: 0.12,
   /** BL4: per (70 − tackle) / 100, per (70 − defenseAwareness) / 100, per unit of risk taking above 0.5. */
@@ -219,6 +222,16 @@ export function getCarryPathMeeting(
   };
 }
 
+/** BL1: a carrier's pace with the ball (m/s). */
+function getCarrierPace(carrier: Pick<ChallengeCarrierStats, "speed" | "acceleration">): number {
+  return (
+    CHALLENGE_BALANCE.stepInCarrierPaceBase +
+    (CHALLENGE_BALANCE.stepInCarrierPaceGain *
+      clamp(carrier.speed * 0.7 + carrier.acceleration * 0.3, 0, 100)) /
+      100
+  );
+}
+
 /**
  * BL1: does he get to the carry path before the carrier is past (0–1)? He
  * covers ground for as long as the carrier needs to reach the meeting point,
@@ -238,11 +251,7 @@ export function getStepInArrival(input: {
     (balance.stepInPaceGain *
       clamp(input.defender.speed * 0.6 + input.defender.acceleration * 0.4, 0, 100)) /
       100;
-  const carrierPace =
-    balance.stepInCarrierPaceBase +
-    (balance.stepInCarrierPaceGain *
-      clamp(input.carrier.speed * 0.7 + input.carrier.acceleration * 0.3, 0, 100)) /
-      100;
+  const carrierPace = getCarrierPace(input.carrier);
   const react =
     balance.stepInReactMin +
     (balance.stepInReactMax - balance.stepInReactMin) *
@@ -345,6 +354,7 @@ export function getLooseBallFoulChance(input: {
   const balance = CHALLENGE_BALANCE;
   const together = clamp(1 - Math.abs(input.secondsApart) / Math.max(0.001, input.duelSeconds), 0, 1);
   return (
+    FOUL_RATE *
     clamp(
       balance.looseBallFoulBase +
         balance.looseBallFoulTogether * together +
@@ -424,6 +434,7 @@ export function getReceptionChallengeOdds(input: {
 }): { foul: number; yellow: number; win: number; clean: number } {
   const balance = CHALLENGE_BALANCE;
   const foul =
+    FOUL_RATE *
     clamp(
       balance.receptionFoulBase +
         (input.fromBehind ? balance.receptionFoulFromBehind : 0) +
@@ -499,7 +510,9 @@ function canChallenge(player: InternalLineupPlayer, tick: number): boolean {
 
 export type StepInCandidate = {
   defender: InternalLineupPlayer;
+  /** logic.md 25.55 FT2: the first point of the carry he reaches in time, and when (s). */
   meetingPoint: TrajectoryPoint;
+  meetingSeconds: number;
   distanceToPathMeters: number;
   /** 0–1: how surely he gets there in time (1 = already on the path). */
   arrival: number;
@@ -547,9 +560,18 @@ export function findStepInCandidates(input: {
       carrier,
       inOwnBox: isInOwnPenaltyArea(defender.side, meeting.point),
     });
+    // FT2: they meet where both can be, not where the ball would get to alone.
+    const met = getFirstMeeting({
+      runner: input.ball,
+      runnerTo: meeting.point,
+      runnerPace: getCarrierPace(carrier),
+      chaser: position,
+      chaserPace: getSprintMetersPerSecond(defender.raw.stats.speed),
+    });
     candidates.push({
       defender,
-      meetingPoint: meeting.point,
+      meetingPoint: met.point,
+      meetingSeconds: met.seconds,
       distanceToPathMeters: meeting.distanceMeters,
       arrival,
       chance,

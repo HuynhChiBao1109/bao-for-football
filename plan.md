@@ -1630,6 +1630,38 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | 57.3 | App: vẽ theo điểm chạm, độ cao, nảy, vệt bóng, vòng chỗ rơi | CB3, CB5, CB6, CB8, CB10 | 🆕 |
 | 57.4 | Đo lại trên mã chuyển động của app, 200 trận so với baseline, test | Mốc ở 25.51 | 🆕 |
 
+## Phase 58 – Luật lợi thế (2026-12-29)
+
+> Yêu cầu: "thêm tranh chấp phạm lỗi nhưng có lợi thế => không thổi phạm lỗi". Luật: logic.md 25.52 (LT1–LT7).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 58.1 | Server: xét giữ được bóng và có lợi hơn quả phạt không, cho mọi loại lỗi trong tranh chấp | LT1–LT4 | 🆕 |
+| 58.2 | Server: thổi lại tại chỗ phạm lỗi, thẻ rút ở lần bóng chết sau, thống kê | LT5–LT7 | 🆕 |
+| 58.3 | App: bảng "Lợi thế!", "Hết lợi thế", thẻ rút sau | LT4–LT6 | 🆕 |
+| 58.4 | Đo 200 trận, phát lại qua JSON, test | Mốc ở 25.52 | 🆕 |
+| 58.5 | Giảm số lỗi còn 4–6 mỗi trận bằng một nút chỉnh chung (yêu cầu thêm trong ngày) | 25.53 PL1–PL3 | 🆕 |
+
+## Phase 59 – Vào vòng cấm rồi mới sút, lợi thế tranh chấp trong 16m50 (2026-12-29)
+
+> Luật và số đo trước khi sửa: logic.md 25.54 (VC1–VC4).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 59.1 | Còn khoảng trống thì đa số dẫn vào vòng cấm, theo xác suất | VC1–VC3 | 🆕 |
+| 59.2 | Bên phòng ngự được lợi hơn khi tranh chấp trong vòng cấm nhà | VC4 | 🆕 |
+| 59.3 | Đo lại vị trí cú sút, 200 trận, test | Mốc ở 25.54 | 🆕 |
+
+## Phase 60 – Thấy hậu vệ lao vào rồi mới thổi phạt (2026-12-29)
+
+> Luật: logic.md 25.55 (FT1–FT7). Làm song song với Phase 59 bằng agent riêng.
+
+| # | Việc | Trạng thái |
+|---|---|---|
+| 60.1 | Server: điểm và thời điểm va chạm (`match-foul-contact.util.ts`), khung phạm lỗi khi tắc bóng, 50/50, bóng bổng; điểm gặp của pha bước vào chặn đường dẫn (FT1–FT6) | 🆕 |
+| 60.2 | App: còi, bảng, thẻ và bảng lợi thế từ lúc chạm; động tác lao vào và ngã (FT3, FT5, FT7) | 🆕 |
+| 60.3 | Đo lại trên màn hình, 200 trận × 2, test | 🆕 |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

@@ -44,10 +44,28 @@ export type RenderedMatchSnapshot = MatchSnapshot & {
   };
   skillCast?: SkillCast | null;
   /**
-   * Presentation only (logic.md 25.39 OF3): an offside frame in which the
-   * offside player has not touched the ball yet. Play looks live: no banner.
+   * Presentation only (logic.md 25.39 OF3, 25.55): an offside frame in which
+   * the offside player has not touched the ball yet, or a foul frame in which
+   * the offender has not reached his man. Play looks live: no banner.
    */
   whistlePending?: boolean;
+  /** Presentation only (logic.md 25.55): the foul this frame shows, whistled or played on. */
+  foulContact?: FoulContact | null;
+};
+
+export type FoulContact = {
+  offenderId: string;
+  fouledId: string;
+  sliding: boolean;
+  /** The fouled man keeps his feet: he goes on with the ball, or has just played it. */
+  staysUp: boolean;
+  /** When the two meet, ms into the frame as it is played here. */
+  atMs: number;
+  /** The way the offender goes in: a unit vector in metre space, engine coordinates. */
+  x: number;
+  y: number;
+  /** They have not met yet. */
+  pending: boolean;
 };
 
 const PASS_EVENT = 35;
@@ -340,12 +358,14 @@ function isLightningDribbleSnapshot(snapshot: MatchSnapshot) {
 }
 
 /**
- * logic.md 25.39 OF3: in the frame where an offside player touches the ball,
- * the share of the frame that is played before the referee whistles at that
- * touch. 0 for every other frame.
+ * The share of the frame that is played before the referee whistles: at the
+ * touch of an offside player (logic.md 25.39 OF3), or when the offender has
+ * reached the man he fouls (25.55). 0 for every other frame, and for a foul
+ * the engine gives no time for.
  */
-export function getOffsideWhistleShare(snapshot: MatchSnapshot) {
-  if (snapshot.highlight?.event !== OFFSIDE_EVENT) return 0;
+export function getWhistleShare(snapshot: MatchSnapshot) {
+  const event = snapshot.highlight?.event;
+  if (event !== OFFSIDE_EVENT && event !== FOUL_EVENT) return 0;
   const whistleAtMs = Number(snapshot.highlight.whistleAtMs ?? 0);
   const frameMs = Number(snapshot.durationMs ?? 0);
   return whistleAtMs > 0 && frameMs > whistleAtMs ? whistleAtMs / frameMs : 0;
@@ -353,8 +373,8 @@ export function getOffsideWhistleShare(snapshot: MatchSnapshot) {
 
 function getBallAnimationDuration(snapshot: MatchSnapshot, frameDuration: number) {
   const event = snapshot.highlight?.event;
-  // OF3: the ball runs on the frame's own clock until the touch.
-  if (getOffsideWhistleShare(snapshot) > 0) return frameDuration;
+  // OF3, 25.55: the ball runs on the frame's own clock until the whistle.
+  if (getWhistleShare(snapshot) > 0) return frameDuration;
   if (snapshot.ball.ownerPlayerId && !isBallFlightSnapshot(snapshot)) return frameDuration;
 
   const from = {
@@ -480,7 +500,8 @@ function getBallProgressAlpha(snapshot: MatchSnapshot, alpha: number) {
   }
   if (isRunOnFlightSnapshot(snapshot)) return runOnFlightAlpha(alpha);
   // OF3: the pass runs on to the offside player at the pace it had: no easing.
-  if (getOffsideWhistleShare(snapshot) > 0) return linear(alpha);
+  // 25.55: and the fouled man takes it with him to where he is caught.
+  if (getWhistleShare(snapshot) > 0) return linear(alpha);
   if (isBallFlightSnapshot(snapshot)) return linear(alpha);
   if (snapshot.ball.ownerPlayerId) return linear(alpha);
   if (event === PASS_EVENT || isScrambleSnapshot(snapshot)) return linear(alpha);
@@ -1243,6 +1264,104 @@ function withoutBall(players: MatchPitchPlayer[]) {
   return players.map((player) => (player.hasBall ? { ...player, hasBall: false } : player));
 }
 
+/** A frame may be handed on a little before its end: a contact later than this is shown by then. */
+const FOUL_CONTACT_MAX_SHARE = 0.85;
+/** No faster than this does the offender go in when play goes on (m/s). */
+const FOUL_LUNGE_MAX_MPS = 8.5;
+
+/** logic.md 25.55: the foul a frame shows and whether the two have met; null without one. */
+function getFoulContact(
+  previous: MatchSnapshot | null,
+  next: MatchSnapshot,
+  playerAlpha: number,
+  presentationDurationMs: number,
+): FoulContact | null {
+  const contactAtMs = Number(next.highlight?.contactAtMs ?? 0);
+  const frameMs = Number(next.durationMs ?? 0);
+  if (!(contactAtMs > 0) || !(frameMs > 0)) return null;
+  const whistled = next.highlight?.event === FOUL_EVENT;
+  const notice = next.highlight?.advantage;
+  const playedOn = !whistled && notice?.kind === 'play_on';
+  if (!whistled && !playedOn) return null;
+  const offenderId = String((whistled ? next.highlight?.secondaryPlayerId : notice?.offenderPlayerId) ?? '');
+  const fouledId = String((whistled ? next.highlight?.actorPlayerId : notice?.fouledPlayerId) ?? '');
+  const nextPlayers = [...next.homePlayers, ...next.awayPlayers];
+  const offender = findPlayerById(nextPlayers, offenderId);
+  const fouled = findPlayerById(nextPlayers, fouledId);
+  if (!offender || !fouled) return null;
+
+  const offenderFrom = findPlayerById(
+    [...(previous?.homePlayers ?? []), ...(previous?.awayPlayers ?? [])],
+    offenderId,
+  );
+  // The way he comes; two who stood together: from the one to the other.
+  const start = offenderFrom && metresBetween(offenderFrom, fouled) > 0.3 ? offenderFrom : offender;
+  const along = {
+    x: ((fouled.x - start.x) * PITCH_WIDTH_M) / 100,
+    y: ((fouled.y - start.y) * PITCH_LENGTH_M) / 100,
+  };
+  const length = Math.hypot(along.x, along.y);
+  const share = Math.min(FOUL_CONTACT_MAX_SHARE, contactAtMs / frameMs);
+  // Players of a whistled frame are in place at the whistle, so their progress runs on that clock.
+  const whistleShare = getWhistleShare(next);
+  const contactAlpha = whistleShare > 0 ? Math.min(1, share / whistleShare) : share;
+  return {
+    offenderId,
+    fouledId,
+    sliding: next.highlight?.tackleStyle === 'sliding',
+    staysUp: playedOn && String(next.highlight?.actorPlayerId ?? '') === fouledId,
+    atMs: Math.round(share * presentationDurationMs),
+    x: length > 0.01 ? along.x / length : 0,
+    y: length > 0.01 ? along.y / length : 0,
+    pending: playerAlpha < contactAlpha,
+  };
+}
+
+/**
+ * 25.55: when play goes on the frame runs on after the foul, but the offender
+ * is at his man when it happens. In a whistled frame everybody is in place at
+ * the whistle already.
+ */
+function withLungeTiming(
+  players: MatchPitchPlayer[],
+  previousPlayers: MatchPitchPlayer[] | undefined,
+  next: MatchSnapshot,
+  contact: FoulContact | null,
+  playerAlpha: number,
+  presentationDurationMs: number,
+) {
+  if (!contact || next.highlight?.event === FOUL_EVENT) return players;
+  const from = findPlayerById(previousPlayers ?? [], contact.offenderId);
+  const to = findPlayerById([...next.homePlayers, ...next.awayPlayers], contact.offenderId);
+  if (!from || !to || distance(from, to) > PLAYER_JUMP_DISTANCE) return players;
+  const share = Math.max(
+    contact.atMs / presentationDurationMs,
+    (metresBetween(from, to) / FOUL_LUNGE_MAX_MPS) * (1000 / presentationDurationMs),
+  );
+  if (share >= 1) return players;
+  const alpha = Math.min(1, playerAlpha / share);
+  return players.map((player) =>
+    String(player.id) === contact.offenderId
+      ? { ...player, x: lerp(from.x, to.x, alpha), y: lerp(from.y, to.y, alpha) }
+      : player,
+  );
+}
+
+/** 25.55: a card given for the foul of this frame is not on the shirt before the whistle. */
+function withHeldCards(
+  players: MatchPitchPlayer[],
+  previousPlayers: MatchPitchPlayer[] | undefined,
+  pending: boolean,
+) {
+  if (!pending || !previousPlayers) return players;
+  return players.map((player) => {
+    const before = findPlayerById(previousPlayers, player.id);
+    return before && (before.card ?? null) !== (player.card ?? null)
+      ? { ...player, card: before.card ?? null }
+      : player;
+  });
+}
+
 function interpolateSnapshot(
   previous: MatchSnapshot | null,
   next: MatchSnapshot,
@@ -1277,8 +1396,9 @@ function interpolateSnapshot(
           ballAlpha: easedBallAlpha,
         })
       : null;
+  const whistleShare = getWhistleShare(next);
   const tackleBallPosition =
-    isTackleMotionSnapshot(next)
+    isTackleMotionSnapshot(next) && whistleShare === 0
       ? getTackleBallPosition({
           next,
           ballFrom: { x: ballFromX, y: ballFromY },
@@ -1301,7 +1421,7 @@ function interpolateSnapshot(
   // logic.md 25.39 OF3: the ball runs on to the offside player along the
   // engine's path and is at his feet when the whistle goes; the ball's clock
   // in this frame ends there, and the points after the touch are that spot.
-  const offsideShare = getOffsideWhistleShare(next);
+  const offsideShare = next.highlight?.event === OFFSIDE_EVENT ? whistleShare : 0;
   const offsidePath =
     offsideShare > 0 && next.ball.trajectory?.length
       ? [{ x: ballFromX, y: ballFromY }, ...next.ball.trajectory]
@@ -1454,6 +1574,21 @@ function interpolateSnapshot(
       ? easedBallAlpha >= engineContact.ballShare &&
         AIR_CLEARANCES.has(String(next.highlight?.outcome ?? ''))
       : isKickedClearanceSnapshot(next);
+  const whistlePending = whistleShare > 0 && playerAlpha < 1;
+  const foulContact = getFoulContact(previous, next, playerAlpha, presentationDurationMs);
+  const drawnPlayers = (players: MatchPitchPlayer[], previousPlayers: MatchPitchPlayer[] | undefined) =>
+    withHeldCards(
+      withLungeTiming(
+        notYetHis ? withoutBall(players) : players,
+        previousPlayers,
+        next,
+        foulContact,
+        easedPlayerAlpha,
+        presentationDurationMs,
+      ),
+      previousPlayers,
+      whistlePending && next.highlight?.event === FOUL_EVENT,
+    );
   const landing =
     flying && !next.ball.ownerPlayerId && !endsOutOfPlay(next) && ballAlpha < RUN_ON_LANDING_SHARE
       ? { x: next.ball.x, y: next.ball.y }
@@ -1478,10 +1613,11 @@ function interpolateSnapshot(
       landing,
       ...(notYetHis ? { ownerPlayerId: null } : {}),
     },
-    homePlayers: notYetHis ? withoutBall(homePlayers) : homePlayers,
-    awayPlayers: notYetHis ? withoutBall(awayPlayers) : awayPlayers,
-    // OF3: until the offside player has the ball at his feet, play looks live.
-    whistlePending: offsideShare > 0 && playerAlpha < 1,
+    homePlayers: drawnPlayers(homePlayers, previous?.homePlayers),
+    awayPlayers: drawnPlayers(awayPlayers, previous?.awayPlayers),
+    // OF3, 25.55: until the touch or the contact play looks live.
+    whistlePending,
+    foulContact,
   };
 }
 
@@ -1789,8 +1925,9 @@ export function useMatchMotion(
     /** Hold the pitch while a skill charges (live match only). */
     skillCharge?: boolean;
     /**
-     * logic.md 25.39 OF3: the offside player has the ball at his feet on
-     * screen; the referee whistles now. Once per offside frame.
+     * logic.md 25.39 OF3, 25.55: the offside player has the ball at his feet
+     * on screen, or the offender has reached his man; the referee whistles
+     * now. Once per frame.
      */
     onWhistle?: (snapshot: MatchSnapshot) => void;
   } = {},
@@ -1802,7 +1939,7 @@ export function useMatchMotion(
   const nextRef = useRef<MatchSnapshot | null>(snapshot);
   const onTickCompleteRef = useRef(options.onTickComplete);
   const onWhistleRef = useRef(options.onWhistle);
-  /** The offside frame whose whistle has gone: a frame sent twice is whistled once. */
+  /** The offside or foul frame whose whistle has gone: a frame sent twice is whistled once. */
   const whistledFrameRef = useRef<number | null>(null);
   const startRef = useRef(0);
   const durationRef = useRef(400);
@@ -1959,8 +2096,8 @@ export function useMatchMotion(
     const getFrameBallClock = (next: MatchSnapshot) => {
       const holdMs = Number(next.highlight?.restartHoldMs ?? 0);
       const frameMs = Number(next.durationMs ?? 0);
-      // logic.md 25.39 OF3: an offside frame is played up to the touch, then everybody stands.
-      const whistleShare = getOffsideWhistleShare(next);
+      // logic.md 25.39 OF3, 25.55: an offside or foul frame is played up to the whistle, then everybody stands.
+      const whistleShare = getWhistleShare(next);
       const runShare =
         whistleShare > 0
           ? whistleShare
@@ -2012,7 +2149,7 @@ export function useMatchMotion(
       // Set-up frames end with a pause (restartHoldMs): players get to their
       // places first, then stand still until the whistle (logic.md 25.9 T10).
       const playerProgress = Math.min(1, elapsed / (durationRef.current * runShare));
-      // logic.md 25.39 OF3: the offside player has the ball at his feet: the whistle goes.
+      // logic.md 25.39 OF3, 25.55: the ball is touched, the man is caught: the whistle goes.
       if (whistleShare > 0 && playerProgress >= 1 && whistledFrameRef.current !== frameIdOf(next)) {
         whistledFrameRef.current = frameIdOf(next);
         onWhistleRef.current?.(next);
@@ -2068,7 +2205,8 @@ export function useMatchMotion(
         acknowledgeTick();
       }
 
-      if (playerProgress < 1) {
+      // 25.55: after the whistle the frame is held to its end; the next one does not cut the stop short.
+      if (playerProgress < 1 || (whistleShare > 0 && !didAcknowledgeTick)) {
         frameRef.current = requestAnimationFrame(animate);
       } else {
         frameRef.current = null;

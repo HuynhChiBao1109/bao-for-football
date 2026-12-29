@@ -2,6 +2,7 @@ require("ts-node/register");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { FOUL_RATE } = require("../src/modules/match/match-constants.ts");
 const {
   advanceTackleState,
   createCommittedTackleState,
@@ -348,6 +349,6 @@ test("TF10 / TF12: a late chase on a runner at goal fouls more, the same tackle 
   const edgeOfBox = foulChanceAt(72);
   const inBox = foulChanceAt(84);
   const harmless = foulChanceAt(45);
-  assert.ok(edgeOfBox > harmless + 0.1, `edge ${edgeOfBox} vs harmless ${harmless}`);
+  assert.ok(edgeOfBox > harmless + 0.1 * FOUL_RATE, `edge ${edgeOfBox} vs harmless ${harmless}`);
   assert.ok(inBox < edgeOfBox * 0.6, `in box ${inBox} vs edge ${edgeOfBox}`);
 });

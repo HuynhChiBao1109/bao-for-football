@@ -8,6 +8,7 @@ require("ts-node/register");
 // its clamp.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { FOUL_RATE } = require("../src/modules/match/match-constants.ts");
 const {
   CHALLENGE_BALANCE,
   getCarryPathMeeting,
@@ -307,7 +308,7 @@ test("BL5: a 50/50 for a loose ball is sometimes a foul: more when they arrive t
       ...overrides,
     });
   const base = at();
-  assert.ok(base > 0.05 && base < 0.2, `mostly a clean contest (${base})`);
+  assert.ok(base > 0.05 * FOUL_RATE && base < 0.2 * FOUL_RATE, `mostly a clean contest (${base})`);
   assert.ok(at({ secondsApart: 0 }) > base && at({ secondsApart: 0.12 }) < base);
   assert.equal(at({ secondsApart: -0.06 }), base, "who is first does not matter");
   assert.ok(at({ offender: { tackle: 40, balance: 70 } }) > base);
@@ -319,7 +320,7 @@ test("BL5: a 50/50 for a loose ball is sometimes a foul: more when they arrive t
   const worst = at({ secondsApart: 0, offender: { tackle: 1, balance: 1 } });
   const best = at({ secondsApart: 0.12, offender: { tackle: 99, balance: 99 } });
   assert.ok(worst <= CHALLENGE_BALANCE.looseBallFoulMax + 1e-9, `never likely (${worst})`);
-  assert.ok(best >= CHALLENGE_BALANCE.looseBallFoulMin - 1e-9, `anyone can mistime it (${best})`);
+  assert.ok(best >= FOUL_RATE * CHALLENGE_BALANCE.looseBallFoulMin - 1e-9, `anyone can mistime it (${best})`);
 });
 
 test("BL2 (first touch): a tight marker sometimes goes for the ball as the receiver takes it", () => {
@@ -392,7 +393,7 @@ test("BL2 / BL4: what a first-touch challenge leads to follows both players' att
     at({ riskTaking: 0, defender: defender({ tackle: 99, defenseAwareness: 99, balance: 99, speed: 99, acceleration: 99, stamina: 99 }), receiver: carrier({ dribbling: 20, balance: 20, speed: 20, acceleration: 20 }) }),
   ];
   for (const odds of extremes) {
-    assert.ok(odds.foul >= CHALLENGE_BALANCE.receptionFoulMin - 1e-9);
+    assert.ok(odds.foul >= FOUL_RATE * CHALLENGE_BALANCE.receptionFoulMin - 1e-9);
     assert.ok(odds.foul <= CHALLENGE_BALANCE.receptionFoulMax + 1e-9);
     assert.ok(odds.win >= CHALLENGE_BALANCE.receptionWinMin - 1e-9);
     assert.ok(odds.win <= CHALLENGE_BALANCE.receptionWinMax + 1e-9);

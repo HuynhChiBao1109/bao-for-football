@@ -5,6 +5,8 @@ require("ts-node/register");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { FOUL_RATE } = require("../src/modules/match/match-constants.ts");
+const { createDeterministicSkillRandom } = require("../src/modules/match/match-random.util.ts");
 const {
   createIdleTackleState,
   evaluateTackleDecision,
@@ -36,6 +38,22 @@ function evaluate(overrides = {}) {
   });
 }
 
+/**
+ * The rolls of one duel, drawn in the engine's order from its own generator.
+ * They must not depend on each other: with rolls a fixed step apart every rare
+ * foul (a low control roll) also got a low card roll, and a yellow.
+ */
+function drawRolls(index) {
+  const random = createDeterministicSkillRandom(index * 7 + 1, 2);
+  return {
+    foulRoll: random(),
+    successRoll: random(),
+    controlRoll: random(),
+    cardRoll: random(),
+    deflectionSideRoll: random(),
+  };
+}
+
 function rates({ dribbling = 75, tackle = 75, currentCard = null, defenderY = 47 } = {}) {
   // foul_after_beaten / yellow_after_beaten: logic.md 30 BL4, counted in foul / yellow too.
   const counts = {
@@ -49,7 +67,6 @@ function rates({ dribbling = 75, tackle = 75, currentCard = null, defenderY = 47
   };
   const samples = 3000;
   for (let index = 0; index < samples; index += 1) {
-    const roll = (salt) => ((index * 9301 + salt * 49297) % 233280) / 233280;
     const evaluation = evaluate({
       defenderPosition: { x: 50, y: defenderY },
       defenderStats: { tackle, balance: 75, speed: 75, acceleration: 75, stamina: 75 },
@@ -67,11 +84,7 @@ function rates({ dribbling = 75, tackle = 75, currentCard = null, defenderY = 47
       riskTaking: 0.5,
       hasTankTackle: false,
       currentCard,
-      foulRoll: roll(2),
-      successRoll: roll(3),
-      controlRoll: roll(4),
-      cardRoll: roll(5),
-      deflectionSideRoll: roll(6),
+      ...drawRolls(index),
     });
     counts[resolution.outcome] += 1;
     if (resolution.card === "yellow") counts.yellow += 1;
@@ -121,14 +134,14 @@ test("logic.md 25.22 TF5: a clean duel from the front is rarely a foul and most 
   // The tackle's own foul (TF5); the foul after being beaten is BL4, below.
   const tackleFoul = even.foul - even.foul_after_beaten;
   const tackleYellow = even.yellow - even.yellow_after_beaten;
-  assert.ok(tackleFoul > 0.03 && tackleFoul < 0.12, `foul ${tackleFoul}`);
+  assert.ok(tackleFoul > 0.03 * FOUL_RATE && tackleFoul < 0.12 * FOUL_RATE, `foul ${tackleFoul}`);
   assert.ok(tackleYellow / tackleFoul < 0.3, `yellow share ${tackleYellow / tackleFoul}`);
   // logic.md 30 BL4: beaten, he sometimes still catches the man; most fouls stay unbooked.
   assert.ok(
-    even.foul_after_beaten > 0 && even.foul_after_beaten < 0.25,
+    even.foul_after_beaten > 0 && even.foul_after_beaten < 0.25 * FOUL_RATE,
     `after beaten ${even.foul_after_beaten}`,
   );
-  assert.ok(even.foul < 0.35, `all fouls ${even.foul}`);
+  assert.ok(even.foul < 0.35 * FOUL_RATE, `all fouls ${even.foul}`);
   assert.ok(even.yellow / even.foul < 0.4, `yellow share of all fouls ${even.yellow / even.foul}`);
 });
 
@@ -164,7 +177,6 @@ test("TF5 / TF6: from behind is a foul far more often, and a beaten defender on 
     let fouls = 0;
     const samples = 2000;
     for (let index = 0; index < samples; index += 1) {
-      const roll = (salt) => ((index * 9301 + salt * 49297) % 233280) / 233280;
       const evaluation = evaluate({
         defenderPosition: { x: 50, y: 52 },
         forceChallenge: true,
@@ -180,11 +192,7 @@ test("TF5 / TF6: from behind is a foul far more often, and a beaten defender on 
         defenderTackle: 75,
         riskTaking: 0.5,
         hasTankTackle: false,
-        foulRoll: roll(2),
-        successRoll: roll(3),
-        controlRoll: roll(4),
-        cardRoll: roll(5),
-        deflectionSideRoll: roll(6),
+        ...drawRolls(index),
       });
       // The tackle's own foul; the foul after being beaten (BL4) is not what TF5 compares.
       if (resolution.outcome === "foul" && !resolution.afterBeaten) fouls += 1;
@@ -195,6 +203,6 @@ test("TF5 / TF6: from behind is a foul far more often, and a beaten defender on 
   const front = frontRates.foul - frontRates.foul_after_beaten;
   const behind = rearFoul(0);
   assert.ok(behind > front * 2.5, `behind ${behind} vs front ${front}`);
-  assert.ok(behind > 0.2 && behind < 0.42, `behind ${behind}`);
+  assert.ok(behind > 0.2 * FOUL_RATE && behind < 0.42 * FOUL_RATE, `behind ${behind}`);
   assert.ok(rearFoul(1) > behind, `counter ${rearFoul(1)} vs ${behind}`);
 });

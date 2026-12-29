@@ -55,3 +55,10 @@ export const LOOSE_BALL_CHASE_MULTIPLIER = 1.5;
 export const URGENT_SUPPORT_MULTIPLIER = 1.25;
 export const PASS_RECEIVE_WINDOW_SECONDS = PASS_FRAME_DURATION_MS / 1000;
 export const FRAMES_PER_ACTION = 7;
+/**
+ * logic.md 25.53 PL1: every foul chance of a duel (tackle, pull, first touch,
+ * 50/50, in the air) × this. The one place to make a match have more or fewer
+ * fouls; who fouls more, and where, stays with the duel's own formula. Set
+ * for 4–6 whistled fouls a match, both sides together.
+ */
+export const FOUL_RATE = 0.52;

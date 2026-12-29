@@ -768,6 +768,8 @@ export type MatchSubstitutionRecord = {
   second: number;
   offId: string;
   onId: string;
+  /** Sent off later he is in neither list; the server names him here. */
+  onName?: string;
   /** The slot the player coming on took. */
   role: string;
   /** Which stoppage of the side it used; null = half-time. */
@@ -870,8 +872,13 @@ export type MatchSnapshot = {
     /**
      * logic.md 25.39 OF3: in an offside frame, when the offside player touches
      * the ball (ms into the frame). The whistle and the banner wait for it.
+     * logic.md 25.55: in a foul frame, just after the two have met.
      */
     whistleAtMs?: number | null;
+    /** logic.md 25.55: when the offender reaches the man he fouls (ms into the frame). */
+    contactAtMs?: number | null;
+    /** logic.md 25.55: how he went in; unset for a foul in the air or in a 50/50. */
+    tackleStyle?: 'standing' | 'sliding' | null;
     /** logic.md 25.40 GK6: why a goal went in (unset: the engine gave no reason). */
     goalReason?: MatchGoalReason | null;
     /**

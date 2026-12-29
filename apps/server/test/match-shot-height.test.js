@@ -724,8 +724,18 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-const curledSetup = findKickInAnyMatch(27, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label));
-const drivenSetup = findKickInAnyMatch(193, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label));
+/** A free kick of this kind from a spot where he mostly shoots, whatever the seed: enough shots to look at. */
+function findShootingFreeKick(hint, pattern) {
+  for (let index = 0; index < 80; index += 1) {
+    const setup = findKickInput(index === 0 ? hint : index - 1, EMatchEvent.FREE_KICK, (kick) =>
+      pattern.test(kick.highlight.label),
+    );
+    if (setup && kicksAfter(setup, 60).filter(isFreeKickShot).length >= 20) return setup;
+  }
+  return null;
+}
+const curledSetup = findShootingFreeKick(27, /sut phat xoay/);
+const drivenSetup = findShootingFreeKick(193, /sut phat cang/);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
   assert.ok(curledSetup, "a match with a curled direct free kick");

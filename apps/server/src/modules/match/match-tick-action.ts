@@ -21,6 +21,15 @@ import { FRAMES_PER_ACTION } from "./match-constants";
 import { createDeterministicSkillRandom } from "./match-random.util";
 import { getPlayerPosition, distance, attackDirection, moveToward } from "./match-geometry.util";
 import { beginAdvantage, judgeAdvantage } from "./match-advantage.util";
+import {
+  getFoulBallPath,
+  getFoulTargets,
+  getFoulTimingFields,
+  getPlayOnOffenderTarget,
+  getStepInDurationMs,
+  getStepInTargets,
+  getTackleFoulContact,
+} from "./match-foul-contact.util";
 import { addSkillCharge, consumeSkillCharge, getChargedSkill } from "./match-player.util";
 import { hasPostChallengeControlProtection } from "./match-clock.util";
 import { createHighlight } from "./match-stats.util";
@@ -611,26 +620,48 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           distance: tackleDecision.distanceToCarrierMeters,
           hasSkill: tackleDecision.skill != null,
         }),
+        // logic.md 25.55 FT2: long enough for both to run to where they meet.
         stepIn
-          ? getMatchActionDurationMs({
-              kind: "carry",
-              distance: distance(latestTick.ball, challengePoint),
-            })
+          ? getStepInDurationMs(
+              stepIn.candidate.meetingSeconds,
+              tackleDecision.outcome === "beaten",
+            )
           : 0,
       );
-      const tacklePlayerTargets = getTacklePlayerTargets({
-        defender: challenger,
-        actor,
-        ball: challengePoint,
-        meetingPoint: stepIn ? challengePoint : undefined,
-        positionState: previousPositionState,
-        resolution: tackleDecision,
-        // logic.md 25.35 DR5: a take-on that beats him ends behind him.
-        takeOnTarget:
-          attackingDecision.selected.kind === "dribble" && !dribbleSkill
-            ? attackingDecision.selected.target
-            : undefined,
-      });
+      const tacklePlayerTargets = stepIn
+        ? getStepInTargets({
+            defender: challenger,
+            actor,
+            meetingPoint: challengePoint,
+            pastPoint: tackleDecision.outcome === "beaten" ? tackleDecision.target : null,
+            durationMs: tackleDurationMs,
+            positionState: previousPositionState,
+          })
+        : getTacklePlayerTargets({
+            defender: challenger,
+            actor,
+            ball: challengePoint,
+            positionState: previousPositionState,
+            resolution: tackleDecision,
+            // logic.md 25.35 DR5: a take-on that beats him ends behind him.
+            takeOnTarget:
+              attackingDecision.selected.kind === "dribble" && !dribbleSkill
+                ? attackingDecision.selected.target
+                : undefined,
+          });
+      const playedOnFrom = tacklePlayerTargets.get(actor.userPlayerId)?.target;
+      if (advantage && playedOnFrom) {
+        // FT5: played on, the contact is seen too.
+        tacklePlayerTargets.set(
+          challenger.userPlayerId,
+          getPlayOnOffenderTarget({
+            offender: challenger,
+            fouledTo: playedOnFrom,
+            durationMs: tackleDurationMs,
+            positionState: previousPositionState,
+          }),
+        );
+      }
       if (advantage && !goesOn) {
         // LT1: he goes down, the ball runs on to a team-mate.
         const mate = advantage.holder;
@@ -674,6 +705,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           positionState: previousPositionState,
         });
         beginAdvantage(snapshot, advantage.state);
+        snapshot.highlight.tackleStyle = tackleDecision.style;
         return {
           snapshot,
           event: {
@@ -695,6 +727,20 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       }
 
       if (tackleDecision.isFoul) {
+        // logic.md 25.55: he runs in, they collide, then the referee whistles.
+        const from = { x: latestTick.ball.x, y: latestTick.ball.y };
+        const contact = getTackleFoulContact({
+          offender: challenger,
+          fouled: actor,
+          judgedSpot: tackleDecision.target,
+          meeting: stepIn
+            ? {
+                point: stepIn.candidate.meetingPoint,
+                seconds: stepIn.candidate.meetingSeconds,
+              }
+            : null,
+          positionState: previousPositionState,
+        });
         const snapshot = buildSnapshot({
           frameId,
           minute,
@@ -708,25 +754,32 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           homeLineup,
           awayLineup,
           ballOwner: actor,
-          ball: tackleDecision.target,
-          ballPath: pathBetween(
-            { x: latestTick.ball.x, y: latestTick.ball.y },
-            tackleDecision.target,
-          ),
-          highlight: createHighlight(
-            EMatchEvent.FOUL,
-            `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label} voi ${actor.shortName}`,
-            possession,
-            actor.userPlayerId,
-            challenger.userPlayerId,
-            null,
-          ),
+          ball: contact.spot,
+          ballPath: getFoulBallPath(from, contact),
+          highlight: {
+            ...createHighlight(
+              EMatchEvent.FOUL,
+              `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label} voi ${actor.shortName}`,
+              possession,
+              actor.userPlayerId,
+              challenger.userPlayerId,
+              null,
+            ),
+            ...getFoulTimingFields(contact),
+            tackleStyle: tackleDecision.style,
+          },
           activeSkill: null,
           focusId: actor.userPlayerId,
           pressId: challenger.userPlayerId,
-          durationMsOverride: tackleDurationMs,
+          durationMsOverride: contact.durationMs,
           forceLooseBall: true,
-          setPieceTargetsOverride: tacklePlayerTargets,
+          setPieceTargetsOverride: getFoulTargets({
+            contact,
+            offender: challenger,
+            fouled: actor,
+            players: [...homeLineup, ...awayLineup],
+            positionState: previousPositionState,
+          }),
           attackingDecision,
           positionState: previousPositionState,
         });
@@ -744,8 +797,8 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
               foulByPlayerId: challenger.userPlayerId,
               fouledPlayerId: actor.userPlayerId,
               freeKickSide: possession,
-              from: { x: latestTick.ball.x, y: latestTick.ball.y },
-              to: tackleDecision.target,
+              from,
+              to: contact.spot,
               tackleStyle: tackleDecision.style,
               tackleOutcome: tackleDecision.outcome,
               card: tackleDecision.card,
@@ -802,7 +855,10 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           attackingDecision,
           positionState: previousPositionState,
         });
-        if (advantage) beginAdvantage(snapshot, advantage.state);
+        if (advantage) {
+          beginAdvantage(snapshot, advantage.state);
+          snapshot.highlight.tackleStyle = tackleDecision.style;
+        }
 
         return {
           snapshot,

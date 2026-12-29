@@ -17,7 +17,7 @@ const {
 const { evaluateTackleDecision, resolveTackleOutcome, createIdleTackleState } = require(
   `${M}match-tackle.util.ts`,
 );
-const { isPenaltyFoul } = require(`${M}match-geometry.util.ts`);
+const { getFoulSpot, isPenaltyFoul } = require(`${M}match-geometry.util.ts`);
 const { isInOwnPenaltyArea } = require(`${M}match-challenge.util.ts`);
 const { getClearShotReadChance, getClearShotShare, getPassedUpChancePenalty } = require(
   `${M}match-shot-selection.util.ts`,
@@ -206,8 +206,9 @@ test("16.4: the foul is given where he was caught, not where the ball ran on to"
 
 test("16.4: in simulated matches a foul leads to a penalty exactly when it was in the area", () => {
   let fouls = 0;
-  for (let index = 0; index < 6; index += 1) {
-    const matchup = createBatchMatchup({ matches: 6, seed: 20261225 }, index);
+  // 4–6 fouls a match (logic.md 25.53): eight matches for a sample.
+  for (let index = 0; index < 8; index += 1) {
+    const matchup = createBatchMatchup({ matches: 8, seed: 20261225 }, index);
     const { timeline } = replayMatch(
       createSimReplay({ home: matchup.home, away: matchup.away, simulationSeed: matchup.simulationSeed }),
     );
@@ -216,8 +217,10 @@ test("16.4: in simulated matches a foul leads to a penalty exactly when it was i
       if (snapshot.highlight?.event !== EMatchEvent.FOUL || !next) return;
       if (![EMatchEvent.PENALTY, EMatchEvent.FREE_KICK].includes(next.highlight?.event)) return;
       fouls += 1;
-      const depth = (Math.abs(snapshot.ball.y - (snapshot.possession === "home" ? 4 : 96)) / 100) * 105;
-      const across = (Math.abs(snapshot.ball.x - 50) / 100) * 68;
+      // Called back after an advantage (25.52 LT5) the ball has moved on: the spot is the foul's.
+      const spot = getFoulSpot(snapshot);
+      const depth = (Math.abs(spot.y - (snapshot.possession === "home" ? 4 : 96)) / 100) * 105;
+      const across = (Math.abs(spot.x - 50) / 100) * 68;
       assert.equal(
         next.highlight.event === EMatchEvent.PENALTY,
         depth <= 16.5 && across <= 20.16,

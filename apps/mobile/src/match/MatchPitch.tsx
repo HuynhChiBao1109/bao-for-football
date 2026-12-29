@@ -102,13 +102,16 @@ export function MatchPitch({
   const highlight = snapshot.highlight;
   // logic.md 25.39 OF3: until the offside whistle play looks live, so the man to
   // watch is the one running onto the pass, not the one who will take the free kick.
-  const actorId = snapshot.whistlePending
+  const isOffside = highlight?.event === MATCH_EVENT.OFFSIDE;
+  const actorId = snapshot.whistlePending && isOffside
     ? (highlight?.secondaryPlayerId ?? highlight?.actorPlayerId)
     : highlight?.actorPlayerId;
   const highlightedPlayerId = actorId === undefined || actorId === null ? null : String(actorId);
-  // OF3: once the whistle has gone the ball lies where he touched it.
+  // OF3, 25.55: once the whistle has gone the ball lies where he touched it, or where the man was caught.
   const ballStopped =
-    highlight?.event === MATCH_EVENT.OFFSIDE && Boolean(highlight.whistleAtMs) && !snapshot.whistlePending;
+    (isOffside || highlight?.event === MATCH_EVENT.FOUL) &&
+    Boolean(highlight?.whistleAtMs) &&
+    !snapshot.whistlePending;
   // logic.md 25.40: how this frame's goal beat the keeper, when the engine says.
   const goalCall = getGoalCall(snapshot);
   // Teams change ends at half-time; the engine keeps its own coordinates.
@@ -181,6 +184,8 @@ export function MatchPitch({
               highlightedPlayerId={highlightedPlayerId}
               celebratingSide={celebratingSide}
               slideTackleActorId={slideTackleActorId}
+              foul={snapshot.foulContact ?? null}
+              foulKey={Number(frameKey)}
               castingPlayerId={castingPlayerId}
               castTone={castTone}
               kit={appearance?.kit.home}
@@ -199,6 +204,8 @@ export function MatchPitch({
               highlightedPlayerId={highlightedPlayerId}
               celebratingSide={celebratingSide}
               slideTackleActorId={slideTackleActorId}
+              foul={snapshot.foulContact ?? null}
+              foulKey={Number(frameKey)}
               castingPlayerId={castingPlayerId}
               castTone={castTone}
               kit={appearance?.kit.away}

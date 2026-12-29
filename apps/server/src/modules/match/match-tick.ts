@@ -52,6 +52,13 @@ import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
 import { resolveAdvantageCallTick } from "./match-tick-advantage";
 import { advanceAdvantage, beginAdvantage, judgeAdvantage } from "./match-advantage.util";
+import {
+  getFoulBallPath,
+  getFoulTargets,
+  getFoulTimingFields,
+  getLooseFoulContact,
+  getPlayOnOffenderTarget,
+} from "./match-foul-contact.util";
 import { advanceAddedTime } from "./match-added-time.util";
 import { advanceTeamMemory } from "./match-team-memory.util";
 import { getAssuredForm, playAssuredFrame, restoreStats, withForm } from "./match-assured-win.util";
@@ -192,7 +199,8 @@ function generateMatchFrame(input: MatchTickInput): MatchNextTickResult | null {
     return carry;
   }
   const pass = resolvePassTick(tempo);
-  if (pass && tempo.released.advantage) beginAdvantage(pass.snapshot, tempo.released.advantage);
+  // logic.md 25.55 FT5: caught as the ball leaves his foot, early in the frame of the pass.
+  if (pass && tempo.released.advantage) beginAdvantage(pass.snapshot, tempo.released.advantage, 0.35);
   return pass;
 }
 
@@ -236,6 +244,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
         })
       : null;
   if (advantage && foul) foul.offender.card = foul.previousCard;
+  const advantageOffender = advantage && foul ? foul.offender : null;
   const looseBallContest =
     contest && foul && advantage
       ? {
@@ -294,6 +303,13 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
     // AD6: a push or a hold in the duel: free kick (or penalty) for the other side.
     const { offender, fouled } = looseBallContest.foul;
     const spot = { x: clamp(looseBallContest.ball.x, 3, 97), y: clamp(looseBallContest.ball.y, 3, 97) };
+    // logic.md 25.55 FT6: both get to the ball, they collide, then the whistle.
+    const contact = getLooseFoulContact({
+      offender,
+      fouled,
+      spot,
+      positionState: previousPositionState,
+    });
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -308,15 +324,26 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
       awayLineup,
       ballOwner: fouled,
       ball: spot,
-      ballPath: pathBetween({ x: latestTick.ball.x, y: latestTick.ball.y }, spot),
-      highlight: createHighlight(
-        EMatchEvent.FOUL,
-        `Tick ${nextTickValue}: ${looseBallContest.label ?? `${offender.shortName} pham loi voi ${fouled.shortName}`}`,
-        fouled.side,
-        fouled.userPlayerId,
-        offender.userPlayerId,
-        null,
-      ),
+      ballPath: getFoulBallPath({ x: latestTick.ball.x, y: latestTick.ball.y }, contact),
+      highlight: {
+        ...createHighlight(
+          EMatchEvent.FOUL,
+          `Tick ${nextTickValue}: ${looseBallContest.label ?? `${offender.shortName} pham loi voi ${fouled.shortName}`}`,
+          fouled.side,
+          fouled.userPlayerId,
+          offender.userPlayerId,
+          null,
+        ),
+        ...getFoulTimingFields(contact),
+      },
+      durationMsOverride: contact.durationMs,
+      setPieceTargetsOverride: getFoulTargets({
+        contact,
+        offender,
+        fouled,
+        players: [...homeLineup, ...awayLineup],
+        positionState: previousPositionState,
+      }),
       activeSkill: null,
       focusId: fouled.userPlayerId,
       pressId: offender.userPlayerId,
@@ -492,6 +519,20 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
                     exact: true,
                   },
                 ],
+                // logic.md 25.55 FT5: played on, he is seen to run into him.
+                ...(advantageOffender
+                  ? ([
+                      [
+                        advantageOffender.userPlayerId,
+                        getPlayOnOffenderTarget({
+                          offender: advantageOffender,
+                          fouledTo: receiveMeeting.receiverAt,
+                          durationMs: receiveMeeting.durationMs,
+                          positionState: previousPositionState,
+                        }),
+                      ],
+                    ] as Array<[number, SetPiecePlayerTarget]>)
+                  : []),
               ]),
             }
           : {}),

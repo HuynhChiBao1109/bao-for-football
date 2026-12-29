@@ -16,7 +16,7 @@ const {
 
 // plan.md Phase 7: realism fixes reported from watching matches.
 
-const matches = [0, 1, 2, 3].map((index) => {
+const matches = [0, 1, 2, 3, 4, 5, 6, 7].map((index) => {
   const { home, away, simulationSeed } = createBatchMatchup(
     { matches: 200, seed: 20261216 },
     index,
@@ -28,7 +28,7 @@ test("mistimed runs get caught offside", () => {
   const offsides = matches
     .flat()
     .filter((snapshot) => snapshot.highlight.event === EMatchEvent.OFFSIDE);
-  assert.ok(offsides.length > 0, "at least one offside in four matches");
+  assert.ok(offsides.length > 0, "at least one offside in eight matches");
 });
 
 test("the tighter the shooting angle, the lower the xG at the same distance", () => {

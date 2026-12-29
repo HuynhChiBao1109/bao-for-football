@@ -73,7 +73,12 @@ export function advanceLooseBall(snapshot: MatchSnapshot): TrajectoryPoint {
 function getCarriedRollSpeed(snapshot: MatchSnapshot): number | null {
   const loose = snapshot.ball.loose;
   if (loose?.rollSpeed != null) return loose.rollSpeed;
-  if (snapshot.highlight?.event === EMatchEvent.PASS) return null;
+  const event = snapshot.highlight?.event;
+  if (event === EMatchEvent.PASS) return null;
+  // A ball knocked off his foot by a tackle has no loose state of its own.
+  if (!loose && (event === EMatchEvent.TACKLE || event === EMatchEvent.SLIDE_TACKLE)) {
+    return getRollingBallSpeed(snapshot);
+  }
   return loose?.source === "touch" || loose?.source === "tackle" || loose?.source === "clearance"
     ? getRollingBallSpeed(snapshot)
     : null;

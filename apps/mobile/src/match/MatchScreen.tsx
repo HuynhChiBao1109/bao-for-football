@@ -216,8 +216,8 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const playWhistle = useWhistlePlayer();
   useKickoffWhistle(snapshot, playWhistle);
   useRefereeWhistles(snapshot, playWhistle);
-  // logic.md 25.39 OF3: the offside whistle is timed by the pitch, at the touch.
-  const playOffsideWhistle = useCallback(() => playWhistle('stoppage'), [playWhistle]);
+  // logic.md 25.39 OF3, 25.55: the pitch times the whistle of an offside (the touch) and of a foul (the contact).
+  const playTimedWhistle = useCallback(() => playWhistle('stoppage'), [playWhistle]);
   const {
     mutate: startAutoTick,
     isPending: isStartingAutoTick,
@@ -506,7 +506,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           isLoading={isLoading}
           failed={Boolean(error)}
           onTickComplete={ackActiveTick}
-          onWhistle={playOffsideWhistle}
+          onWhistle={playTimedWhistle}
           onClose={handleClose}
         />
         {(connectionLost && !isMatchEnded) || controlError ? (

@@ -7,6 +7,7 @@ require("ts-node/register");
 // model. Every term is a chance that moves the right way and stays in its clamp.
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { FOUL_RATE } = require("../src/modules/match/match-constants.ts");
 const {
   TACKLE_BALANCE,
   createIdleTackleState,
@@ -98,11 +99,11 @@ test("BL4: stepping in late he catches the man more often and the ball less ofte
   assert.ok(late.foulChance > half.foulChance && half.foulChance > inTime.foulChance);
   assert.ok(late.successChance < half.successChance && half.successChance < inTime.successChance);
   assert.ok(
-    Math.abs(late.foulChance - inTime.foulChance - TACKLE_BALANCE.lateStepInFoul) < 1e-9,
+    Math.abs(late.foulChance - inTime.foulChance - FOUL_RATE * TACKLE_BALANCE.lateStepInFoul) < 1e-9,
     "the whole late term at lateness 1",
   );
   for (const item of [inTime, half, late]) {
-    assert.ok(item.foulChance >= TACKLE_BALANCE.minFoulChance);
+    assert.ok(item.foulChance >= FOUL_RATE * TACKLE_BALANCE.minFoulChance);
     assert.ok(item.foulChance <= TACKLE_BALANCE.maxFoulChance);
     assert.ok(item.successChance >= 0.15 && item.successChance <= 0.8);
   }
@@ -135,7 +136,7 @@ test("BL2 / BL4: a challenge on a passer as he releases the ball is a foul more 
     evaluateTackleDecision(evaluationInput({ optionalChallenge: true, angleRoll: 0, onRelease: true })),
   );
   assert.ok(
-    Math.abs(passer.foulChance - carrier.foulChance - TACKLE_BALANCE.lateReleaseFoul) < 1e-9,
+    Math.abs(passer.foulChance - carrier.foulChance - FOUL_RATE * TACKLE_BALANCE.lateReleaseFoul) < 1e-9,
     `${passer.foulChance} vs ${carrier.foulChance}`,
   );
   assert.ok(passer.foulChance < 0.5, "most release challenges are still clean or beaten");
@@ -163,7 +164,7 @@ function beatenFoulShare(evaluationOverrides = {}, resolveOverrides = {}) {
 
 test("BL4: beaten in the challenge, he sometimes catches the man as he goes past: never always, never never", () => {
   const base = beatenFoulShare();
-  assert.ok(base > 0.1 && base < 0.3, `average defender in midfield: ${base}`);
+  assert.ok(base > 0.1 * FOUL_RATE && base < 0.3 * FOUL_RATE, `average defender in midfield: ${base}`);
   // Clumsy and rash defenders do it more; a good tackler who reads the game less.
   assert.ok(beatenFoulShare({}, { defenderTackle: 45 }) > base);
   assert.ok(beatenFoulShare({}, { defenderTackle: 92 }) < base);
@@ -197,8 +198,8 @@ test("BL4: beaten in the challenge, he sometimes catches the man as he goes past
     },
     { riskTaking: 0, defenderTackle: 99 },
   );
-  assert.ok(worst <= TACKLE_BALANCE.beatenFoulMax + 0.002, `never certain (${worst})`);
-  assert.ok(best >= TACKLE_BALANCE.beatenFoulMin - 0.002, `anyone can mistime it (${best})`);
+  assert.ok(worst <= FOUL_RATE * TACKLE_BALANCE.beatenFoulMax + 0.002, `never certain (${worst})`);
+  assert.ok(best >= FOUL_RATE * TACKLE_BALANCE.beatenFoulMin - 0.002, `anyone can mistime it (${best})`);
 });
 
 test("BL4 / TF12: nearer his goal he hangs on more often, but in his own box far less (a penalty)", () => {

@@ -3,7 +3,7 @@
  * latest event, always readable) and the sheet it opens (statistics, goal
  * scorers, the event feed). Same metrics, labels and texts as the web client.
  */
-import { memo, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import type { LiveMatchEvent } from '@/hooks/useMatchSocket';
 import { useT } from '@/i18n';
@@ -33,7 +33,17 @@ export const EventTicker = memo(function EventTicker({
 }) {
   // Memoised, so it reads the language itself; the title of the event is read as it renders.
   const t = useT();
-  const latest = events[0] ?? null;
+  const newest = events[0] ?? null;
+  // logic.md 25.55: an offside or a foul is told when the referee whistles, not when its frame starts.
+  const [toldId, setToldId] = useState<string | null>(null);
+  const newestId = newest?.id ?? null;
+  const revealAfterMs = newest?.revealAfterMs ?? 0;
+  useEffect(() => {
+    if (!newestId || revealAfterMs <= 0) return undefined;
+    const timer = setTimeout(() => setToldId(newestId), revealAfterMs);
+    return () => clearTimeout(timer);
+  }, [newestId, revealAfterMs]);
+  const latest = revealAfterMs > 0 && toldId !== newestId ? (events[1] ?? null) : newest;
   const view = latest ? getEventView(latest.event, latest.outcome) : null;
   const minute = latest ? formatEventMinute(latest.minute, latest.addedMinute) : '';
 
