@@ -98,6 +98,9 @@ export const RESTART_BALANCE = Object.freeze({
     /** Used instead when every short option is marked tightly. */
     longChanceCrowded: 0.6,
     crowdedGap: 3.2,
+    /** logic.md 25.49 BC4: a defender this close to the throw's line, and what it costs (points). */
+    laneGap: 3,
+    lanePenalty: 14,
   },
   goalKick: {
     /** A short option needs this much room and a clear line. */
@@ -440,6 +443,10 @@ export function chooseThrowIn(input: {
   defenders: RestartPlayer[];
   takerId: number;
   random: () => number;
+  /** logic.md 25.49 BC4: the thrower saw this run into the room. */
+  run?: { playerId: number; space: RestartPoint; bonus: number } | null;
+  /** BC4: with men moving across each other he does not throw through one of them. */
+  checksLane?: boolean;
 }): ThrowInOption | null {
   const balance = RESTART_BALANCE.throwIn;
   const { spot, direction } = input;
@@ -448,18 +455,30 @@ export function chooseThrowIn(input: {
   );
   const defenders = input.defenders.filter((player) => player.role !== "GK");
   const goalY = direction < 0 ? 4 : 96;
+  const getLanePenalty = (target: RestartPoint, gap: number) =>
+    input.checksLane &&
+    defenders.some(
+      (defender) =>
+        distance(defender.position, spot) < gap - 2 &&
+        distanceToLine(defender.position, spot, target) < balance.laneGap,
+    )
+      ? balance.lanePenalty
+      : 0;
   const options = outfield
     .map((player) => {
       const gap = distance(player.position, spot);
       // He comes to the ball, so the throw meets him a step earlier.
       const step = Math.min(2.2, gap * 0.16);
-      const target = inPitch({
-        x: player.position.x + ((spot.x - player.position.x) / Math.max(0.1, gap)) * step,
-        y: player.position.y + ((spot.y - player.position.y) / Math.max(0.1, gap)) * step,
-      });
+      const run = input.run?.playerId === player.id ? input.run : null;
+      const target = run
+        ? inPitch(run.space)
+        : inPitch({
+            x: player.position.x + ((spot.x - player.position.x) / Math.max(0.1, gap)) * step,
+            y: player.position.y + ((spot.y - player.position.y) / Math.max(0.1, gap)) * step,
+          });
       const freedom = nearestGap(target, defenders);
       const progress = (target.y - spot.y) * direction;
-      return { player, target, gap, freedom, progress };
+      return { player, target, gap, freedom, progress, bonus: (run?.bonus ?? 0) - getLanePenalty(target, gap) };
     })
     .filter((item) => item.gap >= balance.minThrow && item.gap <= balance.maxThrow)
     .map((item) => ({
@@ -468,6 +487,7 @@ export function chooseThrowIn(input: {
         Math.min(item.freedom, 8) * 3 +
         item.progress * 0.3 -
         Math.abs(item.gap - 10) * 0.5 +
+        item.bonus +
         input.random() * 3,
     }))
     .sort((left, right) => right.score - left.score || left.player.id - right.player.id);
@@ -858,6 +878,8 @@ export function shouldPlayShortCorner(input: {
   option: RestartPoint | null;
   defenders: RestartPlayer[];
   random: () => number;
+  /** logic.md 25.49 BC1: the two of them agreed on it. */
+  chance?: number;
 }) {
   if (!input.option) return false;
   const free = nearestGap(
@@ -865,5 +887,5 @@ export function shouldPlayShortCorner(input: {
     input.defenders.filter((player) => player.role !== "GK"),
   );
   const balance = RESTART_BALANCE.shortCorner;
-  return free >= balance.freeGap && input.random() < balance.chance;
+  return free >= balance.freeGap && input.random() < (input.chance ?? balance.chance);
 }

@@ -14,6 +14,17 @@ import {
   resolveWoodwork,
 } from "./match-rebound.util";
 import { chooseGoalKick, chooseThrowIn, shouldPlayShortCorner } from "./match-restart.util";
+import {
+  getFlickChance,
+  getFlickReachChance,
+  getFlickTarget,
+  getRoutineDuelPoints,
+  getRoutineRoll,
+  ROUTINE_BALANCE,
+  type CornerRoutine,
+  type SetPieceRoutine,
+} from "./match-setpiece-routine.util";
+import { resolveAttackAwareness } from "src/modules/player/player-stats.util";
 import { getCornerDefenceFirstChance, getCornerHeaderGoalChance } from "./match-corner-duel.util";
 import type {
   Side,
@@ -64,6 +75,8 @@ import {
   getCornerDefensiveAerialRating,
   toRestartPlayers,
   assignCornerRoles,
+  defenderReadsRoutine,
+  isMarkerBlocked,
   getSetPieceRunnerCount,
 } from "./match-setpiece-setup.util";
 import {
@@ -365,6 +378,8 @@ export function resolveFreeKickAction(input: {
   minute?: number;
   /** Goals ahead (negative: behind), from the kicking side. */
   lead?: number;
+  /** logic.md 25.49 BC3: what the side agreed on in case it is crossed. */
+  routine?: CornerRoutine | null;
 }): {
   event: EMatchEvent;
   label: string;
@@ -391,6 +406,8 @@ export function resolveFreeKickAction(input: {
   passTargetIntent?: PassTargetIntent;
   /** F17: "short" (ground) or "long" (lofted), for its pace and drawing. */
   passStyle?: "short" | "long";
+  /** BC3: crossed into the box as agreed: the others make their runs. */
+  crossTarget?: TrajectoryPoint;
 } {
   const goalY = input.possession === "home" ? 4 : 96;
   const distanceToGoal = distanceToAttackingGoal(input.possession, input.ball);
@@ -578,7 +595,12 @@ export function resolveFreeKickAction(input: {
     let spotRoll = spotRandom() * spots.reduce((sum, spot) => sum + spot.weight, 0);
     const spot = spots.find((item) => (spotRoll -= item.weight) < 0) ?? spots[0];
     const nearSide = input.ball.x < 50 ? -1 : 1;
-    const deliveryTarget = {
+    const routine =
+      input.routine &&
+      input.attacking.some((player) => player.userPlayerId === input.routine?.mainId)
+        ? input.routine
+        : null;
+    const deliveryTarget = routine?.target ?? {
       x: clamp(50 + nearSide * spot.nearOffset, 38, 62),
       y: clamp(goalY - attackDirection(input.possession) * spot.depth, 6, 94),
     };
@@ -589,7 +611,9 @@ export function resolveFreeKickAction(input: {
           player,
           score:
             getCornerAerialRating(player) -
-            distance(getPlayerPosition(input.previousPositionState, player), deliveryTarget) * 0.6,
+            distance(getPlayerPosition(input.previousPositionState, player), deliveryTarget) * 0.6 +
+            // BC3: it is his ball.
+            (player.userPlayerId === routine?.mainId ? 14 : 0),
         }))
         .sort((left, right) => right.score - left.score)[0]?.player ?? input.taker;
     const clearer =
@@ -609,7 +633,13 @@ export function resolveFreeKickAction(input: {
         (getCornerAerialRating(header) - getCornerDefensiveAerialRating(clearer)) / 160 +
         (deliveryQuality - 0.75) * 0.4 -
         Math.max(0, distanceToGoal - FREE_KICK_BALANCE.crossAccurateMeters) *
-          FREE_KICK_BALANCE.crossAccuracyDropPerMeter,
+          FREE_KICK_BALANCE.crossAccuracyDropPerMeter +
+        // BC5: the man who goes for it read the routine, or did not.
+        (routine
+          ? defenderReadsRoutine(routine, clearer, input.taker.raw.stats.vision)
+            ? ROUTINE_BALANCE.freeKickRead
+            : ROUTINE_BALANCE.freeKickFooled
+          : 0),
       0.12,
       0.65,
     );
@@ -643,6 +673,7 @@ export function resolveFreeKickAction(input: {
       nextOwner: won ? header : clearer,
       nextPossession: won ? input.possession : input.possession === "home" ? "away" : "home",
       secondaryPlayerId: won ? header.userPlayerId : clearer.userPlayerId,
+      ...(routine ? { crossTarget: deliveryTarget } : {}),
       wallPlayerIds: wall.wallPlayerIds,
       distanceToGoal,
       isGoal: false,
@@ -974,6 +1005,8 @@ export function resolveOutOfPlayRestart(input: {
   /** Crossed into the box: the next frame resolves the aerial duel. */
   isCornerCross: boolean;
   outcome?: MatchOutcomeCode;
+  /** logic.md 25.49: the routine being played. */
+  routine?: SetPieceRoutine | null;
 } {
   const deadBallEvent =
     input.latestTick.highlight?.event === EMatchEvent.CORNER_KICK ||
@@ -997,6 +1030,11 @@ export function resolveOutOfPlayRestart(input: {
   const defenders = toRestartPlayers(opponentLineup, input.previousPositionState);
   const random = createDeterministicSkillRandom(input.nextTick * 67 + 29, taker.userPlayerId);
   const findPlayer = (id: number) => lineup.find((player) => player.userPlayerId === id) ?? taker;
+  const agreed = input.latestTick.setPieceRoutine ?? null;
+  const cornerRoutine =
+    agreed?.restart === "corner" && lineup.some((player) => player.userPlayerId === agreed.mainId)
+      ? agreed
+      : null;
 
   if (deadBallEvent === EMatchEvent.CORNER_KICK) {
     const shortOption = assignCornerRoles({
@@ -1006,6 +1044,7 @@ export function resolveOutOfPlayRestart(input: {
       ball: spot,
       takerId: taker.userPlayerId,
       positionState: input.previousPositionState,
+      routine: cornerRoutine,
     }).attackers.find((item) => item.short)?.player;
     const shortPosition = shortOption
       ? getPlayerPosition(input.previousPositionState, shortOption)
@@ -1014,7 +1053,14 @@ export function resolveOutOfPlayRestart(input: {
       shortOption &&
       shortPosition &&
       distance(shortPosition, spot) <= 24 &&
-      shouldPlayShortCorner({ option: shortPosition, defenders, random })
+      // BC1: only when they agreed on it (a match saved before routines rolls as it did).
+      (!cornerRoutine || cornerRoutine.kind === "short") &&
+      shouldPlayShortCorner({
+        option: shortPosition,
+        defenders,
+        random,
+        ...(cornerRoutine ? { chance: ROUTINE_BALANCE.shortPlayed } : {}),
+      })
     ) {
       return {
         event: EMatchEvent.PASS,
@@ -1027,6 +1073,38 @@ export function resolveOutOfPlayRestart(input: {
         passStyle: "short",
         variant: "short",
         isCornerCross: false,
+      };
+    }
+    if (cornerRoutine?.kind === "edge") {
+      const shooter = findPlayer(cornerRoutine.mainId);
+      return {
+        event: EMatchEvent.PASS,
+        deadBallEvent,
+        label: `${taker.shortName} da goc tra ve tuyen hai cho ${shooter.shortName}`,
+        possession,
+        taker,
+        receiver: shooter,
+        target: cornerRoutine.target,
+        passStyle: "long",
+        variant: "edge",
+        isCornerCross: false,
+        routine: cornerRoutine,
+      };
+    }
+    if (cornerRoutine) {
+      const header = findPlayer(cornerRoutine.mainId);
+      return {
+        event: EMatchEvent.PASS,
+        deadBallEvent,
+        label: `${taker.shortName} treo bong phat goc cho ${header.shortName}`,
+        possession,
+        taker,
+        receiver: header,
+        target: cornerRoutine.target,
+        passStyle: "cross",
+        variant: cornerRoutine.kind,
+        isCornerCross: true,
+        routine: cornerRoutine,
       };
     }
     const boxTarget = getCornerDeliveryTarget({
@@ -1097,6 +1175,12 @@ export function resolveOutOfPlayRestart(input: {
     };
   }
 
+  const throwRoutine = agreed?.restart === "throw_in" ? agreed : null;
+  // BC4: the thrower sees the run, or not, from his own reading of the game.
+  const seesRun =
+    throwRoutine != null &&
+    getRoutineRoll(throwRoutine.seed, taker.userPlayerId, 3) <
+      0.4 + 0.55 * clamp((taker.raw.stats.vision - 45) / 50, 0, 1);
   const throwIn = chooseThrowIn({
     spot,
     direction,
@@ -1104,6 +1188,15 @@ export function resolveOutOfPlayRestart(input: {
     defenders,
     takerId: taker.userPlayerId,
     random,
+    checksLane: throwRoutine != null,
+    run:
+      throwRoutine && seesRun
+        ? {
+            playerId: throwRoutine.runnerId,
+            space: throwRoutine.space,
+            bonus: throwRoutine.markerFollows ? ROUTINE_BALANCE.throwBonus : 0,
+          }
+        : null,
   });
   const receiver = throwIn ? findPlayer(throwIn.receiverId) : taker;
   const throwLabel =
@@ -1126,6 +1219,7 @@ export function resolveOutOfPlayRestart(input: {
     variant: throwIn?.kind ?? "short",
     isCornerCross: false,
     outcome: "T1",
+    routine: throwRoutine,
   };
 }
 
@@ -1188,11 +1282,19 @@ export function resolveCornerDeliveryResult(input: {
     (input.latestTick.highlight?.skill === EPlayerSkill.ARC_CROSS
       ? ARC_CROSS_BALANCE.cornerDuelBonus
       : 0);
-  const defenderScore = nearestDefender
+  const baseDefenderScore = nearestDefender
     ? getCornerDefensiveAerialRating(nearestDefender.player) -
       nearestDefender.distanceToDelivery * 5.3 +
       5
     : 0;
+  const defenderScore =
+    baseDefenderScore +
+    getDuelRoutinePoints({
+      ...input,
+      defending,
+      attacking,
+      nearestDefender: nearestDefender?.player ?? null,
+    });
   const duelRoll =
     ((input.nextTick * 29 +
       attacker.userPlayerId * 17 +
@@ -1278,6 +1380,10 @@ export function resolveCornerDeliveryResult(input: {
       },
     };
   }
+
+  // logic.md 25.49 BC2: the near-post man may head it on for the man behind him.
+  const flick = resolveCornerFlick({ ...input, attacking, defending, attacker, keeper, deliveryPoint });
+  if (flick) return flick;
 
   const random = createDeterministicSkillRandom(input.nextTick, attacker.userPlayerId);
   const keeperPosition = getPlayerPosition(input.previousPositionState, keeper);
@@ -1480,6 +1586,85 @@ export function resolveCornerDeliveryResult(input: {
         goalkeeperTarget: keeperAction.target,
       },
     },
+  };
+}
+
+/** logic.md 25.49 BC5: did the defender who goes up for the corner see it coming? */
+function getDuelRoutinePoints(input: {
+  latestTick: MatchSnapshot;
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  nearestDefender: InternalLineupPlayer | null;
+}) {
+  const routine = input.latestTick.setPieceRoutine;
+  const defender = input.nearestDefender;
+  if (routine?.restart !== "corner" || !defender) return 0;
+  const taker = input.attacking.find(
+    (player) => player.userPlayerId === input.latestTick.highlight.actorPlayerId,
+  );
+  const isRead = defenderReadsRoutine(routine, defender, taker?.raw.stats.vision ?? 60);
+  return getRoutineDuelPoints({
+    isRead,
+    isBlocked:
+      routine.kind === "block" && isMarkerBlocked(routine, defender, input.attacking, isRead),
+  });
+}
+
+/**
+ * logic.md 25.49 BC2: the flick from the near post. Null when he goes for goal
+ * himself. The second man gets there or the ball drops loose at the far post.
+ */
+function resolveCornerFlick(input: {
+  latestTick: MatchSnapshot;
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  attacker: InternalLineupPlayer;
+  keeper: InternalLineupPlayer;
+  deliveryPoint: TrajectoryPoint;
+  previousPositionState: PositionState;
+  nextTick: number;
+}): CornerDeliveryResult | null {
+  const routine = input.latestTick.setPieceRoutine;
+  if (routine?.restart !== "corner" || routine.kind !== "near_post") return null;
+  const second = input.attacking.find((player) => player.userPlayerId === routine.secondId);
+  if (!second || input.attacker.userPlayerId !== routine.mainId) return null;
+  const headsItOn =
+    getRoutineRoll(routine.seed, input.attacker.userPlayerId, 4) <
+    getFlickChance(resolveAttackAwareness(input.attacker.raw.stats));
+  if (!headsItOn) return null;
+  const target = getFlickTarget(routine, input.deliveryPoint);
+  const defender = input.defending
+    .filter((player) => normalizeRole(player.role) !== "GK")
+    .map((player) => ({
+      player,
+      gap: distance(getPlayerPosition(input.previousPositionState, player), target),
+    }))
+    .sort((left, right) => left.gap - right.gap)[0];
+  const secondGap = distance(getPlayerPosition(input.previousPositionState, second), target);
+  const getsThere =
+    getRoutineRoll(routine.seed, second.userPlayerId, 5) <
+    getFlickReachChance({
+      secondAerial: getCornerAerialRating(second) - secondGap * 1.5,
+      defenderAerial: defender
+        ? getCornerDefensiveAerialRating(defender.player) - defender.gap * 1.5
+        : 0,
+    });
+  return {
+    event: EMatchEvent.PASS,
+    label: `${input.attacker.shortName} danh dau noi bong ve cot xa cho ${second.shortName}`,
+    actor: input.attacker,
+    secondaryPlayerId: second.userPlayerId,
+    possession: input.attacker.side,
+    target,
+    ballPath: pathBetween(input.deliveryPoint, target),
+    nextOwner: second,
+    isGoal: false,
+    keeperAction: null,
+    ...(getsThere
+      ? {}
+      : { forceLooseBall: true, loose: { source: "touch" as const, side: input.attacker.side } }),
+    durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
+    payload: { cornerOutcome: getsThere ? "flick_on" : "flick_loose" },
   };
 }
 

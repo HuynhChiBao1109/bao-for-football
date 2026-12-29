@@ -87,12 +87,23 @@ function playOut(state, maxFrames = 8) {
   return frames;
 }
 
-// Matches of the sim batch that hold offside passes of several kinds.
-const MATCHES = [12, 38, 66, 53, 6, 20];
+// Matches of the sim batch, played until they hold offside passes of every kind used below.
+const FIRST_MATCHES = [12, 38, 66, 53, 6, 20];
+const MATCHES = [...FIRST_MATCHES, ...Array.from({ length: 30 }, (_, index) => 70 + index)];
 const passes = []; // pass frames that carry a pending offside, with the state to step on from
 const cutOut = []; // OF5: offside passes a defender cut out at the pass
 const allFrames = [];
-for (const index of MATCHES) {
+function isGroundPass({ snapshot: { ball } }) {
+  const inside = (value) => value > 15 && value < 85;
+  return !ball.loose.aerialDrop && ball.loose.rollSpeed == null && inside(ball.x) && inside(ball.y);
+}
+const hasEveryKind = () =>
+  passes.length >= 5 &&
+  cutOut.length >= 1 &&
+  passes.some(isGroundPass) &&
+  passes.some((pass) => pass.snapshot.ball.loose.rollSpeed != null);
+for (const [played, index] of MATCHES.entries()) {
+  if (played >= FIRST_MATCHES.length && hasEveryKind()) break;
   const replay = replayOf(index);
   let light = [];
   let latest = null;
@@ -127,16 +138,7 @@ const called = passes
   .map((pass) => ({ pass, frames: playOut(pass) }))
   .filter(({ frames }) => frames.at(-1).snapshot.highlight.event === EMatchEvent.OFFSIDE);
 /** A ground pass well inside the pitch, the simplest one to move players around. */
-const groundPass =
-  passes.find(
-    (pass) =>
-      !pass.snapshot.ball.loose.aerialDrop &&
-      pass.snapshot.ball.loose.rollSpeed == null &&
-      pass.snapshot.ball.x > 15 &&
-      pass.snapshot.ball.x < 85 &&
-      pass.snapshot.ball.y > 15 &&
-      pass.snapshot.ball.y < 85,
-  ) ?? null;
+const groundPass = passes.find(isGroundPass) ?? null;
 
 /** A copy of the pass frame with players moved: `place(player)` returns a new spot or nothing. */
 function rearranged(pass, place) {

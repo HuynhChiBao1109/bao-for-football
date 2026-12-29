@@ -909,7 +909,16 @@ export function extractPositionState(snapshot: MatchSnapshot): PositionState {
     lastPass: snapshot.ball.lastPass ?? null,
     attackingIntents: [...snapshot.homePlayers, ...snapshot.awayPlayers]
       .map((player) => player.attackingIntent)
-      .filter((intent): intent is AttackingIntent => Boolean(intent)),
+      .filter((intent): intent is AttackingIntent => Boolean(intent))
+      // A key that is there but undefined would overwrite when intents are merged,
+      // and is gone once the frame has been stored as JSON: both must play alike.
+      .map(
+        (intent) =>
+          Object.fromEntries(
+            Object.entries(intent).filter(([, value]) => value !== undefined),
+          ) as AttackingIntent,
+      ),
+    teamMemory: snapshot.teamMemory,
     ball: { x: snapshot.ball.x, y: snapshot.ball.y },
     possession: snapshot.possession,
     possessionTicks: Number(snapshot.tactical?.possessionTicks ?? 1),

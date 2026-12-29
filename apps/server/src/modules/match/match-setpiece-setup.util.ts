@@ -25,6 +25,23 @@ import type {
   InternalLineupPlayer,
   PositionState,
 } from "./match-types";
+import {
+  getBlockChance,
+  getMarkerFollowShare,
+  getRoutineRoll,
+  getRoutineRuns,
+  getRoutineStartSlots,
+  planCornerRoutine,
+  planThrowInRoutine,
+  readsRoutine,
+  ROUTINE_BALANCE,
+  type CornerRoutine,
+  type RoutinePlayer,
+  type SetPieceRoutine,
+  type ThrowInRoutine,
+} from "./match-setpiece-routine.util";
+import { createDeterministicSkillRandom } from "./match-random.util";
+import { resolveAttackAwareness, resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS, PITCH_COORDINATE_MAX } from "./match-constants";
 import {
   getPlayerPosition,
@@ -343,6 +360,8 @@ export function getFreeKickSetupTargetsForRestart(input: {
   possession: Side;
   restart: MatchRestart;
   positionState: PositionState;
+  /** logic.md 25.49 BC3. */
+  routine?: CornerRoutine | null;
 }) {
   if (input.restart.quick) {
     return new Map<number, SetPiecePlayerTarget>([
@@ -390,10 +409,7 @@ export function getFreeKickSetupTargetsForRestart(input: {
   });
   // A free kick that will be crossed in gets a corner-style setup: runners in
   // the box, markers goal-side, zones; the wall stays (plan.md Phase 7).
-  const distanceToGoal = distanceToAttackingGoal(input.possession, input.restart.spot);
-  const centralShootingSpot =
-    distanceToGoal <= 30 && Math.abs(input.restart.spot.x - 50) <= 22;
-  if (centralShootingSpot) return targets;
+  if (isCentralShootingSpot(input.restart.spot, input.possession)) return targets;
   const wall = new Set(input.restart.wallPlayerIds);
   const deliverySetup = getCornerKickSetupTargets({
     attacking: input.attacking,
@@ -402,6 +418,7 @@ export function getFreeKickSetupTargetsForRestart(input: {
     ball: input.restart.spot,
     takerId: input.restart.takerPlayerId,
     positionState: input.positionState,
+    routine: input.routine,
   });
   // Unlike at a corner there is an offside line: the farther out the kick, the
   // higher both sides wait for the cross.
@@ -423,6 +440,7 @@ export function getFreeKickSetupTargetsForRestart(input: {
         : setup,
     );
   });
+  if (input.routine) holdFreeKickLine({ ...input, targets, goalY, direction, keeperIds, wall });
   // 25.13: one team-mate outside the box offers the short free kick.
   const spot = input.restart.spot;
   const shortOption = input.attacking
@@ -430,6 +448,7 @@ export function getFreeKickSetupTargetsForRestart(input: {
       const target = targets.get(player.userPlayerId)?.target;
       return (
         player.userPlayerId !== input.restart.takerPlayerId &&
+        player.userPlayerId !== input.routine?.mainId &&
         !["GK", "CB"].includes(normalizeRole(player.role)) &&
         (!target || Math.abs(target.y - goalY) >= 24)
       );
@@ -451,6 +470,42 @@ export function getFreeKickSetupTargetsForRestart(input: {
     });
   }
   return targets;
+}
+
+/**
+ * logic.md 25.49 BC3: the defence holds one line in front of its goal, so the
+ * runners start level with it: whoever set off from behind it would be offside.
+ */
+function holdFreeKickLine(input: {
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  targets: Map<number, SetPiecePlayerTarget>;
+  goalY: number;
+  direction: number;
+  keeperIds: Set<number>;
+  wall: Set<number>;
+}) {
+  const depthOf = (id: number) =>
+    Math.abs((input.targets.get(id)?.target.y ?? 50) - input.goalY);
+  const runnerDepths = input.attacking
+    .filter((player) => normalizeRole(player.role) !== "GK")
+    .map((player) => depthOf(player.userPlayerId))
+    .filter((depth) => depth < 24);
+  if (!runnerDepths.length) return;
+  const lineDepth = Math.min(...runnerDepths) - 0.6;
+  input.defending.forEach((player) => {
+    const id = player.userPlayerId;
+    const setup = input.targets.get(id);
+    if (!setup || input.keeperIds.has(id) || input.wall.has(id) || depthOf(id) >= lineDepth) return;
+    input.targets.set(id, {
+      ...setup,
+      target: { x: setup.target.x, y: input.goalY - input.direction * lineDepth },
+    });
+  });
+}
+
+function isCentralShootingSpot(spot: TrajectoryPoint, possession: Side) {
+  return distanceToAttackingGoal(possession, spot) <= 30 && Math.abs(spot.x - 50) <= 22;
 }
 
 /** Only free kicks that are shot or crossed into the box stop the whole team. */
@@ -499,6 +554,8 @@ export function getCornerKickAttackTargets(input: {
   takerId: number;
   receiverId: number;
   positionState: PositionState;
+  /** logic.md 25.49 BC2 / BC5. */
+  routine?: CornerRoutine | null;
 }) {
   const setupTargets = getCornerKickSetupTargets({
     attacking: input.attacking,
@@ -507,6 +564,7 @@ export function getCornerKickAttackTargets(input: {
     ball: input.ball,
     takerId: input.takerId,
     positionState: input.positionState,
+    routine: input.routine,
   });
   const targets = new Map<number, SetPiecePlayerTarget>(setupTargets);
   const direction = attackDirection(input.possession);
@@ -524,8 +582,39 @@ export function getCornerKickAttackTargets(input: {
     .sort((left, right) => getCornerAerialRating(right) - getCornerAerialRating(left));
   const cornerRunnerCount = getSetPieceRunnerCount(input.attacking, "cornerCommitment");
 
+  // Markers track their man's run, staying goal-side; zonal defenders step
+  // toward the delivery; outlets stay where they are (plan.md Phase 7).
+  const roles = assignCornerRoles({
+    attacking: input.attacking,
+    defending: input.defending,
+    possession: input.possession,
+    ball: input.ball,
+    takerId: input.takerId,
+    positionState: input.positionState,
+    routine: input.routine,
+  });
+  const routineRuns = input.routine
+    ? getRoutineRuns({
+        routine: input.routine,
+        ball: input.ball,
+        box: roles.attackers
+          .filter((item) => !item.short)
+          .map(({ player }) => ({
+            id: player.userPlayerId,
+            position: getPlayerPosition(input.positionState, player),
+          })),
+      })
+    : null;
+  routineRuns?.forEach((target, playerId) =>
+    targets.set(playerId, {
+      target,
+      intent: playerId === input.receiverId ? "attack_space" : "run",
+      aiState: playerId === input.receiverId ? "RECEIVE_PASS" : "ATTACK_SPACE",
+    }),
+  );
+
   runners.forEach((player, index) => {
-    if (index >= cornerRunnerCount) return;
+    if (routineRuns || index >= cornerRunnerCount) return;
     const offset = runnerOffsets[index % runnerOffsets.length];
     targets.set(player.userPlayerId, {
       target:
@@ -552,34 +641,52 @@ export function getCornerKickAttackTargets(input: {
       aiState: "KEEPER_HOLD",
     });
   });
-  // Markers track their man's run, staying goal-side; zonal defenders step
-  // toward the delivery; outlets stay where they are (plan.md Phase 7).
-  const roles = assignCornerRoles({
-    attacking: input.attacking,
-    defending: input.defending,
-    possession: input.possession,
-    ball: input.ball,
-    takerId: input.takerId,
-    positionState: input.positionState,
-  });
+  // BC5: each defender reads the routine, or not, on his own.
+  const { routine } = input;
+  const takerVision =
+    input.attacking.find((player) => player.userPlayerId === input.takerId)?.raw.stats.vision ?? 60;
+  const reads = (player: InternalLineupPlayer) =>
+    routine != null && defenderReadsRoutine(routine, player, takerVision);
   roles.markers.forEach(({ player, attackerId }) => {
     const run = targets.get(attackerId)?.target ?? input.target;
+    const goalSide = {
+      x: clamp(run.x + (run.x < 50 ? 0.8 : -0.8), 6, 94),
+      y: clamp(run.y + direction * 1.4, 5, 95),
+    };
+    const isRead = reads(player);
+    const share = routine
+      ? getMarkerFollowShare({
+          isRead,
+          isBlocked:
+            attackerId === routine.mainId &&
+            isMarkerBlocked(routine, player, input.attacking, isRead),
+        })
+      : 1;
+    const from = getPlayerPosition(input.positionState, player);
     targets.set(player.userPlayerId, {
-      target: { x: clamp(run.x + (run.x < 50 ? 0.8 : -0.8), 6, 94), y: clamp(run.y + direction * 1.4, 5, 95) },
+      target:
+        share >= 1
+          ? goalSide
+          : { x: lerp(from.x, goalSide.x, share), y: lerp(from.y, goalSide.y, share) },
       intent: "mark",
       aiState: "MARK_MAN",
     });
   });
-  roles.zonal.forEach(({ player, slot }) =>
+  roles.zonal.forEach(({ player, slot }) => {
+    const step = !routine
+      ? 0.3
+      : reads(player)
+        ? ROUTINE_BALANCE.stepRead
+        : ROUTINE_BALANCE.stepFooled;
     targets.set(player.userPlayerId, {
       target: {
-        x: lerp(slot.x, input.target.x, 0.3),
-        y: lerp(slot.y, clamp(input.target.y + direction * 1, 5, 95), 0.3),
+        x: lerp(slot.x, input.target.x, step),
+        y: lerp(slot.y, clamp(input.target.y + direction * 1, 5, 95), step),
       },
       intent: "cover",
       aiState: "COVER_SPACE",
-    }),
-  );
+    });
+  });
 
   return targets;
 }
@@ -673,12 +780,18 @@ type OutOfPlaySetupInput = {
   spot: TrajectoryPoint;
   takerId: number;
   positionState: PositionState;
+  /** logic.md 25.49: what the side has agreed on. */
+  routine?: SetPieceRoutine | null;
 };
 
 /** Who moves where while the ball is out; players left out keep the team shape. */
 export function getOutOfPlaySetupTargets(input: OutOfPlaySetupInput) {
   if (input.event === EMatchEvent.CORNER_KICK) {
-    return getCornerKickSetupTargets({ ...input, ball: input.spot });
+    return getCornerKickSetupTargets({
+      ...input,
+      ball: input.spot,
+      routine: input.routine?.restart === "corner" ? input.routine : null,
+    });
   }
   const situation = {
     spot: input.spot,
@@ -687,16 +800,227 @@ export function getOutOfPlaySetupTargets(input: OutOfPlaySetupInput) {
     defenders: toRestartPlayers(input.defending, input.positionState),
     takerId: input.takerId,
   };
+  const throwInPlan = input.event === EMatchEvent.THROW_IN ? planThrowIn(situation) : null;
+  if (throwInPlan && input.routine?.restart === "throw_in") {
+    // BC4: the men of the routine wait where it needs them.
+    input.routine.slots.forEach(({ id, target }) => {
+      const usual = throwInPlan.get(id);
+      if (usual && usual.role !== "taker") throwInPlan.set(id, { ...usual, target });
+    });
+  }
   return toSetPieceTargets(
-    input.event === EMatchEvent.THROW_IN
-      ? planThrowIn(situation)
-      : planGoalKick({
+    throwInPlan ??
+      planGoalKick({
           ...situation,
           pressing:
             input.defending.find((player) => player.defensiveTactics)?.defensiveTactics
               ?.pressingIntensity ?? 0.5,
         }),
   );
+}
+
+export function defenderReadsRoutine(
+  routine: SetPieceRoutine,
+  defender: InternalLineupPlayer,
+  takerVision: number,
+) {
+  return readsRoutine({
+    routine,
+    defender: { id: defender.userPlayerId, awareness: resolveDefenseAwareness(defender.raw.stats) },
+    takerVision,
+  });
+}
+
+/** logic.md 25.49 BC2: the block on the man marking the best header. */
+export function isMarkerBlocked(
+  routine: CornerRoutine,
+  marker: InternalLineupPlayer,
+  attacking: InternalLineupPlayer[],
+  isRead: boolean,
+) {
+  const blocker = attacking.find((player) => player.userPlayerId === routine.blockerId);
+  return (
+    blocker != null &&
+    getRoutineRoll(routine.seed, marker.userPlayerId, 2) <
+      getBlockChance({
+        blockerStrength: blocker.raw.stats.balance,
+        markerStrength: marker.raw.stats.balance,
+        isRead,
+      })
+  );
+}
+
+function toRoutinePlayer(player: InternalLineupPlayer, job: "attack" | "defence"): RoutinePlayer {
+  const { stats } = player.raw;
+  return {
+    id: player.userPlayerId,
+    role: normalizeRole(player.role),
+    aerial: job === "attack" ? getCornerAerialRating(player) : getCornerDefensiveAerialRating(player),
+    finish: stats.finish,
+    pace: (stats.speed + stats.acceleration) / 2,
+    strength: stats.balance,
+    awareness:
+      job === "attack" ? resolveAttackAwareness(stats) : resolveDefenseAwareness(stats),
+  };
+}
+
+/** logic.md 25.49 BC1 / BC3: the side in possession agrees on a corner or a crossed free kick. */
+export function planCornerRoutineFor(input: {
+  restart: CornerRoutine["restart"];
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  possession: Side;
+  ball: TrajectoryPoint;
+  takerId: number;
+  positionState: PositionState;
+  seed: number;
+}): CornerRoutine | null {
+  const taker = input.attacking.find((player) => player.userPlayerId === input.takerId);
+  if (!taker) return null;
+  const roles = assignCornerRoles(input);
+  const nearSign = input.ball.x < 50 ? -1 : 1;
+  return planCornerRoutine({
+    restart: input.restart,
+    side: input.possession,
+    ball: { x: input.ball.x, y: input.ball.y },
+    taker: {
+      delivery: taker.raw.stats.loftedPass * 0.7 + taker.raw.stats.vision * 0.3,
+      vision: taker.raw.stats.vision,
+    },
+    box: roles.attackers
+      .filter((item) => !item.short)
+      .map((item) => toRoutinePlayer(item.player, "attack")),
+    rest: roles.rest.map((item) => toRoutinePlayer(item.player, "attack")),
+    shortOptionId: roles.attackers.find((item) => item.short)?.player.userPlayerId ?? null,
+    markers: roles.markers.map(({ player, attackerId }) => ({
+      player: toRoutinePlayer(player, "defence"),
+      attackerId,
+    })),
+    zonal: roles.zonal.map(({ player, slot }) => ({
+      player: toRoutinePlayer(player, "defence"),
+      offset: (slot.x - 50) * nearSign,
+    })),
+    seed: input.seed,
+    random: createDeterministicSkillRandom(input.seed * 61 + 13, input.takerId),
+  });
+}
+
+/** logic.md 25.49 BC3: only for a free kick that may be crossed into the box. */
+export function planFreeKickRoutine(input: {
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  possession: Side;
+  restart: MatchRestart;
+  positionState: PositionState;
+  seed: number;
+}): CornerRoutine | null {
+  const { restart } = input;
+  if (
+    restart.quick ||
+    getFreeKickSetupKind(restart, input.possession) !== "free_kick" ||
+    isCentralShootingSpot(restart.spot, input.possession)
+  ) {
+    return null;
+  }
+  const wall = new Set(restart.wallPlayerIds);
+  return planCornerRoutineFor({
+    ...input,
+    restart: "free_kick",
+    defending: input.defending.filter((player) => !wall.has(player.userPlayerId)),
+    ball: restart.spot,
+    takerId: restart.takerPlayerId,
+  });
+}
+
+/** BC3: the runs while the free kick is in the air; the wall stays where it is. */
+export function getFreeKickCrossTargets(input: {
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  possession: Side;
+  restart: MatchRestart;
+  target: TrajectoryPoint;
+  routine: CornerRoutine;
+  /** Who gets to the ball: he plays it, he has no other run. */
+  winnerId: number;
+  positionState: PositionState;
+}) {
+  const wall = new Set(input.restart.wallPlayerIds);
+  const targets = getCornerKickAttackTargets({
+    attacking: input.attacking,
+    defending: input.defending.filter((player) => !wall.has(player.userPlayerId)),
+    possession: input.possession,
+    ball: input.restart.spot,
+    target: input.target,
+    takerId: input.restart.takerPlayerId,
+    receiverId: input.routine.mainId,
+    positionState: input.positionState,
+    routine: input.routine,
+  });
+  targets.delete(input.restart.takerPlayerId);
+  targets.delete(input.winnerId);
+  return targets;
+}
+
+/** logic.md 25.49 BC1 / BC4: what the side does with a ball that went out. */
+export function planOutOfPlayRoutine(
+  input: Omit<OutOfPlaySetupInput, "routine"> & { seed: number },
+): SetPieceRoutine | null {
+  if (input.event === EMatchEvent.CORNER_KICK) {
+    return planCornerRoutineFor({ ...input, restart: "corner", ball: input.spot });
+  }
+  if (input.event !== EMatchEvent.THROW_IN) return null;
+  return planThrowInRoutineFor(input);
+}
+
+function planThrowInRoutineFor(
+  input: Omit<OutOfPlaySetupInput, "routine"> & { seed: number },
+): ThrowInRoutine | null {
+  const plan = planThrowIn({
+    spot: input.spot,
+    direction: attackDirection(input.possession) as -1 | 1,
+    attackers: toRestartPlayers(input.attacking, input.positionState),
+    defenders: toRestartPlayers(input.defending, input.positionState),
+    takerId: input.takerId,
+  });
+  const options = input.attacking.flatMap((player) => {
+    const job = plan.get(player.userPlayerId);
+    return job?.role === "support"
+      ? [
+          {
+            id: player.userPlayerId,
+            awareness: resolveAttackAwareness(player.raw.stats),
+            slot: job.target,
+          },
+        ]
+      : [];
+  });
+  const markers = input.defending.flatMap((player) => {
+    const job = plan.get(player.userPlayerId);
+    if (job?.role !== "marker") return [];
+    const man = [...options].sort(
+      (left, right) => distance(left.slot, job.target) - distance(right.slot, job.target),
+    )[0];
+    return man && distance(man.slot, job.target) <= 4
+      ? [
+          {
+            id: player.userPlayerId,
+            awareness: resolveDefenseAwareness(player.raw.stats),
+            attackerId: man.id,
+          },
+        ]
+      : [];
+  });
+  return planThrowInRoutine({
+    side: input.possession,
+    spot: input.spot,
+    options,
+    markers,
+    takerVision:
+      input.attacking.find((player) => player.userPlayerId === input.takerId)?.raw.stats.vision ??
+      60,
+    seed: input.seed,
+    random: createDeterministicSkillRandom(input.seed * 71 + 19, input.takerId),
+  });
 }
 
 /** While a throw or a short corner travels, the others finish their runs. */
@@ -736,6 +1060,8 @@ export function assignCornerRoles(input: {
   ball: TrajectoryPoint;
   takerId: number;
   positionState: PositionState;
+  /** logic.md 25.49 BC2: the men with a job wait where the routine needs them. */
+  routine?: CornerRoutine | null;
 }): CornerRoles {
   const direction = attackDirection(input.possession);
   const goalY = input.possession === "home" ? 4 : 96;
@@ -797,15 +1123,43 @@ export function assignCornerRoles(input: {
       })),
       slots,
     ).map((item) => ({ player: item.player.player, slot: item.slot }));
+  const routineSlots = input.routine
+    ? getRoutineStartSlots(input.routine, input.ball)
+    : new Map<number, TrajectoryPoint>();
+  const heldBack = byAerial.slice(committedCount);
+  // The shooter for the edge of the box comes from the men who stay back.
+  const joining = heldBack.filter((player) => routineSlots.has(player.userPlayerId));
   const boxAttackers = committed.filter((player) => player !== shortOption);
+  const placeWithJob = (players: InternalLineupPlayer[]) =>
+    players.flatMap((player) => {
+      const slot = routineSlots.get(player.userPlayerId);
+      return slot ? [{ player, slot }] : [];
+    });
+  const withJob = placeWithJob(boxAttackers);
+  const withoutJob = boxAttackers.filter((player) => !routineSlots.has(player.userPlayerId));
+  const freeSlots = withJob.length
+    ? [...boxSlots, { x: near(15), y: atDepth(18) }, { x: far(15), y: atDepth(18) }].filter(
+        // The place the ball is meant for stays empty until it comes.
+        (slot) =>
+          distance(slot, input.routine!.target) >= 4 &&
+          withJob.every((item) => distance(item.slot, slot) >= 3.2),
+      )
+    : boxSlots;
   const attackers = [
-    ...placeNearest(boxAttackers, boxSlots.slice(0, boxAttackers.length)).map((item) => ({
+    ...[
+      ...withJob,
+      ...placeNearest(withoutJob, freeSlots.slice(0, withoutJob.length)),
+      ...placeWithJob(joining),
+    ].map((item) => ({
       ...item,
       short: false,
     })),
     ...(shortOption ? [{ player: shortOption, slot: shortSlot, short: true }] : []),
   ];
-  const rest = placeNearest(byAerial.slice(committedCount), restSlots);
+  const rest = placeNearest(
+    heldBack.filter((player) => !joining.includes(player)),
+    restSlots,
+  );
 
   const outfieldDefenders = input.defending.filter(
     (player) => normalizeRole(player.role) !== "GK",
@@ -850,6 +1204,7 @@ function getCornerKickSetupTargets(input: {
   ball: TrajectoryPoint;
   takerId: number;
   positionState: PositionState;
+  routine?: CornerRoutine | null;
 }) {
   const targets = new Map<number, SetPiecePlayerTarget>();
   const direction = attackDirection(input.possession);

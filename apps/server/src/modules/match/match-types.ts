@@ -14,9 +14,11 @@ import type { PlayerStyleKey } from "../player/player-style.util";
 import { EMatchEvent } from "./enums";
 import type { LoftedDefencePlan } from "./match-aerial-duel.util";
 import type { StrikingFoot } from "./match-foot.util";
+import type { SetPieceRoutine } from "./match-setpiece-routine.util";
 import { TrajectoryPoint } from "./match-skills.util";
 import { PlayerAIState, TacticalPhase } from "./match-movement.util";
 import type { MatchOutcomeCode } from "./match-rebound.util";
+import type { MatchTeamMemory } from "./match-team-memory.util";
 import { PlayerTackleState, TackleCard } from "./match-tackle.util";
 import type {
   AttackingActionMemory,
@@ -571,6 +573,8 @@ export type MatchSnapshot = {
   clockLabel: string;
   phase: "first_half" | "half_time" | "second_half" | "full_time";
   addedTime?: MatchAddedTime;
+  /** logic.md 25.50 TA1: how the attacks of both sides went; missing in a match begun before it. */
+  teamMemory?: MatchTeamMemory;
   /** logic.md 1.8 S15: the roll that is being followed to an overdue goal (assured matches only). */
   assuredRoll?: number;
   homeScore: number;
@@ -625,6 +629,8 @@ export type MatchSnapshot = {
   };
   matchStats?: MatchSummary;
   restart?: MatchRestart | null;
+  /** logic.md 25.49: the routine agreed on for this restart (server only). */
+  setPieceRoutine?: SetPieceRoutine | null;
   /** logic.md 7.9 TH1: only in matches that have a bench (TN1). */
   substitutions?: MatchSubstitutions;
   highlight: {
@@ -771,6 +777,8 @@ export type PositionState = {
   /** logic.md 26.10: where that pass came from and whether it was a return. */
   lastPass?: { from: TrajectoryPoint; isReturn: boolean } | null;
   attackingIntents?: AttackingIntent[];
+  /** logic.md 25.50. */
+  teamMemory?: MatchTeamMemory;
   /** logic.md 25.9 T12: the last frame set up a kick; the taker waits behind the ball. */
   restartRunUp?: { takerId: number; spot: TrajectoryPoint } | null;
 };

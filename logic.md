@@ -4946,7 +4946,7 @@ Bàn thắng gần như không đổi: cơ hội rõ ràng được sút nhiều
 
 > Đặc tả của plan.md Phase 56. Mục 25.44–25.50 dùng chung một nguyên tắc: **không cầu thủ nào tự hỏi "tôi nên chạy đến đâu?"**. Đội đọc sân một lần (25.48), chọn một ý đồ chung, rồi mới chia vai. Chỉ số của từng người chỉ quyết định anh ta nhận ra và làm tốt đến đâu. Mọi bước đều là xác suất, tất định theo seed.
 >
-> Trạng thái: ✅ đã vào engine · 🟡 đã viết ở bản nháp, đang đo · 🆕 chưa viết.
+> Trạng thái: ✅ đã vào engine, có test. Số đo của từng luật nằm ở mục đó; bảng tổng và số cả trận ở cuối 25.50.
 
 Một bài có ba vai: **người nghi binh** kéo người kèm đi, **người chạy** lao vào chỗ vừa trống, **người có bóng** chuyền cho ai mà hàng thủ bỏ ngỏ.
 
@@ -5032,47 +5032,58 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 | TR4 | **Ý đồ chia việc:** đổi tần suất bài (25.44), pha lên của hậu vệ biên và vị trí nền của anh ta (25.46), hoán đổi (25.47), điểm đường chuyền. Phía sau bóng ít người dư thì ít người được rời vị trí | ✅ |
 
 - File: `match-team-read.util.ts`. Ý đồ đi kèm `attackingIntent.teamIdea` từ khung này sang khung sau. Test của 25.44 và 25.46–25.48: `match-team-movement.test.js`.
-- **Đo cả trận** (70 trận mỗi seed, 20261216 / 20261217, trước → sau): bàn 2,24 → 2,50 và 2,36 → 2,27; cú sút 13,1 → 13,6 và 14,1 → 13,7; chuyền thành công 0,817 → 0,828 và 0,828 → 0,827; việt vị 0,69 → 0,77 và 0,50 → 0,70; phạm lỗi 11,1 → 10,8 và 11,3 → 10,7. Lần đo seed 20261216 làm trước chỉnh sửa cuối của TR3; số chốt đo lại ở plan.md 56.8–56.9.
 
 ### 25.49 Bài phối hợp khi bóng chết (2026-12-29)
 
-> Mục 17 đã có xếp người, kèm người, phạt góc ngắn. Thiếu: các **bài** khác nhau để tình huống cố định không lặp lại một kiểu.
+> Mục 17 vẫn đúng cho phần xếp người, hàng rào và phạt góc ngắn. Mục này thêm các **bài** để tình huống cố định không lặp lại một kiểu. Cả đội chọn bài ở khung chuẩn bị; bài được lưu trong `snapshot.setPieceRoutine` (không gửi cho app) nên phát lại từ giữa trận vẫn đúng.
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| BC1 | **Chọn bài phạt góc** theo xác suất: cột gần rồi nối, cột xa, chặn người mở đường cho người đánh đầu giỏi nhất, trả về rìa vòng cấm, đá ngắn. Trọng số từ người đá, người đánh đầu và cách đối phương đứng | 🆕 |
-| BC2 | **Di chuyển theo bài:** có người nghi binh và người nhận chính, chạy lệch nhịp nhau; luôn giữ người ở lại chống phản công | 🆕 |
-| BC3 | **Đá phạt tạt:** chọn cột gần, cột xa hoặc tuyến hai theo cùng cách, đường chạy xuất phát trên vạch việt vị | 🆕 |
-| BC4 | **Ném biên:** một người kéo người kèm đi, người khác vào chỗ trống nhận bóng | 🆕 |
-| BC5 | **Phòng ngự đọc bài** với xác suất từ chỉ số. Số bàn từ phạt góc phải giữ mức của mục 30 BL7 | 🆕 |
+| BC1 | **Chọn bài phạt góc** theo xác suất: cột gần rồi nối, cột xa, chặn người, trả về rìa vòng cấm, đá ngắn. Trọng số từ người đá, người đánh đầu, người sút và hậu vệ đang giữ khu đó. Người đá đọc trận tốt chọn đúng bài thường hơn | ✅ |
+| BC2 | **Di chuyển theo bài:** nghi binh chạy trước, người chính vào điểm rơi, người đến muộn đi được 55 % quãng đường, người chặn đứng cản người kèm. **Một người không có nhiệm vụ chờ bóng hai** ở rìa vòng cấm. Ít nhất hai người ở lại chống phản công | ✅ |
+| BC3 | **Đá phạt tạt** (≤ 45 m, không ở vị trí sút): cột gần, cột xa hoặc tuyến hai. Hàng thủ giữ một vạch, người chạy xuất phát ngang vạch đó | ✅ |
+| BC4 | **Ném biên:** một người kéo người kèm đi, người khác vào chỗ trống, theo xác suất từ khả năng đọc của hai người. Người ném tránh ném xuyên qua đối thủ | ✅ |
+| BC5 | **Phòng ngự đọc bài** với xác suất 10–88 % từ khả năng đọc, giảm khi người đá tinh. Đọc được thì bám sát và tranh bóng tốt hơn | ✅ |
+
+- File: `match-setpiece-routine.util.ts`. Test: `match-setpiece-routine.test.js`.
+- **Phạt góc** (2 712 lần, cùng tình huống, trước → sau): bàn trong 6 khung 3,9 → 3,5 % (mức của mục 30 BL7 là 3–4 %); có cú sút 46 → 37 %. Các bài: cột gần 24 %, cột xa 22 %, đá ngắn 20 % (thực sự đá ngắn khoảng 10 %), chặn người 18 %, rìa vòng cấm 17 %.
+- **Có người ở cột gần / cột xa / chờ bóng hai khi bóng treo vào** (20 trận): 28 / 34 / 98 % → 100 / 61–71 / 87–92 %.
+- **Đá phạt tạt** (1 920 lần): thắng bóng 35 → 38 %, bàn trong 6 khung 6,6 → 5,7 %. **Ném biên** (1 620 lần): còn giữ bóng sau 3 khung 63 → 66 %, bị cắt ngay 8 → 13 %.
 
 ### 25.50 Đội thích nghi trong trận (2026-12-29)
 
-> Phản ứng theo tỉ số và thời gian đã có (`match-flow.util.ts`). Thiếu: học từ điều đang hiệu quả và từ cách đối phương đá.
+> Phản ứng theo tỉ số và thời gian nằm ở `match-flow.util.ts`. Mục này là phần học từ diễn biến trận.
 
 | Mã | Luật | Trạng thái |
 |---|---|---|
-| TA1 | **Nhớ kết quả từng ý đồ và từng cánh:** đưa bóng lên được, tạo cú sút hay mất bóng. Lần gần đây nặng hơn, lần cũ phai dần | 🆕 |
-| TA2 | **Đội có bóng** nghiêng về ý đồ và cánh đang hiệu quả, có giới hạn để không lặp mãi một kiểu | 🆕 |
-| TA3 | **Đội phòng ngự** nghiêng về cánh đang bị đánh nhiều, và vì vậy hở cánh kia | 🆕 |
-| TA4 | Tốc độ học từ khả năng đọc trận của đội. Bộ nhớ nằm trong trạng thái trận nên phát lại vẫn ra đúng trận cũ | 🆕 |
+| TA1 | **Nhớ kết quả từng ý đồ và từng cánh:** ý đồ tính theo số mét đưa bóng lên, cú sút, mất bóng; cánh tính chủ yếu theo độ sâu đưa bóng tới. Mỗi pha mới làm các pha cũ phai 6–7 % | ✅ |
+| TA2 | **Đội có bóng** nghiêng về ý đồ và cánh đang hiệu quả. Có giới hạn, và phần nghiêng mất dần khi một cách đã chiếm 50–80 % số pha | ✅ |
+| TA3 | **Đội phòng ngự** dịch cả khối về cánh đang bị đánh, tối đa 5 đv, nên cánh kia hở hơn | ✅ |
+| TA4 | Tin vào ký ức nhanh hay chậm là do khả năng đọc trận. Bộ nhớ nằm ở `snapshot.teamMemory` (khoảng 730 byte, không gửi cho app); trận lưu từ trước không có trường này vẫn đá tiếp được | ✅ |
 
-**Đo hành vi trước khi sửa** (35 trận mỗi seed, 20261216 / 20261217). Mốc là mục tiêu ban đầu để chỉnh, không phải số liệu bóng đá thật:
+- File: `match-team-memory.util.ts`. Test: `match-team-memory.test.js`.
+- **Đo với một đội có cánh hơn hẳn** (120 trận): tỉ lệ đánh vào cánh yếu của đối phương ở hiệp 1 tăng từ 59,8 lên 63,2 %. Ở hiệp 2 là 59,4 %, bằng khi tắt, vì đối phương cũng đã dịch sang che. Chưa chứng minh được rằng đội tấn công nghiêng mạnh dần theo thời gian.
 
-| Tình huống | Trước Phase 56 | Mốc |
-|---|---|---|
-| Trung vệ có bóng: cả hai hậu vệ biên mở rộng | 54 / 36 % | ≥ 60 % |
-| Trung vệ có bóng: có DM/CM trong 18 m | 75 / 76 % | ≥ 80 % |
-| Tiền vệ có bóng: từ 2 người hỗ trợ trong 18 m | 95 / 96 % | giữ |
-| Cánh có bóng ở 1/3 cuối: tiền đạo ở cột gần | 19 / 17 % | ≥ 30 % |
-| Cánh kia giữ độ rộng | 78 / 72 % | giữ |
-| Cánh nhận bóng: hậu vệ biên lên ngang điểm nhận trong 4 khung (20 trận) | 40 / 40 % | ≥ 50 % |
-| Tạt: có người ở cột gần / cột xa / chờ bóng hai | 61 / 69 / 90 % và 53 / 65 / 89 % | giữ |
-| Vây hai người ở biên | 4 / 5 % | ≥ 15 % |
-| Người áp sát che được một đường chuyền | 24 / 24 % | ≥ 35 % |
-| Có người bọc sau người áp sát | 50 / 52 % | ≥ 60 % |
-| Cả hàng thủ cùng bước lên | 0 / 0 % | có xảy ra |
-| Mất bóng: có người áp sát trong 5 m | 48 / 47 % | ≥ 60 % |
+**Hành vi trước và sau Phase 56** (35 trận mỗi seed, 20261216 / 20261217). Mốc là mục tiêu tự đặt để chỉnh, không phải số liệu bóng đá thật:
+
+| Tình huống | Trước | Sau | Mốc | Đạt |
+|---|---|---|---|---|
+| Trung vệ có bóng: cả hai hậu vệ biên mở rộng | 54 / 36 % | 55 / 42 % | ≥ 60 % | Chưa |
+| Trung vệ có bóng: có DM/CM trong 18 m | 75 / 76 % | 79 / 77 % | ≥ 80 % | Gần đạt |
+| Tiền vệ có bóng: từ 2 người hỗ trợ trong 18 m | 95 / 96 % | 92 / 96 % | giữ | ✅ |
+| Cánh có bóng ở 1/3 cuối: tiền đạo ở cột gần | 19 / 17 % | 32 / 32 % | ≥ 30 % | ✅ |
+| Cánh có bóng: hậu vệ biên ngang hoặc vượt bóng | 6 / 6 % | 9 / 10 % | – | Tăng |
+| Cánh nhận bóng: hậu vệ biên lên ngang điểm nhận trong 4 khung | 40 / 41 % | 45 / 42 % | ≥ 50 % | Chưa |
+| Cánh kia giữ độ rộng | 78 / 72 % | 74 / 68 % | giữ | Giảm 4 điểm |
+| Vây hai người ở biên | 4 / 5 % | 10 / 10 % | ≥ 15 % | Chưa |
+| Người áp sát che được một đường chuyền | 24 / 24 % | 29 / 29 % | ≥ 35 % | Chưa |
+| Có người bọc sau người áp sát | 50 / 52 % | 57 / 57 % | ≥ 60 % | Gần đạt |
+| Mất bóng: có người áp sát trong 5 m | 48 / 47 % | 50 / 54 % | ≥ 60 % | Chưa |
+| Khung có cặp đang hoán đổi vị trí | 0 % | 9 / 10 % | có | ✅ |
+
+**Cả trận** (200 trận mỗi seed, trước → sau): bàn 2,46 → 2,23 và 2,51 → 2,30; cú sút 13,7 → 12,9 và 14,0 → 12,9; phạt góc 2,70 → 2,39 và 2,50 → 2,46; việt vị 0,65 → 0,63 và 0,66 → 0,67; phạm lỗi 11,0 → 11,4 và 11,0 → 11,5; thẻ đỏ 0,32 → 0,31 và 0,29 → 0,39; chuyền thành công 0,821 → 0,830 và 0,828 → 0,830. Bàn thắng giảm khoảng 9 %, còn trong khoảng 2,2–3,2 nhưng sát ngưỡng dưới.
+
+**Phát lại qua Redis:** ý định của cầu thủ có khoá mang giá trị `undefined` thì ghi đè khi gộp, nhưng khoá đó mất khi khung được lưu thành JSON, nên trận trực tiếp và bản phát lại đôi khi lệch nhau (có từ trước Phase 56: 1 trong 8 trận). `extractPositionState` nay bỏ các khoá này: 0 trong 28 trận lệch. Test: `match-determinism.test.js`.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

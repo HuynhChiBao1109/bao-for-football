@@ -37,6 +37,7 @@ import {
   getTrapLateChance,
   isOffsideTrapCue,
 } from "./match-defensive-pairs.util";
+import { getMemoryBlockShift } from "./match-team-memory.util";
 import type { PlayerInstructions } from "../team/player-instructions";
 
 export type DefensiveSide = "home" | "away";
@@ -142,6 +143,8 @@ export type DefensiveSituationInput = {
   latestEvent?: string | null;
   /** logic.md 25.44 MP4: the decoy run under way and how well the decoy sells it (0–100). */
   decoyRun?: { play: MovementPlay; decoyAwareness: number } | null;
+  /** logic.md 25.50 TA3: −1…1: the flank they have been attacked on. */
+  flankLean?: number;
 };
 
 export type DefensiveSituation = DefensiveSituationInput & {
@@ -2551,6 +2554,7 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
     zone.slotError;
   const centre =
     50 +
+    getMemoryBlockShift(situation.flankLean) +
     ballOffset * (zone.lineShiftBase + situation.tactics.compactness * zone.lineShiftCompactness);
   const placeLine = (unit: DefensiveBlockUnit, players: DefensiveAiPlayer[], gap: number) => {
     const ordered = [...players].sort(
@@ -2625,7 +2629,7 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
     slots.set(player.id, {
       unit: "wing",
       index,
-      x: clamp(pulledIn + ballOffset * 0.26, 7, 93),
+      x: clamp(pulledIn + ballOffset * 0.26 + getMemoryBlockShift(situation.flankLean), 7, 93),
       depthError: 0,
     });
   });

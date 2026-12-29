@@ -215,6 +215,7 @@ export function readTickPossession(tick: TickClockState) {
         ? (previousPositionState.attackingIntents?.find((intent) => intent.teamIdea)?.teamIdea ??
           null)
         : null,
+    teamMemory: previousPositionState.teamMemory ?? null,
     wideRunnerId:
       previousPositionState.possession === possession
         ? (previousPositionState.attackingIntents?.find(

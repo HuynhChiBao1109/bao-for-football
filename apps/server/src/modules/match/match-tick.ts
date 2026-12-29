@@ -50,6 +50,7 @@ import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
 import { advanceAddedTime } from "./match-added-time.util";
+import { advanceTeamMemory } from "./match-team-memory.util";
 import { getAssuredForm, playAssuredFrame, restoreStats, withForm } from "./match-assured-win.util";
 import type { MatchSnapshot } from "./match-types";
 import {
@@ -79,6 +80,8 @@ export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResul
       result.snapshot,
       input.simulationSeed ?? 0,
     );
+    // logic.md 25.50 TA1.
+    result.snapshot.teamMemory = advanceTeamMemory(getLatestSnapshot(input), result.snapshot);
   }
   return result;
 }
@@ -125,6 +128,7 @@ function* playOn(start: MatchTickInput): Generator<MatchSnapshot> {
     if (!next) return;
     const { snapshot } = next;
     snapshot.addedTime = advanceAddedTime(latest, snapshot, input.simulationSeed ?? 0);
+    snapshot.teamMemory = advanceTeamMemory(latest, snapshot);
     yield snapshot;
     input = {
       ...input,

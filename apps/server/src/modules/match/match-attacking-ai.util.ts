@@ -89,6 +89,12 @@ import {
   type TeamIdea,
   type TeamPicture,
 } from "./match-team-read.util";
+import {
+  getAttackLean,
+  getFlankPassBonus,
+  type AttackLean,
+  type MatchTeamMemory,
+} from "./match-team-memory.util";
 import { applyRotation, findRotation, type PositionRotation } from "./match-rotation.util";
 import {
   getOverlapPassBonus,
@@ -357,6 +363,8 @@ export type CollectAttackingSituationInput = {
   wideRunnerId?: number | null;
   /** logic.md 25.48 TR3: what the team set out to do in the last frames. */
   activeIdea?: TeamIdea | null;
+  /** logic.md 25.50. */
+  teamMemory?: MatchTeamMemory | null;
   /**
    * logic.md 26.10 PM3–PM4: the pass that reached the carrier: where it was
    * played from, and whether it was itself a return to its passer.
@@ -406,6 +414,8 @@ export type AttackingSituation = CollectAttackingSituationInput & {
   /** logic.md 25.48: what the team sees, and what it does about it. */
   teamPicture?: TeamPicture;
   teamIdea?: TeamIdea;
+  /** logic.md 25.50 TA2: what the team makes of its attacks so far. */
+  attackLean?: AttackLean | null;
 };
 
 export type CarryOptionMetrics = {
@@ -783,19 +793,23 @@ export function collectAttackingSituation(
         left.id - right.id,
     )
     .slice(0, 6);
+  const teamRead =
+    readers.reduce(
+      (sum, player) =>
+        sum +
+        getPlayRead(
+          ((player.stats.attackAwareness ?? player.stats.vision) + player.stats.vision) / 2,
+        ),
+      0,
+    ) / Math.max(1, readers.length);
+  // logic.md 25.50 TA2.
+  const attackLean = getAttackLean(input.teamMemory, input.side, teamRead);
   const teamIdea = chooseTeamIdea({
     picture: teamPicture,
     previous: input.activeIdea,
     tick: input.tick,
-    teamRead:
-      readers.reduce(
-        (sum, player) =>
-          sum +
-          getPlayRead(
-            ((player.stats.attackAwareness ?? player.stats.vision) + player.stats.vision) / 2,
-          ),
-        0,
-      ) / Math.max(1, readers.length),
+    teamRead,
+    lean: attackLean,
     coachStyle: base.tactics.playStyle ?? null,
     random: createDeterministicSkillRandom(input.tick * 73 + 41, input.carrier.teamId ?? 1),
   });
@@ -837,6 +851,7 @@ export function collectAttackingSituation(
     ...base,
     teamPicture,
     teamIdea,
+    attackLean,
     rotation,
     structurePlayers: applyRotation(input.teammates, rotation),
     runTiming,
@@ -899,6 +914,24 @@ function applyTeamIdea(situation: AttackingSituation, scored: AttackingOption[])
     } else if (option.pass.completionProbability >= SAFE_PASS_COMPLETION) {
       option.baseScore += TEAM_READ_BALANCE.keepPassBonus;
     }
+  });
+}
+
+/** logic.md 25.50 TA2: a carrier who has noticed looks to the flank that works. */
+function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[]): void {
+  if (!situation.attackLean?.flank || !situation.teamIdea) return;
+  const seen = getPlaySeenChance({
+    vision: situation.carrier.stats.vision,
+    closePressure: situation.closePressure,
+  });
+  if (getPlayRoll(situation.teamIdea, situation.carrier.id, 29) >= seen) return;
+  scored.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass) return;
+    option.baseScore += getFlankPassBonus({
+      lean: situation.attackLean,
+      from: situation.carrier.position,
+      to: option.target,
+    });
   });
 }
 
@@ -1389,6 +1422,8 @@ export function scoreAttackingOptions(
   applyWideAttack(situation, scored);
   // logic.md 25.48 TR4.
   applyTeamIdea(situation, scored);
+  // logic.md 25.50 TA2.
+  applyTeamMemory(situation, scored);
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
   const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
   const carryToShoot = carryOption?.carry

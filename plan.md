@@ -1563,7 +1563,7 @@ Kết quả (2026-12-23):
 
 ### Đầu việc
 
-Trạng thái: ✅ đã vào engine, có test · 🟡 đã viết ở bản nháp, đang đo · 🆕 chưa viết.
+Trạng thái: ✅ đã vào engine, có test. Kết quả đo: bảng cuối logic.md 25.50.
 
 | Bước | Việc | Luật | Nhánh | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|---|
@@ -1572,11 +1572,11 @@ Trạng thái: ✅ đã vào engine, có test · 🟡 đã viết ở bản nhá
 | 56.3 | Tấn công biên: chồng biên, bù chỗ, cột gần, cánh biết chờ | WA1–WA7 | A | 56.1 | ✅ chồng biên 44 %, mốc 50 % |
 | 56.4 | Hoán đổi vị trí | RO1–RO3 | A | 56.1 | ✅ |
 | 56.5 | Phòng ngự theo nhóm | DM1–DM5 | B | – | ✅ có tăng, chưa đạt mốc |
-| 56.6 | Bài phối hợp khi bóng chết | BC1–BC5 | C | – | 🆕 |
-| 56.7 | Thích nghi trong trận | TA1–TA4 | D | 56.1 | 🆕 |
-| 56.8 | Ghép các nhánh, đo cả trận, chỉnh cân bằng | – | A | 56.1–56.7 | 🆕 |
-| 56.9 | Test từng luật, toàn bộ test server, 200 trận, ghi baseline mới | – | A | 56.8 | 🆕 |
-| 56.10 | Cập nhật số đo và trạng thái ở logic.md, plan.md | – | A | 56.9 | 🆕 |
+| 56.6 | Bài phối hợp khi bóng chết | BC1–BC5 | C | – | ✅ |
+| 56.7 | Thích nghi trong trận | TA1–TA4 | D | 56.1 | ✅ |
+| 56.8 | Ghép các nhánh, đo cả trận, chỉnh cân bằng | – | A | 56.1–56.7 | ✅ |
+| 56.9 | Test từng luật, toàn bộ test server, 200 trận, ghi baseline mới | – | A | 56.8 | ✅ |
+| 56.10 | Cập nhật số đo và trạng thái ở logic.md, plan.md | – | A | 56.9 | ✅ |
 
 ### Chia nhánh làm song song
 
@@ -1610,6 +1610,13 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 - 200 trận cùng seed so với baseline: bàn thắng, cú sút, tỉ lệ chuyền, việt vị, phạm lỗi nằm trong `SIM_TARGETS`, hoặc không xa mục tiêu hơn trước.
 - Cùng seed ra đúng cùng trận, kể cả khi phát lại từ giữa trận.
 - Không có luật bật/tắt cứng: mỗi luật có xác suất từ chỉ số và có test cho cầu thủ giỏi lẫn kém.
+
+### Còn lại sau Phase 56
+
+- **Phòng ngự ở biên và sau khi mất bóng chưa đạt mốc** (vây hai người 10 / 15 %, che đường chuyền 29 / 35 %, áp sát sau khi mất bóng 50–54 / 60 %). Tăng xác suất không giúp thêm; cần vị trí xuất phát gần hơn, hoặc pha bóng ở biên kéo dài hơn.
+- **Hậu vệ biên:** lên kịp trong 4 khung 42–45 %, mốc 50 %; cùng mở rộng khi trung vệ có bóng 42–55 %, mốc 60 %.
+- **Bàn thắng** giảm khoảng 9 % (còn 2,23–2,30 mỗi trận), sát ngưỡng dưới 2,2.
+- **Thẻ đỏ** 0,31–0,39 mỗi trận, vẫn trên mức tối đa 0,2 (Phase 55 chưa quyết).
 
 ## 8. Lộ trình đề xuất
 

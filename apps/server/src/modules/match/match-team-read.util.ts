@@ -10,6 +10,7 @@
  */
 import { PITCH } from "./match-pitch.util";
 import { toMatchRole } from "./match-roles.util";
+import { leanTeamIdeas, type AttackLean } from "./match-team-memory.util";
 
 export type TeamReadPoint = { x: number; y: number };
 
@@ -247,13 +248,15 @@ export function readTeamPicture(input: {
 export function rateTeamIdeas(
   picture: TeamPicture,
   coachStyle?: string | null,
+  /** logic.md 25.50 TA2: −1…1: the flank that has worked so far. */
+  flankLean = 0,
 ): Record<TeamIdeaKind, { value: number; flank: -1 | 0 | 1 }> {
   const { block, flanks } = picture;
   const near = picture.ballFlank < 0 ? flanks.left : flanks.right;
   const far = picture.ballFlank < 0 ? flanks.right : flanks.left;
   // Without a ball side the better flank is the one with more numbers and room.
   const worth = (side: FlankPicture) => (side.own - side.opponents) * 0.2 + side.control;
-  const openFlank: -1 | 1 = worth(flanks.left) >= worth(flanks.right) ? -1 : 1;
+  const openFlank: -1 | 1 = worth(flanks.left) >= worth(flanks.right) + flankLean ? -1 : 1;
   const attackFlank = picture.ballFlank || openFlank;
   const attacked = attackFlank < 0 ? flanks.left : flanks.right;
   const safe = clamp01((picture.restSafety + 1) / 3);
@@ -321,10 +324,15 @@ export function chooseTeamIdea(input: {
   /** 0–1: how well the team reads the game (vision and awareness of those near the ball). */
   teamRead: number;
   coachStyle?: string | null;
+  /** logic.md 25.50 TA2. */
+  lean?: AttackLean | null;
   random: () => number;
 }): TeamIdea {
   const balance = TEAM_READ_BALANCE;
-  const ratings = rateTeamIdeas(input.picture, input.coachStyle);
+  const ratings = leanTeamIdeas(
+    rateTeamIdeas(input.picture, input.coachStyle, input.lean?.flank),
+    input.lean,
+  );
   const previous = input.previous;
   if (
     previous &&

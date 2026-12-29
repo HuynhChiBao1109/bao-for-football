@@ -28,7 +28,8 @@ import {
   type AttackingTactics,
   runAttackingUtilityAi,
 } from "./match-attacking-ai.util";
-import type { MovementPlay } from "./match-movement-play.util";
+import { getPlayRead, type MovementPlay } from "./match-movement-play.util";
+import { getDefensiveFlankLean, type MatchTeamMemory } from "./match-team-memory.util";
 import type { PositionRotation } from "./match-rotation.util";
 import type { TeamIdea } from "./match-team-read.util";
 import { assignDeliveryBoxRuns } from "./match-tactics-shape.util";
@@ -38,6 +39,7 @@ import {
   type DefensivePlan,
   type DefensiveState,
   type DefensiveTactics,
+  getLineAwareness,
   runDefensiveUtilityAi,
 } from "./match-defensive-ai.util";
 import {
@@ -180,6 +182,7 @@ export function resolveAttackingUtilityDecision(input: {
   wideRunnerId?: number | null;
   /** logic.md 25.48: the team's idea of the last frames. */
   activeIdea?: TeamIdea | null;
+  teamMemory?: MatchTeamMemory | null;
   /** logic.md 26.10 PM3–PM4: the pass that reached the carrier. */
   previousPass?: { from: TrajectoryPoint; isReturn: boolean } | null;
   /** The keeper holds the ball: nobody can close him down (G1–G3). */
@@ -373,6 +376,7 @@ export function resolveAttackingUtilityDecision(input: {
       activeRotation: input.activeRotation ?? null,
       wideRunnerId: input.wideRunnerId ?? null,
       activeIdea: input.activeIdea ?? null,
+      teamMemory: input.teamMemory ?? null,
       previousPass: input.previousPass ?? null,
       isBallInHands: input.isBallInHands ?? false,
       isFirstTouch: input.isFirstTouch ?? false,
@@ -494,6 +498,7 @@ export function resolveDefensiveUtilityPlan(input: {
     playerDeficit: input.attacking.length - input.defending.length,
   });
   const tactics: DefensiveTactics = applyMatchDefensiveFlow(baseTactics, flow);
+  const defenders = input.defending.map(toDefender);
 
   return runDefensiveUtilityAi(
     {
@@ -510,7 +515,13 @@ export function resolveDefensiveUtilityPlan(input: {
         isLoose: input.isLoose,
       },
       carrier: input.carrier ? toAttacker(input.carrier) : null,
-      defenders: input.defending.map(toDefender),
+      defenders,
+      // logic.md 25.50 TA3.
+      flankLean: getDefensiveFlankLean(
+        input.positionState.teamMemory,
+        defendingSide,
+        getPlayRead(getLineAwareness(defenders) * 100),
+      ),
       attackers: input.attacking.map(toAttacker),
       tactics,
       latestEvent: input.latestEvent == null ? null : String(input.latestEvent),

@@ -38,6 +38,7 @@ import { pathBetween, fixedBallPath, getLoftedDefenceChase } from "./match-ball.
 import { getKeeperHoldTargets } from "./match-keeper.util";
 import {
   selectFreeKickWall,
+  getFreeKickCrossTargets,
   getFreeKickSetupTargetsForRestart,
   getFreeKickSetupKind,
   getCornerKickAttackTargets,
@@ -45,6 +46,8 @@ import {
   getRestartDurationMs,
   getOutOfPlaySetupTargets,
   getRestartPlayTargets,
+  planFreeKickRoutine,
+  planOutOfPlayRoutine,
 } from "./match-setpiece-setup.util";
 import {
   getPassBreakFrame,
@@ -428,12 +431,21 @@ export function resolveOffsideRestartTick(tick: TickClockState): MatchNextTickRe
       distanceToGoal: distanceToAttackingGoal(freeKickSide, spot),
       quick,
     };
+    const setPieceRoutine = planFreeKickRoutine({
+      attacking: attackingLineup,
+      defending: defendingLineup,
+      possession: freeKickSide,
+      restart,
+      positionState: previousPositionState,
+      seed: tick.actionTick,
+    });
     const setupTargets = getFreeKickSetupTargetsForRestart({
       attacking: attackingLineup,
       defending: defendingLineup,
       possession: freeKickSide,
       restart,
       positionState: previousPositionState,
+      routine: setPieceRoutine,
     });
     const snapshot = buildSnapshot({
       frameId,
@@ -473,6 +485,7 @@ export function resolveOffsideRestartTick(tick: TickClockState): MatchNextTickRe
       restart,
       positionState: previousPositionState,
     });
+    if (setPieceRoutine) snapshot.setPieceRoutine = setPieceRoutine;
 
     return {
       snapshot,
@@ -529,6 +542,9 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
     const taker =
       attackingLineup.find((player) => player.userPlayerId === restart.takerPlayerId) ??
       chooseFreeKickTaker(attackingLineup, restart.spot, previousPositionState);
+    // logic.md 25.49 BC3.
+    const freeKickRoutine =
+      latestTick.setPieceRoutine?.restart === "free_kick" ? latestTick.setPieceRoutine : null;
     const freeKick = resolveFreeKickAction({
       taker,
       attacking: attackingLineup,
@@ -539,6 +555,7 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
       nextTick: actionTick,
       kind: restart.kind,
       wallPlayerIds: restart.wallPlayerIds,
+      routine: freeKickRoutine,
       minute,
       lead:
         (Number(latestTick.homeScore ?? 0) - Number(latestTick.awayScore ?? 0)) *
@@ -585,6 +602,19 @@ export function resolveFreeKickTick(tick: TickClockState): MatchNextTickResult |
       loose: freeKick.loose,
       // logic.md 25.13 F16: the receiver of a short free kick waits for the ball.
       passTargetIntent: freeKick.passTargetIntent,
+      setPieceTargetsOverride:
+        freeKick.crossTarget && freeKickRoutine
+          ? getFreeKickCrossTargets({
+              attacking: attackingLineup,
+              defending: defendingLineup,
+              possession: freeKickSide,
+              restart,
+              target: freeKick.crossTarget,
+              routine: freeKickRoutine,
+              winnerId: freeKick.nextOwner.userPlayerId,
+              positionState: previousPositionState,
+            })
+          : undefined,
       durationMsOverride:
         freeKick.decision === "shoot"
           ? getMatchActionDurationMs({ kind: "shot", distance: freeKick.distanceToGoal })
@@ -838,12 +868,21 @@ export function resolveFoulTick(tick: TickClockState): MatchNextTickResult | und
       distanceToGoal: distanceToAttackingGoal(freeKickSide, spot),
       quick,
     };
+    const setPieceRoutine = planFreeKickRoutine({
+      attacking: attackingLineup,
+      defending: defendingLineup,
+      possession: freeKickSide,
+      restart,
+      positionState: previousPositionState,
+      seed: tick.actionTick,
+    });
     const setupTargets = getFreeKickSetupTargetsForRestart({
       attacking: attackingLineup,
       defending: defendingLineup,
       possession: freeKickSide,
       restart,
       positionState: previousPositionState,
+      routine: setPieceRoutine,
     });
     const snapshot = buildSnapshot({
       frameId,
@@ -883,6 +922,7 @@ export function resolveFoulTick(tick: TickClockState): MatchNextTickResult | und
       restart,
       positionState: previousPositionState,
     });
+    if (setPieceRoutine) snapshot.setPieceRoutine = setPieceRoutine;
 
     return {
       snapshot,
@@ -986,7 +1026,8 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
             : presentation.durationMs,
         })
       : null;
-    const setPieceTargetsOverride = restart.isCornerCross
+    const cornerRoutine = restart.routine?.restart === "corner" ? restart.routine : null;
+    const setPieceTargetsOverride = restart.isCornerCross || cornerRoutine
       ? getCornerKickAttackTargets({
           attacking,
           defending,
@@ -996,6 +1037,7 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
           takerId: restart.taker.userPlayerId,
           receiverId: restart.receiver.userPlayerId,
           positionState: previousPositionState,
+          routine: cornerRoutine,
         })
       : restart.deadBallEvent === EMatchEvent.GOAL_KICK
         ? undefined
@@ -1008,6 +1050,7 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
             takerId: restart.taker.userPlayerId,
             receiverId: restart.receiver.userPlayerId,
             positionState: previousPositionState,
+            routine: restart.routine,
           });
     const snapshot = buildSnapshot({
       frameId,
@@ -1081,6 +1124,8 @@ export function resolveOutOfPlayRestartTick(tick: TickClockState): MatchNextTick
         (restart.isCornerCross ? CORNER_DELIVERY_FRAME_DURATION_MS : presentation.durationMs),
       positionState: previousPositionState,
     });
+    // The header that follows may still be part of the routine (BC2).
+    if (restart.isCornerCross && restart.routine) snapshot.setPieceRoutine = restart.routine;
 
     return {
       snapshot,
@@ -1315,7 +1360,7 @@ export function resolveOutOfPlayTick(tick: TickClockState): MatchNextTickResult 
     positionState: previousPositionState,
   });
   if (outOfPlay) {
-    const setupTargets = getOutOfPlaySetupTargets({
+    const setup = {
       event: outOfPlay.event,
       attacking: outOfPlay.restartSide === "home" ? homeLineup : awayLineup,
       defending: outOfPlay.restartSide === "home" ? awayLineup : homeLineup,
@@ -1323,7 +1368,10 @@ export function resolveOutOfPlayTick(tick: TickClockState): MatchNextTickResult 
       spot: outOfPlay.spot,
       takerId: outOfPlay.taker.userPlayerId,
       positionState: previousPositionState,
-    });
+    };
+    // logic.md 25.49 BC1 / BC4: the side agrees on a routine before it takes its places.
+    const setPieceRoutine = planOutOfPlayRoutine({ ...setup, seed: tick.actionTick });
+    const setupTargets = getOutOfPlaySetupTargets({ ...setup, routine: setPieceRoutine });
     const snapshot = buildSnapshot({
       frameId,
       minute,
@@ -1363,6 +1411,7 @@ export function resolveOutOfPlayTick(tick: TickClockState): MatchNextTickResult 
       setPieceTargetsOverride: setupTargets,
       positionState: previousPositionState,
     });
+    if (setPieceRoutine) snapshot.setPieceRoutine = setPieceRoutine;
 
     return {
       snapshot,

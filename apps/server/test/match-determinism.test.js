@@ -7,14 +7,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { MatchService } = require("../src/modules/match/match.service.ts");
 const { EMatchEvent, EMatchStatus } = require("../src/modules/match/enums");
-const { appendMatchHistory } = require("../src/modules/match/match-history.util.ts");
+const { appendMatchHistory, buildEngineHistory } = require("../src/modules/match/match-history.util.ts");
 const { createBatchMatchup } = require("../src/modules/match/simulation-lab/sim-batch.ts");
 const {
   createSimReplay,
   hashMatchSnapshot,
   replayMatch,
 } = require("../src/modules/match/simulation-lab/sim-runner.ts");
-const { prepareMatchKickoffLineups } = require("../src/modules/match/match-simulation.util.ts");
+const {
+  generateNextMatchTick,
+  prepareMatchKickoffLineups,
+} = require("../src/modules/match/match-simulation.util.ts");
+const { extractPositionState } = require("../src/modules/match/match-snapshot.util.ts");
 
 // plan.md Phase 0.2: the same seed + the same coach commands must give the
 // same match, and a command must change only what comes after it.
@@ -54,6 +58,39 @@ test("the same seed and lineups replay to an identical match, frame by frame", (
   assert.equal(reference.finished, true);
   assert.ok(reference.frameHashes.length > 300);
   assert.deepEqual(again.frameHashes, reference.frameHashes);
+});
+
+test("a frame that has been stored as JSON plays on like the one in memory", () => {
+  // A key that is there but undefined is gone after JSON: it must not overwrite anything either.
+  const intent = { playerId: 1, runType: "SUPPORT", midfieldDuty: undefined };
+  const snapshot = structuredClone(replayMatch(baseReplay()).timeline[30]);
+  snapshot.homePlayers[5].attackingIntent = intent;
+  const [kept] = extractPositionState(snapshot).attackingIntents.filter((item) => item.playerId === 1);
+  assert.deepEqual(Object.keys(kept), ["playerId", "runType"]);
+
+  for (const index of [2, 5]) {
+    const { home, away, simulationSeed } = createBatchMatchup({ matches: 999, seed: BATCH.seed }, index);
+    const replay = createSimReplay({ home, away, simulationSeed });
+    const hashes = [];
+    let light = [];
+    let latest = null;
+    let lineups = { homeLineup: replay.homeLineup, awayLineup: replay.awayLineup };
+    for (let frame = 0; frame < 4_000; frame += 1) {
+      const result = generateNextMatchTick({
+        previousTicks: buildEngineHistory(light, latest),
+        ...lineups,
+        homeTeamId: replay.homeTeamId,
+        simulationSeed: replay.simulationSeed,
+      });
+      if (latest) light = appendMatchHistory(light, latest);
+      hashes.push(hashMatchSnapshot(result.snapshot));
+      latest = JSON.parse(JSON.stringify(result.snapshot));
+      light = JSON.parse(JSON.stringify(light));
+      lineups = { homeLineup: latest.homePlayers, awayLineup: latest.awayPlayers };
+      if (result.event.event === EMatchEvent.MATCH_END) break;
+    }
+    assert.equal(firstDifference(hashes, replayMatch(replay, { keepTimeline: false }).frameHashes), -1);
+  }
 });
 
 test("a different simulation seed produces a different match", () => {

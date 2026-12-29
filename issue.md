@@ -18,3 +18,7 @@
 - phạm lỗi ở tình huống tấn công ăn bàn rõ ràng => tăng mạnh án phạt => hiện tại khi phạm lỗi ở tình huống tấn công ăn bàn rõ ràng thì án phạt chưa đủ mạnh, dẫn đến việc cầu thủ phạm lỗi vẫn có thể tiếp tục chơi => và cũng update tư duy cầu thủ khi phạm lỗi ở tình huống tấn công ăn bàn rõ ràng sẽ bị phạt nặng hơn, dẫn đến việc cầu thủ sẽ cân nhắc hơn khi phạm lỗi ở tình huống này.
 - phạm lỗi trong vòng 16m mới penaty
 - check lại tình huống tấn công gần khung thành thay vì sút mà cầu thủ lại chuyền => dẫn đến việc bỏ lỡ cơ hội ghi bàn rõ ràng, cần cải thiện tư duy cầu thủ khi tấn công gần khung thành để tăng khả năng ghi bàn
+
+29-12-2026
+- các tình huống phá bóng => trái bóng văng ra ngoài rồi đứng im và văng ra rất nhanh => trái banh phải banh di chuyển chậm hơn và có quỹ đạo rõ ràng hơn để người chơi có thể can thiệp vào tình huống phá bóng => và hiện tại khi chạm đất trái banh đứng im, nó phải lăn tiếp giống thực tế
+- hậu vệ cắt banh => hoạt ảnh hậu vệ giật quá nhanh => cần cải thiện hoạt ảnh hậu vệ cắt banh để nó diễn ra chậm hơn và có quỹ đạo rõ ràng dễ nhìn.
