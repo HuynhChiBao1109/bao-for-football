@@ -379,3 +379,16 @@ test("BL16: once running he runs to his spot, and a spot within a jog needs no r
   // A spot he reaches jogging in this frame: he never starts.
   assert.equal(startShare({ keepUp: { read: 1 }, targetMeters: 2, jogReachMeters: 3 }), 0);
 });
+
+test("WS4: the connector of a forward on the flank sets off at once, sooner when he reads the game", () => {
+  // logic.md 25.34 WS4.
+  const usual = startRate({ runType: "THIRD_MAN_RUN" });
+  const low = startRate({ wideSupport: { read: 0 } });
+  const high = startRate({ wideSupport: { read: 1 } });
+  assert.ok(low > usual + 0.3, `${low} / ${usual}`);
+  assert.ok(high > low, `${high} / ${low}`);
+  assert.ok(high < 0.97, "never a certainty");
+  // Within jogging reach of his spot there is nothing to run for, and a defender has no such duty.
+  assert.equal(startRate({ wideSupport: { read: 1 }, targetMeters: 1 }), 0);
+  assert.equal(startRate({ onAttack: false, wideSupport: { read: 1 } }), 0);
+});

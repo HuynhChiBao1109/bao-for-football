@@ -3110,6 +3110,7 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 - **Một định nghĩa duy nhất** ở `match-pitch.util.ts`: `PENALTY_AREA` (sâu 16,5 m, mỗi bên 20,16 m), dùng qua `isInPenaltyArea` và `isInOwnPenaltyArea`. Vạch thuộc vùng phạt đền.
 - Xét cả chiều dài và chiều rộng, ở đúng phía khung thành của đội phạm lỗi.
 - **Chỗ phạm lỗi** là chỗ người có bóng bị phạm lỗi, không phải chỗ bóng lăn tới sau đó.
+- **Chấm phạt đền** cách vạch khung thành 11 m (`PENALTY_SPOT_METERS`, `penaltySpotOf`: y ≈ 14,48 / 85,52), trùng chấm app vẽ ở `PitchSurface.tsx`. Trước 2026-12-29 bóng đặt ở y 12 (8,4 m).
 
 **Kết quả (500 trận):** 0 penalty ngoài vùng, 0 lỗi trong vùng bị bỏ sót. Penalty mỗi trận từ 0,41 còn khoảng 0,2, đúng mục tiêu TF12 (0,2–0,3).
 
@@ -4541,6 +4542,7 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 | WS1 | **Cấu trúc theo điểm sắp tới:** khi **tiền đạo (W, ST, CAM) dẫn bóng / rê bóng ở biên** (điểm dẫn tới cách trục giữa ≥ 20 đơn vị), vị trí các tiền vệ có nhiệm vụ (anchor, connector, advanced) tính theo điểm anh ta sẽ tới cuối nhịp, như khi chuyền đã tính theo điểm người nhận (N20, N22). Các vai còn lại (giữ độ rộng, phòng ngự dự phòng, chạy vào vòng cấm) giữ cấu trúc của chỗ bóng hiện tại. Bản đầu áp cho mọi lần dẫn bóng của mọi người làm hậu vệ dẫn bóng mất điểm chuyền ở tuyến giữa (connector bị kéo sát 4–5 m) và chọc khe thẳng cho tiền đạo nhiều hơn |
 | WS2 | **Connector của tiền đạo cánh:** khi tiền đạo cầm bóng ở biên (bóng cách trục giữa ≥ 24 đơn vị) ở phần sân đối phương, connector đứng ở hành lang trong cùng phía, cách ~10–14 m, ngang hoặc hơi sau bóng (không còn tụt sau 7 đơn vị) để có đường chuyền vào trong và bật tường; người tiền vệ thứ hai giữ thăng bằng như cũ |
 | WS3 | Mọi điểm đứng vẫn qua bước tìm túi trống (findSupportPocket) và giãn cách đồng đội; xác suất / chỉ số như các luật khác |
+| WS4 | **Connector chạy ngay (2026-12-29):** bóng của tiền đạo ở biên (cách trục giữa ≥ 20 đơn vị), connector còn xa điểm đứng: xác suất bắt đầu chạy nhanh mỗi khung = 0,75 + 0,1 × mức chịu khó + 0,15 × Q(nhận thức tấn công), tối đa 0,95 (`wideSupport` trong `getInvolvedPace`). Trước đó lúc tiền đạo cánh nhận bóng CM còn cách 20 m mà chỉ một nửa đang chạy nhanh, trong khi người cánh thường chỉ giữ bóng 2–3 khung |
 
 **Mục tiêu:** đoạt bóng ở sân nhà: khung kế tiếp có ≥ 1 tiền vệ trống trong 20 m ở ≥ 65 % số lần; tỉ lệ lượt cầm bóng có bóng dài ≤ 24 %; lên 1/3 cuối bằng phối hợp ≥ 26 %, tổng lên 1/3 cuối không giảm. Tấn công biên: CM trong 15 m ≥ 50 % số khung, CM gần nhất ≤ 14 m, chuyền vào trong / bật tường tăng. Số bàn, chuyền thành công, đổi quyền kiểm soát không lệch quá ±10 %.
 
@@ -4562,6 +4564,15 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 
 **Chưa đạt:** mục tiêu "≥ 65 % có tiền vệ trống ở đường chuyền đầu tiên" — BU chỉ chạy trong khung đoạt bóng (~0,4 s, chạy được 2–3 m) và tiền vệ tiến về phía bóng, nơi đông đối phương, nên số người "trống" không tăng; phần lớn đường chuyền đầu tiên diễn ra ngay khung sau. CM trong 15 m đạt 43 % (mục tiêu 50 %). Tỉ lệ có bóng dài giảm 3 điểm (mục tiêu ≤ 24 %). Muốn phối hợp thay hẳn bóng dài cần thêm mẫu phối hợp ở tuyến giữa sau đường chuyền ngắn đầu tiên (người thứ ba băng lên, 26.10).
 
+**Đo lại (2026-12-29)**, cùng một cách đếm trên cả hai bản mã 18-12 để đối chiếu với số cũ; "bóng dài" = đường chuyền ≥ 28 m từ sân nhà:
+
+| Chỉ số | 18-12 (A → B) | Trước WS4 / DR7 | Sau, seed 20261216 | Trước → sau, seed 20261217 | Mục tiêu |
+|---|---|---|---|---|---|
+| Lượt cầm bóng từ sân nhà có bóng dài | 29 → 28 % | 20 % | 20 % | 18 → 19 % | ≤ 24 %: **đạt** (nhờ 25.x / 28 / 30, không sửa thêm) |
+| Tiền đạo có bóng ở biên: CM trong 15 m | 27 → 41 % | 31 % | 38 % | 37 → 40 % | 50 %: **chưa đạt** |
+
+CM hỗ trợ biên đã tụt từ 41 % còn khoảng 31 % sau các đợt 21–23-12, khi tiền đạo cánh dẫn bóng nhanh hơn (4,85 → 5,4 m/s). Phần còn thiếu đến từ hai chỗ: khoảng nửa số lần bóng tới biên bằng đường chuyền trên 18 m, và sơ đồ một CM chỉ đạt khoảng 28 % (ba CM: 59 %). Đã thử cho connector đứng sẵn gần tiền đạo cánh **trước** đường chuyền: thêm 1–2 điểm nhưng bàn thắng có vẻ giảm (khoảng 2,1 so với 2,5 / trận trên các mẫu 42 trận), nên bỏ.
+
 ### 25.35 Dẫn bóng vào khoảng trống và rê qua người 1 đối 1
 
 > Đặc tả viết trước khi code (2026-12-18). issue.md mục 5 và 7: "phía trước là khoảng trống mà vẫn chuyền thay vì dẫn lên"; "ít dribble qua người 1 vs 1, luôn chọn chuyền (chỉ Loki có skill mới qua người), nhất là khi đối phương áp sát". Đo 12 trận:
@@ -4577,6 +4588,7 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 | DR4 | **Chọn rê trong 1 đối 1:** đúng một hậu vệ gần, không ai bọc: pha rê được cộng tới 20 điểm × khả năng qua người × hệ số vùng (sân nhà 0,2 / giữa 0,8 / 1/3 cuối 1,6) × độ giỏi rê (0 ở kỹ thuật rê 45, đủ ở 90), và ở giữa sân / 1/3 cuối **áp lực của chính người hậu vệ đó trừ ít hơn**: còn 1 − 0,7 × độ giỏi rê (người rê giỏi chỉ còn 30 %; đó là cuộc tranh chấp, không phải lý do để tránh); người rê kém gần như vẫn tránh. Ở 1/3 sân nhà áp lực vẫn trừ đủ. Có người bọc lót thì giữ như cũ |
 | DR5 | **Qua người là ở phía sau hậu vệ:** khi pha rê thắng (hậu vệ bị vượt qua theo mô hình tắc bóng 25.22), người rê chạy tới điểm đích DR2 (tối đa 6 đơn vị), nên kết thúc ở phía khung thành của hậu vệ; tranh chấp vẫn do mô hình tắc bóng quyết định như cũ |
 | DR6 | **Hậu vệ chưa thể tranh chấp:** rê vào một hậu vệ đang ở tầm tranh chấp (≤ 6 đơn vị) nhưng anh ta không vào bóng được trong khung hình này (người rê vừa thoát một pha tranh chấp và còn được bảo vệ khống chế bóng): pha rê do **cuộc so tài rê / tắc** quyết định (cùng công thức với pha rê thường, 0,28–0,79). Thắng → người rê đi qua như DR5, hậu vệ lỡ nhịp lao vào chỗ cũ; thua → hậu vệ chặn được hướng đi, người rê chỉ dẫn bóng như thường (không mất bóng vì không có pha tắc). Đo: khoảng 13 % pha rê thường rơi vào trường hợp này; thêm khoảng 45 % pha rê được chọn khi hậu vệ còn cách quá 6 đơn vị, tức là dẫn bóng thẳng vào người, để khung hình sau mới tranh chấp |
+| DR7 | **1 đối 1 ở 1/3 cuối (2026-12-29):** pha rê được cộng thêm tới 24 điểm × khả năng qua người × độ giỏi rê (sau trần điểm); chuyền ngang / về (trừ bật tường, đổi cánh, tạt, phối hợp) bị trừ tới 10 điểm × độ giỏi rê. Có cú sút đáng giá thì sút trước (25.42): phần cộng giảm dần từ xG 0,05 và hết ở xG 0,13 (`applyFinalThirdTakeOn`) |
 
 **Mục tiêu:** pha rê thường kết thúc qua người (≥ 1 m phía khung thành của hậu vệ) từ 17 % lên ≥ 50 %; tỉ lệ rê trong 1 đối 1 ở giữa sân / 1/3 cuối từ 13–15 % lên 25–35 %, người rê giỏi rê nhiều hơn hẳn người rê kém; chuyền ngang / về khi trước mặt trống ở 1/3 cuối giảm rõ; thành công của pha rê (giữ được bóng và qua người) 45–55 %; đổi quyền kiểm soát / 100 đường chuyền không tăng quá 10 %.
 
@@ -4598,6 +4610,8 @@ Chỉ số cuối giảm là đúng ý: với pha chạy ngang, chạy chéo ch�
 | Batch: tắc bóng; phạm lỗi; thẻ đỏ | 9,4; 5,5; 0,045 | 11,1; 6,0; 0,085 |
 
 Bàn tăng đều hai phía (so từng cặp trận: chủ +0,10, khách +0,15). **Chưa đạt:** "qua người" tính trên mọi pha rê thường mới 26 % (mục tiêu ≥ 50 %): khoảng 45 % pha rê được chọn khi hậu vệ còn cách trên 6 đơn vị — đó là dẫn bóng thẳng vào người, tranh chấp đến ở khung hình sau, nên trong 2 khung hình ít khi đã ở sau lưng hậu vệ. Rê trong 1 đối 1 ở 1/3 cuối mới 17 % (mục tiêu 25–35 %): ở đó đường chuyền tốt nhất thường hơn pha rê 10–40 điểm (giá trị tạo cơ hội); muốn tăng nữa phải đụng vào cách chấm chuyền (nhóm A), chưa làm.
+
+**DR7, đo 2026-12-29** (1 đối 1 ở 1/3 cuối, tắt → bật): mỗi seed 63 trận: seed 20261216 rê 19 → 33 %, chuyền ngang / về 21 → 15 %, sút 29 → 23 %; seed 20261217 rê 16 → 25 %, chuyền ngang / về 26 → 14 %, sút 26 → 29 %. Mục tiêu 25–35 %: **đạt**. Theo kỹ thuật rê < 72 / 72–84 / ≥ 85, seed 20261217: 19 / 15 / 20 % → 13 / 24 / 34 %.
 
 ### 25.36 Tốc độ khi tham gia pha bóng
 

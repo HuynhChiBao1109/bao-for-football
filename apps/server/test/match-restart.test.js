@@ -537,3 +537,19 @@ test("T12: the run-up takes about half a second and is capped", () => {
   assert.ok(ms > 400 && ms < 800, `${ms}`);
   assert.equal(getRunUpMs({ x: 50, y: 60 }, spot), RESTART_BALANCE.runUp.maxMs);
 });
+
+test("the penalty is taken 11 m from the goal line, on the spot the app draws", () => {
+  // logic.md 16.4.
+  const { getPenaltySpot } = require("../src/modules/match/match-setpiece.util.ts");
+  const { distanceToGoalMeters, isInPenaltyArea } = require("../src/modules/match/match-pitch.util.ts");
+  for (const side of ["home", "away"]) {
+    const spot = getPenaltySpot(side);
+    assert.ok(Math.abs(distanceToGoalMeters(spot, side) - 11) < 1e-9, side);
+    assert.ok(isInPenaltyArea(spot, side));
+  }
+  const drawn = require("node:fs").readFileSync(
+    path.resolve(__dirname, "../../mobile/src/match/PitchSurface.tsx"),
+    "utf8",
+  );
+  assert.match(drawn, /SPOT_Y = EDGE \+ 11 \/ 1\.05/);
+});

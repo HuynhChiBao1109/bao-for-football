@@ -38,6 +38,16 @@ export function metersBetween(from: PitchPoint, to: PitchPoint): number {
 /** logic.md 16.4: the penalty area: 16.5 m deep from the goal line, 40.32 m wide. */
 export const PENALTY_AREA = Object.freeze({ depthMeters: 16.5, halfWidthMeters: 20.16 });
 
+/** logic.md 16.4: the penalty spot, metres from the goal line (PitchSurface draws it there too). */
+export const PENALTY_SPOT_METERS = 11;
+
+/** The penalty spot `attackingSide` shoots from. */
+export function penaltySpotOf(attackingSide: PitchSide): PitchPoint {
+  const depth = (PENALTY_SPOT_METERS / PITCH.lengthMeters) * PITCH.coordinateMax;
+  const goalLineY = PITCH.attackingGoalLineY[attackingSide];
+  return { x: PITCH.goalCenterX, y: attackingSide === "home" ? goalLineY + depth : goalLineY - depth };
+}
+
 /**
  * logic.md 16.4: whether a point is in the penalty area `attackingSide`
  * attacks. The lines belong to it. The one definition for fouls, penalties and

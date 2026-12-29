@@ -154,3 +154,39 @@ test("DR4: in a 1 v 1 the take-on gains with the dribbler's skill and up the pit
   const ownThird = scoreOfDribble(player(1, "CM", 50, 80, 80), 75);
   assert.ok(finalThird > ownThird, `${finalThird} / ${ownThird}`);
 });
+
+test("DR7: one man to beat in the final third: a good dribbler gains, his square pass loses, a real shot comes first", () => {
+  // The bonus and the penalty alone: the same options scored with and without a covering defender's 1 v 1.
+  const scoresOf = (dribbling, y = 26, x = 20) => {
+    const carrier = player(1, "W", x, y, 75, { stats: { dribbling } });
+    const situation = situationFor({
+      carrier,
+      teammates: [player(2, "CM", x + 16, y + 6)],
+      opponents: [player(21, "FB", x + 2, y - 5)],
+    });
+    const scored = scoreAttackingOptions(situation, generateAttackingOptions(situation));
+    const dribble = scored.find((option) => option.kind === "dribble");
+    assert.equal(situation.possessionZone, "finish");
+    assert.equal(dribble.dribble.isOneVOne, true);
+    const back = scored.filter(
+      (option) =>
+        option.kind === "pass" &&
+        option.pass.progression < TAKE_ON_AI_BALANCE.openSideMaxProgression &&
+        !["one_two", "switch", "cross"].includes(option.passStyle),
+    );
+    return { dribble: dribble.baseScore, back: Math.max(...back.map((option) => option.baseScore)) };
+  };
+  const good = scoresOf(92);
+  const average = scoresOf(72);
+  const poor = scoresOf(50);
+  assert.ok(good.dribble > average.dribble && average.dribble > poor.dribble);
+  assert.ok(good.back < poor.back, `${good.back} / ${poor.back}`);
+  assert.ok(TAKE_ON_AI_BALANCE.shotFadeTo > TAKE_ON_AI_BALANCE.shotFadeFrom);
+  // In front of goal the shot is the chance: no extra points for the take-on.
+  const central = player(1, "ST", 50, 17, 75, { stats: { dribbling: 92 } });
+  const situation = situationFor({ carrier: central, opponents: [player(21, "CB", 55, 14)] });
+  const scored = scoreAttackingOptions(situation, generateAttackingOptions(situation));
+  const best = (kind) =>
+    Math.max(...scored.filter((option) => option.kind === kind).map((option) => option.baseScore));
+  assert.ok(best("shoot") > best("dribble"), `${best("shoot")} / ${best("dribble")}`);
+});

@@ -1164,6 +1164,8 @@ export function scoreAttackingOptions(
   );
   // logic.md 25.42 CC1–CC3: a pass that gives up a clear chance for a worse one.
   applyPassedUpChance(situation, scored);
+  // logic.md 25.35 DR7: one man to beat in the final third.
+  applyFinalThirdTakeOn(situation, scored);
   // logic.md 30 BL11: with a shot on he may simply have a go.
   const haveAGoId = pickHaveAGoShot(situation, scored, carryToShoot);
 
@@ -1236,6 +1238,34 @@ function applyPassedUpChance(situation: AttackingSituation, scored: AttackingOpt
       0,
       option.baseScore -
         getPassedUpChancePenalty({ shotXg, passChanceXg: option.pass.expectedChanceXg ?? 0 }),
+    );
+  });
+}
+
+/**
+ * logic.md 25.35 DR7: one defender to beat in the final third and nobody
+ * covering him: a good dribbler goes at him rather than playing it square or
+ * back. A shot worth taking still comes first (25.42): the bonus fades with its xG.
+ */
+function applyFinalThirdTakeOn(situation: AttackingSituation, scored: AttackingOption[]): void {
+  if (situation.possessionZone !== "finish") return;
+  const takeOn = scored.find((option) => option.kind === "dribble" && option.dribble?.isOneVOne);
+  if (!takeOn?.dribble) return;
+  const balance = TAKE_ON_AI_BALANCE;
+  const dribblerShare = getDribblerShare(situation.carrier);
+  const shotXg = Math.max(0, ...scored.map((option) => option.shot?.expectedGoalValue ?? 0));
+  const shotFade =
+    1 - clamp01((shotXg - balance.shotFadeFrom) / (balance.shotFadeTo - balance.shotFadeFrom));
+  takeOn.baseScore +=
+    balance.finalThirdTakeOnBonus * takeOn.dribble.successProbability * dribblerShare * shotFade;
+  scored.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass) return;
+    if (option.pass.progression >= balance.openSideMaxProgression) return;
+    if (["one_two", "switch", "cross"].includes(option.passStyle ?? "")) return;
+    if (getCombinationBonus(situation, option) > 0) return;
+    option.baseScore = Math.max(
+      0,
+      option.baseScore - balance.finalThirdSidePassPenalty * dribblerShare,
     );
   });
 }
@@ -2592,6 +2622,16 @@ export const TAKE_ON_AI_BALANCE = Object.freeze({
   oneVOneDribblingFrom: 45,
   oneVOneDribblingRange: 45,
   zoneShare: { launch: 0.2, progress: 0.8, finish: 1.6 } as Record<string, number>,
+  /**
+   * DR7: in a 1 v 1 in the final third the take-on gains up to this much more
+   * (× chance to go past him × how good a dribbler he is), and a square or
+   * backward pass loses up to this much (× how good a dribbler he is).
+   */
+  finalThirdTakeOnBonus: 24,
+  finalThirdSidePassPenalty: 10,
+  /** DR7: the bonus fades with the shot he has: full up to this xG, none at `shotFadeTo`. */
+  shotFadeFrom: 0.05,
+  shotFadeTo: 0.13,
   /** DR4: in a 1 v 1 the defender's own pressure counts this much against the take-on. */
   oneVOnePressureShare: 0.3,
   /** DR1: open corridor ahead (metres) and its half-width. */
@@ -2607,6 +2647,14 @@ export const TAKE_ON_AI_BALANCE = Object.freeze({
   /** DR1: in the own third safe circulation still matters. */
   openLaunchShare: 0.3,
 });
+
+/** DR4 / DR7: 0–1, how good a dribbler he is. */
+function getDribblerShare(carrier: AttackingAiPlayer): number {
+  return clamp01(
+    (carrier.stats.dribbling - TAKE_ON_AI_BALANCE.oneVOneDribblingFrom) /
+      TAKE_ON_AI_BALANCE.oneVOneDribblingRange,
+  );
+}
 
 /** DR3: 0–1, how hard the defender is running at the carrier. */
 function getDefenderRushShare(situation: AttackingSituation, defender: AttackingAiPlayer): number {
@@ -3480,10 +3528,7 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
     // to goal and the better the dribbler, the more it is worth; his own
     // pressure is the duel itself, not a reason to avoid it.
     const takeOn = TAKE_ON_AI_BALANCE;
-    const dribblerShare = clamp01(
-      (situation.carrier.stats.dribbling - takeOn.oneVOneDribblingFrom) /
-        takeOn.oneVOneDribblingRange,
-    );
+    const dribblerShare = getDribblerShare(situation.carrier);
     const oneVOneBonus = dribble.isOneVOne
       ? takeOn.oneVOneBonus *
         dribble.successProbability *

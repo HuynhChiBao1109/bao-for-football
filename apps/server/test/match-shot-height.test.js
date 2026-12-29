@@ -704,11 +704,11 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-const curledSetup = findKickInput(28, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
+const curledSetup = findKickInput(27, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
 const drivenSetup = findKickInput(193, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
-  assert.ok(curledSetup, "match 28 has a curled direct free kick");
+  assert.ok(curledSetup, "match 27 has a curled direct free kick");
   assert.ok(drivenSetup, "match 193 has a driven direct free kick");
   let goals = 0;
   const reasons = { wide: 0, high: 0, power: 0, wrong_way: 0 };

@@ -794,6 +794,14 @@ export function projectPlayers(input: {
             workRate: getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8),
             random: createDeterministicSkillRandom(input.tick * 71 + 5, player.userPlayerId),
             running: Boolean(prev.fastRun),
+            // logic.md 25.34 WS4: the connector of a forward on the flank.
+            wideSupport:
+              onAttack &&
+              Boolean(attackingIntent?.isUrgent) &&
+              attackingIntent?.midfieldDuty === "connector" &&
+              Math.abs(input.ball.x - 50) >= INVOLVED_PACE_BALANCE.wideSupportBallOffset
+                ? { read: clamp((Number(player.raw.stats.attackAwareness ?? 70) - 55) / 40, 0, 1) }
+                : null,
             // logic.md 30 BL16: the play has gone past him and his spot is further up.
             keepUp:
               onAttack && !hasLooseBall
@@ -1110,6 +1118,16 @@ export const INVOLVED_PACE_BALANCE = Object.freeze({
   keepUpHoldSpotUnits: 2.5,
   /** BL16: reading that the play has gone: added to the chance to set off, × Q(attack awareness). */
   keepUpAwareness: 0.25,
+  /**
+   * logic.md 25.34 WS4: the connector of a forward on the flank (ball this far
+   * from the middle) sets off at once: chance per frame = base + willingness
+   * + reading (attack awareness). Measured: he was 20 m away when the winger
+   * received, only half of them running, and the winger has it for 2–3 frames.
+   */
+  wideSupportBallOffset: 20,
+  wideSupportReact: 0.75,
+  wideSupportWorkRate: 0.1,
+  wideSupportAwareness: 0.15,
   /** BL16: share of the chance to set off (1 = like a player directly on the ball). */
   keepUpReactShare: 1,
 });
@@ -1209,9 +1227,12 @@ export function getInvolvedPace(input: {
   markChase?: "primary" | "secondary" | null;
   /** logic.md 30 BL16: behind the play with his spot further up (`getKeepUpWithPlay`). */
   keepUp?: { read: number } | null;
+  /** logic.md 25.34 WS4: he is the connector of a forward on the flank and still far from his spot. */
+  wideSupport?: { read: number } | null;
 }): { pace: InvolvedPace | null; running: boolean } {
   const balance = INVOLVED_PACE_BALANCE;
   const keepsUp = input.onAttack && input.keepUp != null;
+  const wideSupport = input.onAttack ? (input.wideSupport ?? null) : null;
   // MS1: a run counts once it is released; a run being prepared or held does not.
   const releasedRun =
     INVOLVED_ATTACK_STATES.has(input.aiState) &&
@@ -1221,7 +1242,7 @@ export function getInvolvedPace(input: {
     INVOLVED_ATTACK_RUNS.has(input.runType) &&
     (input.runType !== "BOX_RUN" || input.ballMeters <= balance.boxRunBallMeters);
   const hasReason = input.onAttack
-    ? input.isIntendedReceiver || releasedRun || plannedRun || keepsUp
+    ? input.isIntendedReceiver || releasedRun || plannedRun || keepsUp || wideSupport != null
     : input.isPress ||
       input.markChase != null ||
       INVOLVED_DEFEND_STATES.has(input.aiState) ||
@@ -1268,7 +1289,16 @@ export function getInvolvedPace(input: {
     if (reach != null && reach <= needShare) return { pace: null, running: false };
     // He sets off with a chance from willingness and stamina; otherwise he
     // keeps his gait and thinks again in the next frame.
-    const reactChance =
+    const wideReactChance = wideSupport
+      ? clamp(
+          balance.wideSupportReact +
+            balance.wideSupportWorkRate * willingness +
+            balance.wideSupportAwareness * wideSupport.read,
+          balance.minReact,
+          balance.maxReact,
+        )
+      : 0;
+    const usualReactChance =
       clamp(
         balance.reactBase +
           balance.reactWorkRate * willingness +
@@ -1282,7 +1312,7 @@ export function getInvolvedPace(input: {
         : keepUpOnly
           ? balance.keepUpReactShare
           : balance.secondaryReactShare);
-    return input.random() < reactChance
+    return input.random() < Math.max(wideReactChance, usualReactChance)
       ? { pace: "fast", running: true }
       : { pace: null, running: false };
   }

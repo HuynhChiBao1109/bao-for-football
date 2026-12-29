@@ -75,9 +75,10 @@ import {
   isOverTheBar,
 } from "./match-shot.util";
 import { evaluateTacticalAdvantage, getDebugPassTarget } from "./match-pass.util";
+import { penaltySpotOf } from "./match-pitch.util";
 
 export function getPenaltySpot(possession: Side): TrajectoryPoint {
-  return { x: 50, y: possession === "home" ? 12 : 88 };
+  return penaltySpotOf(possession);
 }
 
 export function choosePenaltyTaker(lineup: InternalLineupPlayer[]) {

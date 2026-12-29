@@ -1476,7 +1476,7 @@ Kết quả (2026-12-23):
 
 **Phạm lỗi, phạt đền và dứt điểm (50.5).** Phạm lỗi chặn cơ hội ghi bàn rõ ràng ở ngoài vòng cấm giờ gần như luôn là thẻ đỏ (70 trên 77 lỗi trong 500 trận); trong vòng cấm là phạt đền kèm thẻ vàng nếu có ý chơi bóng, thẻ đỏ nếu không. Hậu vệ cân nhắc rủi ro này trước khi vào bóng, tuỳ khả năng đọc tình huống, tắc bóng và độ mạo hiểm. Phạt đền chỉ được thổi khi chỗ phạm lỗi nằm trong vùng 16,5 m (trước đây 26 % số quả nằm ngoài vùng), nên còn khoảng 0,2 quả mỗi trận thay vì 0,41. Khi có cơ hội rõ ràng, cầu thủ dứt điểm ở 92–94 % số pha (trước 77–79 %) và vẫn có thể chuyền khi đồng đội có cơ hội tốt hơn hẳn. Số bàn vẫn khoảng 2,3–2,5 mỗi trận; thẻ đỏ tăng từ khoảng 0,15 lên 0,32 mỗi trận, trên mốc tham khảo 0,2 của bộ đo. Luật ở logic.md 16.3, 16.4 và 25.42; baseline mô phỏng đã ghi lại.
 
-**Còn lại:** engine đặt bóng phạt đền ở y 12 (cách khung thành khoảng 8,4 m thay vì 11 m), nên khi đá phạt đền bóng nằm trước chấm vẽ trên sân.
+**Còn lại:** không. Vị trí bóng phạt đền (8,4 m thay vì 11 m) đã sửa ở Phase 55.
 
 ## Phase 51 – Bù giờ, trận chắc thắng không câu giờ (2026-12-25)
 
@@ -1538,6 +1538,20 @@ Kết quả (2026-12-23):
 **Kết quả:** đá thử 4 vòng Hạng 6 trên server thật bằng một đội mới (Swift Arrows): 19 đối thủ đúng là các đội mặc định còn lại, bảng xếp hạng khớp. Test: `league.test.js`, `default-clubs.test.js`, `kit-shirt-number.test.js`, `team-name.test.js`.
 
 **Khi cập nhật máy khác:** chạy `npm run migrate` trong `apps/server` để nạp 10 đội mới. Mùa Hạng 5 đang đá dở giữ nguyên cho tới hết.
+
+## Phase 55 – Các điểm engine còn dở (2026-12-29)
+
+> Đặc tả và số đo: logic.md 16.4, 25.34 (WS4), 25.35 (DR7).
+
+| Bước | Việc | Trạng thái |
+|---|---|---|
+| 55.1 | Bóng phạt đền đặt đúng chấm 11 m, trùng chấm vẽ trên app | ✅ |
+| 55.2 | Bóng dài từ sân nhà ≤ 24 %: đo lại được khoảng 20 % | ✅ đạt sẵn, không sửa |
+| 55.3 | Rê 1 đối 1 ở 1/3 cuối 25–35 % (DR7) | ✅ 16–19 → 25–33 % |
+| 55.4 | CM trong 15 m khi bóng ở biên ≥ 50 % (WS4) | 🟡 31–37 → 38–40 % |
+| 55.5 | Test từng luật, baseline mô phỏng ghi lại | ✅ |
+
+**Còn lại:** thẻ đỏ 0,32 / trận, vượt khoảng 0–0,2 của `SIM_TARGETS`; đã vậy từ baseline ngày 25-12 (0,34), do luật phạm lỗi ở cơ hội rõ ràng (50.5). Cần quyết: nới khoảng mục tiêu hay giảm số lỗi này.
 
 ## 8. Lộ trình đề xuất
 
