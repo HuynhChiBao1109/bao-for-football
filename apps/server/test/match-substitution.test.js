@@ -1245,3 +1245,19 @@ test("NR5: the appearance and the result are earned by the minute up to 45; what
   assert.ok(computeMatchExp({ ...base, minutesPlayed: 44 }) < computeMatchExp({ ...base, minutesPlayed: 45 }) - 5);
   assert.equal(computeMatchExp({ ...noSheet, minutesPlayed: 0, result: "loss" }), bench);
 });
+
+test("NR3: a change in added time of the first half counts from 45:00", () => {
+  const player = (userPlayerId) => ({ userPlayerId });
+  const seconds = sub.getSecondsPlayed({
+    second: 246,
+    homePlayers: [player(1), player(12)],
+    awayPlayers: [],
+    substitutions: {
+      home: { made: [{ offId: 2, onId: 12, minute: 45, second: 125 }], off: [player(2)] },
+      away: { made: [], off: [] },
+    },
+  });
+  assert.equal(seconds.get(1), 240);
+  assert.equal(seconds.get(2), 120);
+  assert.equal(seconds.get(12), 120);
+});

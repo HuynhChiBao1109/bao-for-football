@@ -1553,6 +1553,64 @@ Kết quả (2026-12-23):
 
 **Còn lại:** thẻ đỏ 0,32 / trận, vượt khoảng 0–0,2 của `SIM_TARGETS`; đã vậy từ baseline ngày 25-12 (0,34), do luật phạm lỗi ở cơ hội rõ ràng (50.5). Cần quyết: nới khoảng mục tiêu hay giảm số lỗi này.
 
+## Phase 56 – Di chuyển theo ý đồ của cả đội (2026-12-29)
+
+> Yêu cầu: cầu thủ di chuyển để kéo người kèm và mở khoảng trống, thêm bài di chuyển và chuyền cho đa dạng, thực tế.
+> **Nguyên tắc thiết kế (người dùng chốt):** không lập trình kiểu mỗi cầu thủ tự hỏi "tôi nên chạy đến đâu?". AI phải hiểu trạng thái của toàn đội, vị trí bóng, vị trí đối thủ và khoảng trống rồi mới quyết định.
+> Đặc tả, mã luật và số đo: logic.md 25.44–25.50.
+
+**Luồng quyết định:** đọc sân một lần → chọn ý đồ chung → chia vai cho nhóm → chỉ số từng người quyết định làm tốt đến đâu → di chuyển.
+
+### Đầu việc
+
+Trạng thái: ✅ đã vào engine, có test · 🟡 đã viết ở bản nháp, đang đo · 🆕 chưa viết.
+
+| Bước | Việc | Luật | Nhánh | Phụ thuộc | Trạng thái |
+|---|---|---|---|---|---|
+| 56.1 | Đội đọc sân, chọn ý đồ chung | TR1–TR4 | A | – | ✅ |
+| 56.2 | 7 bài kéo người kèm và chuyền theo bài | MP1–MP7 | A | 56.1 | ✅ |
+| 56.3 | Tấn công biên: chồng biên, bù chỗ, cột gần, cánh biết chờ | WA1–WA7 | A | 56.1 | ✅ chồng biên 44 %, mốc 50 % |
+| 56.4 | Hoán đổi vị trí | RO1–RO3 | A | 56.1 | ✅ |
+| 56.5 | Phòng ngự theo nhóm | DM1–DM5 | B | – | ✅ có tăng, chưa đạt mốc |
+| 56.6 | Bài phối hợp khi bóng chết | BC1–BC5 | C | – | 🆕 |
+| 56.7 | Thích nghi trong trận | TA1–TA4 | D | 56.1 | 🆕 |
+| 56.8 | Ghép các nhánh, đo cả trận, chỉnh cân bằng | – | A | 56.1–56.7 | 🆕 |
+| 56.9 | Test từng luật, toàn bộ test server, 200 trận, ghi baseline mới | – | A | 56.8 | 🆕 |
+| 56.10 | Cập nhật số đo và trạng thái ở logic.md, plan.md | – | A | 56.9 | 🆕 |
+
+### Chia nhánh làm song song
+
+Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách file riêng, nên ghép không đè nhau. Chỉ nhánh A ghi vào repo.
+
+| Nhánh | File chính |
+|---|---|
+| A – Tấn công và ghép | `match-attacking-ai`, `match-attacking-structure`, `match-movement-play`, `match-wide-attack`, `match-rotation`, `match-team-read`, `match-decision`, `match-tick-context` |
+| B – Phòng ngự | `match-defensive-ai`, `match-defensive-pairs`, `match-projection` (phần phòng ngự) |
+| C – Bóng chết | `match-setpiece`, `match-setpiece-setup`, `match-restart`, module bài mới |
+| D – Thích nghi | Module bộ nhớ mới; điểm nối nhỏ ở `match-team-read` và `match-tick-context` |
+
+### Đối chiếu 10 hệ thống được đề xuất
+
+| # | Hệ thống | Ưu tiên | Đã có trước Phase 56 | Phase 56 thêm |
+|---|---|---|---|---|
+| 1 | Đội hình và vị trí | Rất cao | Cấu trúc tấn công, vị trí gốc | WA6, vị trí nền theo ý đồ (TR4) |
+| 2 | Theo bóng và hỗ trợ | Rất cao | Hỗ trợ quanh bóng 95 % | Giữ nguyên |
+| 3 | Chuyền và nhận | Rất cao | Chọn đường chuyền theo điểm | MP5, WA5, WA7, đổi cánh (TR4) |
+| 4 | Chạy chỗ tấn công | Rất cao | Chạy sau lưng, người thứ ba, một-hai | MP1–MP7, WA1–WA4 |
+| 5 | Hình khối phòng ngự | Rất cao | Khối theo tuyến, dịch theo bóng | DM4 |
+| 6 | Áp sát và bọc lót | Cao | Áp sát, kèm khu vực | DM1–DM3 |
+| 7 | Hoán đổi vị trí | Cao | Chưa có | RO1–RO3 |
+| 8 | Chuyển trạng thái | Rất cao | Đếm khung sau khi đoạt bóng | TR3 (đọc khối đối phương), DM5 |
+| 9 | Bóng chết | Vừa | Xếp người, phạt góc ngắn | BC1–BC5 |
+| 10 | Thích nghi chiến thuật | Cao | Theo tỉ số và thời gian | TA1–TA4 |
+
+### Điều kiện hoàn thành
+
+- Hành vi đạt mốc trong bảng đo cuối logic.md 25.50. Mốc nào không đạt thì ghi rõ con số và lý do.
+- 200 trận cùng seed so với baseline: bàn thắng, cú sút, tỉ lệ chuyền, việt vị, phạm lỗi nằm trong `SIM_TARGETS`, hoặc không xa mục tiêu hơn trước.
+- Cùng seed ra đúng cùng trận, kể cả khi phát lại từ giữa trận.
+- Không có luật bật/tắt cứng: mỗi luật có xác suất từ chỉ số và có test cho cầu thủ giỏi lẫn kém.
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

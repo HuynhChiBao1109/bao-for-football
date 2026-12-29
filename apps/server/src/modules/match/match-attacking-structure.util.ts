@@ -87,6 +87,8 @@ export type AttackingStructureInput = {
   compactness: number;
   directness: number;
   isTransition: boolean;
+  /** logic.md 25.48 TR4: the flank the team wants to outnumber them on (0 = none). */
+  overloadFlank?: -1 | 0 | 1;
   /** Team defensive-line height 0–1; sets how high the rest defence holds. */
   defensiveLine?: number;
   carrierRole?: string;
@@ -570,12 +572,20 @@ function getFullBackTarget(
     const isCrowdedLine = Math.abs(wideX - input.ball.x) < 13;
     return { x: wideX, y: input.ball.y + direction * (isCrowdedLine ? 12 : 6) };
   }
+  // logic.md 25.46 WA6: a centre back on the ball needs both full backs wide.
+  if (kind === "far" && normalizeRole(input.carrierRole ?? "") === "CB") {
+    return { x: 50 + flank * 37, y: input.ball.y + direction * 2 };
+  }
   if (kind === "far") {
     return { x: lerp(anchor.x, 50, 0.4), y: input.ball.y - direction * 14 };
   }
   const isBallWide = Math.abs(input.ball.x - 50) >= 24;
+  // logic.md 25.48 TR4: the team goes down this side, so he stands close behind the winger.
+  if (isBallWide && input.overloadFlank === flank) {
+    return { x: 50 + flank * 42, y: input.ball.y - direction * 5 };
+  }
   return isBallWide
-    ? { x: input.ball.x - flank * 5, y: input.ball.y - direction * 13 }
+    ? { x: input.ball.x - flank * 5, y: input.ball.y - direction * 11 }
     : { x: 50 + flank * 37, y: input.ball.y - direction * 2 };
 }
 

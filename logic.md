@@ -1803,7 +1803,7 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 |---|---|---|
 | NR1 | Thống kê | Bàn, kiến tạo, chuyền, rê qua người, cứu thua của người đã ra vẫn nằm trong `matchStats.players` (22.2 TK1), không mất. Thống kê đội (mục 22) tính như cũ |
 | NR2 | Thẻ | Ghi trong hồ sơ rời sân `off[]`. Thẻ vàng của người đã ra không liên quan người vào |
-| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút; bù giờ không tính cho ai). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
+| NR3 | Phút thi đấu | `made[]` ghi giây vào và giây ra theo đồng hồ trận (`snapshot.second`). Thời gian đá = ra − vào; người đá chính vào ở giây 0, người còn trên sân ra ở giây kết thúc trận. Đồng hồ trận ngắn hơn 90 phút thật, nên đổi ra phút bằng đúng thang của đồng hồ hiển thị (`getMinutesPlayed`: cả trận = 90 phút; bù giờ không tính cho ai, kể cả thay người trong bù giờ hiệp 1: mốc là 45:00). Cầu thủ bị thẻ đỏ không có trong bảng này (engine không ghi giây nhận thẻ) |
 | NR4 | Điểm trận | Engine **chưa có** điểm trận cho từng cầu thủ; khi có thì tính trên phút đã đá. Chưa làm ở đợt này |
 | NR5 | EXP (5.8) | Vào sân là "đã đá". EXP ra sân và thưởng kết quả tính theo phút: `tỉ lệ = clamp(phút / 45, 0, 1)`; EXP ra sân = EXP dự bị + (EXP ra sân − EXP dự bị) × tỉ lệ; thưởng thắng / hoà × tỉ lệ; thưởng bàn, kiến tạo, cứu thua giữ đủ; thưởng giữ sạch lưới chỉ cho người đá từ 45 phút. Người đá trọn trận nhận đúng như cũ. Lý do: không để 5 dự bị vào sân phút 89 lấy đủ EXP |
 | NR6 | Mục tiêu story theo tên người ghi bàn | Đọc tên cả ở những người đã rời sân |
@@ -4941,6 +4941,138 @@ Bàn thắng gần như không đổi: cơ hội rõ ràng được sút nhiều
 - File: `match/match-added-time.util.ts` (server), `match/addedTime.ts` (mobile). Test: `match-added-time.test.js`.
 
 **Kết quả:** bảng trung bình 2,1 phút ở hiệp 1 và 2,3 phút ở hiệp 2 khi không thay người; có ghế dự bị (32 trận) hiệp 1 từ 1 đến 4, hiệp 2 từ 2 đến 6. Batch 200 trận cùng hạt giống, trước và sau: 375 và 392 khung, 317 và 329 giây xem mỗi trận; bàn 2,26 và 2,39; cú sút 13,6 và 14,0; phạm lỗi 10,2 và 10,6; tỉ lệ chuyền thành công giữ 0,825. Các chỉ số tăng theo độ dài trận. Baseline đã ghi lại.
+
+### 25.44 Bài di chuyển phối hợp: kéo người kèm để mở khoảng trống (2026-12-29)
+
+> Đặc tả của plan.md Phase 56. Mục 25.44–25.50 dùng chung một nguyên tắc: **không cầu thủ nào tự hỏi "tôi nên chạy đến đâu?"**. Đội đọc sân một lần (25.48), chọn một ý đồ chung, rồi mới chia vai. Chỉ số của từng người chỉ quyết định anh ta nhận ra và làm tốt đến đâu. Mọi bước đều là xác suất, tất định theo seed.
+>
+> Trạng thái: ✅ đã vào engine · 🟡 đã viết ở bản nháp, đang đo · 🆕 chưa viết.
+
+Một bài có ba vai: **người nghi binh** kéo người kèm đi, **người chạy** lao vào chỗ vừa trống, **người có bóng** chuyền cho ai mà hàng thủ bỏ ngỏ.
+
+| Bài | Nghi binh | Người chạy |
+|---|---|---|
+| Lùi rồi xộc lên (`drop_and_run`) | Tiền đạo lùi về phía bóng | Đồng đội chạy vào chỗ trung vệ vừa rời |
+| Kéo ra biên (`wide_drag`) | Cánh kéo hậu vệ biên ra sát đường biên | Tiền vệ vào hành lang trong |
+| Kéo vào trong (`inside_drag`) | Cánh bó vào trong | Hậu vệ biên vòng ra ngoài |
+| Chạy chéo (`cross_runs`) | Một tiền đạo kéo trung vệ sang bên | Người kia vào chỗ đó |
+| Cột gần (`near_post`) | Chạy cắt cột gần | Người băng vào phía sau |
+| Mở đường chuyền (`lane_opener`) | Tiền vệ kéo người kèm khỏi đường bóng | Tiền đạo nhận bóng xuyên tuyến |
+| Dồn một bên, đổi cánh (`overload_switch`) | Nhóm phối hợp ngắn ở một bên | Cánh đối diện chờ một mình |
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| MP1 | **Khởi động:** mỗi lượt quyết định có xác suất từ khả năng đọc tấn công của hai người. Người có bóng bị áp sát còn 40 %, đang phản công còn 50 %. Một bài kéo dài tối đa 6 khung | ✅ |
+| MP2 | **Điều kiện hình học:** nghi binh có đối thủ trong 12 m; người chạy cách khoảng trống 5–26 m. Bài được chọn theo xác suất, nghiêng về bài đáng giá hơn và bài hợp ý đồ của đội (TR4) | ✅ |
+| MP3 | **Đúng nhịp:** người chạy chỉ xuất phát khi người kèm đã bị kéo ít nhất 2 m, hoặc sau 2 khung theo khả năng tự đọc. Luôn giữ phía hợp lệ của vạch việt vị | ✅ |
+| MP4 | **Hậu vệ có quyền chọn:** xác suất đi theo từ 12 đến 92 %. Đọc trận tốt thì ít bị lừa; nghi binh giỏi và lối kèm người làm tăng, kèm khu vực làm giảm. Anh ta không rời vị trí quá 20 đv | ✅ |
+| MP5 | **Đường chuyền:** người có bóng đọc được bài (theo tầm nhìn, giảm khi bị ép) thì tăng điểm cho người chạy theo độ trống; nghi binh không ai theo thì chính anh ta là phương án tốt | ✅ |
+| MP6 | **Hàng thủ đọc theo khung trước**, nên luôn có một nhịp phản xạ | ✅ |
+| MP7 | Style Dummy Runner, Deep-Lying Forward, Hole Player làm bài xuất hiện nhiều hơn; chỉ đạo ở lại phía sau làm giảm | ✅ |
+
+- File: `match-movement-play.util.ts`.
+- Đo ở bản nháp (36 trận): 16,9 bài mỗi trận cho cả hai đội; người kèm đi theo 51 %, bị kéo 5,2 m khi theo so với 2,5 m khi không; bóng tới người chạy ở 17 % số bài, tới nghi binh ở 23 %.
+
+### 25.45 Phòng ngự theo nhóm (2026-12-29)
+
+Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm, ai bọc, ai săn bóng, ai chặn đường chuyền, ai bước lên. Mỗi người một việc, không hai người nhận cùng một việc. Vây hai người, chặn đường chuyền và bẫy việt vị là quyết định chung, gieo một lần cho cả đội mỗi 6 khung; chỉ số cá nhân quyết định xuất phát nhanh hay chậm.
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| DM1 | **Vây hai người ở biên:** bóng cách trục giữa từ 21 đv và cách khung thành tối đa 62 đv. Người thứ hai chặn phía trong. Cánh được hỏi trước, mỏ neo sau; trung vệ chỉ sang khi ở gần và bóng đã ngang hàng thủ. Đang bị phản công thì hàng thủ không tham gia. Xác suất từ pressing, sự cần cù, khả năng đọc và thể lực (5–92 %) | ✅ |
+| DM2 | **Che đường chuyền (cover shadow):** người áp sát đứng trên đường chuyền nguy hiểm nhất mà anh ta kịp tới; không có thì áp sát như thường. Xác suất 50 % cộng theo khả năng đọc, tối đa 95 % | ✅ |
+| DM3 | **Bọc lót:** luôn chỉ định một người, kể cả khi bóng đang bay. Hậu vệ cạnh người vừa bước ra trượt sang, trừ khi đang có đối thủ trong 8 đv. Có xuất phát ngay hay không là xác suất từ khả năng đọc, sự cần cù và thể lực | ✅ |
+| DM4 | **Bẫy việt vị:** tín hiệu là chuyền về, chuyền ngang dài, hoặc người cầm bóng bị khoá. Không gọi khi bóng cách khung thành dưới 34 đv, khi bị phản công hoặc có người đang lao xuống sát hàng thủ. Xác suất từ độ cao hàng thủ và khả năng đọc, tối đa 75 %. Mỗi hậu vệ có 3–20 % nghe chậm và làm đối thủ hết việt vị | ✅ |
+| DM5 | **Mất bóng, 6 khung đầu:** một người săn bóng, tối đa hai người bước vào đường chuyền, mỗi người một đối thủ. Mỏ neo giữ vị trí trước hàng thủ. Xác suất từ phản pressing, sự cần cù, thể lực và khả năng đọc | ✅ |
+
+- File: `match-defensive-pairs.util.ts`, gọi từ `match-defensive-ai.util.ts`. Test: `match-defensive-pairs.test.js`. "DM" ở đây là mã luật, không phải vị trí tiền vệ phòng ngự.
+- **Tăng nhưng chưa đạt mốc:** người thứ hai thường xuất phát cách 10–13 m, chạy được khoảng 3,5 m mỗi khung, còn phần lớn pha bóng ở biên chỉ kéo dài 1–3 khung. Đặt xác suất lên 100 % cũng không cải thiện rõ.
+- **Bẫy việt vị:** được gọi khoảng 9 lần mỗi trận, khoảng 2 lần có người nghe chậm. Cả hàng cùng bước lên từ 1,5 m trong một khung: 3,4 lần mỗi trận (12 trận), trước là 2,3 (16 trận); mẫu nhỏ nên chưa chắc là tăng thật.
+
+### 25.46 Tấn công biên (2026-12-29)
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| WA1 | **Hậu vệ biên tham gia** theo xác suất từ khả năng đọc, thể lực, mức mạo hiểm, chỉ đạo cá nhân và ý đồ của đội. Khi đội đã chọn dồn biên, anh ta xuất phát từ lúc bóng còn ở trong | ✅ |
+| WA2 | **Ngoài hay trong:** cánh bám biên thì anh ta vào hành lang trong (underlap), cánh đã bó vào thì vòng ngoài (overlap) | ✅ |
+| WA3 | **Bù chỗ:** một DM/CM lùi vào khoảng trống anh ta để lại | ✅ |
+| WA4 | **Cột gần:** bóng ở biên gần vạch cuối sân thì một tiền đạo tấn công cột gần | ✅ |
+| WA5 | **Dùng người vừa lên:** thêm điểm cho đường chuyền tới hậu vệ biên đã ngang hoặc vượt bóng, theo độ trống | ✅ |
+| WA6 | **Trung vệ có bóng:** cả hai hậu vệ biên cùng mở rộng | ✅ |
+| WA7 | **Cánh chờ:** đọc được pha chạy từ phía sau (tối đa 18 m) thì giữ bóng hoặc dẫn vào trong, trừ khi bị áp sát quá chặt | ✅ |
+
+- File: `match-wide-attack.util.ts`.
+- **Kết quả:** khung có hậu vệ biên ngang hoặc vượt bóng khi cánh có bóng tăng từ 6 % lên 9–12 %. Trong 4 khung sau khi cánh nhận bóng, anh ta lên ngang điểm nhận ở 43–44 % số lần (trước 40–41 %), 53 % khi đội có ý đồ dồn biên. Khi anh ta đang lên, cánh giữ hoặc dẫn bóng ở 56 % số khung.
+- **Chưa đạt mốc 50 %:** cánh thường nhận bóng ở xa hậu vệ biên 20–35 m, giữ trung bình 1,1–1,4 khung, và một nửa số lần đội mất bóng trong 4 khung đó.
+
+### 25.47 Hoán đổi vị trí (2026-12-29)
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| RO1 | Hai người cách nhau tối đa 24 m đổi việc khi đổi thì cả hai chạy ít hơn ít nhất 4 m. Cặp được phép: W–ST, W–AM, ST–AM, CM–AM, CM–DM, CM–W, FB–W | ✅ |
+| RO2 | Xác suất từ khả năng đọc của hai người, quãng đường tiết kiệm và ý đồ của đội | ✅ |
+| RO3 | Giữ 14 khung, chỉ khi đội có bóng. Mất bóng thì ai phòng ngự khu của người nấy | ✅ |
+
+- File: `match-rotation.util.ts`.
+
+### 25.48 Đội đọc sân và chọn ý đồ chung (2026-12-29)
+
+| Tầng | Câu hỏi | Nơi trả lời |
+|---|---|---|
+| 1. Chiến lược đội | Đang ở trạng thái nào, nên làm gì cùng nhau? | 25.48 |
+| 2. Phối hợp nhóm | Ai tham gia, mỗi người giữ vai gì? | 25.44–25.47, 25.49 |
+| 3. Quyết định cá nhân | Có nhận ra và làm được không? | Xác suất từ chỉ số |
+| 4. Di chuyển | Chạy nhanh, chậm, đổi hướng ra sao? | Mục 9 |
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TR1 | **Một bức tranh cho cả đội** ở mỗi khung quyết định: giai đoạn (phát động, triển khai, tấn công), bóng, mức bị ép, khối đối thủ (độ cao hàng thủ, khoảng cách tuyến, bề rộng, tỉ lệ người sau bóng), quân số hai cánh, số người dư phía sau bóng | ✅ |
+| TR2 | **Bản đồ kiểm soát** 8 × 12 ô: ô thuộc về đội có người tới trước, tính theo tốc độ, hướng đang chạy và thời gian phản xạ | ✅ |
+| TR3 | **Chọn một ý đồ**, giữ 8 khung, bỏ sớm khi nó kém hợp hơn hẳn so với lúc chọn: phản công, dồn biên, đổi cánh, kéo giãn, lấp vòng cấm, giữ bóng. Đội đọc trận tốt chọn đúng thường xuyên hơn; lối chơi HLV làm nghiêng lựa chọn. **Phản công chỉ mạnh khi đối phương chưa về khối**, không chỉ vì vừa đoạt được bóng | ✅ |
+| TR4 | **Ý đồ chia việc:** đổi tần suất bài (25.44), pha lên của hậu vệ biên và vị trí nền của anh ta (25.46), hoán đổi (25.47), điểm đường chuyền. Phía sau bóng ít người dư thì ít người được rời vị trí | ✅ |
+
+- File: `match-team-read.util.ts`. Ý đồ đi kèm `attackingIntent.teamIdea` từ khung này sang khung sau. Test của 25.44 và 25.46–25.48: `match-team-movement.test.js`.
+- **Đo cả trận** (70 trận mỗi seed, 20261216 / 20261217, trước → sau): bàn 2,24 → 2,50 và 2,36 → 2,27; cú sút 13,1 → 13,6 và 14,1 → 13,7; chuyền thành công 0,817 → 0,828 và 0,828 → 0,827; việt vị 0,69 → 0,77 và 0,50 → 0,70; phạm lỗi 11,1 → 10,8 và 11,3 → 10,7. Lần đo seed 20261216 làm trước chỉnh sửa cuối của TR3; số chốt đo lại ở plan.md 56.8–56.9.
+
+### 25.49 Bài phối hợp khi bóng chết (2026-12-29)
+
+> Mục 17 đã có xếp người, kèm người, phạt góc ngắn. Thiếu: các **bài** khác nhau để tình huống cố định không lặp lại một kiểu.
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| BC1 | **Chọn bài phạt góc** theo xác suất: cột gần rồi nối, cột xa, chặn người mở đường cho người đánh đầu giỏi nhất, trả về rìa vòng cấm, đá ngắn. Trọng số từ người đá, người đánh đầu và cách đối phương đứng | 🆕 |
+| BC2 | **Di chuyển theo bài:** có người nghi binh và người nhận chính, chạy lệch nhịp nhau; luôn giữ người ở lại chống phản công | 🆕 |
+| BC3 | **Đá phạt tạt:** chọn cột gần, cột xa hoặc tuyến hai theo cùng cách, đường chạy xuất phát trên vạch việt vị | 🆕 |
+| BC4 | **Ném biên:** một người kéo người kèm đi, người khác vào chỗ trống nhận bóng | 🆕 |
+| BC5 | **Phòng ngự đọc bài** với xác suất từ chỉ số. Số bàn từ phạt góc phải giữ mức của mục 30 BL7 | 🆕 |
+
+### 25.50 Đội thích nghi trong trận (2026-12-29)
+
+> Phản ứng theo tỉ số và thời gian đã có (`match-flow.util.ts`). Thiếu: học từ điều đang hiệu quả và từ cách đối phương đá.
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TA1 | **Nhớ kết quả từng ý đồ và từng cánh:** đưa bóng lên được, tạo cú sút hay mất bóng. Lần gần đây nặng hơn, lần cũ phai dần | 🆕 |
+| TA2 | **Đội có bóng** nghiêng về ý đồ và cánh đang hiệu quả, có giới hạn để không lặp mãi một kiểu | 🆕 |
+| TA3 | **Đội phòng ngự** nghiêng về cánh đang bị đánh nhiều, và vì vậy hở cánh kia | 🆕 |
+| TA4 | Tốc độ học từ khả năng đọc trận của đội. Bộ nhớ nằm trong trạng thái trận nên phát lại vẫn ra đúng trận cũ | 🆕 |
+
+**Đo hành vi trước khi sửa** (35 trận mỗi seed, 20261216 / 20261217). Mốc là mục tiêu ban đầu để chỉnh, không phải số liệu bóng đá thật:
+
+| Tình huống | Trước Phase 56 | Mốc |
+|---|---|---|
+| Trung vệ có bóng: cả hai hậu vệ biên mở rộng | 54 / 36 % | ≥ 60 % |
+| Trung vệ có bóng: có DM/CM trong 18 m | 75 / 76 % | ≥ 80 % |
+| Tiền vệ có bóng: từ 2 người hỗ trợ trong 18 m | 95 / 96 % | giữ |
+| Cánh có bóng ở 1/3 cuối: tiền đạo ở cột gần | 19 / 17 % | ≥ 30 % |
+| Cánh kia giữ độ rộng | 78 / 72 % | giữ |
+| Cánh nhận bóng: hậu vệ biên lên ngang điểm nhận trong 4 khung (20 trận) | 40 / 40 % | ≥ 50 % |
+| Tạt: có người ở cột gần / cột xa / chờ bóng hai | 61 / 69 / 90 % và 53 / 65 / 89 % | giữ |
+| Vây hai người ở biên | 4 / 5 % | ≥ 15 % |
+| Người áp sát che được một đường chuyền | 24 / 24 % | ≥ 35 % |
+| Có người bọc sau người áp sát | 50 / 52 % | ≥ 60 % |
+| Cả hàng thủ cùng bước lên | 0 / 0 % | có xảy ra |
+| Mất bóng: có người áp sát trong 5 m | 48 / 47 % | ≥ 60 % |
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

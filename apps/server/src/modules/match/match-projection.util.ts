@@ -583,7 +583,9 @@ export function projectPlayers(input: {
       intent = getIntentForState(aiState);
     } else if (onAttack && runTiming) {
       target = runTiming.target;
-      aiState = toRunTimingPlayerState(runTiming.state, runTiming.runType);
+      aiState =
+        attackingIntent?.moveState ??
+        toRunTimingPlayerState(runTiming.state, runTiming.runType);
       intent = getIntentForState(aiState);
       checksOnside = true;
     } else if (isPress && !hasLooseBall) {
@@ -778,7 +780,8 @@ export function projectPlayers(input: {
             aiState,
             ballMeters: pitchDistanceMeters({ x: prev.x, y: prev.y }, input.ball),
             isIntendedReceiver,
-            isPress,
+            // logic.md 25.45 DM1, DM3, DM5: he goes at once for his part in a pair.
+            isPress: isPress || Boolean(defensiveAssignment?.urgent),
             // logic.md 7.8 MM5: keeping up with the man he marks by order (null without one).
             markChase: getManMarkChase(player, {
               assignment: defensiveAssignment,
@@ -795,6 +798,11 @@ export function projectPlayers(input: {
             random: createDeterministicSkillRandom(input.tick * 71 + 5, player.userPlayerId),
             running: Boolean(prev.fastRun),
             // logic.md 25.34 WS4: the connector of a forward on the flank.
+            // logic.md 25.44 MP3: his part in a movement play.
+            playRun:
+              onAttack && attackingIntent?.moveState
+                ? { read: clamp((Number(player.raw.stats.attackAwareness ?? 70) - 55) / 40, 0, 1) }
+                : null,
             wideSupport:
               onAttack &&
               Boolean(attackingIntent?.isUrgent) &&
@@ -884,11 +892,15 @@ export function projectPlayers(input: {
               isIntendedReceiver,
               isKeeperAction: Boolean(keeperAction),
               isLooseBallChase,
-              isPress: isBallPressure,
+              // logic.md 25.45: a man running for his part in a pair does not ease off.
+              isPress: isBallPressure && !defensiveAssignment?.urgent,
               onAttack,
               // A defender chasing a runner does not slow down for the pass (X6).
               passInFlight:
-                passInFlight && movementUrgency !== "sprint" && aiState !== "TRACK_RUNNER",
+                passInFlight &&
+                movementUrgency !== "sprint" &&
+                aiState !== "TRACK_RUNNER" &&
+                !defensiveAssignment?.urgent,
               isUrgentSupport:
                 onAttack &&
                 movementUrgency === "sprint" &&
@@ -1229,10 +1241,13 @@ export function getInvolvedPace(input: {
   keepUp?: { read: number } | null;
   /** logic.md 25.34 WS4: he is the connector of a forward on the flank and still far from his spot. */
   wideSupport?: { read: number } | null;
+  /** logic.md 25.44 MP3: decoy or runner of a movement play. */
+  playRun?: { read: number } | null;
 }): { pace: InvolvedPace | null; running: boolean } {
   const balance = INVOLVED_PACE_BALANCE;
   const keepsUp = input.onAttack && input.keepUp != null;
-  const wideSupport = input.onAttack ? (input.wideSupport ?? null) : null;
+  // MP3: a player in a movement play sets off at once, like the connector of WS4.
+  const wideSupport = input.onAttack ? (input.wideSupport ?? input.playRun ?? null) : null;
   // MS1: a run counts once it is released; a run being prepared or held does not.
   const releasedRun =
     INVOLVED_ATTACK_STATES.has(input.aiState) &&

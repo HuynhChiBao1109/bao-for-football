@@ -507,7 +507,16 @@ function keeperView(snapshot, previous) {
 }
 
 const shotFrames = [];
-for (const index of [1, 2, 14]) {
+/** Matches are played until every kind of open-play goal the tests below need has been seen. */
+function hasEveryGoalKind() {
+  const goals = shotFrames.filter(
+    ({ snapshot, aimZone }) => snapshot.highlight.event === EMatchEvent.GOAL && aimZone,
+  );
+  const reasons = new Set(goals.map(({ snapshot }) => snapshot.highlight.goalReason));
+  return goals.length >= 5 && ["power", "high", "wrong_way"].every((reason) => reasons.has(reason));
+}
+for (const index of [1, 2, 14, ...Array.from({ length: 24 }, (_, extra) => 20 + extra)]) {
+  if (hasEveryGoalKind()) break;
   play(index, ({ snapshot, previous, event, history, lineups, replay }) => {
     if (!SHOT_EVENTS.has(snapshot.highlight.event)) return;
     // Shots and headers say which zone of the goal they were aimed at; set kicks do not.
@@ -652,11 +661,22 @@ function findKickInput(index, event, accept, maxFrames) {
   return found;
 }
 
-const penaltySetup = findKickInput(33, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label), 60);
+/** The match named first, as long as it has such a kick early on; otherwise the first match that has one. */
+function findKickInAnyMatch(hint, event, accept) {
+  const early = findKickInput(hint, event, accept, 60);
+  if (early) return early;
+  for (let index = 0; index < 60; index += 1) {
+    const found = findKickInput(index, event, accept);
+    if (found) return found;
+  }
+  return null;
+}
+
+const penaltySetup = findKickInAnyMatch(33, EMatchEvent.PENALTY, (kick) => /penalty/.test(kick.highlight.label));
 const penalties = penaltySetup ? kicksAfter(penaltySetup, 400) : [];
 
 test("GK5: a penalty that is saved or missed comes at mid height", () => {
-  assert.ok(penaltySetup, "match 33 has a penalty in its first minute");
+  assert.ok(penaltySetup, "a match with a penalty");
   const notGoals = penalties.filter((kick) => kick.highlight.event !== EMatchEvent.GOAL);
   assert.ok(notGoals.length >= 20, `${notGoals.length} saved or missed`);
   for (const kick of notGoals) {
@@ -704,12 +724,12 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-const curledSetup = findKickInput(27, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label), 60);
-const drivenSetup = findKickInput(193, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label), 60);
+const curledSetup = findKickInAnyMatch(27, EMatchEvent.FREE_KICK, (kick) => /sut phat xoay/.test(kick.highlight.label));
+const drivenSetup = findKickInAnyMatch(193, EMatchEvent.FREE_KICK, (kick) => /sut phat cang/.test(kick.highlight.label));
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
-  assert.ok(curledSetup, "match 27 has a curled direct free kick");
-  assert.ok(drivenSetup, "match 193 has a driven direct free kick");
+  assert.ok(curledSetup, "a match with a curled direct free kick");
+  assert.ok(drivenSetup, "a match with a driven direct free kick");
   let goals = 0;
   const reasons = { wide: 0, high: 0, power: 0, wrong_way: 0 };
   const seen = { high: 0, mid: 0 };

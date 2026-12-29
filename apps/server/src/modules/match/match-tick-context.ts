@@ -24,6 +24,7 @@ import {
   resolveDefensiveUtilityPlan,
   toPossessionTempoDecision,
   getActiveMatchCombination,
+  getMovementPlayOf,
   countConsecutivePossessionTicks,
 } from "./match-decision.util";
 import { createInitialPositionState, extractPositionState } from "./match-snapshot.util";
@@ -205,6 +206,26 @@ export function readTickPossession(tick: TickClockState) {
           intent.expiresAtTick >= actionTick &&
           attacking.some((player) => player.userPlayerId === intent.playerId),
       ) ?? null,
+    activePlay:
+      previousPositionState.possession === possession
+        ? getMovementPlayOf(previousPositionState, attacking)
+        : null,
+    activeIdea:
+      previousPositionState.possession === possession
+        ? (previousPositionState.attackingIntents?.find((intent) => intent.teamIdea)?.teamIdea ??
+          null)
+        : null,
+    wideRunnerId:
+      previousPositionState.possession === possession
+        ? (previousPositionState.attackingIntents?.find(
+            (intent) => intent.wideRun === "overlap" || intent.wideRun === "underlap",
+          )?.playerId ?? null)
+        : null,
+    activeRotation:
+      previousPositionState.possession === possession
+        ? (previousPositionState.attackingIntents?.find((intent) => intent.rotation)?.rotation ??
+          null)
+        : null,
     previousPass: latestTick.ball.lastPass ?? null,
     isBallInHands,
     isFirstTouch,

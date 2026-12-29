@@ -17,6 +17,26 @@ import {
   joinsSecondPress,
 } from "./match-player-instruction.util";
 import { toCoreMatchRole, toMatchRole } from "./match-roles.util";
+import {
+  getDecoyFollowChance,
+  getDecoyLeash,
+  getPlayRoll,
+  MOVEMENT_PLAY_BALANCE,
+  type MovementPlay,
+} from "./match-movement-play.util";
+import {
+  DEFENSIVE_PAIR_BALANCE,
+  getCoverRunChance,
+  getCoverShadowChance,
+  getCoverShadowTarget,
+  getDoubleTeamChance,
+  getDoubleTeamTarget,
+  getHuntChance,
+  getLaneCallChance,
+  getOffsideTrapChance,
+  getTrapLateChance,
+  isOffsideTrapCue,
+} from "./match-defensive-pairs.util";
 import type { PlayerInstructions } from "../team/player-instructions";
 
 export type DefensiveSide = "home" | "away";
@@ -120,6 +140,8 @@ export type DefensiveSituationInput = {
   attackers: DefensiveAttacker[];
   tactics: DefensiveTactics;
   latestEvent?: string | null;
+  /** logic.md 25.44 MP4: the decoy run under way and how well the decoy sells it (0–100). */
+  decoyRun?: { play: MovementPlay; decoyAwareness: number } | null;
 };
 
 export type DefensiveSituation = DefensiveSituationInput & {
@@ -155,9 +177,15 @@ export type DefensiveResponsibility = {
   opponentId: number | null;
   priority: number;
   reason: string;
+  /** logic.md 25.45: his part in a pair; he sets off at once instead of jogging. */
+  urgent?: boolean;
+  /** logic.md 25.45 DM1–DM2: he closes the carrier on this spot, not on the usual one. */
+  ownPressTarget?: boolean;
 };
 
 export type DefensiveActionScore = {
+  /** logic.md 25.45: see DefensiveResponsibility.urgent. */
+  urgent?: boolean;
   state: DefensiveState;
   score: number;
   target: DefensivePoint;
@@ -173,6 +201,8 @@ export type DefensiveAssignment = {
   utility: number;
   confidence: number;
   reason: string;
+  /** logic.md 25.45: he runs for it (only while he does the job he was given). */
+  urgent?: boolean;
   scores: Array<{ state: DefensiveState; score: number }>;
 };
 
@@ -186,6 +216,9 @@ export type DefensivePlan = {
   threats: DefensiveThreat[];
   assignments: DefensiveAssignment[];
 };
+
+/** logic.md 25.45 DM4: about how long one pass frame is, to read its length off its speed. */
+const PASS_FRAME_SECONDS = 0.7;
 
 /** logic.md 5.10 PB3: distance units one step of the style's press weight is worth. */
 const STYLE_PRESS_UNITS = 6;
@@ -434,16 +467,25 @@ export function assignDefensiveResponsibilities(
     block.ballDepth >= DEFENSIVE_ZONE_BALANCE.highPressDepth &&
     situation.tactics.pressingIntensity >= DEFENSIVE_ZONE_BALANCE.highPressTactic &&
     situation.pressTriggers.length >= 1;
-  const secondaryPresser = activePress || counterPress || highPress
+  // logic.md 25.45 DM1: a winger is closed down by two; otherwise the usual second presser.
+  const doubler = chooseDoubleTeamer(situation, outfield, primaryPresser);
+  const secondaryPresser = !doubler && (activePress || counterPress || highPress)
     ? chooseSecondaryPresser(situation, outfield, primaryPresser?.id ?? null)
     : null;
-  const secondaryPresserIds = secondaryPresser ? [secondaryPresser.id] : [];
+  const secondaryPresserIds = [secondaryPresser, doubler]
+    .filter((player): player is DefensiveAiPlayer => player != null)
+    .map((player) => player.id);
 
+  let shadow: ReturnType<typeof getShadowPressTarget> = null;
   if (primaryPresser) {
+    // logic.md 25.45 DM2: he may close on the line of a pass. DM5: he hunts a ball just lost.
+    shadow = getShadowPressTarget(situation, primaryPresser, threats);
     responsibilities.set(primaryPresser.id, {
       defenderId: primaryPresser.id,
       preferredState: "PressBall",
-      target: getPressTarget(situation, primaryPresser),
+      target: shadow?.target ?? getPressTarget(situation, primaryPresser),
+      ...(shadow ? { ownPressTarget: true } : {}),
+      ...(shadow || isHunting(situation, primaryPresser) ? { urgent: true } : {}),
       opponentId: situation.carrier?.id ?? null,
       priority: 1,
       reason: situation.pressTriggers.length
@@ -459,6 +501,22 @@ export function assignDefensiveResponsibilities(
       opponentId: situation.carrier?.id ?? null,
       priority: 0.82,
       reason: "active pressing support",
+      ...(isHunting(situation, secondaryPresser) ? { urgent: true } : {}),
+    });
+  }
+  if (doubler) {
+    responsibilities.set(doubler.id, {
+      defenderId: doubler.id,
+      preferredState: "PressBall",
+      target: getDoubleTeamTarget({
+        carrier: getPairAim(situation, doubler),
+        ownGoalY: situation.ownGoal.y,
+      }),
+      opponentId: situation.carrier?.id ?? situation.ball.intendedReceiverId ?? null,
+      priority: 0.84,
+      reason: "doubles up on the winger with the presser",
+      urgent: true,
+      ownPressTarget: true,
     });
   }
 
@@ -497,9 +555,12 @@ export function assignDefensiveResponsibilities(
     offsideMargin: DEFENSIVE_ZONE_BALANCE.ignoreOffsideBy,
   });
 
-  const coverPlayer = primaryPresser
+  // logic.md 25.45 DM3: the man behind the presser sets off while the pass still travels.
+  const coversFlight = !overTheTop && isPassToFeet(situation);
+  const coverPlayer = primaryPresser || coversFlight
     ? chooseCoverPlayer(situation, outfield, new Set(responsibilities.keys()))
     : null;
+  const coverRuns = coverPlayer != null && isPairRolled(situation, coverPlayer, 71, getCoverRunChance);
   if (coverPlayer) {
     responsibilities.set(coverPlayer.id, {
       defenderId: coverPlayer.id,
@@ -508,8 +569,21 @@ export function assignDefensiveResponsibilities(
       opponentId: null,
       priority: 0.88,
       reason: "cover space vacated by primary presser",
+      ...(coverRuns ? { urgent: true } : {}),
     });
   }
+  // logic.md 25.45 DM5: the others near a ball just lost step into the lanes.
+  const shutReceivers = assignLaneBlockersAfterLoss(
+    situation,
+    outfield,
+    responsibilities,
+    shadow?.receiverId ?? null,
+  );
+  // logic.md 25.45 DM4: a line that steps up together leaves its men offside.
+  assignOffsideTrapLine(situation, outfield, responsibilities);
+
+  // logic.md 25.44 MP4: his marker goes with the decoy, or passes him on and holds.
+  const draggedBy = assignDecoyFollower(situation, responsibilities);
 
   // M15 / X5: opponents are marked only where they hurt, by the owner of the zone.
   const unavailableDefenders = new Set(responsibilities.keys());
@@ -527,6 +601,9 @@ export function assignDefensiveResponsibilities(
     .filter((item) => item.job != null)
     // logic.md 7.8 MM10: an opponent marked by order is not marked by the zones as well.
     .filter((item) => !orderMarked.has(item.threat.attackerId))
+    .filter((item) => item.threat.attackerId !== draggedBy)
+    // logic.md 25.45 DM5: the pass to him is already shut; one man per job.
+    .filter((item) => !shutReceivers.has(item.threat.attackerId) || item.job.cause === "runner")
     // The deepest forwards of a counter-attack come first, then by danger.
     .sort(
       (left, right) =>
@@ -726,7 +803,8 @@ export function scoreDefensiveActions(input: {
           situation.tactics.pressingIntensity * 0.45 +
           triggerStrength * 0.34 +
           clamp01(1 - carrierDistance / 19) * 0.34 +
-          (isPrimary ? 0.54 : 0.18) +
+          // logic.md 25.45 DM1: the second man on the winger means it as much as the first.
+          (isPrimary || responsibility.ownPressTarget ? 0.54 : 0.18) +
           normalizeStat(defender.stats.aggression) * 0.1 -
           situation.boxDanger * (role === "CB" ? 0.28 : 0.06)
       : -1.2,
@@ -810,6 +888,8 @@ export function scoreDefensiveActions(input: {
           : responsibility.opponentId,
       reason:
         state === responsibility.preferredState ? responsibility.reason : getStateReason(state),
+      // The trap is the line's own state: holding the shape somewhere else is not it.
+      ...(responsibility.urgent && state === responsibility.preferredState ? { urgent: true } : {}),
     };
   });
 }
@@ -842,6 +922,7 @@ export function selectDefensiveAction(input: {
       0.5 + (selected.score - (runnerUp?.score ?? selected.score)) * 0.55 + mental * 0.2,
     ),
     reason: selected.reason,
+    ...(selected.urgent ? { urgent: true } : {}),
     scores: input.actions.map((action) => ({ state: action.state, score: action.score })),
   };
 }
@@ -952,9 +1033,14 @@ function choosePrimaryPresser(situation: DefensiveSituation, defenders: Defensiv
         distance(situation.predictedCarrier, situation.ownGoal);
       const workRate =
         (normalizeStat(player.stats.aggression) + normalizeStat(player.stats.stamina)) * 0.8;
+      // logic.md 25.45 DM5: a back leaves his line sooner for a ball just lost near him.
+      const placeShare =
+        situation.possessionTicks <= DEFENSIVE_PAIR_BALANCE.huntTicks
+          ? DEFENSIVE_PAIR_BALANCE.huntRoleShare
+          : 1;
       const base =
         distance(player.position, situation.predictedCarrier) +
-        roleCost +
+        roleCost * placeShare +
         getMidfieldPressCost(situation, player, counterPressing) +
         displaced -
         (goalSide ? 0.4 : 0) -
@@ -1068,19 +1154,52 @@ function chooseCoverPlayer(
   const carrierAheadOfLine =
     getDepth(situation, situation.predictedCarrier) - block.lineDepth >
     DEFENSIVE_ZONE_BALANCE.stepOutDepth;
+  const backSteppedOut =
+    !block.isCounterAttack &&
+    defenders.some(
+      (player) => excluded.has(player.id) && block.slots.get(player.id)?.unit === "back",
+    );
+  const hasOwnMan = (player: DefensiveAiPlayer) =>
+    situation.attackers.some(
+      (attacker) =>
+        attacker.id !== situation.carrier?.id &&
+        distance(attacker.position, player.position) <= DEFENSIVE_PAIR_BALANCE.coverOwnManDistance,
+    );
   return (
     [...defenders]
       .filter((player) => !excluded.has(player.id) && normalizeRole(player.role) !== "ST")
       .sort((left, right) => {
         const cost = (player: DefensiveAiPlayer) => {
           const role = normalizeRole(player.role);
-          const leavesLine = role === "CB" || role === "FB" ? (carrierAheadOfLine ? 9 : 1) : 0;
+          // logic.md 25.45 DM3: behind a back who stepped out his neighbour slides across,
+          // unless he has a man of his own.
+          const leavesLine =
+            role === "CB" || role === "FB"
+              ? carrierAheadOfLine
+                ? backSteppedOut && !hasOwnMan(player)
+                  ? DEFENSIVE_PAIR_BALANCE.coverNeighbourCost
+                  : 9
+                : 1
+              : 0;
           // R21: an AM in front of the line is the last choice for this line job.
           const inFront = block.slots.get(player.id)?.unit === "attacking";
+          const target = getCoverTarget(situation, player);
           return (
             // logic.md 7.8 DS2: `stay_forward` far from the ball (+ 0 without it).
             getInstructionSupportCost(player, situation) +
-            distance(player.position, getCoverTarget(situation, player)) +
+            distance(player.position, target) +
+            // logic.md 25.45 DM3: a man held on his line far behind the presser covers little.
+            distance(target, getCoverSpot(situation)) * DEFENSIVE_PAIR_BALANCE.coverShortfall +
+            // DM3: whoever is already on his way keeps the job.
+            (player.currentState === "Cover" ? DEFENSIVE_PAIR_BALANCE.coverKeepCost : 0) +
+            // DM3: a man the ball has already passed has to run round first.
+            (getDepth(situation, player.position) > block.ballDepth
+              ? DEFENSIVE_PAIR_BALANCE.coverBeatenCost
+              : 0) +
+            // 27.2 R19: when countered the holding midfielder has his own way back.
+            (block.isCounterAttack && getMidfieldRole(player) === "DM"
+              ? DEFENSIVE_PAIR_BALANCE.coverHolderCost
+              : 0) +
             leavesLine +
             (role === "W" ? 2.5 : 0) +
             (inFront ? MIDFIELD_ROLE_DEFENDING.amCoverCost : 0)
@@ -1089,6 +1208,265 @@ function chooseCoverPlayer(
         return cost(left) - cost(right) || left.id - right.id;
       })[0] ?? null
   );
+}
+
+/** logic.md 25.45: the seed of a decision that holds for a few frames. */
+function getPairWindow(situation: DefensiveSituation) {
+  return Math.floor(situation.tick / DEFENSIVE_PAIR_BALANCE.windowTicks);
+}
+
+function getPairQuality(player: DefensiveAiPlayer) {
+  return {
+    awareness: normalizeStat(player.stats.awareness),
+    work: normalizeStat(player.stats.aggression),
+    stamina: normalizeStat(player.stamina),
+  };
+}
+
+/** logic.md 25.45: one roll per window for the whole defending team. */
+function isTeamCalled(situation: DefensiveSituation, salt: number, chance: number) {
+  return (
+    seededUnit(getPairWindow(situation), situation.defendingSide === "home" ? 1 : 2, salt) < chance
+  );
+}
+
+/** logic.md 25.45: one roll per player, job and window: how well he does what he was given. */
+function isPairRolled(
+  situation: DefensiveSituation,
+  player: DefensiveAiPlayer,
+  salt: number,
+  getChance: (quality: ReturnType<typeof getPairQuality>) => number,
+) {
+  return seededUnit(getPairWindow(situation), player.id, salt) < getChance(getPairQuality(player));
+}
+
+/**
+ * Where the carrier takes the ball this beat, as far as he reads it. An aware
+ * defender sees all of it, a poor one is still aiming at where the man stood.
+ */
+function getPairAim(situation: DefensiveSituation, defender: DefensiveAiPlayer) {
+  const carrier = situation.carrier;
+  if (!carrier) return situation.predictedCarrier;
+  const end =
+    situation.ball.ownerPlayerId === carrier.id ? situation.ball.position : situation.predictedCarrier;
+  const read = Math.min(
+    1,
+    DEFENSIVE_PAIR_BALANCE.aimReadBase +
+      DEFENSIVE_PAIR_BALANCE.aimReadAwareness * normalizeStat(defender.stats.awareness),
+  );
+  return {
+    x: carrier.position.x + (end.x - carrier.position.x) * read,
+    y: carrier.position.y + (end.y - carrier.position.y) * read,
+  };
+}
+
+/** The pass is on its way to a team-mate of the passer (its landing point is known). */
+function isPassToFeet(situation: DefensiveSituation) {
+  return !situation.carrier && situation.ball.intendedReceiverId != null;
+}
+
+/** DM5: the ball was lost a moment ago and he goes after it. */
+function isHunting(situation: DefensiveSituation, player: DefensiveAiPlayer) {
+  return (
+    situation.possessionTicks <= DEFENSIVE_PAIR_BALANCE.huntTicks &&
+    isPairRolled(situation, player, 73, (quality) =>
+      getHuntChance({ ...quality, counterPress: situation.tactics.counterPress }),
+    )
+  );
+}
+
+/** DM1: who helps the presser against a winger, or null when nobody does this time. */
+function chooseDoubleTeamer(
+  situation: DefensiveSituation,
+  defenders: DefensiveAiPlayer[],
+  primary: DefensiveAiPlayer | null,
+) {
+  const balance = DEFENSIVE_PAIR_BALANCE;
+  if (!primary && !isPassToFeet(situation)) return null;
+  const spot = situation.predictedCarrier;
+  const block = getDefensiveBlock(situation);
+  if (
+    Math.abs(spot.x - 50) < balance.doubleWideOffset ||
+    block.ballDepth > balance.doubleMaxDepth ||
+    // A pass over the line is a race, not a duel on the flank.
+    (!primary &&
+      block.ballDepth <= block.actualLineDepth + DEFENSIVE_ZONE_BALANCE.overTheTopMargin)
+  ) {
+    return null;
+  }
+  const near = [...defenders]
+    .filter(
+      (player) =>
+        player.id !== primary?.id &&
+        // Countered, the back line gets back instead of stepping out in pairs.
+        !(block.isCounterAttack && block.slots.get(player.id)?.unit === "back") &&
+        // A centre back only comes across to a winger already level with the line.
+        (normalizeRole(player.role) !== "CB" ||
+          (distance(player.position, spot) <= balance.doubleCentreBackReach &&
+            block.ballDepth <= block.actualLineDepth + balance.doubleCentreBackDepth)) &&
+        normalizeRole(player.role) !== "ST" &&
+        canInstructionSecondPress(player.instructions),
+    )
+    .map((player) => {
+      const role = toMatchRole(player.role);
+      const gap = distance(player.position, spot);
+      const sameFlank = (player.homePosition.x - 50) * (spot.x - 50) > 0;
+      return {
+        player,
+        gap,
+        sameFlank,
+        role,
+        reach: getInstructionSecondPressReach(player.instructions, balance.doubleReach, player.stamina),
+        cost:
+          gap +
+          (role === "W" ? balance.doubleWingerCost : role === "DM" ? balance.doubleHolderCost : 0) +
+          (player.currentState === "PressBall" ? balance.doubleKeepCost : 0) +
+          getInstructionSecondPressCost(player, situation),
+      };
+    })
+    .filter((item) => item.gap <= item.reach && joinsSecondPress(item.player, item.gap, situation))
+    .filter((item) => (item.role !== "FB" && item.role !== "W" && item.role !== "CB") || item.sameFlank)
+    .sort((left, right) => left.cost - right.cost || left.player.id - right.player.id);
+  // While the pass travels the nearest man goes to the ball himself.
+  const helper = primary ? near[0] : near[1];
+  if (!helper) return null;
+  // One call per window for the team, so a change of the nearest man does not end it.
+  const call = getDoubleTeamChance({
+    ...getPairQuality(helper.player),
+    pressing: situation.tactics.pressingIntensity,
+  });
+  return isTeamCalled(situation, 67, call) ? helper.player : null;
+}
+
+/** DM2: the presser's spot on the line of a pass, or null (the usual, goal-side one). */
+function getShadowPressTarget(
+  situation: DefensiveSituation,
+  presser: DefensiveAiPlayer,
+  threats: DefensiveThreat[],
+) {
+  if (!situation.carrier) return null;
+  if (!isPairRolled(situation, presser, 79, getCoverShadowChance)) return null;
+  return getCoverShadowTarget({
+    carrier: getPairAim(situation, presser),
+    presser: presser.position,
+    ownGoal: situation.ownGoal,
+    options: threats
+      .filter((threat) => !threat.isCarrier)
+      .map((threat) => ({
+        ...threat.predictedPosition,
+        id: threat.attackerId,
+        danger: clamp01(threat.score),
+      })),
+  });
+}
+
+/**
+ * DM5: right after the loss the team sends the free men near the ball into the
+ * lanes of the next passes, one man per lane. Returns the receivers shut off.
+ */
+function assignLaneBlockersAfterLoss(
+  situation: DefensiveSituation,
+  outfield: DefensiveAiPlayer[],
+  responsibilities: Map<number, DefensiveResponsibility>,
+  /** DM2: the presser already stands in the way of the pass to this one. */
+  shadowedId: number | null,
+) {
+  const balance = DEFENSIVE_PAIR_BALANCE;
+  const shut = new Set<number>();
+  const carrier = situation.carrier;
+  if (!carrier || situation.possessionTicks > balance.huntTicks) return shut;
+  const block = getDefensiveBlock(situation);
+  const free = outfield.filter(
+    (player) =>
+      !responsibilities.has(player.id) &&
+      block.slots.get(player.id)?.unit !== "back" &&
+      // 27.2 R18: the holding midfielder keeps the screen.
+      getMidfieldRole(player) !== "DM" &&
+      player.instructions?.defensiveSupport !== "stay_forward",
+  );
+  const call = getLaneCallChance({
+    counterPress: situation.tactics.counterPress,
+    teamAwareness: getLineAwareness(free),
+  });
+  if (!isTeamCalled(situation, 73, call)) return shut;
+  const receivers = situation.attackers
+    .filter(
+      (attacker) =>
+        attacker.id !== carrier.id &&
+        attacker.id !== shadowedId &&
+        normalizeRole(attacker.role) !== "GK",
+    )
+    .map((attacker) => ({
+      attacker,
+      length: distance(attacker.position, carrier.position),
+      forward: block.ballDepth - getDepth(situation, attacker.position),
+    }))
+    .filter((item) => item.length >= 6 && item.length <= balance.huntLaneMaxPass && item.forward > -3)
+    .sort((left, right) => left.length - right.length || left.attacker.id - right.attacker.id);
+  for (const { attacker } of receivers) {
+    if (shut.size >= balance.huntLaneBlockers) break;
+    const lane = getLaneBlockTarget(situation, attacker.position);
+    const player = free
+      .filter(
+        (item) =>
+          !responsibilities.has(item.id) && distance(item.position, lane) <= balance.huntLaneReach,
+      )
+      .sort(
+        (left, right) =>
+          distance(left.position, lane) - distance(right.position, lane) || left.id - right.id,
+      )[0];
+    if (!player) continue;
+    responsibilities.set(player.id, {
+      defenderId: player.id,
+      preferredState: "BlockLane",
+      target: lane,
+      opponentId: attacker.id,
+      priority: 0.78,
+      reason: "shuts the next pass after losing the ball",
+      ...(isHunting(situation, player) ? { urgent: true } : {}),
+    });
+    shut.add(attacker.id);
+  }
+  return shut;
+}
+
+/**
+ * DM4: on the call every free defender of the back line steps up to one line;
+ * one who misses it stays where he is and plays the forwards onside.
+ */
+function assignOffsideTrapLine(
+  situation: DefensiveSituation,
+  outfield: DefensiveAiPlayer[],
+  responsibilities: Map<number, DefensiveResponsibility>,
+) {
+  const block = getDefensiveBlock(situation);
+  const { trapDepth } = block;
+  if (trapDepth == null) return;
+  for (const player of outfield) {
+    const slot = block.slots.get(player.id);
+    if (slot?.unit !== "back" || responsibilities.has(player.id)) continue;
+    // A man-marking order (7.8 MM) stays above the line's call: it is already set.
+    const isLate = isPairRolled(situation, player, 83, getTrapLateChance);
+    responsibilities.set(player.id, {
+      defenderId: player.id,
+      preferredState: "HoldShape",
+      target: isLate
+        ? { x: slot.x, y: player.position.y }
+        : {
+            x: slot.x,
+            // A man already further up holds: the deepest one makes the line.
+            y: clamp(
+              depthToY(situation, Math.max(trapDepth, getDepth(situation, player.position))),
+              6,
+              94,
+            ),
+          },
+      opponentId: null,
+      priority: 0.9,
+      reason: isLate ? "late for the offside trap" : "steps up with the line: offside trap",
+      ...(isLate ? {} : { urgent: true }),
+    });
+  }
 }
 
 type MarkingCause = "man" | "counter" | "runner" | "danger" | "ball_zone";
@@ -1261,6 +1639,47 @@ function chooseMarker(
         return cost(left) - cost(right) || left.id - right.id;
       })[0] ?? null
   );
+}
+
+/**
+ * logic.md 25.44 MP4: the decoy's marker decides once per play whether he goes
+ * along (a chance: reading of the game, marking style, how well the decoy sells
+ * the run). He follows as far as his leash allows, then lets him go. Returns
+ * the decoy he marks, or null.
+ */
+function assignDecoyFollower(
+  situation: DefensiveSituation,
+  responsibilities: Map<number, DefensiveResponsibility>,
+): number | null {
+  const run = situation.decoyRun;
+  if (!run || run.play.decoyId === situation.carrier?.id) return null;
+  const marker = situation.defenders.find((player) => player.id === run.play.markerId);
+  const decoy = situation.attackers.find((player) => player.id === run.play.decoyId);
+  if (!marker || !decoy || responsibilities.has(marker.id)) return null;
+  const awareness = normalizeStat(marker.stats.awareness);
+  const follows =
+    getPlayRoll(run.play, marker.id, 3) <
+    getDecoyFollowChance({
+      markerAwareness: awareness,
+      decoyAwareness: run.decoyAwareness,
+      markingStyle: situation.tactics.markingStyle,
+    });
+  if (!follows) return null;
+  const target = getGoalSideMarkTarget(
+    situation,
+    decoy.position,
+    MOVEMENT_PLAY_BALANCE.markDistance,
+  );
+  if (distance(target, run.play.markerFrom) > getDecoyLeash(awareness)) return null;
+  responsibilities.set(marker.id, {
+    defenderId: marker.id,
+    preferredState: "TrackRunner",
+    target,
+    opponentId: decoy.id,
+    priority: 0.9,
+    reason: "goes along with the decoy run",
+  });
+  return decoy.id;
 }
 
 /** Goal-side of the opponent, without pulling the marker out of his line or his zone. */
@@ -1607,6 +2026,8 @@ function getActionTarget(
   if (state === responsibility.preferredState && state !== "PressBall") {
     return responsibility.target;
   }
+  // logic.md 25.45 DM1–DM2: closing down on the line of a pass or from inside.
+  if (state === "PressBall" && responsibility.ownPressTarget) return responsibility.target;
   switch (state) {
     case "PressBall":
     case "Tackle":
@@ -1723,6 +2144,14 @@ function getPressTarget(
     x: clamp(carrier.x + toGoal.x * standoff - outsideDirection * (secondary ? 1.7 : 0.7), 2, 98),
     y: clamp(carrier.y + toGoal.y * standoff, 2, 98),
   };
+}
+
+/** logic.md 25.45 DM3: the covering spot itself, before anybody's place in the line. */
+function getCoverSpot(situation: DefensiveSituation) {
+  const carrier = situation.predictedCarrier;
+  const towardGoal = normalize(subtract(situation.ownGoal, carrier));
+  const length = DEFENSIVE_ZONE_BALANCE.coverDistance;
+  return { x: carrier.x + towardGoal.x * length, y: carrier.y + towardGoal.y * length };
 }
 
 /** 6–9 units goal-side of the presser, slightly infield; a defender stays on his line. */
@@ -1984,6 +2413,8 @@ export type DefensiveBlock = {
   isCounterAttack: boolean;
   /** X9: the carrier cannot play forward freely, so the line holds. */
   isBallClosed: boolean;
+  /** logic.md 25.45 DM4: the line steps up together to this depth (null = no call). */
+  trapDepth: number | null;
   trackedForwardIds: number[];
   slots: Map<number, DefensiveSlot>;
 };
@@ -2050,10 +2481,49 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
       )
     : 0;
   const stepUp = isBallClosed && ballDepth > line.dangerStartUnits ? zone.closedBallStepUp : 0;
+  // logic.md 25.45 DM4: the line answers a cue together (one roll per window).
+  const goalward = situation.ownGoal.y > 50 ? 1 : -1;
+  const isTrap =
+    !isCounterAttack &&
+    isOffsideTrapCue({
+      ballDepth,
+      isPassInFlight: isPassToFeet(situation),
+      passAway: -situation.ball.velocity.y * goalward * PASS_FRAME_SECONDS,
+      passAcross: situation.ball.velocity.x * PASS_FRAME_SECONDS,
+      isBallClosed,
+    }) &&
+    // A forward already running through at the line would be onside: they drop with him.
+    !situation.attackers.some(
+      (attacker) =>
+        attacker.id !== situation.carrier?.id &&
+        attacker.velocity.y * goalward >= zone.runnerSpeed &&
+        getDepth(situation, attacker.position) <=
+          actualLineDepth + DEFENSIVE_PAIR_BALANCE.trapRunnerMargin,
+    ) &&
+    isTeamCalled(
+      situation,
+      89,
+      getOffsideTrapChance({
+        defensiveLine: situation.tactics.defensiveLine,
+        lineAwareness: getLineAwareness(
+          outfield.filter((player) => ["CB", "FB"].includes(normalizeRole(player.role))),
+        ),
+      }),
+    );
   const lineDepth = Math.max(
     line.deepestLine,
     Math.min(settledDepth + Math.max(holdUp, stepUp), goalSideOfBall),
   );
+  // The step is taken from where the line really stands, never backwards.
+  const trapDepth = isTrap
+    ? Math.max(
+        line.deepestLine,
+        Math.min(
+          Math.max(lineDepth, actualLineDepth) + DEFENSIVE_PAIR_BALANCE.trapStep,
+          goalSideOfBall,
+        ),
+      )
+    : null;
   const trackedForwardIds =
     isCounterDanger && ballDepth > lineDepth + 4
       ? forwards
@@ -2174,6 +2644,7 @@ export function getDefensiveBlock(situation: DefensiveSituation): DefensiveBlock
     isCounterDanger,
     isCounterAttack,
     isBallClosed,
+    trapDepth,
     trackedForwardIds,
     slots,
   };

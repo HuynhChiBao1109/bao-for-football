@@ -921,8 +921,14 @@ export function getSecondsPlayed(snapshot: MatchSnapshot): Map<number, number> {
     const cameOn = new Map<number, number>();
     const wentOff = new Map<number, number>();
     (state?.made ?? []).forEach((record) => {
-      cameOn.set(record.onId, upToFullTime(record.second));
-      wentOff.set(record.offId, upToFullTime(record.second));
+      // In added time of the first half the clock stands at 45:00 as well: the
+      // second half starts from there.
+      const second =
+        record.minute <= 45
+          ? Math.min(MATCH_CLOCK_SECONDS / 2, upToFullTime(record.second))
+          : upToFullTime(record.second);
+      cameOn.set(record.onId, second);
+      wentOff.set(record.offId, second);
     });
     const players = side === "home" ? snapshot.homePlayers : snapshot.awayPlayers;
     const ids = new Set<number>([

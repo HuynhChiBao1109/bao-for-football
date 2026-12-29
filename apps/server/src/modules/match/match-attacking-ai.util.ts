@@ -67,6 +67,37 @@ import {
   PASS_AND_MOVE_BALANCE,
 } from "./match-pass-and-move.util";
 import {
+  advanceMovementPlay,
+  findMovementPlay,
+  getPlayMoveState,
+  getPlayPassBonus,
+  getPlayRead,
+  getPlayRoll,
+  getPlaySeenChance,
+  type MovementPlay,
+  type PlayPlayer,
+} from "./match-movement-play.util";
+import type { PlayerAIState } from "./match-movement.util";
+import {
+  chooseTeamIdea,
+  getRestSafetyShare,
+  IDEA_FULL_BACK_WEIGHT,
+  IDEA_PLAY_WEIGHT,
+  IDEA_ROTATION_WEIGHT,
+  readTeamPicture,
+  TEAM_READ_BALANCE,
+  type TeamIdea,
+  type TeamPicture,
+} from "./match-team-read.util";
+import { applyRotation, findRotation, type PositionRotation } from "./match-rotation.util";
+import {
+  getOverlapPassBonus,
+  getOverlapWaitBonus,
+  planWideAttack,
+  WIDE_ATTACK_BALANCE,
+  type WideRunKind,
+} from "./match-wide-attack.util";
+import {
   getDefenderCoverage,
   getOpenGoalFactor,
   predictRushingKeeper,
@@ -157,6 +188,8 @@ export type AttackingAiPlayer = {
   stamina: number;
   stats: AttackingPlayerStats;
   personality?: {
+    /** logic.md 25.44 / 25.46: how readily he runs without the ball. */
+    offBallRunBias?: number;
     passBias: number;
     dribbleBias: number;
     flair: number;
@@ -277,6 +310,16 @@ export type AttackingIntent = {
     origin: AttackingPoint;
     receiverId: number;
   };
+  /** logic.md 25.44: the movement play he takes part in (decoy or runner). */
+  play?: MovementPlay;
+  /** logic.md 25.44 MP3: how he moves in it; missing = by run type and timing. */
+  moveState?: PlayerAIState;
+  /** logic.md 25.46: his run in a wide attack. */
+  wideRun?: WideRunKind;
+  /** logic.md 25.47: he has swapped jobs with a team-mate. */
+  rotation?: PositionRotation;
+  /** logic.md 25.48 TR3: the team's idea, the same on every intent of the frame. */
+  teamIdea?: TeamIdea;
 };
 
 export type ActiveAttackingCombination = {
@@ -306,6 +349,14 @@ export type CollectAttackingSituationInput = {
   previousConnectorId?: number | null;
   /** logic.md 26.10 PM6: the run to a new angle the previous passer is still making. */
   previousPasserMove?: AttackingIntent | null;
+  /** logic.md 25.44: the movement play of the previous frame. */
+  activePlay?: MovementPlay | null;
+  /** logic.md 25.47: the two players who have swapped jobs. */
+  activeRotation?: PositionRotation | null;
+  /** logic.md 25.46: the full back running with the winger since the last frame. */
+  wideRunnerId?: number | null;
+  /** logic.md 25.48 TR3: what the team set out to do in the last frames. */
+  activeIdea?: TeamIdea | null;
   /**
    * logic.md 26.10 PM3–PM4: the pass that reached the carrier: where it was
    * played from, and whether it was itself a return to its passer.
@@ -347,6 +398,14 @@ export type AttackingSituation = CollectAttackingSituationInput & {
   /** Z1 / Z2 / Z3 of logic.md 26.2. */
   possessionZone: PossessionZone;
   boxCrowd: BoxCrowd;
+  /** logic.md 25.44 MP3: the movement play that is on, read for this frame. */
+  movementPlay?: MovementPlay | null;
+  /** logic.md 25.47 RO3: the swap that is on, and the team as the structure sees it. */
+  rotation?: PositionRotation | null;
+  structurePlayers?: AttackingAiPlayer[];
+  /** logic.md 25.48: what the team sees, and what it does about it. */
+  teamPicture?: TeamPicture;
+  teamIdea?: TeamIdea;
 };
 
 export type CarryOptionMetrics = {
@@ -680,15 +739,18 @@ export function collectAttackingSituation(
       playersInBox: base.tactics.playersInBox,
     },
   });
-  const attackingStructure = evaluateAttackingStructure({
+  let plannedIdea: TeamIdea | null = null;
+  const evaluateStructure = (players: AttackingAiPlayer[]) =>
+    evaluateAttackingStructure({
     side: input.side,
     ball: input.ball,
     carrierId: input.carrier.id,
-    players: input.teammates,
+    players,
     pressure,
     compactness: base.tactics.compactness,
     directness: base.tactics.directness,
     isTransition: base.isTransition,
+    overloadFlank: plannedIdea?.kind === "overload_flank" ? plannedIdea.flank : 0,
     defensiveLine: base.tactics.defensiveLine,
     carrierRole: input.carrier.role,
     opponents: input.opponents,
@@ -696,8 +758,87 @@ export function collectAttackingSituation(
     lastPasserId: input.previousPasserId ?? null,
     tick: input.tick,
   });
+  // logic.md 25.48 TR1–TR3: one picture and one idea for the whole team; the
+  // swaps, plays and wide runs below follow it.
+  const toReadPlayer = (player: AttackingAiPlayer) => ({
+    id: player.id,
+    role: player.role,
+    position: player.position,
+    velocity: player.velocity,
+    speed: player.stats.speed,
+  });
+  const teamPicture = readTeamPicture({
+    side: input.side,
+    ball: input.ball,
+    own: input.teammates.map(toReadPlayer),
+    opponents: input.opponents.map(toReadPlayer),
+    phase: getPossessionZone(input.side, input.ball.y),
+    isTransition: base.isTransition,
+    pressure: closePressure,
+  });
+  const readers = [...input.teammates]
+    .sort(
+      (left, right) =>
+        distance(left.position, input.ball) - distance(right.position, input.ball) ||
+        left.id - right.id,
+    )
+    .slice(0, 6);
+  const teamIdea = chooseTeamIdea({
+    picture: teamPicture,
+    previous: input.activeIdea,
+    tick: input.tick,
+    teamRead:
+      readers.reduce(
+        (sum, player) =>
+          sum +
+          getPlayRead(
+            ((player.stats.attackAwareness ?? player.stats.vision) + player.stats.vision) / 2,
+          ),
+        0,
+      ) / Math.max(1, readers.length),
+    coachStyle: base.tactics.playStyle ?? null,
+    random: createDeterministicSkillRandom(input.tick * 73 + 41, input.carrier.teamId ?? 1),
+  });
+  plannedIdea = teamIdea;
+  // logic.md 25.47: the swap that is on, or a new one when it saves both the run.
+  let rotation =
+    input.activeRotation &&
+    input.activeRotation.expiresAtTick >= input.tick &&
+    [input.activeRotation.firstId, input.activeRotation.secondId].every((id) =>
+      input.teammates.some((player) => player.id === id),
+    )
+      ? input.activeRotation
+      : null;
+  let attackingStructure = evaluateStructure(applyRotation(input.teammates, rotation));
+  if (
+    !rotation &&
+    !base.isTransition &&
+    getPossessionZone(input.side, input.ball.y) !== "launch"
+  ) {
+    const spots = new Map(
+      attackingStructure.assignments.map((assignment) => [assignment.playerId, assignment.target]),
+    );
+    rotation = findRotation({
+      tick: input.tick,
+      players: input.teammates.map((player) => ({
+        id: player.id,
+        role: player.role,
+        position: player.position,
+        read: getPlayRead(player.stats.attackAwareness ?? player.stats.vision),
+      })),
+      spotOf: (playerId) => spots.get(playerId) ?? null,
+      excludedIds: new Set([input.carrier.id]),
+      teamWeight: IDEA_ROTATION_WEIGHT[teamIdea.kind],
+      random: createDeterministicSkillRandom(input.tick * 67 + 37, input.carrier.id),
+    });
+    if (rotation) attackingStructure = evaluateStructure(applyRotation(input.teammates, rotation));
+  }
   return {
     ...base,
+    teamPicture,
+    teamIdea,
+    rotation,
+    structurePlayers: applyRotation(input.teammates, rotation),
     runTiming,
     attackingStructure,
     possessionZone: getPossessionZone(input.side, input.ball.y),
@@ -708,7 +849,124 @@ export function collectAttackingSituation(
         .filter((player) => normalizeRole(player.role) !== "GK")
         .map((player) => player.position),
     }),
+    movementPlay: input.activePlay
+      ? advanceMovementPlay({
+          play: input.activePlay,
+          tick: input.tick,
+          side: input.side,
+          ball: input.ball,
+          carrierId: input.carrier.id,
+          teammates: input.teammates.map(toPlayPlayer),
+          opponents: input.opponents,
+          random: createDeterministicSkillRandom(input.tick * 53 + 29, input.activePlay.runnerId),
+        })
+      : null,
   };
+}
+
+/** logic.md 25.44: what a movement play reads of a player. */
+function toPlayPlayer(player: AttackingAiPlayer): PlayPlayer {
+  return {
+    id: player.id,
+    role: player.role,
+    position: player.position,
+    attackAwareness: player.stats.attackAwareness ?? player.stats.vision,
+    speed: player.stats.speed,
+    playStyle: player.playStyle ?? null,
+    playStyleStrength: player.playStyleStrength ?? null,
+    isOffside: player.isOffside,
+    runBias: player.personality?.offBallRunBias ?? 1,
+  };
+}
+
+/** logic.md 25.48 TR4: a carrier who sees what the team is after plays for it. */
+function applyTeamIdea(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const idea = situation.teamIdea;
+  const picture = situation.teamPicture;
+  if (!idea || !picture || (idea.kind !== "switch" && idea.kind !== "keep")) return;
+  const seen = getPlaySeenChance({
+    vision: situation.carrier.stats.vision,
+    closePressure: situation.closePressure,
+  });
+  if (getPlayRoll(idea, situation.carrier.id, 7) >= seen) return;
+  scored.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass) return;
+    if (idea.kind === "switch") {
+      const across = (option.target.x - situation.carrier.position.x) * idea.flank;
+      if (across < 22) return;
+      option.baseScore +=
+        TEAM_READ_BALANCE.switchPassBonus * clamp01(0.5 + picture.controlAt(option.target) / 2);
+    } else if (option.pass.completionProbability >= SAFE_PASS_COMPLETION) {
+      option.baseScore += TEAM_READ_BALANCE.keepPassBonus;
+    }
+  });
+}
+
+/** logic.md 25.46 WA5: the winger uses the full back who has come round him. */
+function applyWideAttack(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const runner = situation.teammates.find((player) => player.id === situation.wideRunnerId);
+  if (!runner || runner.id === situation.carrier.id) return;
+  const carrier = situation.carrier;
+  const offCentre = Math.abs(carrier.position.x - 50);
+  if (offCentre < WIDE_ATTACK_BALANCE.wideOffset) return;
+  const isOutside = Math.abs(runner.position.x - 50) > offCentre;
+  // WA7: he has seen him coming, and waits for him or draws his man inside.
+  const forward = situation.side === "home" ? -1 : 1;
+  const wait =
+    getPlayRoll(
+      { startedAtTick: Math.floor(situation.tick / WIDE_ATTACK_BALANCE.holdTicks) },
+      carrier.id,
+      23,
+    ) < getPlaySeenChance({ vision: carrier.stats.vision, closePressure: situation.closePressure })
+      ? getOverlapWaitBonus({
+          metersBehind: (carrier.position.y - runner.position.y) * forward * 1.05,
+          closePressure: situation.closePressure,
+        })
+      : 0;
+  scored.forEach((option) => {
+    if (wait > 0 && (option.kind === "hold" || option.kind === "wait")) {
+      option.baseScore += wait;
+    }
+    if (option.kind === "pass" && option.pass && option.receiverId === runner.id) {
+      option.baseScore += getOverlapPassBonus({
+        side: situation.side,
+        ball: carrier.position,
+        fullBack: option.target,
+        opponents: situation.opponents,
+      });
+    } else if (
+      (isOutside || wait > 0) &&
+      option.kind === "carry_ball" &&
+      Math.abs(option.target.x - 50) < offCentre - 1
+    ) {
+      option.baseScore += WIDE_ATTACK_BALANCE.tuckInBonus;
+    }
+  });
+}
+
+/**
+ * logic.md 25.44 MP5–MP6: a carrier who reads the play looks for the runner in
+ * the room it opened, or for the decoy when nobody went with him.
+ */
+function applyMovementPlay(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const play = situation.movementPlay;
+  if (!play) return;
+  const seen = getPlaySeenChance({
+    vision: situation.carrier.stats.vision,
+    closePressure: situation.closePressure,
+  });
+  if (getPlayRoll(play, situation.carrier.id, 5) >= seen) return;
+  scored.forEach((option) => {
+    if (option.kind !== "pass" || !option.pass || option.receiverId == null) return;
+    const bonus = getPlayPassBonus({
+      play,
+      receiverId: option.receiverId,
+      target: option.target,
+      carrierId: situation.carrier.id,
+      opponents: situation.opponents,
+    });
+    if (bonus) option.baseScore = Math.max(0, option.baseScore + bonus);
+  });
 }
 
 /**
@@ -1125,6 +1383,12 @@ export function scoreAttackingOptions(
           : 0),
     };
   });
+  // logic.md 25.44 MP5: the pass a movement play has opened.
+  applyMovementPlay(situation, scored);
+  // logic.md 25.46 WA5.
+  applyWideAttack(situation, scored);
+  // logic.md 25.48 TR4.
+  applyTeamIdea(situation, scored);
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
   const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
   const carryToShoot = carryOption?.carry
@@ -1905,7 +2169,7 @@ export function createAttackingIntentions(
         ball: focus,
         carrierId: receiver.id,
         carrierRole: focusRole,
-        players: situation.teammates,
+        players: situation.structurePlayers ?? situation.teammates,
         opponents: situation.opponents,
         pressure: situation.closePressure,
         compactness: situation.tactics.compactness,
@@ -1927,7 +2191,7 @@ export function createAttackingIntentions(
           ball: focus,
           carrierId: situation.carrier.id,
           carrierRole: focusRole,
-          players: situation.teammates,
+          players: situation.structurePlayers ?? situation.teammates,
           opponents: situation.opponents,
           pressure: situation.closePressure,
           compactness: situation.tactics.compactness,
@@ -2140,12 +2404,125 @@ export function createAttackingIntentions(
     });
   }
 
+  // logic.md 25.46: full back, covering midfielder and near post of a wide attack.
+  const inPlay = situation.movementPlay;
+  const idea = situation.teamIdea;
+  const picture = situation.teamPicture;
+  const wideRuns = planWideAttack({
+    side: situation.side,
+    tick: situation.tick,
+    ball: focus,
+    carrier: receiver ?? situation.carrier,
+    teammates: situation.teammates.map((player) => ({
+      ...toPlayPlayer(player),
+      staminaRatio: getStaminaRatio(player),
+    })),
+    opponents: situation.opponents,
+    risk: situation.tactics.risk,
+    // logic.md 25.48 TR4: the team's idea sends him, with somebody spare behind.
+    overloadFlank: idea?.kind === "overload_flank" ? idea.flank : 0,
+    teamWeight:
+      idea && picture ? IDEA_FULL_BACK_WEIGHT[idea.kind] * getRestSafetyShare(picture) : 1,
+    busyIds: new Set([
+      situation.carrier.id,
+      ...(inPlay ? [inPlay.decoyId, inPlay.runnerId] : []),
+      ...candidates
+        .filter((candidate) => candidate.midfieldDuty === "connector")
+        .map((candidate) => candidate.playerId),
+    ]),
+  });
+  for (const run of wideRuns) {
+    upsert({
+      playerId: run.playerId,
+      runType:
+        run.kind === "overlap" ? "OVERLAP" : run.kind === "underlap" ? "UNDERLAP" : run.kind === "cover" ? "SUPPORT" : "BOX_RUN",
+      communication: run.kind === "cover" ? "offer_support" : "announce_run",
+      target: run.target,
+      priority: run.kind === "cover" ? 80 : 91,
+      expiresAtTick: situation.tick + 6,
+      supportRole: run.kind === "cover" ? "DepthSupport" : "Runner",
+      targetZone: getAttackingTargetZone(run.target, situation.side),
+      structureReason: `wide attack: ${run.kind}`,
+      isUrgent: true,
+      passAndMove: undefined,
+      wideRun: run.kind,
+      moveState: run.state,
+    });
+  }
+
+  // logic.md 25.44: the play that is on goes on; otherwise two players may start one.
+  const play =
+    situation.movementPlay ??
+    (selected.passStyle === "one_two" || selected.kind === "shoot"
+      ? null
+      : findMovementPlay({
+          side: situation.side,
+          tick: situation.tick,
+          zone,
+          ball: focus,
+          carrierId: receiver?.id ?? situation.carrier.id,
+          busyIds: new Set(
+            candidates
+              .filter(
+                (candidate) =>
+                  candidate.midfieldDuty === "connector" ||
+                  candidate.passAndMove != null ||
+                  candidate.wideRun != null ||
+                  candidate.playerId === situation.carrier.id,
+              )
+              .map((candidate) => candidate.playerId),
+          ),
+          teammates: situation.teammates.map(toPlayPlayer),
+          opponents: situation.opponents,
+          closePressure: situation.closePressure,
+          isTransition: situation.isTransition,
+          teamWeight: idea ? (kind) => IDEA_PLAY_WEIGHT[idea.kind][kind] ?? 1 : undefined,
+          controlAt: picture?.controlAt,
+          random: createDeterministicSkillRandom(situation.tick * 59 + 31, situation.carrier.id),
+        }));
+  if (play) {
+    const joinPlay = (part: "decoy" | "runner") => {
+      const playerId = part === "decoy" ? play.decoyId : play.runnerId;
+      if (playerId === situation.carrier.id) return;
+      const index = candidates.findIndex((candidate) => candidate.playerId === playerId);
+      // The receiver keeps going to the ball, a waiting runner keeps his spot.
+      if (playerId === receiverId || (part === "runner" && !play.runnerStarted)) {
+        if (index >= 0) candidates[index] = { ...candidates[index], play };
+        return;
+      }
+      const target = part === "decoy" ? play.decoySpot : play.runnerSpot;
+      upsert({
+        playerId,
+        runType: "THIRD_MAN_RUN",
+        communication: part === "decoy" ? "offer_support" : "announce_run",
+        target,
+        priority: part === "decoy" ? 93 : 94,
+        expiresAtTick: play.expiresAtTick,
+        supportRole: "Runner",
+        targetZone: getAttackingTargetZone(target, situation.side),
+        structureReason: `movement play ${play.kind}: ${part}`,
+        isUrgent: true,
+        passAndMove: undefined,
+        play,
+        moveState: getPlayMoveState(play.kind, part),
+      });
+    };
+    joinPlay("decoy");
+    joinPlay("runner");
+  }
+
   const timedCandidates = candidates.map((intent): AttackingIntent => {
     const timing = situation.runTiming.decisions.find(
       (decision) => decision.playerId === intent.playerId,
     );
     if (!timing) return intent;
     const isOffside = timing.currentStatus === "offside" || timing.predictedStatus === "offside";
+    // logic.md 25.44 MP3: the spots of a play are chosen onside; only a player
+    // who is offside now goes back to the run scheduler.
+    if (intent.moveState && timing.currentStatus !== "offside") {
+      return { ...intent, runSignal: timing.signals.at(-1), runTiming: timing };
+    }
+    if (intent.moveState) intent = { ...intent, moveState: undefined };
     const ownRole = structure.assignments.find(
       (assignment) => assignment.playerId === intent.playerId,
     )?.supportRole;
@@ -2201,6 +2578,21 @@ export function createAttackingIntentions(
       situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
   });
   const spaced = deconflictIntentTargets(timedCandidates, situation.direction);
+  // logic.md 25.47 RO3: the swap is remembered on the two players' intents.
+  const rotation = situation.rotation;
+  if (rotation) {
+    spaced.forEach((intent) => {
+      if (intent.playerId === rotation.firstId || intent.playerId === rotation.secondId) {
+        intent.rotation = rotation;
+      }
+    });
+  }
+  // logic.md 25.48 TR3: everybody carries the same idea into the next frame.
+  if (idea) {
+    spaced.forEach((intent) => {
+      intent.teamIdea = idea;
+    });
+  }
   const finalZoneOccupancy = spaced.reduce<Record<string, number>>((counts, intent) => {
     const zone = getAttackingTargetZone(intent.target, situation.side);
     counts[zone.key] = (counts[zone.key] ?? 0) + 1;

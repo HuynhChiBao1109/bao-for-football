@@ -28,6 +28,9 @@ import {
   type AttackingTactics,
   runAttackingUtilityAi,
 } from "./match-attacking-ai.util";
+import type { MovementPlay } from "./match-movement-play.util";
+import type { PositionRotation } from "./match-rotation.util";
+import type { TeamIdea } from "./match-team-read.util";
 import { assignDeliveryBoxRuns } from "./match-tactics-shape.util";
 import {
   type DefensiveAiPlayer,
@@ -169,6 +172,14 @@ export function resolveAttackingUtilityDecision(input: {
   previousConnectorId?: number | null;
   /** logic.md 26.10 PM6: the previous passer's run to a new angle. */
   previousPasserMove?: AttackingIntent | null;
+  /** logic.md 25.44: the movement play of the previous frame. */
+  activePlay?: MovementPlay | null;
+  /** logic.md 25.47: the two players who have swapped jobs. */
+  activeRotation?: PositionRotation | null;
+  /** logic.md 25.46: the full back running with the winger. */
+  wideRunnerId?: number | null;
+  /** logic.md 25.48: the team's idea of the last frames. */
+  activeIdea?: TeamIdea | null;
   /** logic.md 26.10 PM3–PM4: the pass that reached the carrier. */
   previousPass?: { from: TrajectoryPoint; isReturn: boolean } | null;
   /** The keeper holds the ball: nobody can close him down (G1–G3). */
@@ -262,6 +273,8 @@ export function resolveAttackingUtilityDecision(input: {
       },
       personality: {
         passBias: getClampedPlayerAiTendency(player, "passBias", 1, 0.45, 1.4),
+        // logic.md 25.44 / 25.46: how readily he runs without the ball.
+        offBallRunBias: getClampedPlayerAiTendency(player, "offBallRunBias", 1, 0.4, 2),
         dribbleBias: getClampedPlayerAiTendency(player, "dribbleBias", 1, 0.65, 1.75),
         flair: getClampedPlayerAiTendency(player, "flairBias", 0, 0, 1),
         riskTaking: getClampedPlayerAiTendency(player, "riskTaking", 0.5, 0, 1),
@@ -356,6 +369,10 @@ export function resolveAttackingUtilityDecision(input: {
       previousPasserId: input.previousPasserId ?? null,
       previousConnectorId: input.previousConnectorId ?? null,
       previousPasserMove: input.previousPasserMove ?? null,
+      activePlay: input.activePlay ?? null,
+      activeRotation: input.activeRotation ?? null,
+      wideRunnerId: input.wideRunnerId ?? null,
+      activeIdea: input.activeIdea ?? null,
       previousPass: input.previousPass ?? null,
       isBallInHands: input.isBallInHands ?? false,
       isFirstTouch: input.isFirstTouch ?? false,
@@ -497,9 +514,36 @@ export function resolveDefensiveUtilityPlan(input: {
       attackers: input.attacking.map(toAttacker),
       tactics,
       latestEvent: input.latestEvent == null ? null : String(input.latestEvent),
+      // logic.md 25.44 MP4: the decoy run they saw last frame (a beat to react).
+      decoyRun: getVisibleDecoyRun(input),
     },
     createDeterministicSkillRandom(input.tick + 211, input.defending[0]?.teamId ?? 1),
   );
+}
+
+/** logic.md 25.44: the movement play both of whose players are on the pitch, from the last frame. */
+export function getMovementPlayOf(
+  positionState: PositionState,
+  attacking: InternalLineupPlayer[],
+): MovementPlay | null {
+  const play = positionState.attackingIntents?.find((intent) => intent.play)?.play;
+  if (!play) return null;
+  const isOnPitch = (playerId: number) =>
+    attacking.some((player) => player.userPlayerId === playerId);
+  return isOnPitch(play.decoyId) && isOnPitch(play.runnerId) ? play : null;
+}
+
+function getVisibleDecoyRun(input: {
+  attacking: InternalLineupPlayer[];
+  positionState: PositionState;
+  possession: Side;
+}) {
+  if (input.positionState.possession !== input.possession) return null;
+  const play = getMovementPlayOf(input.positionState, input.attacking);
+  const decoy = play && input.attacking.find((player) => player.userPlayerId === play.decoyId);
+  return play && decoy
+    ? { play, decoyAwareness: resolveAttackAwareness(decoy.raw.stats) }
+    : null;
 }
 
 function toDefensiveState(state: PlayerAIState | null): DefensiveState | null {
@@ -601,6 +645,8 @@ function getAttackingIntentTargets(
         intention.supportRole === "RestDefense" && intention.runType === "HOLD_POSITION";
       const state: PlayerAIState = holdsRestLine
         ? "HOLD_LINE"
+        : intention.moveState
+        ? intention.moveState
         : intention.timingState
         ? toRunTimingPlayerState(intention.timingState, intention.runTiming?.runType)
         : intention.runType === "OVERLAP"
