@@ -1,0 +1,132 @@
+# Đề xuất: game mượt hơn, đẹp hơn, dễ tiếp cận hơn
+
+Viết ngày 2026-12-30, dựa trên việc đọc mã, chụp các màn chính trên bản web và đo độ mượt của một trận. Đây là danh sách để chọn, chưa có mục nào được làm.
+
+**Cỡ việc**
+- **Nhỏ:** sửa vài file trong app.
+- **Vừa:** thêm một phần mới trong app, hoặc sửa cả app lẫn server.
+- **Lớn:** đổi cách vẽ trận, engine, hoặc cần nhiều hình và tiếng mới.
+
+## Nên làm trước
+
+| Thứ tự | Mục | Cỡ | Vì sao |
+|---|---|---|---|
+| 1 | M1. Đo trên điện thoại thật | Nhỏ | Chưa có số đo nào trên máy thật, nên chưa biết mục M2 gấp đến đâu |
+| 2 | M3. Giữ màn hình sáng khi xem trận | Nhỏ | Trận dài 4 phút, máy có thể tự tắt màn hình giữa chừng |
+| 3 | Đ1. Âm thanh trận đấu | Vừa | Hiện chỉ có tiếng còi; đây là chỗ thêm cảm xúc nhiều nhất |
+| 4 | T1. Tốc độ x2 và xem nhanh kết quả | Vừa | Người chơi lại nhiều trận sẽ cần nhất |
+| 5 | T2. Chia nhỏ hướng dẫn | Vừa | Người mới đang phải đi qua 36 bước liền |
+| 6 | Đ2. Thông báo không che bóng | Nhỏ | Bảng "Phạt góc" đang che đúng vòng cấm |
+| 7 | T4. Mở rộng màn Cài đặt | Nhỏ | Hiện chỉ đổi được ngôn ngữ; các mục khác cần chỗ này |
+| 8 | T3. Sảnh gọn hơn | Nhỏ | Bảy dòng chế độ ngang hàng nhau, có cả PvP chưa chơi được |
+| 9 | Đ3. Xem lại bàn thắng | Vừa | Khoảnh khắc đáng nhớ nhất đang trôi qua một lần |
+| 10 | M2. Đổi cách vẽ trận | Lớn | Làm sau M1, nếu máy thật bị giật |
+
+## 1. Mượt
+
+Số đo trên Chrome máy tính, bản chạy thử (dev), mỗi mức 12 giây. Bản phát hành trên điện thoại sẽ khác, nên chỉ dùng để so sánh.
+
+| Tốc độ CPU | Khung hình mỗi giây | Khung chậm hơn 34 ms |
+|---|---|---|
+| Bình thường | 60 | 0% |
+| Chậm đi 4 lần | khoảng 47 | 4% |
+| Chậm đi 6 lần | khoảng 28 | 30% |
+
+Khi CPU chậm, gần như toàn bộ thời gian nằm ở JavaScript; phần dàn trang chỉ 0,2 giây trong 12 giây.
+
+- **M1. Đo trên điện thoại thật (Nhỏ).** Chạy bản phát hành trên một máy Android tầm trung, đo ba lúc nặng nhất: phạt góc, tung skill, ăn mừng. Đặt mốc: ít nhất 55 khung/giây và dưới 2% khung chậm.
+- **M2. Đổi cách vẽ trận (Lớn).** Bây giờ mỗi khung hình đều chạy lại cả cây giao diện của sân ([useMatchMotion.ts](apps/mobile/src/hooks/useMatchMotion.ts) gọi `setRendered` liên tục). Nên để vị trí bóng và 22 cầu thủ chạy trên luồng giao diện bằng Reanimated (đã cài sẵn), React chỉ vẽ lại khi có đổi trạng thái. Việc này cần sửa quy tắc trong [AGENTS.md](apps/mobile/AGENTS.md), đang ghi là không dùng Reanimated. Nếu vẫn chưa đủ thì mới tính đến vẽ cả sân bằng Skia.
+- **M3. Giữ màn hình sáng (Nhỏ).** Chưa thấy app chặn máy tự khoá. Thêm `expo-keep-awake` cho màn trận, tắt khi tạm dừng hoặc hết trận.
+- **M4. Rời app giữa trận (Vừa).** App chưa theo dõi lúc bị đưa xuống nền. Khi có cuộc gọi hoặc chuyển app, nên tự tạm dừng, quay lại thì hiện "Tiếp tục" thay vì chạy dồn các khung đã lỡ.
+- **M5. Chế độ tiết kiệm (Vừa).** 30 khung/giây, bớt vệt bóng và hiệu ứng skill. Tự gợi ý khi máy chạy chậm nhiều giây liền.
+- **M6. Vùng đệm khi mạng chập chờn (Vừa).** Giữ sẵn 1–2 giây khung hình, rồi tăng giảm nhẹ tốc độ để không khựng. Đã có thông báo mất kết nối; phần này lo những lần chậm ngắn. Trận nhận khoảng 18 KB mỗi giây, tức hơn 4 MB một trận, nên cũng đáng xem gửi phần thay đổi thay cho cả khung.
+- **M7. Khung chờ có hình dạng (Nhỏ).** Thay chữ "Đang tải" bằng các dòng xám đúng hình danh sách, để màn không nhảy khi dữ liệu về.
+- **M8. Tải trước màn kế tiếp (Nhỏ).** Ở Sảnh tải sẵn đội hình và chặng kế tiếp; ở màn trước trận tải sẵn áo và hình ngôi sao.
+- **M9. Bớt tải lại ở Sảnh (Nhỏ).** Mỗi lần quay về Sảnh đều tải lại 4 nhóm dữ liệu. Chỉ nên tải lại sau khi đá trận, nhận quà hoặc mua đồ.
+- **M10. Danh sách dài (Nhỏ).** Chỉ màn Cầu thủ dùng danh sách tự ẩn dòng ngoài màn hình. Nên áp dụng cho bảng dự bị (tối đa 50 người) và lịch giải 38 vòng.
+- **M11. Bấm là phản hồi ngay (Nhỏ).** Lưu đội hình, đổi áo, nhận quà: hiện kết quả ngay, lỗi thì hoàn lại và báo rõ.
+
+## 2. Đẹp
+
+Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không chuyển màu, không đổ bóng.
+
+**Trong trận**
+
+- **Đ1. Âm thanh trận đấu (Vừa).** App hiện chỉ có 3 tiếng còi. Thứ tự nên thêm: tiếng sút và chuyền theo lực, khán giả nền dâng lên khi bóng vào vòng cấm, tiếng ồ khi sút hụt, tiếng hò reo khi ghi bàn, tiếng riêng cho skill. Phải có nút tắt (T4). Tiếng còi hiện vẫn kêu khi máy để im lặng; nên tôn trọng chế độ này, nhất là khi thêm tiếng khán giả.
+- **Đ2. Thông báo không che bóng (Nhỏ).** Bảng "Phạt góc" và "Đá phạt" nằm trên vòng cấm phía trên, che cả cầu thủ đang chờ bóng. Chuyển lên khoảng trống giữa bảng tỉ số và sân, hoặc sang nửa sân không có bóng.
+- **Đ3. Xem lại bàn thắng (Vừa).** Phát lại 4–5 giây cuối ở tốc độ chậm, sân phóng to về phía khung thành, có nút bỏ qua. Dùng lại các khung app đã nhận nên không cần server tính lại.
+- **Đ4. Máy quay nhẹ (Vừa).** Phóng to khoảng 10–15% khi bóng vào vòng cấm hoặc đá phạt đền. Cho tắt được, vì có người chóng mặt.
+- **Đ5. Cầu thủ đỡ rối (Vừa).** Khi đông người, đĩa tròn, thanh thể lực và nhãn tên chồng lên nhau. Chỉ hiện thanh thể lực khi dưới 50%, hoặc khi chạm vào cầu thủ; nhãn tên chỉ dành cho người có bóng.
+- **Đ6. Tranh bóng bổng rõ hơn (Nhỏ).** Hai người nhảy đang che một phần áo nhau. Tách nhẹ hai đĩa sang hai bên bóng lúc bật và đánh dấu người thắng.
+- **Đ7. Mỗi kiểu sút một vệt bóng (Nhỏ).** Độ cao và bóng đổ dưới đất đã có; vệt chấm trắng mới chỉ dành cho phá bóng và cắt bóng. Thêm vệt ngắn, sắc cho sút căng và vệt cong cho cứa lòng, để người xem phân biệt được các kiểu sút.
+- **Đ8. Lưới rung, cỏ và thời tiết (Vừa).** Lưới rung khi có bàn. Vài kiểu cắt cỏ theo sân nhà, thêm mưa hoặc trận đêm, chỉ là hình ảnh, không đổi luật.
+
+**Ngoài trận**
+
+- **Đ9. Chân dung cầu thủ (Lớn).** Danh sách Cầu thủ đang dùng chung một hình bóng người. Có thể bắt đầu bằng bộ ghép: kiểu tóc, màu da, dáng mặt, áo theo màu CLB.
+- **Đ10. Ảnh bìa gacha (Vừa).** Bìa hiện chỉ là tên trên nền tối. Nên có hình cầu thủ, chỉ số nổi bật và skill.
+- **Đ11. Hình quốc gia ở Du đấu (Nhỏ).** Hình của Việt Nam và Thái Lan là các mảng màu, không nhận ra nước nào. Thay bằng cờ vẽ phẳng.
+- **Đ12. Màn kết quả có nhịp (Vừa).** Hiện lần lượt tỉ số, cầu thủ hay nhất trận, EXP chạy lên, rồi tiền thưởng. Chạm để hiện hết ngay.
+- **Đ13. Áo của CLB xuất hiện nhiều hơn (Nhỏ).** Màn Đội hình vẽ cầu thủ màu xanh của app, dù CLB có áo riêng. Dùng áo thật giúp người chơi thấy đó là đội của mình.
+- **Đ14. Màn trống có nội dung (Nhỏ).** Màn League trước khi tham gia và màn PvP trống hơn nửa. Thêm bảng xếp hạng mẫu hoặc phần thưởng của mùa.
+- **Đ15. Giao diện tối (Vừa).** App chỉ có nền trắng, khá chói khi chơi buổi tối. Màu đã gom về một chỗ nên làm được, nhưng cần thiết kế lại bảng màu và kiểm tra độ tương phản.
+
+## 3. Dễ tiếp cận
+
+**Người mới**
+
+- **T1. Tốc độ x2 và xem nhanh kết quả (Vừa).** Trận chỉ có một tốc độ, bóng lăn 4 phút. Thêm x1/x2 và "Chỉ xem tình huống hay". Nút bỏ qua tới kết quả chỉ mở khi đá lại chặng đã qua. Server đang phát trận theo thời gian thật nên phải sửa cả hai bên.
+- **T2. Chia nhỏ hướng dẫn (Vừa).** [Hướng dẫn](apps/mobile/src/tutorial/tutorialSteps.ts) có 36 bước, 15 bước phải bấm. Lần đầu chỉ giữ 8–10 bước để đá xong trận một. Phần đội hình, thị trường, chế độ khác hiện khi người chơi mở màn đó lần đầu. Thêm "Xem lại hướng dẫn" trong Cài đặt.
+- **T3. Sảnh gọn hơn (Nhỏ).** Ẩn PvP tới khi chơi được. Nhóm lại: chơi (Story, Du đấu, League) ở trên; CLB (Áo đấu, Bảng xếp hạng) ở dưới. Thêm trận League vào ô "trận kế tiếp", vì ô này đang chỉ tính Story và Du đấu.
+- **T4. Mở rộng màn Cài đặt (Nhỏ).** Thêm âm thanh, rung, chế độ tiết kiệm, giảm chuyển động, xem lại hướng dẫn. Màn này dựng từ [một danh sách](apps/mobile/src/features/settings/settingsList.ts) nên thêm mục rất dễ.
+- **T5. Điểm danh không che lối chơi (Nhỏ).** Bảng 7 ngày tự mở và che nút vào trận khi còn quà. Chỉ nên tự mở một lần mỗi ngày; các lần sau để dấu báo ở dòng Điểm danh.
+- **T6. Chơi thử không cần tài khoản (Vừa).** Màn đầu tiên đòi tên và mật khẩu. Cho chơi bằng tài khoản khách, rồi mời lưu lại sau trận đầu. Sau này thêm đăng nhập Google và Apple.
+- **T7. Giải thích thuật ngữ tại chỗ (Nhỏ).** Chạm vào CDM, Box-to-Box, OVR hay "100% fit" thì hiện một câu giải thích. Người ít xem bóng đá sẽ cần.
+
+**Trong lúc chơi**
+
+- **T8. Trợ lý gợi ý khi đang thua (Vừa).** Một câu kèm một nút, ví dụ: "Biên trái đang bị khoét. Lùi hậu vệ trái?". Tối đa 2–3 lần một trận, tắt được.
+- **T9. Đổi tinh thần thi đấu bằng một chạm (Nhỏ).** Bảng chiến thuật đã đủ: phong cách, tinh thần, phòng ngự, tấn công. Nhưng với người mới thì nhiều lựa chọn cùng lúc. Đưa riêng phần tinh thần thi đấu ra thành ba nút ngay dưới sân, các thông số còn lại nằm sau "Tuỳ chỉnh".
+- **T10. Cho biết vì sao thắng hay thua (Vừa).** Màn kết quả thêm 2–3 nhận xét từ số liệu trận, mỗi câu dẫn tới chỗ sửa: đổi người, nâng chỉ số, đổi sơ đồ.
+- **T11. Tự bấm skill (Lớn).** Thiết kế đã chốt ở mục 3.2 của [plan.md](plan.md): AI tự dùng, người chơi có thể kích hoạt hoặc giữ lại. Người xem sẽ có việc để làm trong trận.
+- **T12. Nút Tạm dừng đúng hình (Nhỏ).** "Tạm dừng" đang dùng ô vuông, thường được hiểu là dừng hẳn. Đổi sang hai vạch đứng, và đưa "Đá lại" vào màn tạm dừng để đỡ bấm nhầm.
+
+**Mọi người đều dùng được**
+
+- **T13. Giảm chuyển động (Nhỏ).** App đã tôn trọng cài đặt này của máy ở hội thoại, mở gacha và lập CLB. Cần thêm cho trận đấu: ăn mừng, tung skill, máy quay.
+- **T14. Phân biệt đội không chỉ bằng màu (Nhỏ).** Hai áo đỏ sẫm và tím than ở trận tôi chụp khá gần nhau. Thêm kiểu viền khác nhau cho đội khách và một lựa chọn "màu tương phản cao".
+- **T15. Chữ to (Vừa).** Thử các màn với cỡ chữ hệ thống 130% và 200%, sửa chỗ bị cắt.
+- **T16. Máy tính bảng (Vừa).** App đang tắt hỗ trợ iPad và chỉ chạy dọc. Đặt sân cạnh bảng thống kê sẽ dùng tốt màn hình rộng.
+- **T17. Truyện tiếng Anh (Lớn).** Khi chọn English, tên chặng và mục tiêu trong Story vẫn là tiếng Việt. Bạn đã chốt tạm dừng phần dịch này; chỉ cần làm trước khi phát hành cho người nước ngoài. Trong lúc chờ, nên ghi rõ "Story is in Vietnamese".
+
+**Lý do quay lại**
+
+- **T18. Nhắc nhẹ (Vừa).** Thông báo khi có quà ngày mới hoặc trận League chờ. Chỉ xin quyền sau trận thắng đầu tiên, mỗi ngày tối đa một lần.
+- **T19. Nhiệm vụ ngắn (Vừa).** Ba việc mỗi ngày, ví dụ "ghi bàn từ phạt góc", vừa thưởng vừa dạy cách chơi.
+- **T20. Đấu với đội của người khác (Lớn).** Theo mục 6.1 của [plan.md](plan.md): đối thủ do AI điều khiển nên không cần hai người cùng lúc.
+- **T21. Chia sẻ (Vừa).** Ảnh kết quả hoặc đoạn bàn thắng để gửi bạn bè. Nên làm sau Đ3.
+
+## 4. Trận đấu hay hơn để xem
+
+Các điểm này thuộc engine và ảnh hưởng thẳng tới cảm giác đẹp mắt.
+
+- **E1. Chuyền một chạm nhiều hơn (Vừa).** Hiện khoảng 1,3 lần một trận. Thử mức 4–6 khi có đồng đội trống ở gần.
+- **E2. Căng ngang trả ngược nhiều hơn (Vừa).** Hiện khoảng 0,1 lần một trận. Đây là kiểu tấn công biên dễ hiểu và đẹp mắt; thử mức 1.
+- **E3. Rê qua người ở 1/3 sân cuối (Vừa).** Hiện 17% tình huống một đối một, mục tiêu đã đặt là 25–35%.
+- **E4. Tiền vệ lại gần hỗ trợ biên (Vừa).** Hiện 38–40%, mục tiêu đã đặt là 50%.
+- **E5. Hiệp phụ và luân lưu (Lớn).** Cho các trận buộc phải có đội thắng. Luân lưu cũng là chỗ hợp để người chơi chọn hướng sút.
+
+Mỗi thay đổi ở đây cần chạy lại loạt 200 trận để giữ số bàn, số lỗi (4–6 một trận) và tỉ lệ sút trúng.
+
+## 5. Trước khi phát hành
+
+- **P1. Ghi nhận lỗi và điểm bỏ cuộc (Vừa).** Biết app văng ở đâu, người mới dừng ở bước hướng dẫn nào. Không có số này thì khó biết T2 và T3 có tác dụng không.
+- **P2. Kiểm tra bản quyền (Nhỏ).** App có file hình mang tên CLB thật, như `arsenal.svg` và `ac-milan.svg`. Cần chắc các hình này được phép dùng, nếu không thì thay trước khi đưa lên cửa hàng.
+- **P3. Cho 5 người chưa từng chơi thử (Nhỏ).** Chỉ quan sát, không chỉ dẫn. Ghi lại thời gian tới trận đầu và chỗ họ dừng lại.
+
+## Thứ tự làm gợi ý
+
+1. **Đợt 1, sửa nhanh:** M1, M3, Đ2, T3, T4, T5, T12.
+2. **Đợt 2, cảm giác trận đấu:** Đ1, Đ3, Đ5, T1, T13.
+3. **Đợt 3, người mới:** T2, T6, T7, T9, T10, P1, P3.
+4. **Đợt 4, theo kết quả đo và phản hồi:** M2, M5, Đ9, E1–E4, T11, T20.
