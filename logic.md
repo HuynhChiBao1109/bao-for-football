@@ -72,6 +72,8 @@
 | `match/match-tackle.util.ts` | Máy trạng thái tắc bóng, tắc đứng/xoạc, phạm lỗi, thẻ |
 | `match/match-advantage.util.ts` | Luật lợi thế: còn giữ bóng không, đi tiếp có lợi không, thổi lại, thẻ rút sau (25.52) |
 | `match/match-foul-contact.util.ts` | Phạm lỗi: chỗ và lúc va chạm, còi sau va chạm, hai người đứng đâu (25.55) |
+| `match/match-shot-type.util.ts` | Kiểu sút nào hợp với tình huống: chỗ vung chân, cứa lòng, trọng số chọn (25.56) |
+| `match/match-aerial-meet.util.ts` | Bóng bổng: ai nhảy, đứng đâu, gặp bóng ở độ cao nào, đánh đầu để sút hay chuyền (25.57) |
 | `match/match-box-entry.util.ts` | Đường vào vòng cấm có trống không, xác suất dẫn vào rồi mới sút (25.54) |
 | `match/match-dogso.util.ts` | Phạm lỗi chặn cơ hội ghi bàn rõ ràng: độ rõ của cơ hội, thẻ, mức cân nhắc của hậu vệ (16.3) |
 | `match/match-skills.util.ts` | Metadata skill, công thức hiệu ứng, quỹ đạo skill |
@@ -5225,7 +5227,7 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 - Đã xem lại trên bản web: bảng, thẻ và dòng sự kiện hiện sau cú lao vào khoảng 0,13 s. Chưa xem trên điện thoại thật.
 
-### 25.56 Kiểu sút theo tình huống (2026-12-30)
+### 25.56 Kiểu sút theo tình huống (2026-12-30) ✅
 
 > Đặc tả viết trước khi code. Yêu cầu: sút căng "chỉ sút khi có không gian không ai theo kèm vì cần vung chân"; sút thường "có thể bay bổng chứ không phải là sút sệt"; phạt góc "phải đánh đầu, không phải sút 1 chạm"; đặt lòng "là sút cứa lòng: nguy hiểm cao, lực sút thấp hơn"; "sút góc gần, sút vội => bỏ, đều là sút thường". Đo 100 trận × 2: sút căng 6,2 cú mỗi trận, khoảng 70 % số cú sút thường ngày; 37–42 % trong đó có hậu vệ trong 3,5 m; trúng đích 38 %.
 
@@ -5239,23 +5241,29 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 | ST6 | Lốp bóng, sút một chạm (bóng sệt) giữ như cũ | – |
 
 - **Mốc:** 0 cú sút căng thường khi có người trong 3 m; sút căng dưới 45 % số cú sút thường ngày; sút trong vòng cấm ra ngoài ít hơn 42 %; `SIM_TARGETS` đạt.
+- **Cách chọn:** mỗi quyết định rút một kiểu theo trọng số (khoảng cách, chỗ trống, hướng người, chỉ số); kiểu không được rút bị trừ 8 điểm. Số nằm ở `SHOT_TYPE_BALANCE` (`match-shot-type.util.ts`).
+- **Sút trượt** đi qua vạch cách cột nhiều nhất 12 m (đánh đầu 8 m), trước đây có cú bay ra tận cờ góc (`MISS_WIDTH_BALANCE`).
+- **Kết quả** (100 trận, cùng với 25.57): mỗi trận sút thường 3,0, cứa lòng 2,7, sút căng 1,4, đánh đầu 0,9, một chạm 0,4. Sút căng 6,2 → 1,4 cú, không cú nào có người trong 3 m, còn khoảng 17 % số cú sút thường ngày. Sút thường: khoảng một nửa sệt, còn lại ngang người hoặc bổng. Cứa lòng chậm hơn sút thường 14 % nhưng thành bàn 25 % so với 18 %. Sút trong vòng cấm ra ngoài 42 % → 37 % (đo ở bản riêng của 25.56).
+- **200 trận × 2 hạt** (cả 25.56 và 25.57): 2,45 / 2,22 bàn, 11,6 / 11,8 cú sút cả hai đội, trúng đích 44,6 / 41,8 %, hòa 28 / 23,5 %, 5,2 lỗi. Trước: 2,31 / 2,37 bàn, 11,7 / 11,4 cú sút, 43,7 / 44,7 %, hòa 32 / 33 %.
 
-### 25.57 Tranh bóng bổng trên không, không chờ bóng rơi xuống (2026-12-30)
+### 25.57 Tranh bóng bổng trên không, không chờ bóng rơi xuống (2026-12-30) ✅
 
 > Đặc tả viết trước khi code. Yêu cầu: "khi banh bổng chuẩn bị hạ => 2 bên đều nhảy lên tranh chấp để giành bóng => không phải chờ banh hạ xuống rồi mới lấy banh => các tình huống phạt góc, chuyền bổng". Mở rộng 25.21. Đo 100 trận × 2: 23 bóng bổng mỗi trận, 32 % có người hai đội trong 2,5 m quanh điểm rơi; 16 % số đó không có tranh chấp. Trên app bóng luôn chạm cỏ ở cuối khung bay, rồi khung sau mới xử lý, và không ai nhảy.
 
 | Mã | Luật | Chỉ số và tỉ lệ |
 |---|---|---|
-| TC1 | **Gặp bóng trên không.** Có người dưới điểm rơi thì bóng được chơi khi còn ở tầm đầu, không đợi chạm cỏ | Khoảng 2,3 m |
-| TC2 | **Hai bên cùng nhảy.** Người nhận và đối thủ kịp tới cùng bật lên lúc bóng đang hạ, cao nhất đúng lúc chạm bóng, rồi rơi xuống. Phạt góc có thể tới hai người mỗi bên | Bật 0,28 s trước khi chạm; cao 0,35–0,8 m theo jumping |
-| TC3 | **Cả hai ở dưới bóng thì luôn tranh chấp.** Ngoài tầm đó xác suất giảm theo khoảng cách như cũ (AD16) | Dưới bóng: trong 1,8 m |
+| TC1 | **Gặp bóng trên không.** Có người dưới điểm rơi thì bóng được chơi khi còn ở tầm đầu, không đợi chạm cỏ | 2,2 m |
+| TC2 | **Hai bên cùng nhảy.** Người nhận và đối thủ kịp tới cùng bật lên lúc bóng đang hạ, cao nhất đúng lúc chạm bóng, rồi rơi xuống. Phạt góc có thể tới hai người mỗi bên | Bật 0,3 s trước khi chạm; đứng hai bên bóng, cách 1 m; không chạy quá 8,5 m/s để tới chỗ nhảy |
+| TC3 | **Cả hai ở dưới bóng thì luôn tranh chấp.** Ngoài tầm đó xác suất giảm theo khoảng cách như cũ (AD16) | Dưới bóng: trong 1,8 m; phạt góc 3,5 m vì bóng treo lâu |
 | TC4 | **Ai chạm trước đánh ở đúng độ cao đó:** phá, nhả, đánh đầu vào khung thành, hoặc đỡ xuống chân. Ai thắng vẫn theo AD3 | heading, jumping, balance, vị trí, đà chạy |
-| TC7 | **Mỗi người nhảy có ý định riêng** (yêu cầu thêm: "1 bên nhảy để sút, 1 bên nhảy để phá banh và tùy theo tính toán mà ai sẽ thực thi được"). Đánh đầu dùng để **sút, chuyền hoặc phá**, không phải lúc nào cũng sút. Bên tấn công: gần khung thành và góc đủ rộng thì sút, góc hẹp hoặc xa thì chuyền cho đồng đội trống hơn, hay đỡ xuống. Bên phòng ngự: gần khung thành nhà thì phá, có đồng đội trống ở gần thì chuyền. Ý định của người thắng tranh chấp (AD3) được thực hiện; thắng sát nút thì bóng dễ rơi ra | Khoảng cách và góc tới khung thành, heading, đọc tình huống, vị trí đồng đội |
-| TC5 | **Đón bóng một mình** không cần nhảy: đỡ ngực hoặc chân khi bóng đang xuống | – |
+| TC5 | **Đón bóng một mình** không cần nhảy: đỡ ngực hoặc chân khi bóng đang xuống | 1,1 m |
 | TC6 | **Phạt góc** theo cùng luật; dứt điểm là đánh đầu (25.56 ST5). Thủ môn bắt hoặc đấm ở tầm tay | 2,6 m |
+| TC7 | **Mỗi người nhảy có ý định riêng** (yêu cầu thêm: "1 bên nhảy để sút, 1 bên nhảy để phá banh và tùy theo tính toán mà ai sẽ thực thi được"). Đánh đầu dùng để **sút, chuyền hoặc phá**, không phải lúc nào cũng sút. Bên tấn công: gần khung thành và góc đủ rộng thì sút, góc hẹp hoặc xa thì chuyền cho đồng đội trống hơn, hay đỡ xuống. Bên phòng ngự: gần khung thành nhà thì phá, có đồng đội trống ở gần thì chuyền. Ý định của người thắng tranh chấp (AD3) được thực hiện; thắng sát nút thì bóng dễ rơi ra | Khoảng cách và góc tới khung thành, heading, đọc tình huống, vị trí đồng đội |
 
 - Trạng thái cho app: `highlight.aerial = { playerIds, height }` ở khung bóng bay. Khung kế tiếp bắt đầu từ độ cao đó.
+- **TC7, các số** (`HEADER_INTENT_BALANCE`): đánh đầu về khung thành trong 15 m; ở đó vẫn có 6–60 % cơ hội chuyền thay vì sút, tăng theo khoảng cách (9 → 17 m), góc hẹp và khả năng đọc tình huống; đồng đội phải cách 3–13 m, không có đối phương trong 2,5 m và không việt vị. Xa hơn 15 m mà không có ai trống thì đỡ xuống. Phạt góc sát nút: bóng rơi ra tối đa 14 %. Trước đó người thắng pha nhảy "đánh đầu" rồi lại sút căng hoặc chọc khe bằng chân.
 - **Mốc:** 100 % bóng bổng có hai bên trong 1,8 m là có tranh chấp và có nhảy; không khung nào bóng chạm cỏ trước khi tranh chấp; ai thắng, số bàn và số cú sút không xa trước.
+- **Kết quả** (100 trận): 23,5 bóng bổng mỗi trận, 28 % có hai bên cùng nhảy, và mọi lần hai bên cùng ở dưới bóng đều có tranh chấp (0,7 % còn lại là hết hiệp hoặc thủ môn ra bắt). Mọi quả phạt góc đều có 2–4 người nhảy; kết cục: phá 42 %, thủ môn bắt hoặc đấm 14–17 %, chuyền hoặc nối bằng đầu 9–12 %, rơi ra 5–8 %, còn lại là đánh đầu về khung thành. Đã xem trên bản web: hai người bật lên có bóng đổ trên cỏ, bóng được chơi ở tầm đầu. Chưa xem trên điện thoại thật.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

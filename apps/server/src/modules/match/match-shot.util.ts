@@ -634,9 +634,9 @@ function calculateShotAccuracy(input: {
   const distancePenalty = clamp((input.distanceToGoal - 16) / 30, 0, 0.38);
   const typeModifier =
     input.shotType === "PLACED_SHOT"
-      ? 0.09
+      ? 0.07
       : input.shotType === "NORMAL_SHOT"
-        ? -0.01
+        ? -0.03
         : input.shotType === "POWER_SHOT"
           ? -0.12
           : input.shotType === "KAISER_SHOT"
@@ -678,9 +678,9 @@ function getShotErrorRadius(input: {
   const wideFactor = clamp(Math.abs(input.ball.x - 50) / 42, 0, 1);
   const typeError =
     input.shotType === "PLACED_SHOT"
-      ? 0.72
+      ? 0.8
       : input.shotType === "NORMAL_SHOT"
-        ? 0.9
+        ? 1
         : input.shotType === "POWER_SHOT"
           ? 1.22
           : input.shotType === "KAISER_SHOT"
@@ -757,7 +757,7 @@ function calculateShotSpeed(shotType: ShotType, distanceToGoal: number) {
               : shotType === "HEADER_SHOT"
                 ? 0.94
                 : shotType === "CHIP_SHOT"
-                  ? 0.72
+                  ? 0.8
                   : // logic.md 25.56 ST3: curled, not struck: slower than a plain shot.
                     0.94;
   const rangeBoost = clamp(distanceToGoal / 34, 0, 0.16);

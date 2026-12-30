@@ -1653,6 +1653,7 @@ export function resolveCornerDeliveryResult(input: {
           deliveryPoint,
           targetSelection.metadata.finalTargetAfterError,
           possession,
+          shotType,
         );
   const target = isKeeperSave
     ? (parry?.target ?? savePoint)

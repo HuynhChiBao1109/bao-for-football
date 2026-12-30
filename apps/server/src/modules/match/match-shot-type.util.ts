@@ -32,7 +32,7 @@ export const SHOT_TYPE_BALANCE = Object.freeze({
   /** ST3: per 100 points of finishing and technique above 70. */
   curlSkill: 2.2,
   /** ST3: a curled shot in the hands of an average finisher is worth this much more, ± by his skill. */
-  curlDanger: 1.2,
+  curlDanger: 1.38,
   curlDangerSkill: 0.5,
   /** ST5: how far (metres to goal) a ball in the air is headed at goal. */
   headerMaxMeters: 16,

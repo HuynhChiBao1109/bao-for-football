@@ -98,7 +98,7 @@ function isGroundPass({ snapshot: { ball } }) {
   return !ball.loose.aerialDrop && ball.loose.rollSpeed == null && inside(ball.x) && inside(ball.y);
 }
 const hasEveryKind = () =>
-  passes.length >= 5 &&
+  passes.length >= 9 &&
   cutOut.length >= 1 &&
   passes.some(isGroundPass) &&
   passes.some((pass) => pass.snapshot.ball.loose.rollSpeed != null);
