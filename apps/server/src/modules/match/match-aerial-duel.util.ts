@@ -498,6 +498,8 @@ export function resolveAerialDuelAtDrop(
   input: AerialDuelInput & {
     receiverGap: number;
     defenderGaps: Map<number, number>;
+    /** logic.md 25.57 TC3: he and the receiver are both under it: they go up for it, for certain. */
+    jumperId?: number | null;
   },
   random: () => number,
 ): AerialDuelResolution | null {
@@ -510,10 +512,14 @@ export function resolveAerialDuelAtDrop(
     .sort((left, right) => right.presence - left.presence || left.defender.id - right.defender.id);
   const [first, second] = ranked;
   if (!first) return null;
-  const contestChance = 1 - (1 - first.presence) * (1 - (second?.presence ?? 0));
+  const jumper = ranked.find((item) => item.defender.id === input.jumperId) ?? null;
+  const contestChance = jumper
+    ? 1
+    : 1 - (1 - first.presence) * (1 - (second?.presence ?? 0));
   if (random() >= contestChance) return null;
   const pick =
-    second && random() < second.presence / (first.presence + second.presence) ? second : first;
+    jumper ??
+    (second && random() < second.presence / (first.presence + second.presence) ? second : first);
   // Distance to the drop stands in for seconds to spare: closer is earlier.
   const spare = (gap: number) => (model.reach - gap) / model.closingSpeed;
   return settleAerialDuel(
@@ -521,7 +527,7 @@ export function resolveAerialDuelAtDrop(
     pick.defender,
     spare(input.receiverGap),
     spare(pick.gap),
-    getDropPresenceChance(input.receiverGap),
+    jumper ? 1 : getDropPresenceChance(input.receiverGap),
     random,
   );
 }

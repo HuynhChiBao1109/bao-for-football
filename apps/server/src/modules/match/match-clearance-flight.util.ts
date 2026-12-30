@@ -25,6 +25,8 @@ import type { BallTouch, InternalLineupPlayer, PositionState } from "./match-typ
 
 /** Shortest frame of a ball played away (ms). */
 const MIN_AWAY_FRAME_MS = 460;
+/** logic.md 25.57 TC4: he is up at the ball when the frame opens; a beat to see it (s). */
+const JUMP_TOUCH_SECONDS = 0.09;
 /** AD7: a ball that drops off two heads falls this fast (m/s). */
 const KNOCK_DOWN_METERS_PER_SECOND = 5;
 
@@ -83,6 +85,15 @@ function planAway(input: {
 const getBodyMeters = (isPunch: boolean) =>
   isPunch ? BALL_TOUCH_BALANCE.handsMeters : BALL_TOUCH_BALANCE.bodyMeters;
 
+/** logic.md 25.57 TC4: he meets the ball where it is, as soon as he is there. */
+function planJumpTouch(ball: TrajectoryPoint, from: TrajectoryPoint) {
+  const run = Math.max(0, metersBetween(from, ball) - BALL_TOUCH_BALANCE.bodyMeters);
+  return {
+    point: { x: ball.x, y: ball.y },
+    seconds: Math.max(JUMP_TOUCH_SECONDS, run / BALL_TOUCH_BALANCE.maxRunSpeed),
+  };
+}
+
 /** CB9: the ball is already at the duel; he steps in and plays it away. */
 export function planAwayAtDrop(input: {
   by: InternalLineupPlayer;
@@ -90,15 +101,19 @@ export function planAwayAtDrop(input: {
   target: TrajectoryPoint;
   positions: PositionState;
   isPunch?: boolean;
+  /** logic.md 25.57 TC4: he has jumped for it: he meets it at once, where it is. */
+  isUnderIt?: boolean;
 }): AwayFlight {
   const isPunch = Boolean(input.isPunch);
   const from = getPlayerPosition(input.positions, input.by);
-  const touch = planTouchAtBall({
-    ball: input.ball,
-    from,
-    sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
-    bodyMeters: getBodyMeters(isPunch),
-  });
+  const touch = input.isUnderIt
+    ? planJumpTouch(input.ball, from)
+    : planTouchAtBall({
+        ball: input.ball,
+        from,
+        sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
+        bodyMeters: getBodyMeters(isPunch),
+      });
   return planAway({
     by: input.by,
     from,
@@ -141,12 +156,16 @@ export function planKnockDown(input: {
   ball: TrajectoryPoint;
   target: TrajectoryPoint;
   positions: PositionState;
+  /** logic.md 25.57 TC4. */
+  isUnderIt?: boolean;
 }): { durationMs: number; ballTouch: BallTouch } {
-  const touch = planTouchAtBall({
-    ball: input.ball,
-    from: getPlayerPosition(input.positions, input.by),
-    sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
-  });
+  const touch = input.isUnderIt
+    ? planJumpTouch(input.ball, getPlayerPosition(input.positions, input.by))
+    : planTouchAtBall({
+        ball: input.ball,
+        from: getPlayerPosition(input.positions, input.by),
+        sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
+      });
   const seconds =
     touch.seconds + metersBetween(touch.point, input.target) / KNOCK_DOWN_METERS_PER_SECOND;
   return {

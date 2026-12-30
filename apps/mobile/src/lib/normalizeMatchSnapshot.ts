@@ -28,6 +28,16 @@ function toContact(value: unknown): MatchSnapshot['highlight']['contact'] {
   return { x: clampPercent(raw.x, 50), y: clampPercent(raw.y, 50), atMs: Math.max(0, raw.atMs) };
 }
 
+/** logic.md 25.57: without a height the ball comes down on the grass as before. */
+function toAerial(value: unknown): MatchSnapshot['highlight']['aerial'] {
+  const raw = value as { playerIds?: unknown; height?: unknown } | null | undefined;
+  if (typeof raw?.height !== 'number' || !Number.isFinite(raw.height)) return null;
+  return {
+    playerIds: Array.isArray(raw.playerIds) ? raw.playerIds.map(String) : [],
+    height: Math.min(3, Math.max(0, raw.height)),
+  };
+}
+
 /** logic.md 25.52: a kind the app does not know shows nothing. */
 function toAdvantage(value: unknown): MatchSnapshot['highlight']['advantage'] {
   const raw = value as Record<string, unknown> | null | undefined;
@@ -189,6 +199,7 @@ export function normalizeSnapshot(
         ? (snapshot?.highlight?.goalReason as MatchGoalReason)
         : null,
       contact: toContact(snapshot?.highlight?.contact),
+      aerial: toAerial(snapshot?.highlight?.aerial),
       advantage: toAdvantage(snapshot?.highlight?.advantage),
     },
     homePlayers: (homePlayers as unknown as RawPlayer[]).map((player, index) =>

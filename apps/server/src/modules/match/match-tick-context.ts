@@ -47,6 +47,8 @@ export type MatchTickInput = {
   substitutions?: MatchSubstitutions | null;
   /** logic.md 1.8 S15: the side that is certain to win, and by how much; missing in every other match. */
   assuredWin?: AssuredWin | null;
+  /** logic.md 25.57 TC7: the man on the ball has won it in the air and heads it at goal. */
+  headsAtGoal?: boolean;
 };
 
 /** History, latest snapshot, lineups (send-offs applied), position state; null: no lineup. */
@@ -186,6 +188,7 @@ export function readTickPossession(tick: TickClockState) {
     homeScore: Number(latestTick.homeScore ?? 0),
     awayScore: Number(latestTick.awayScore ?? 0),
     lastPassStyle: latestTick.highlight?.passStyle,
+    headsAtGoal: tick.input.headsAtGoal,
     activeCombination,
     actionMemory:
       previousAttackingDecision?.actorPlayerId === actor.userPlayerId

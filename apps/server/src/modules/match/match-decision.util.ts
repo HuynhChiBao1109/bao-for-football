@@ -168,6 +168,7 @@ export function resolveAttackingUtilityDecision(input: {
   homeScore: number;
   awayScore: number;
   lastPassStyle?: PassStyle;
+  headsAtGoal?: boolean;
   activeCombination?: MatchCombination | null;
   actionMemory?: AttackingActionMemory | null;
   previousPasserId?: number | null;
@@ -358,6 +359,7 @@ export function resolveAttackingUtilityDecision(input: {
             ? null
             : String(input.latestEvent),
       lastPassStyle: normalizeUtilityPassStyle(input.lastPassStyle),
+      headsAtGoal: input.headsAtGoal ?? false,
       tactics,
       activeCombination: input.activeCombination
         ? {

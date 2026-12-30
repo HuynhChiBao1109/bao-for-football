@@ -717,6 +717,11 @@ test("TC4 / TC5 / KH13: the two frames after a goal are one stoppage; each side 
                 durationMs: snapshot.durationMs,
                 on: players.find((player) => player.userPlayerId === record.onId),
                 off: before.find((player) => player.userPlayerId === record.offId),
+                /** How far his team-mates move in that frame. */
+                runs: players.flatMap((player) => {
+                  const from = before.find((item) => item.userPlayerId === player.userPlayerId);
+                  return from ? [Math.hypot(player.x - from.x, player.y - from.y)] : [];
+                }),
               }),
             );
         }
@@ -738,9 +743,10 @@ test("TC4 / TC5 / KH13: the two frames after a goal are one stoppage; each side 
   const kickoffSub = home[1];
   assert.deepEqual(kickoffSub.record.entry, { x: kickoffSub.off.x, y: kickoffSub.off.y });
   const reach = (RESTART_BALANCE.takerSpeed * kickoffSub.durationMs) / 1000 + 6;
+  const moved = Math.hypot(kickoffSub.on.x - kickoffSub.off.x, kickoffSub.on.y - kickoffSub.off.y);
   assert.ok(
-    Math.hypot(kickoffSub.on.x - kickoffSub.off.x, kickoffSub.on.y - kickoffSub.off.y) <= reach,
-    "he plays on from that place",
+    moved <= Math.max(reach, ...kickoffSub.runs),
+    "he plays on from that place, back to the shape like the others",
   );
 });
 

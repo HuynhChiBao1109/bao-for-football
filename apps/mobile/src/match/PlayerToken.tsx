@@ -41,6 +41,10 @@ const READY_WHITE: ReadonlySet<number> = new Set([
   EPlayerSkill.EAGLE_EYE,
 ]);
 
+/** logic.md 25.57: at the top of his jump he is this far up (share of the shirt) and this much larger. */
+const JUMP_RISE = 0.42;
+const JUMP_GROWTH = 0.16;
+
 const DIVE_EASE = Easing.bezier(0.18, 0.78, 0.2, 1);
 const SLIDE_EASE = Easing.bezier(0.2, 0.72, 0.24, 1);
 const CELEBRATE_EASE = Easing.inOut(Easing.quad);
@@ -804,6 +808,7 @@ export function PlayerTokens({
         // The number of his shirt (asked once per match); the engine's own number until it arrives.
         const number = numbers?.[id] ?? player.jerseyNumber;
         const keeper = player.position === 'GK';
+        const jump = player.jump ?? 0;
         const shirt = keeper ? keeperShirt : outfieldShirt;
         // The man the frame is about (he has just shot, passed or tackled) wears a name tag.
         const highlighted = Boolean(highlightedPlayerId && id === String(highlightedPlayerId));
@@ -850,11 +855,29 @@ export function PlayerTokens({
                 width: size,
                 height: size,
                 // Whoever wears a name tag stands over his neighbours, of either side, so the tag stays readable.
-                zIndex: casting ? 11 : foulPart === 'lunge' || foulPart === 'slide' ? 10 : player.hasBall ? 9 : highlighted ? 8 : slide || foulPart ? 7 : 4,
-                transform: [{ translateX: centre.x - half }, { translateY: centre.y - half }],
+                zIndex: casting ? 11 : foulPart === 'lunge' || foulPart === 'slide' ? 10 : player.hasBall ? 9 : highlighted ? 8 : slide || foulPart || jump > 0 ? 7 : 4,
+                transform: [
+                  { translateX: centre.x - half },
+                  { translateY: centre.y - half - Math.min(jump * size * JUMP_RISE, Math.max(0, centre.y - half)) },
+                  { scale: 1 + jump * JUMP_GROWTH },
+                ],
               },
             ]}
           >
+            {jump > 0 ? (
+              <View
+                style={[
+                  styles.jumpShadow,
+                  {
+                    width: size * 0.9,
+                    height: size * 0.42,
+                    left: size * 0.05,
+                    top: size * (0.72 + jump * JUMP_RISE),
+                    borderRadius: size * 0.21,
+                  },
+                ]}
+              />
+            ) : null}
             <TokenBody
               size={size}
               side={side}
@@ -905,6 +928,8 @@ const styles = StyleSheet.create({
   auraGlow: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, opacity: 0.22 },
   ring: { position: 'absolute', pointerEvents: 'none' },
   ringQuiet: { opacity: 0.7 },
+  /** His shadow stays on the grass while he is in the air. */
+  jumpShadow: { position: 'absolute', backgroundColor: color.ink, opacity: 0.32, pointerEvents: 'none' },
   dust: { position: 'absolute', backgroundColor: color.white, pointerEvents: 'none' },
   // The pattern is cut by the round shirt.
   shirt: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

@@ -190,12 +190,12 @@ export function calculateKeeperCatchChance(input: {
       ? 0.18
       : input.shotType === "KAISER_SHOT"
         ? 0.24
-        : input.shotType === "LOW_DRIVEN_SHOT"
-          ? 0.1
+        : input.shotType === "NORMAL_SHOT"
+          ? 0.08
           : input.shotType === "CHIP_SHOT"
             ? -0.08
             : input.shotType === "PLACED_SHOT"
-              ? -0.02
+              ? 0.08
               : 0.04;
 
   const balance = KEEPER_CATCH_BALANCE;

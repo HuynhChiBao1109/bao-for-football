@@ -686,6 +686,8 @@ export type MatchPitchPlayer = {
    * he is not seen to move sideways.
    */
   diveLean?: number;
+  /** logic.md 25.57: presentation only: how far up his jump for a lofted ball he is, 0 (on the grass) to 1. */
+  jump?: number;
 };
 
 export type MatchTeamSummary = {
@@ -886,6 +888,11 @@ export type MatchSnapshot = {
      * frame; the ball goes to this point first and only then where it ends.
      */
     contact?: { x: number; y: number; atMs: number } | null;
+    /**
+     * logic.md 25.57: a lofted ball met in the air: who jumps for it at the end
+     * of this frame (empty: one man takes it down) and how high it is then (m).
+     */
+    aerial?: { playerIds: string[]; height: number } | null;
     /** logic.md 25.52: what the referee shows in this frame about a foul that was played on. */
     advantage?: MatchAdvantageNotice | null;
   };

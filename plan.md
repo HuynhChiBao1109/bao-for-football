@@ -1662,6 +1662,26 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | 60.2 | App: còi, bảng, thẻ và bảng lợi thế từ lúc chạm; động tác lao vào và ngã (FT3, FT5, FT7) | ✅ |
 | 60.3 | Đo lại trên màn hình, 200 trận × 2, test | ✅ |
 
+## Phase 61 – Kiểu sút theo tình huống (2026-12-30)
+
+> Luật và số đo trước khi sửa: logic.md 25.56 (ST1–ST6).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 61.1 | Server: điều kiện sút căng, sút thường nhiều độ cao, cứa lòng, bỏ hai kiểu, bóng bổng thì đánh đầu | ST1–ST6 | 🆕 |
+| 61.2 | App: tên kiểu sút, đường cong của cứa lòng | ST2, ST3 | 🆕 |
+| 61.3 | Đo lại kiểu sút, 200 trận × 2, test | Mốc ở 25.56 | 🆕 |
+
+## Phase 62 – Tranh bóng bổng trên không (2026-12-30)
+
+> Luật và số đo trước khi sửa: logic.md 25.57 (TC1–TC7).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 62.1 | Server: ai nhảy, gặp bóng ở tầm đầu, luôn tranh chấp khi cả hai ở dưới bóng, ý định đánh đầu (sút, chuyền, phá), phạt góc | TC1–TC7 | 🆕 |
+| 62.2 | App: độ cao bóng nối qua hai khung, cầu thủ bật nhảy | TC1, TC2, TC4 | 🆕 |
+| 62.3 | Đo lại, xem trên bản web, 200 trận × 2, test | Mốc ở 25.57 | 🆕 |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

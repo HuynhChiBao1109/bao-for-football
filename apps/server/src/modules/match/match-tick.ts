@@ -51,6 +51,7 @@ import { resolveClearanceTick, resolveShotTick, resolveCarryTick } from "./match
 import { resolvePassTick } from "./match-tick-pass";
 import { buildOffsideTouchFrame } from "./match-tick-offside";
 import { resolveAdvantageCallTick } from "./match-tick-advantage";
+import { settleAerialMeet } from "./match-aerial-meet.util";
 import { advanceAdvantage, beginAdvantage, judgeAdvantage } from "./match-advantage.util";
 import {
   getFoulBallPath,
@@ -85,6 +86,8 @@ export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResul
   }
   // logic.md 25.43: what the frame cost the half, and the board when the half is up.
   if (result) {
+    // logic.md 25.57: who goes up for the ball this frame sends in the air.
+    settleAerialMeet(getLatestSnapshot(input), result.snapshot);
     // logic.md 25.52: first, because it may show a card.
     advanceAdvantage(getLatestSnapshot(input), result.snapshot);
     result.snapshot.addedTime = advanceAddedTime(
@@ -269,6 +272,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
     // touch. The decision code below runs as if he already had the ball.
     const firstTime = generateMatchFrame({
       ...input,
+      headsAtGoal: looseBallContest.headsAtGoal ?? false,
       previousTicks: [
         ...previousTicks.slice(0, -1),
         {

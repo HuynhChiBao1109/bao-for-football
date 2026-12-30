@@ -3,10 +3,21 @@
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
-import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
+import {
+  resolveAttackAwareness,
+  resolveDefenseAwareness,
+} from "src/modules/player/player-stats.util";
 import { EMatchEvent } from "./enums";
 import { isLoftedPassStyle } from "./match-pass-interception.util";
+import { evaluateShotAngle } from "./match-shot.util";
 import { resolveAerialDuelAtDrop, type AerialDuelPlayer } from "./match-aerial-duel.util";
+import {
+  HEADER_INTENT_BALANCE,
+  findHeaderMate,
+  getHeaderPassChance,
+  getJumpGap,
+} from "./match-aerial-meet.util";
+import { metersBetween } from "./match-ball-flight.util";
 import { getDroppingBallTouchFailChance } from "./match-lofted-pass.util";
 import {
   getTankReceiveStealChance,
@@ -95,6 +106,8 @@ type LooseBallContest = {
   lastTouchSide: Side;
   /** In front of goal there is no time to control it: shoot or clear at once. */
   playsFirstTime: boolean;
+  /** logic.md 25.57 TC7: he won it in the air in front of goal and heads it at goal. */
+  headsAtGoal?: boolean;
   /** logic.md 25.21: an aerial duel names both players. */
   label?: string;
   /** AD6: the duel ended in a foul (logic.md 30 BL5: so can a 50/50 on the ground, with a card). */
@@ -162,7 +175,14 @@ function resolveAerialDropContest(input: {
     (player) => player.side !== receiver.side && normalizeRole(player.role) !== "GK",
   );
   const receiverDuel = toDuelPlayer(receiver);
-  const receiverGap = distance(receiverDuel.position, landing);
+  // logic.md 25.57 TC3: those who went up for it are judged by where they came from.
+  const gapOf = (player: InternalLineupPlayer) =>
+    getJumpGap(input.latestTick, player.userPlayerId) ??
+    distance(getPlayerPosition(input.positions, player), landing);
+  const receiverGap = gapOf(receiver);
+  const jumper = opponents.find(
+    (player) => getJumpGap(input.latestTick, player.userPlayerId) != null,
+  );
   const duel = resolveAerialDuelAtDrop(
     {
       from: {
@@ -177,11 +197,9 @@ function resolveAerialDropContest(input: {
       attackBonus: input.drop.attackBonus,
       receiverGap,
       defenderGaps: new Map(
-        opponents.map((player) => [
-          player.userPlayerId,
-          distance(getPlayerPosition(input.positions, player), landing),
-        ]),
+        opponents.map((player) => [player.userPlayerId, gapOf(player)]),
       ),
+      jumperId: jumper?.userPlayerId ?? null,
     },
     input.random,
   );
@@ -189,7 +207,7 @@ function resolveAerialDropContest(input: {
   if (!duel) return null;
   const defender = input.findPlayer(duel.defenderId);
   if (!defender) return null;
-  const defenderGap = distance(getPlayerPosition(input.positions, defender), landing);
+  const defenderGap = gapOf(defender);
   const reach = AERIAL_LANDING_BALANCE.winReach;
   const outcome = duel.outcome;
   // AD11: only a player at the ball can win it; otherwise the race decides.
@@ -211,11 +229,17 @@ function resolveAerialDropContest(input: {
   };
   const lost: PassCredit = { side: input.side, attempted: 0, completed: -1 };
   const playHeader = (by: InternalLineupPlayer, target: TrajectoryPoint) =>
-    planAwayAtDrop({ by, ball: landing, target, positions: input.positions });
+    planAwayAtDrop({ by, ball: landing, target, positions: input.positions, isUnderIt: jumper != null });
   // logic.md 25.51 CB6: off two heads it only drops; he goes on after it.
   const dropOff = (by: InternalLineupPlayer, target: TrajectoryPoint) => ({
     ball: target,
-    ...planKnockDown({ by, ball: landing, target, positions: input.positions }),
+    ...planKnockDown({
+      by,
+      ball: landing,
+      target,
+      positions: input.positions,
+      isUnderIt: jumper != null,
+    }),
   });
   const duelLabel = `${defender.shortName} tranh chap bong bong voi ${receiver.shortName}`;
   if (outcome === "defence_clear") {
@@ -265,9 +289,23 @@ function resolveAerialDropContest(input: {
         (player) =>
           player.side === defender.side && player.userPlayerId !== defender.userPlayerId,
       )
-      .map((player) => ({ player, at: getPlayerPosition(input.positions, player) }))
+      .map((player) => {
+        const at = getPlayerPosition(input.positions, player);
+        // logic.md 25.57 TC7: he looks for a man nobody is on.
+        const isFree = input.players.every(
+          (other) =>
+            other.side === defender.side ||
+            metersBetween(getPlayerPosition(input.positions, other), at) >=
+              HEADER_INTENT_BALANCE.mateFreeMeters,
+        );
+        return { player, at, isFree };
+      })
       .filter((item) => distance(item.at, landing) <= balance.headerToMateRange)
-      .sort((left, right) => distance(left.at, landing) - distance(right.at, landing))[0];
+      .sort(
+        (left, right) =>
+          Number(right.isFree) - Number(left.isFree) ||
+          distance(left.at, landing) - distance(right.at, landing),
+      )[0];
     if (isLate && !mate) return knockDown(defender);
     if (mate && (isLate || input.random() < balance.headerToMateShare)) {
       const error = balance.headerToMateError;
@@ -303,16 +341,68 @@ function resolveAerialDropContest(input: {
   switch (outcome) {
     case "attack_control":
       return { ...base, winner: receiver, rival: defender, outcome: "AD4", label: `${won}, khong che bong` };
-    case "attack_header":
-      // He plays it with his head straight away: the next decision is first time.
+    case "attack_header": {
+      // logic.md 25.57 TC7: at goal, on to a free team-mate, or brought down.
+      const at = (player: InternalLineupPlayer) => getPlayerPosition(input.positions, player);
+      const goal = { x: 50, y: receiver.side === "home" ? 4 : 96 };
+      const goalMeters = metersBetween(landing, goal);
+      const isInRange = goalMeters <= HEADER_INTENT_BALANCE.shotMaxMeters;
+      const passes =
+        !isInRange ||
+        input.random() <
+          getHeaderPassChance({
+            goalMeters,
+            angleScore: evaluateShotAngle(landing, receiver.side),
+            attackAwareness: resolveAttackAwareness(receiver.raw.stats),
+          });
+      const mate = passes
+        ? findHeaderMate({
+            from: landing,
+            mates: input.players
+              .filter(
+                (player) =>
+                  player.side === receiver.side &&
+                  player.userPlayerId !== receiver.userPlayerId &&
+                  normalizeRole(player.role) !== "GK",
+              )
+              .map((player) => ({ id: player.userPlayerId, position: at(player), player })),
+            opponents: opponents.map(at),
+            offsideFrom: input.players.filter((player) => player.side !== receiver.side).map(at),
+            goal,
+          })
+        : null;
+      if (mate) {
+        const error = AERIAL_LANDING_BALANCE.headerToMateError;
+        const target = {
+          x: clamp(mate.position.x + (input.random() - 0.5) * 2 * error, 3, 97),
+          y: clamp(mate.position.y + (input.random() - 0.5) * 2 * error, 3, 97),
+        };
+        const nod = playHeader(receiver, target);
+        return {
+          ...base,
+          loose: { source: "touch", side: receiver.side },
+          ball: target,
+          winner: null,
+          rival: receiver,
+          outcome: "AD5",
+          label: `${won}, danh dau chuyen cho ${mate.player.shortName}`,
+          durationMs: nod.durationMs,
+          ballTouch: nod.ballTouch,
+        };
+      }
+      if (!isInRange) {
+        return { ...base, winner: receiver, rival: defender, outcome: "AD4", label: `${won}, khong che bong` };
+      }
       return {
         ...base,
         winner: receiver,
         rival: defender,
         outcome: "AD4",
         playsFirstTime: true,
-        label: `${won}, danh dau`,
+        headsAtGoal: true,
+        label: won,
       };
+    }
     case "attack_knock_down":
       return {
         ...base,
@@ -583,7 +673,8 @@ export function resolveLooseBallContest(input: {
         offsideId != null &&
         (aerialContest.winner?.userPlayerId === offsideId ||
           aerialContest.foul?.fouled.userPlayerId === offsideId ||
-          (aerialContest.outcome === "AD7" &&
+          // TC7: or heads it on to a team-mate.
+          ((aerialContest.outcome === "AD7" || aerialContest.outcome === "AD5") &&
             aerialContest.loose.side === loose.side &&
             aerialContest.rival?.userPlayerId === offsideId &&
             // Only when he really is at the ball: the touch has to be seen.

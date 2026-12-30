@@ -5225,6 +5225,38 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 - Đã xem lại trên bản web: bảng, thẻ và dòng sự kiện hiện sau cú lao vào khoảng 0,13 s. Chưa xem trên điện thoại thật.
 
+### 25.56 Kiểu sút theo tình huống (2026-12-30)
+
+> Đặc tả viết trước khi code. Yêu cầu: sút căng "chỉ sút khi có không gian không ai theo kèm vì cần vung chân"; sút thường "có thể bay bổng chứ không phải là sút sệt"; phạt góc "phải đánh đầu, không phải sút 1 chạm"; đặt lòng "là sút cứa lòng: nguy hiểm cao, lực sút thấp hơn"; "sút góc gần, sút vội => bỏ, đều là sút thường". Đo 100 trận × 2: sút căng 6,2 cú mỗi trận, khoảng 70 % số cú sút thường ngày; 37–42 % trong đó có hậu vệ trong 3,5 m; trúng đích 38 %.
+
+| Mã | Luật | Chỉ số và tỉ lệ |
+|---|---|---|
+| ST1 | **Sút căng cần chỗ vung chân.** Chỉ có trong lựa chọn khi không có cầu thủ đối phương nào (trừ thủ môn) trong 3 m, và không ai kịp áp vào trong lúc vung chân (0,35 s). Bị kèm thì không có sút căng, kể cả sút xa. Cú sút bằng kỹ năng (Thunder, Kaiser, Crescent) giữ luật riêng | Tốc độ, tăng tốc và hướng chạy của hậu vệ gần nhất |
+| ST2 | **Sút thường** là kiểu mặc định cho mọi tình huống còn lại: góc hẹp, bị áp sát, sút nhanh. Bóng đi sệt, ngang người hoặc bổng tuỳ góc nhắm, không phải luôn sệt. Bị áp sát thì kém chính xác hơn | Bóng nhanh vừa, giữa cứa lòng và sút căng. Độ cao: tỉ lệ theo khoảng cách, dứt điểm |
+| ST3 | **Cứa lòng** (thay "đặt lòng"): bóng xoáy, đường cong, chậm hơn sút thường nhưng nguy hiểm hơn: nhắm góc, thủ môn khó với. Cần người mở về phía khung thành và có chút khoảng trống (1,5 m), hợp nhất trong 8–22 m | Dứt điểm, kỹ thuật, chân thuận quyết định độ xoáy và độ chính xác |
+| ST4 | **Bỏ "sút góc gần" và "sút vội"**: đều là sút thường. Góc gần, góc xa vẫn là hướng nhắm | – |
+| ST5 | **Bóng bổng thì đánh đầu.** Dứt điểm ngay từ phạt góc, quả tạt hoặc bóng bổng luôn là đánh đầu, không có sút một chạm; quá xa để đánh đầu (hơn 16 m) thì khống chế xuống rồi mới sút. Bóng Eagle Eye giữ luật riêng (8.3) | Heading, jumping |
+| ST6 | Lốp bóng, sút một chạm (bóng sệt) giữ như cũ | – |
+
+- **Mốc:** 0 cú sút căng thường khi có người trong 3 m; sút căng dưới 45 % số cú sút thường ngày; sút trong vòng cấm ra ngoài ít hơn 42 %; `SIM_TARGETS` đạt.
+
+### 25.57 Tranh bóng bổng trên không, không chờ bóng rơi xuống (2026-12-30)
+
+> Đặc tả viết trước khi code. Yêu cầu: "khi banh bổng chuẩn bị hạ => 2 bên đều nhảy lên tranh chấp để giành bóng => không phải chờ banh hạ xuống rồi mới lấy banh => các tình huống phạt góc, chuyền bổng". Mở rộng 25.21. Đo 100 trận × 2: 23 bóng bổng mỗi trận, 32 % có người hai đội trong 2,5 m quanh điểm rơi; 16 % số đó không có tranh chấp. Trên app bóng luôn chạm cỏ ở cuối khung bay, rồi khung sau mới xử lý, và không ai nhảy.
+
+| Mã | Luật | Chỉ số và tỉ lệ |
+|---|---|---|
+| TC1 | **Gặp bóng trên không.** Có người dưới điểm rơi thì bóng được chơi khi còn ở tầm đầu, không đợi chạm cỏ | Khoảng 2,3 m |
+| TC2 | **Hai bên cùng nhảy.** Người nhận và đối thủ kịp tới cùng bật lên lúc bóng đang hạ, cao nhất đúng lúc chạm bóng, rồi rơi xuống. Phạt góc có thể tới hai người mỗi bên | Bật 0,28 s trước khi chạm; cao 0,35–0,8 m theo jumping |
+| TC3 | **Cả hai ở dưới bóng thì luôn tranh chấp.** Ngoài tầm đó xác suất giảm theo khoảng cách như cũ (AD16) | Dưới bóng: trong 1,8 m |
+| TC4 | **Ai chạm trước đánh ở đúng độ cao đó:** phá, nhả, đánh đầu vào khung thành, hoặc đỡ xuống chân. Ai thắng vẫn theo AD3 | heading, jumping, balance, vị trí, đà chạy |
+| TC7 | **Mỗi người nhảy có ý định riêng** (yêu cầu thêm: "1 bên nhảy để sút, 1 bên nhảy để phá banh và tùy theo tính toán mà ai sẽ thực thi được"). Đánh đầu dùng để **sút, chuyền hoặc phá**, không phải lúc nào cũng sút. Bên tấn công: gần khung thành và góc đủ rộng thì sút, góc hẹp hoặc xa thì chuyền cho đồng đội trống hơn, hay đỡ xuống. Bên phòng ngự: gần khung thành nhà thì phá, có đồng đội trống ở gần thì chuyền. Ý định của người thắng tranh chấp (AD3) được thực hiện; thắng sát nút thì bóng dễ rơi ra | Khoảng cách và góc tới khung thành, heading, đọc tình huống, vị trí đồng đội |
+| TC5 | **Đón bóng một mình** không cần nhảy: đỡ ngực hoặc chân khi bóng đang xuống | – |
+| TC6 | **Phạt góc** theo cùng luật; dứt điểm là đánh đầu (25.56 ST5). Thủ môn bắt hoặc đấm ở tầm tay | 2,6 m |
+
+- Trạng thái cho app: `highlight.aerial = { playerIds, height }` ở khung bóng bay. Khung kế tiếp bắt đầu từ độ cao đó.
+- **Mốc:** 100 % bóng bổng có hai bên trong 1,8 m là có tranh chấp và có nhảy; không khung nào bóng chạm cỏ trước khi tranh chấp; ai thắng, số bàn và số cú sút không xa trước.
+
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 
 > Đặc tả viết trước khi code (plan.md Phase 9). Trạng thái dùng cùng ký hiệu với mục 25: ✅ / 🟡 / 🆕.

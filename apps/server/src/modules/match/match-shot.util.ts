@@ -140,6 +140,8 @@ export function chooseShotType(input: {
   latestEvent: EMatchEvent | null;
   hasThunderShot: boolean;
   hasKaiserShot: boolean;
+  /** logic.md 25.56 ST1: room to swing the leg. */
+  hasRoomToStrike: boolean;
   random: () => number;
   /** logic.md 5.10 PB6: chips against an Offensive Goalkeeper (1 = as before). */
   chipExposure?: number;
@@ -149,7 +151,6 @@ export function chooseShotType(input: {
 
   const goalY = input.possession === "home" ? 4 : 96;
   const wide = Math.abs(input.ball.x - 50) > 18;
-  const veryWide = Math.abs(input.ball.x - 50) > 28;
   const close = input.distanceToGoal <= 14;
   const keeperAdvanced = Math.abs(input.keeperPosition.y - goalY) > 12;
   const firstTimeWindow =
@@ -157,10 +158,11 @@ export function chooseShotType(input: {
   const scores: Array<{ type: ShotType; score: number }> = [
     {
       type: "POWER_SHOT",
-      score:
-        0.28 +
-        clamp((input.distanceToGoal - 16) / 18, 0, 0.28) +
-        (input.role === "CM" || input.role === "ST" ? 0.1 : 0),
+      score: input.hasRoomToStrike
+        ? 0.28 +
+          clamp((input.distanceToGoal - 16) / 18, 0, 0.28) +
+          (input.role === "CM" || input.role === "ST" ? 0.1 : 0)
+        : 0,
     },
     {
       type: "PLACED_SHOT",
@@ -171,8 +173,8 @@ export function chooseShotType(input: {
         (input.role === "ST" || input.role === "W" ? 0.06 : 0),
     },
     {
-      type: "LOW_DRIVEN_SHOT",
-      score: 0.22 + (close ? 0.34 : 0) + input.angleScore * 0.12 - input.pressure.score * 0.04,
+      type: "NORMAL_SHOT",
+      score: 0.36 + (close ? 0.2 : 0) + input.pressure.score * 0.2,
     },
     {
       type: "CHIP_SHOT",
@@ -181,24 +183,12 @@ export function chooseShotType(input: {
         (input.pressure.score > 0.65 ? 0.16 : 0),
     },
     {
-      type: "NEAR_POST_SHOT",
-      score: 0.18 + (wide ? 0.18 : 0) + (veryWide ? 0.08 : 0) + input.pressure.score * 0.05,
-    },
-    {
       type: "FAR_POST_SHOT",
       score: 0.26 + (wide ? 0.34 : 0) + input.angleScore * 0.08,
     },
     {
       type: "FIRST_TIME_SHOT",
       score: (firstTimeWindow ? 0.34 : 0.06) + (close ? 0.16 : 0) + input.pressure.score * 0.08,
-    },
-    {
-      type: "DESPERATE_SHOT",
-      score:
-        0.08 +
-        input.pressure.score * 0.26 +
-        clamp((0.42 - input.angleScore) * 0.45, 0, 0.18) +
-        clamp((input.distanceToGoal - 24) / 16, 0, 0.14),
     },
   ];
 
@@ -243,6 +233,13 @@ export function chooseShotTargetPlan(input: {
         candidate.baseScore +
         scoreTargetForShooterPosition(candidate.zone, input.ball) +
         scoreTargetForShotType(candidate.zone, input.shotType) +
+        (input.shotType === "NORMAL_SHOT"
+          ? scoreNormalShotHeight(
+              candidate.height,
+              input.distanceToGoal,
+              input.shooter.raw.stats.finish,
+            )
+          : 0) +
         scoreTargetAgainstKeeper({
           zone: candidate.zone,
           point: candidate.point,
@@ -259,7 +256,12 @@ export function chooseShotTargetPlan(input: {
       return { ...candidate, lane, score: clamp(score, 0.01, 1.5) };
     },
   );
-  const selected = weightedPickTopTargets(candidates, input.random, 3);
+  // logic.md 25.56 ST2: a plain shot goes low, at body height or high: more of the aims stay open.
+  const selected = weightedPickTopTargets(
+    candidates,
+    input.random,
+    input.shotType === "NORMAL_SHOT" ? 5 : 3,
+  );
   const aimInset = input.aimInsetUnits ?? 0;
   const aimPoint = aimInset
     ? {
@@ -471,7 +473,7 @@ function getShotTargetZones(
       zone: "low driven shot",
       point: { x: farCornerX, y: lowY },
       height: "low",
-      baseScore: shotType === "LOW_DRIVEN_SHOT" ? 0.52 : 0.22,
+      baseScore: 0.22,
       angleWeight: 0.12,
       pressurePenalty: 0.06,
       longRangePenalty: 0.32,
@@ -527,6 +529,18 @@ function scoreTargetForShooterPosition(zone: ShotTargetZone, ball: TrajectoryPoi
   return 0;
 }
 
+/**
+ * logic.md 25.56 ST2: how high a plain shot is aimed. Close in, and by a good
+ * finisher, more often along the ground; from further out it climbs.
+ */
+function scoreNormalShotHeight(height: ShotHeightProfile, distanceToGoal: number, finish: number) {
+  const far = clamp((distanceToGoal - 10) / 20, 0, 1);
+  const finishing = clamp((finish - 70) / 100, -0.2, 0.3);
+  if (height === "low") return 0.12 - far * 0.16 + finishing * 0.2;
+  if (height === "mid") return 0.3;
+  return -0.12 + far * 0.14 - finishing * 0.2;
+}
+
 function scoreTargetForShotType(zone: ShotTargetZone, shotType: ShotType) {
   if (shotType === "POWER_SHOT") {
     return zone === "high powerful shot" ? 0.34 : zone.includes("top") ? 0.12 : -0.02;
@@ -543,18 +557,9 @@ function scoreTargetForShotType(zone: ShotTargetZone, shotType: ShotType) {
   if (shotType === "PLACED_SHOT") {
     return zone.includes("corner") ? 0.22 : zone.includes("center") ? -0.18 : 0.04;
   }
-  if (shotType === "LOW_DRIVEN_SHOT") {
-    return zone === "low driven shot" || zone.includes("bottom")
-      ? 0.28
-      : zone.includes("top")
-        ? -0.2
-        : 0;
-  }
+  if (shotType === "NORMAL_SHOT") return 0;
   if (shotType === "CHIP_SHOT") {
     return zone === "high powerful shot" || zone === "center-high" ? 0.28 : -0.16;
-  }
-  if (shotType === "NEAR_POST_SHOT") {
-    return zone === "near post" ? 0.32 : zone === "far post" ? -0.08 : 0;
   }
   if (shotType === "FAR_POST_SHOT") {
     return zone === "far post" || zone === "across-goal finish"
@@ -629,9 +634,9 @@ function calculateShotAccuracy(input: {
   const distancePenalty = clamp((input.distanceToGoal - 16) / 30, 0, 0.38);
   const typeModifier =
     input.shotType === "PLACED_SHOT"
-      ? 0.14
-      : input.shotType === "LOW_DRIVEN_SHOT"
-        ? 0.08
+      ? 0.09
+      : input.shotType === "NORMAL_SHOT"
+        ? -0.01
         : input.shotType === "POWER_SHOT"
           ? -0.12
           : input.shotType === "KAISER_SHOT"
@@ -640,11 +645,9 @@ function calculateShotAccuracy(input: {
               ? -0.16
               : input.shotType === "HEADER_SHOT"
                 ? -0.12
-                : input.shotType === "DESPERATE_SHOT"
-                  ? -0.22
-                  : input.shotType === "CHIP_SHOT"
-                    ? -0.1
-                    : 0;
+                : input.shotType === "CHIP_SHOT"
+                  ? -0.1
+                  : 0;
   const movementPenalty = getShotMovementAccuracyPenalty({
     velocity: input.shooterVelocity,
     balance: input.shooter.raw.stats.balance,
@@ -676,8 +679,8 @@ function getShotErrorRadius(input: {
   const typeError =
     input.shotType === "PLACED_SHOT"
       ? 0.72
-      : input.shotType === "LOW_DRIVEN_SHOT"
-        ? 0.82
+      : input.shotType === "NORMAL_SHOT"
+        ? 0.9
         : input.shotType === "POWER_SHOT"
           ? 1.22
           : input.shotType === "KAISER_SHOT"
@@ -686,11 +689,9 @@ function getShotErrorRadius(input: {
               ? 1.35
               : input.shotType === "HEADER_SHOT"
                 ? 1.2
-                : input.shotType === "DESPERATE_SHOT"
-                  ? 1.55
-                  : input.shotType === "CHIP_SHOT"
-                    ? 1.18
-                    : 1;
+                : input.shotType === "CHIP_SHOT"
+                  ? 1.18
+                  : 1;
   const errorRadius =
     (0.8 +
       input.distanceToGoal * SHOT_CONVERSION_BALANCE.errorPerMeter +
@@ -727,8 +728,7 @@ function applyShotError(input: {
     (input.random() - 0.5) * errorRadius * getShotHeightErrorShare(input.distanceToGoal);
   const overHit =
     input.shotType === "POWER_SHOT" ||
-    input.shotType === "KAISER_SHOT" ||
-    input.shotType === "DESPERATE_SHOT"
+    input.shotType === "KAISER_SHOT"
       ? input.random() < clamp((1 - input.accuracy) * 0.45, 0, 0.28) * errorScale
       : false;
 
@@ -748,21 +748,18 @@ function calculateShotSpeed(shotType: ShotType, distanceToGoal: number) {
       ? 1.28
       : shotType === "KAISER_SHOT"
         ? 1.34
-        : shotType === "LOW_DRIVEN_SHOT"
-          ? 1.22
-          : shotType === "NEAR_POST_SHOT"
-            ? 1.12
-            : shotType === "FAR_POST_SHOT"
-              ? 1.06
-              : shotType === "FIRST_TIME_SHOT"
-                ? 1.14
-                : shotType === "HEADER_SHOT"
-                  ? 0.94
-                  : shotType === "CHIP_SHOT"
-                    ? 0.72
-                    : shotType === "DESPERATE_SHOT"
-                      ? 1.05
-                      : 0.96;
+        : shotType === "NORMAL_SHOT"
+          ? 1.12
+          : shotType === "FAR_POST_SHOT"
+            ? 1.06
+            : shotType === "FIRST_TIME_SHOT"
+              ? 1.14
+              : shotType === "HEADER_SHOT"
+                ? 0.94
+                : shotType === "CHIP_SHOT"
+                  ? 0.72
+                  : // logic.md 25.56 ST3: curled, not struck: slower than a plain shot.
+                    0.94;
   const rangeBoost = clamp(distanceToGoal / 34, 0, 0.16);
   return Number((SHOT_SPEED_UNITS_PER_TICK * (base + rangeBoost)).toFixed(2));
 }
@@ -787,8 +784,8 @@ function calculateSaveDifficulty(input: {
   const closeReaction = clamp((20 - input.distanceToGoal) / 18, 0, 1);
   const speedFactor = clamp(input.shotSpeed / (SHOT_SPEED_UNITS_PER_TICK * 1.45), 0, 1);
   const typeDifficulty =
-    input.shotType === "LOW_DRIVEN_SHOT"
-      ? 0.14
+    input.shotType === "NORMAL_SHOT"
+      ? 0.08
       : input.shotType === "POWER_SHOT"
         ? 0.12
         : input.shotType === "KAISER_SHOT"
@@ -798,7 +795,7 @@ function calculateSaveDifficulty(input: {
               ? 0.18
               : -0.18
             : input.shotType === "PLACED_SHOT"
-              ? 0.08
+              ? 0.18
               : 0;
 
   return clamp(
@@ -826,17 +823,15 @@ function calculateExpectedGoalValue(input: {
 
   const closeBonus = clamp((22 - input.distanceToGoal) / 24, 0, 0.22);
   const typeBonus =
-    input.shotType === "LOW_DRIVEN_SHOT"
-      ? 0.06
+    input.shotType === "NORMAL_SHOT"
+      ? 0.03
       : input.shotType === "PLACED_SHOT"
-        ? 0.04
+        ? 0.08
         : input.shotType === "KAISER_SHOT"
           ? 0.08
           : input.shotType === "CHIP_SHOT"
             ? 0.03
-            : input.shotType === "DESPERATE_SHOT"
-              ? -0.08
-              : 0;
+            : 0;
   return clamp(
     0.04 +
       input.saveDifficulty * 0.36 +
@@ -891,8 +886,7 @@ function estimateShotOnTargetProbability(input: {
   const errorRadius = getShotErrorRadius(input) * (input.errorScale ?? 1);
   const overHitChance =
     input.shotType === "POWER_SHOT" ||
-    input.shotType === "KAISER_SHOT" ||
-    input.shotType === "DESPERATE_SHOT"
+    input.shotType === "KAISER_SHOT"
       ? clamp(clamp((1 - input.accuracy) * 0.45, 0, 0.28) * (input.errorScale ?? 1), 0, 1)
       : 0;
   const underBar =
@@ -949,6 +943,8 @@ export function buildShotBallPath(input: {
   shotType: ShotType;
   skill: EPlayerSkill | null;
   random: () => number;
+  /** logic.md 25.56 ST3: how much a curled shot bends (1 = average). */
+  curl?: number;
 }): TrajectoryPoint[] {
   const direction = attackDirection(input.possession);
   const isThunder = input.skill === EPlayerSkill.SHOOT_THUNDER;
@@ -960,6 +956,7 @@ export function buildShotBallPath(input: {
     isThunder,
     isKaiser,
     isCrescent: input.skill === EPlayerSkill.CRESCENT_SHOT,
+    curl: input.curl ?? 1,
   });
 
   if (input.outcome === "save") {
@@ -1023,6 +1020,7 @@ function resolveShotTrajectory(input: {
   isKaiser: boolean;
   /** logic.md 8.5 TV4: outside-of-the-foot curler. */
   isCrescent?: boolean;
+  curl: number;
 }): {
   style: ShotTrajectoryStyle;
   curveSide: number;
@@ -1052,9 +1050,7 @@ function resolveShotTrajectory(input: {
     !input.isThunder &&
     !input.isKaiser &&
     (input.shotType === "FAR_POST_SHOT" ||
-      (input.shotType === "PLACED_SHOT" &&
-        shotDistance >= 10 &&
-        (lateralTravel >= 4 || shooterWidth >= 10)));
+      (input.shotType === "PLACED_SHOT" && shotDistance >= 6));
 
   if (!shouldCurve) {
     return {
@@ -1067,8 +1063,8 @@ function resolveShotTrajectory(input: {
 
   const lateralDirection = Math.sign(input.aimTarget.x - input.from.x);
   const curveSide = lateralDirection === 0 ? (input.from.x <= 50 ? 1 : -1) : -lateralDirection;
-  const baseCurve = input.shotType === "FAR_POST_SHOT" ? 2.2 : 1.4;
-  const maximumCurve = input.shotType === "FAR_POST_SHOT" ? 4.8 : 3.8;
+  const baseCurve = input.shotType === "FAR_POST_SHOT" ? 2.2 : 1.6 * input.curl;
+  const maximumCurve = input.shotType === "FAR_POST_SHOT" ? 4.8 : 4.2 * input.curl;
 
   return {
     style: "curve",
@@ -1085,6 +1081,28 @@ function resolveShotTrajectory(input: {
 /** logic.md 25.19: how far behind the goal line a missed shot comes to rest. */
 const MISSED_SHOT_BEHIND_LINE_UNITS = 2;
 
+/** logic.md 25.56: how far outside the post (metres) a miss crosses the goal line at most. */
+export const MISS_WIDTH_BALANCE = Object.freeze({
+  shotMeters: 12,
+  headerMeters: 8,
+  /** Share of that width left alone; what is wider is squeezed into the rest. */
+  freeShare: 0.6,
+  /** Units it may drift further behind the line. */
+  driftUnits: 4,
+});
+const POST_FROM_CENTRE_UNITS = 3.66 / 0.68;
+
+/** A ball that goes past the post does so near the goal, not by the corner flag. */
+function limitMissWidth(x: number, maximumMeters: number): number {
+  const wide = (Math.abs(x - 50) - POST_FROM_CENTRE_UNITS) * 0.68;
+  const free = maximumMeters * MISS_WIDTH_BALANCE.freeShare;
+  if (wide <= free) return x;
+  const rest = maximumMeters - free;
+  const over = wide - free;
+  const meters = free + (rest * over) / (over + rest);
+  return 50 + Math.sign(x - 50) * (POST_FROM_CENTRE_UNITS + meters / 0.68);
+}
+
 /**
  * logic.md 25.19 M1–M3: the depth error of a shot is height, so a miss never
  * stops short in the box: it flies on along its line until it is behind the
@@ -1094,14 +1112,30 @@ export function carryMissBehindGoalLine(
   from: TrajectoryPoint,
   aim: TrajectoryPoint,
   possession: Side,
+  shotType?: ShotType,
 ): TrajectoryPoint {
   const direction = attackDirection(possession);
-  const endY = (possession === "home" ? 4 : 96) + direction * MISSED_SHOT_BEHIND_LINE_UNITS;
-  if ((aim.y - endY) * direction >= 0) return aim;
+  const goalY = possession === "home" ? 4 : 96;
+  const behindY = goalY + direction * MISSED_SHOT_BEHIND_LINE_UNITS;
+  const endY = (aim.y - behindY) * direction >= 0 ? aim.y : behindY;
+  const maximumMeters =
+    shotType === "HEADER_SHOT" ? MISS_WIDTH_BALANCE.headerMeters : MISS_WIDTH_BALANCE.shotMeters;
   const deltaY = aim.y - from.y;
-  if (deltaY * direction <= 0.01) return { x: clamp(aim.x, 2, 98), y: endY };
-  const stretch = (endY - from.y) / deltaY;
-  return { x: clamp(from.x + (aim.x - from.x) * stretch, 2, 98), y: endY };
+  const toLine = (goalY - from.y) * direction;
+  if (deltaY * direction <= 0.01 || toLine <= 0.01) {
+    return { x: limitMissWidth(aim.x, maximumMeters), y: endY };
+  }
+  const lineX = from.x + ((aim.x - from.x) * (goalY - from.y)) / deltaY;
+  const crossX = limitMissWidth(lineX, maximumMeters);
+  const drift = ((crossX - from.x) * (endY - goalY)) / (goalY - from.y);
+  return {
+    x: clamp(
+      crossX + clamp(drift, -MISS_WIDTH_BALANCE.driftUnits, MISS_WIDTH_BALANCE.driftUnits),
+      2,
+      98,
+    ),
+    y: endY,
+  };
 }
 
 /** M5: a miss aimed between the posts that did not reach the line went over the bar. */
@@ -1121,20 +1155,16 @@ export function getShotLabel(
       : shotType === "KAISER_SHOT"
         ? "cu sut Kaiser"
         : shotType === "PLACED_SHOT"
-          ? "sut dat long"
-          : shotType === "LOW_DRIVEN_SHOT"
-            ? "sut sam"
-            : shotType === "CHIP_SHOT"
-              ? "lob bong"
-              : shotType === "NEAR_POST_SHOT"
-                ? "sut goc gan"
-                : shotType === "FAR_POST_SHOT"
-                  ? "sut cheo goc xa"
-                  : shotType === "FIRST_TIME_SHOT"
-                    ? "dut diem mot cham"
-                    : shotType === "HEADER_SHOT"
-                      ? "danh dau"
-                      : "sut voi";
+          ? "cua long"
+          : shotType === "CHIP_SHOT"
+            ? "lob bong"
+            : shotType === "FAR_POST_SHOT"
+              ? "sut cheo goc xa"
+              : shotType === "FIRST_TIME_SHOT"
+                ? "dut diem mot cham"
+                : shotType === "HEADER_SHOT"
+                  ? "danh dau"
+                  : "sut";
 
   if (outcome === "goal")
     return distanceToGoal > 28 ? `${prefix} tu xa ghi ban` : `${prefix} ghi ban`;

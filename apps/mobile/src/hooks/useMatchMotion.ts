@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { EPlayerSkill } from '../enums/skill';
 import { regularEndSecond } from '../match/addedTime';
+import {
+  getMetFlightHeight,
+  JUMP_PEAK_AFTER_MS,
+  withAerialJump,
+  type AerialJump,
+} from '../match/aerialJump';
 import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot } from '../types';
 
 /**
@@ -1482,7 +1488,12 @@ function interpolateSnapshot(
       : null) ??
     headedClearanceHeight ??
     getShotHeight(next, { x: ballFromX, y: ballFromY }, flightProgress, touch) ??
-    (flightPeak > 0 ? flightPeak * arc(landingProgress) : 0);
+    // logic.md 25.57 TC1, TC5: it is met in the air, so it does not come down to the grass.
+    (next.highlight?.aerial && !next.ball.ownerPlayerId
+      ? getMetFlightHeight(flightPeak, next.highlight.aerial.height, flightProgress)
+      : flightPeak > 0
+        ? flightPeak * arc(landingProgress)
+        : 0);
   const previousDisplaySecond = getDisplaySecond(previous);
   const nextDisplaySecond = getDisplaySecond(next);
   const shouldInterpolateClock =
@@ -1840,6 +1851,8 @@ function withBallTrail(
 
 /** logic.md 25.51 CB10: how long the ball's height takes to run on from the last frame's. */
 const HEIGHT_BLEND_MS = 200;
+/** logic.md 25.57 TC5: a ball met in the air drops to the feet, or goes on as a shot, over this long. */
+const AERIAL_BLEND_MS = 380;
 
 /** Free fall (m/s²), for how long a bounce lasts. */
 const GRAVITY = 9.8;
@@ -1957,6 +1970,8 @@ export function useMatchMotion(
   const trailRef = useRef<TrailState>({ frameKey: -1, points: [] });
   const heightRef = useRef<HeightState>({ offset: 0, hopPeak: 0, hopSince: null });
   const wakeRef = useRef<WakeState>([]);
+  /** logic.md 25.57: the jump going on, kept over the change of frame. */
+  const jumpRef = useRef<AerialJump | null>(null);
   const skillChargeRef = useRef(skillChargeEnabled);
   /** Charge time not yet won back by playing later frames a little faster. */
   const chargeDebtRef = useRef(0);
@@ -2063,6 +2078,16 @@ export function useMatchMotion(
       height.hopSince = startRef.current;
     }
     if (instantFrame) wakeRef.current = [];
+    const aerial = snapshot.highlight?.aerial;
+    if (instantFrame) {
+      jumpRef.current = null;
+    } else if (aerial?.playerIds.length && !snapshot.ball.ownerPlayerId) {
+      jumpRef.current = {
+        playerIds: aerial.playerIds,
+        peakAt: startRef.current + chargeMs + promotionDuration + JUMP_PEAK_AFTER_MS,
+      };
+    }
+    const heightBlendMs = previousRef.current?.highlight?.aerial ? AERIAL_BLEND_MS : HEIGHT_BLEND_MS;
     const hopHeight = (at: number) =>
       height.hopSince === null ? 0 : getBounceHeight(height.hopPeak, at - height.hopSince);
     height.offset = instantFrame
@@ -2074,8 +2099,13 @@ export function useMatchMotion(
       const drawn =
         Number(frame.ball.height ?? 0) +
         hopHeight(at) +
-        height.offset * Math.max(0, 1 - sinceMs / HEIGHT_BLEND_MS);
-      return { ...frame, ball: { ...frame.ball, height: Math.max(0, drawn) } };
+        height.offset * Math.max(0, 1 - sinceMs / heightBlendMs);
+      return {
+        ...frame,
+        ball: { ...frame.ball, height: Math.max(0, drawn) },
+        homePlayers: withAerialJump(frame.homePlayers, jumpRef.current, at),
+        awayPlayers: withAerialJump(frame.awayPlayers, jumpRef.current, at),
+      };
     };
     let didAcknowledgeTick = false;
     const acknowledgeTick = () => {

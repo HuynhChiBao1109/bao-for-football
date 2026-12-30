@@ -511,7 +511,7 @@ export function getShotMovementAccuracyPenalty(input: {
   const balanceRatio = clamp((input.balance - 45) / 55, 0, 1);
   const basePenalty = speedRatio * (0.12 - balanceRatio * 0.052);
   const typeMultiplier =
-    input.shotType === "FIRST_TIME_SHOT" || input.shotType === "DESPERATE_SHOT"
+    input.shotType === "FIRST_TIME_SHOT"
       ? 0.42
       : input.shotType === "HEADER_SHOT"
         ? 0.3

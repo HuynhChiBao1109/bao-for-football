@@ -118,14 +118,14 @@ export type OffsideSnapshot = {
 export type ShotType =
   | "POWER_SHOT"
   | "KAISER_SHOT"
+  /** logic.md 25.56 ST3: curled (cua long). */
   | "PLACED_SHOT"
-  | "LOW_DRIVEN_SHOT"
+  /** ST2: the plain shot, along the ground, at body height or in the air. */
+  | "NORMAL_SHOT"
   | "CHIP_SHOT"
-  | "NEAR_POST_SHOT"
   | "FAR_POST_SHOT"
   | "FIRST_TIME_SHOT"
-  | "HEADER_SHOT"
-  | "DESPERATE_SHOT";
+  | "HEADER_SHOT";
 export type ShotTrajectoryStyle = "straight" | "curve" | "chip";
 export type ShotTargetZone =
   | "top-left corner"
@@ -259,6 +259,11 @@ export type LooseBallState = {
   passPending?: boolean;
   /** logic.md 25.21 AD16: a lofted ball whose aerial duel is played where it drops. */
   aerialDrop?: AerialDrop;
+  /**
+   * logic.md 25.57 TC3: who goes up for it, by id, with how far (pitch units)
+   * each was from the ball: the duel is between them.
+   */
+  aerialGaps?: Record<string, number>;
   /** logic.md 25.23 BF6–BF7: m/s the ball still runs on with at the end of this frame. */
   rollSpeed?: number;
   /** logic.md 25.39 OF1: the pass was played to a player in an offside position. */
@@ -709,6 +714,12 @@ export type MatchSnapshot = {
      * `actorPlayerId` and changes direction.
      */
     contact?: { x: number; y: number; atMs: number };
+    /**
+     * logic.md 25.57 TC1–TC2: the ball of this frame is met in the air at its
+     * end, `height` metres up, and these players jump for it (none: he takes
+     * it down on his own). The next frame starts from there.
+     */
+    aerial?: { playerIds: number[]; height: number };
     /** logic.md 25.40 GK2: how high the shot of this frame is drawn. */
     shotHeight?: MatchShotHeight;
     /** logic.md 25.40 GK4 / GK7: why the keeper could not reach this goal. */

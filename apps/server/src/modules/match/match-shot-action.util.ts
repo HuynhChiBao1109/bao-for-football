@@ -85,6 +85,7 @@ import {
   evaluateBallPressure,
 } from "./match-pass.util";
 import { evaluateForwardCarrySpace } from "./match-duel.util";
+import { getCurlQuality, hasRoomToStrike } from "./match-shot-type.util";
 
 export function resolveDebugShotAction(
   input: {
@@ -192,6 +193,8 @@ export function resolveDebugShotAction(
     isCrescentShotSpot({ ballX: input.ball.x, goalMeters: distanceToGoal });
   const skill =
     chargedShotSkill &&
+    // logic.md 25.56 ST5: a shooting skill is struck with the foot.
+    input.forcedShotStyle !== "header" &&
     crescentSpotOk &&
     distanceToGoal <= SHOT_SKILL_BALANCE.maxMeters &&
     // TV1: the curler bends round bodies, so it tolerates a tighter angle and more cover.
@@ -237,11 +240,26 @@ export function resolveDebugShotAction(
   );
   const distanceScore = getShotDistanceDecisionScore(distanceToGoal, maxShotDistance);
   const locationScore = clamp(distanceScore * 0.78 + angleScore * 0.22, 0, 1);
+  // logic.md 25.56 ST1: a driven shot needs room for the back-swing.
+  const roomToStrike = hasRoomToStrike(
+    input.ball,
+    input.defending
+      .filter((player) => normalizeRole(player.role) !== "GK")
+      .map((player) => {
+        const motion = input.previousPositionState.players.get(player.userPlayerId);
+        return {
+          position: getPlayerPosition(input.previousPositionState, player),
+          velocity: { x: Number(motion?.vx ?? 0), y: Number(motion?.vy ?? 0) },
+          speed: player.raw.stats.speed,
+          acceleration: player.raw.stats.acceleration,
+        };
+      }),
+  );
   // TV3: the curler always goes for the far corner.
   const plannedShotType: ShotType = hasCrescentShot
     ? "FAR_POST_SHOT"
     : input.forcedShotStyle
-      ? mapUtilityShotType(input.forcedShotStyle, hasThunderShot, hasKaiserShot)
+      ? mapUtilityShotType(input.forcedShotStyle, hasThunderShot, hasKaiserShot, roomToStrike)
       : chooseShotType({
           shooter: input.shooter,
           role,
@@ -254,6 +272,7 @@ export function resolveDebugShotAction(
           latestEvent: input.latestEvent,
           hasThunderShot,
           hasKaiserShot,
+          hasRoomToStrike: roomToStrike,
           random: skillRandom,
           chipExposure: getKeeperStyleChipExposure(getActiveStyleOf(keeper)),
         });
@@ -267,7 +286,7 @@ export function resolveDebugShotAction(
     !hasThunderShot &&
     !hasKaiserShot &&
     (plannedShotType === "PLACED_SHOT" ||
-      plannedShotType === "LOW_DRIVEN_SHOT" ||
+      plannedShotType === "NORMAL_SHOT" ||
       plannedShotType === "FIRST_TIME_SHOT") &&
     Math.abs(keeperPosition.y - (input.possession === "home" ? 4 : 96)) > 12 &&
     distanceToGoal <= 22 &&
@@ -296,6 +315,15 @@ export function resolveDebugShotAction(
             input.shooter.userPlayerId * 5 + 3,
           ),
         });
+  // ST3: how much a curled shot bends: the man and the foot it falls to.
+  const curl = getCurlQuality({
+    finish: input.shooter.raw.stats.finish,
+    technique:
+      input.shooter.raw.stats.dribbling * 0.45 +
+      input.shooter.raw.stats.lowPass * 0.35 +
+      input.shooter.raw.stats.balance * 0.2,
+    footFit: strike?.powerScale ?? 1,
+  });
   const targetSelection = chooseShotTargetPlan({
     shooter: input.shooter,
     defending: input.defending,
@@ -762,6 +790,7 @@ export function resolveDebugShotAction(
         shotType,
         skill,
         random: skillRandom,
+        curl,
       }),
       shotQuality,
       distanceToGoal,
@@ -855,6 +884,7 @@ export function resolveDebugShotAction(
           input.ball,
           targetSelection.metadata.finalTargetAfterError,
           input.possession,
+          shotType,
         );
   const target = isKeeperSave
     ? (parry?.target ?? savePoint)
@@ -893,6 +923,7 @@ export function resolveDebugShotAction(
       shotType,
       skill,
       random: skillRandom,
+      curl,
     }),
     shotQuality,
     distanceToGoal,
@@ -1060,13 +1091,14 @@ function mapUtilityShotType(
   style: AttackingShotStyle,
   hasThunderShot: boolean,
   hasKaiserShot: boolean,
+  roomToStrike: boolean,
 ): ShotType {
+  if (style === "header") return "HEADER_SHOT";
+  // A skill shot is always the skill's own strike.
+  if (hasKaiserShot) return "KAISER_SHOT";
+  if (hasThunderShot) return "POWER_SHOT";
   if (style === "placed") return "PLACED_SHOT";
   if (style === "first_time") return "FIRST_TIME_SHOT";
-  if (style === "header") return "HEADER_SHOT";
-  if (style === "long_range" || style === "power") {
-    if (hasKaiserShot) return "KAISER_SHOT";
-    return hasThunderShot ? "POWER_SHOT" : "POWER_SHOT";
-  }
-  return "LOW_DRIVEN_SHOT";
+  // logic.md 25.56 ST1–ST2: hit hard only with room, a plain shot otherwise.
+  return (style === "long_range" || style === "power") && roomToStrike ? "POWER_SHOT" : "NORMAL_SHOT";
 }

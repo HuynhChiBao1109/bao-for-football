@@ -25,7 +25,17 @@ import {
   type SetPieceRoutine,
 } from "./match-setpiece-routine.util";
 import { resolveAttackAwareness } from "src/modules/player/player-stats.util";
-import { getCornerDefenceFirstChance, getCornerHeaderGoalChance } from "./match-corner-duel.util";
+import {
+  getCornerDefenceFirstChance,
+  getCornerHeaderGoalChance,
+  getCornerSpillChance,
+} from "./match-corner-duel.util";
+import {
+  findHeaderMate,
+  getHeaderPassChance,
+  getJumpGap,
+  isCornerDeliverySnapshot,
+} from "./match-aerial-meet.util";
 import type {
   Side,
   PassStyle,
@@ -62,7 +72,12 @@ import {
   clamp,
 } from "./match-geometry.util";
 import { getLoftedFlightSeconds, metersBetween } from "./match-ball-flight.util";
-import { getTouchPath, planAwayAtDrop, planAwayOnDelivery } from "./match-clearance-flight.util";
+import {
+  getTouchPath,
+  planAwayAtDrop,
+  planAwayOnDelivery,
+  planKnockDown,
+} from "./match-clearance-flight.util";
 import { isOutOfPlayBall, advanceLooseBall, pathBetween } from "./match-ball.util";
 import {
   resolveKeeperAerialClaim,
@@ -91,6 +106,7 @@ import {
   isOverTheBar,
 } from "./match-shot.util";
 import { evaluateTacticalAdvantage, getDebugPassTarget } from "./match-pass.util";
+import { getKnockDownSpot } from "./match-pass-flight.util";
 import { penaltySpotOf } from "./match-pitch.util";
 
 export function getPenaltySpot(possession: Side): TrajectoryPoint {
@@ -1249,13 +1265,6 @@ export function resolveOutOfPlayRestart(input: {
   };
 }
 
-function isCornerDeliverySnapshot(snapshot: MatchSnapshot) {
-  return (
-    snapshot.highlight?.event === EMatchEvent.PASS &&
-    snapshot.highlight.label.toLowerCase().includes("phat goc")
-  );
-}
-
 export function resolveCornerDeliveryResult(input: {
   latestTick: MatchSnapshot;
   homeLineup: InternalLineupPlayer[];
@@ -1295,14 +1304,20 @@ export function resolveCornerDeliveryResult(input: {
         return {
           player,
           position,
-          distanceToDelivery: distance(position, deliveryPoint),
+          // logic.md 25.57: those who went up for it are judged by where they came from.
+          distanceToDelivery:
+            getJumpGap(input.latestTick, player.userPlayerId) ?? distance(position, deliveryPoint),
         };
       })
       .sort((left, right) => left.distanceToDelivery - right.distanceToDelivery)[0] ?? null;
-  const attackerPosition = getPlayerPosition(input.previousPositionState, attacker);
+  const attackerGap =
+    getJumpGap(input.latestTick, attacker.userPlayerId) ??
+    distance(getPlayerPosition(input.previousPositionState, attacker), deliveryPoint);
+  const isInTheAir = (player: InternalLineupPlayer) =>
+    getJumpGap(input.latestTick, player.userPlayerId) != null;
   const attackerScore =
     getCornerAerialRating(attacker) -
-    distance(attackerPosition, deliveryPoint) * 5.5 +
+    attackerGap * 5.5 +
     (intendedReceiver?.userPlayerId === attacker.userPlayerId ? 12 : 0) +
     // logic.md 8.2 AC6: an Arc Cross corner is whipped onto the runner.
     (input.latestTick.highlight?.skill === EPlayerSkill.ARC_CROSS
@@ -1329,6 +1344,10 @@ export function resolveCornerDeliveryResult(input: {
     100;
 
   const ownGoalY = possession === "home" ? 4 : 96;
+  const intentRandom = createDeterministicSkillRandom(
+    input.nextTick * 59 + 11,
+    attacker.userPlayerId,
+  );
   const keeperClaim = resolveKeeperAerialClaim({
     keeper,
     keeperPosition: getPlayerPosition(input.previousPositionState, keeper),
@@ -1381,6 +1400,43 @@ export function resolveCornerDeliveryResult(input: {
     };
   }
 
+  // logic.md 25.57 TC7: both get a head to it and neither wins it: it drops in the box.
+  if (
+    nearestDefender &&
+    isInTheAir(attacker) &&
+    isInTheAir(nearestDefender.player) &&
+    intentRandom() < getCornerSpillChance({ attackerScore, defenderScore })
+  ) {
+    const by = intentRandom() < 0.5 ? attacker : nearestDefender.player;
+    const other = by === attacker ? nearestDefender.player : attacker;
+    const target = getKnockDownSpot(deliveryPoint, intentRandom);
+    const drop = planKnockDown({
+      by,
+      ball: deliveryPoint,
+      target,
+      positions: input.previousPositionState,
+      isUnderIt: true,
+    });
+    return {
+      event: EMatchEvent.INTERCEPTION,
+      outcome: "AD7",
+      label: `${attacker.shortName} va ${nearestDefender.player.shortName} tranh chap tren khong, bong roi ra`,
+      actor: by,
+      secondaryPlayerId: other.userPlayerId,
+      possession: by.side,
+      target,
+      ballPath: getTouchPath(deliveryPoint, drop, target),
+      nextOwner: by,
+      isGoal: false,
+      keeperAction: null,
+      forceLooseBall: true,
+      loose: { source: "touch", side: by.side },
+      ballTouch: drop.ballTouch,
+      durationMsOverride: drop.durationMs,
+      payload: { cornerOutcome: "knock_down" },
+    };
+  }
+
   // logic.md 30 BL7: who heads it first is a chance from the two duel scores.
   if (
     nearestDefender &&
@@ -1404,6 +1460,7 @@ export function resolveCornerDeliveryResult(input: {
       ball: deliveryPoint,
       target: clearTarget,
       positions: input.previousPositionState,
+      isUnderIt: isInTheAir(nearestDefender.player),
     });
 
     return {
@@ -1437,6 +1494,16 @@ export function resolveCornerDeliveryResult(input: {
   // logic.md 25.49 BC2: the near-post man may head it on for the man behind him.
   const flick = resolveCornerFlick({ ...input, attacking, defending, attacker, keeper, deliveryPoint });
   if (flick) return flick;
+  // logic.md 25.57 TC7: from far out or a narrow angle he may find a free man instead.
+  const headedOn = resolveCornerHeaderPass({
+    ...input,
+    attacking,
+    defending,
+    attacker,
+    deliveryPoint,
+    random: intentRandom,
+  });
+  if (headedOn) return headedOn;
 
   const random = createDeterministicSkillRandom(input.nextTick, attacker.userPlayerId);
   const keeperPosition = getPlayerPosition(input.previousPositionState, keeper);
@@ -1447,7 +1514,8 @@ export function resolveCornerDeliveryResult(input: {
   };
   const distanceToGoal = distanceToAttackingGoal(possession, deliveryPoint);
   const angleScore = evaluateShotAngle(deliveryPoint, possession);
-  const shotType: ShotType = "FIRST_TIME_SHOT";
+  // logic.md 25.56 ST5: a corner is finished with the head.
+  const shotType: ShotType = "HEADER_SHOT";
   const targetSelection = chooseShotTargetPlan({
     shooter: attacker,
     defending,
@@ -1718,6 +1786,71 @@ function resolveCornerFlick(input: {
       : { forceLooseBall: true, loose: { source: "touch" as const, side: input.attacker.side } }),
     durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
     payload: { cornerOutcome: getsThere ? "flick_on" : "flick_loose" },
+  };
+}
+
+/**
+ * logic.md 25.57 TC7: he wins the corner and heads it on to a team-mate nobody
+ * is on. Null when he goes for goal himself.
+ */
+function resolveCornerHeaderPass(input: {
+  attacking: InternalLineupPlayer[];
+  defending: InternalLineupPlayer[];
+  attacker: InternalLineupPlayer;
+  deliveryPoint: TrajectoryPoint;
+  previousPositionState: PositionState;
+  random: () => number;
+}): CornerDeliveryResult | null {
+  const { attacker, deliveryPoint } = input;
+  const side = attacker.side;
+  const at = (player: InternalLineupPlayer) =>
+    getPlayerPosition(input.previousPositionState, player);
+  const isOutfield = (player: InternalLineupPlayer) => normalizeRole(player.role) !== "GK";
+  const goal = { x: 50, y: side === "home" ? 4 : 96 };
+  const passes =
+    input.random() <
+    getHeaderPassChance({
+      goalMeters: metersBetween(deliveryPoint, goal),
+      angleScore: evaluateShotAngle(deliveryPoint, side),
+      attackAwareness: resolveAttackAwareness(attacker.raw.stats),
+    });
+  if (!passes) return null;
+  const opponents = input.defending.filter(isOutfield);
+  const mate = findHeaderMate({
+    from: deliveryPoint,
+    mates: input.attacking
+      .filter((player) => isOutfield(player) && player.userPlayerId !== attacker.userPlayerId)
+      .map((player) => ({ id: player.userPlayerId, position: at(player), player })),
+    opponents: opponents.map(at),
+    offsideFrom: input.defending.map(at),
+    goal,
+  });
+  if (!mate) return null;
+  const nearest = opponents
+    .map((player) => ({ player, gap: distance(at(player), mate.position) }))
+    .sort((left, right) => left.gap - right.gap)[0];
+  const getsThere =
+    input.random() <
+    getFlickReachChance({
+      secondAerial: getCornerAerialRating(mate.player),
+      defenderAerial: nearest
+        ? getCornerDefensiveAerialRating(nearest.player) - nearest.gap * 1.5
+        : 0,
+    });
+  return {
+    event: EMatchEvent.PASS,
+    label: `${attacker.shortName} danh dau chuyen cho ${mate.player.shortName}`,
+    actor: attacker,
+    secondaryPlayerId: mate.id,
+    possession: side,
+    target: mate.position,
+    ballPath: pathBetween(deliveryPoint, mate.position),
+    nextOwner: mate.player,
+    isGoal: false,
+    keeperAction: null,
+    ...(getsThere ? {} : { forceLooseBall: true, loose: { source: "touch" as const, side } }),
+    durationMsOverride: CORNER_FINISH_FRAME_DURATION_MS,
+    payload: { cornerOutcome: getsThere ? "header_pass" : "header_pass_loose" },
   };
 }
 

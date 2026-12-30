@@ -23,6 +23,10 @@ export const CORNER_DUEL_BALANCE = Object.freeze({
   headerPressure: 0.04,
   headerGoalMin: 0.03,
   headerGoalMax: 0.4,
+  /** logic.md 25.57 TC7: both get to it: with equal scores it drops loose this often… */
+  spillBase: 0.14,
+  /** …and never when one is this many points better. */
+  spillPoints: 40,
 });
 
 function clamp(value: number, minimum: number, maximum: number) {
@@ -45,6 +49,16 @@ export function getCornerDefenceFirstChance(input: {
     balance.defenceFirstMin,
     balance.defenceFirstMax,
   );
+}
+
+/** TC7: chance that neither heads it cleanly and it drops between them: only a close duel. */
+export function getCornerSpillChance(input: {
+  attackerScore: number;
+  defenderScore: number;
+}): number {
+  const balance = CORNER_DUEL_BALANCE;
+  const gap = Math.abs(input.attackerScore - input.defenderScore);
+  return balance.spillBase * clamp(1 - gap / balance.spillPoints, 0, 1);
 }
 
 /**

@@ -144,6 +144,16 @@ import {
   getAttackingTargetZone,
 } from "./match-attacking-structure.util";
 import type { CoachPlayStyle, TeamPlayStyle } from "../team/team-tactics";
+import {
+  getCurlDanger,
+  getCurlFit,
+  getCurlQuality,
+  getShooterRoom,
+  getShotStyleWeights,
+  hasRoomToStrike,
+  pickShotStyle,
+  SHOT_TYPE_BALANCE,
+} from "./match-shot-type.util";
 import { PLAY_STYLE_BALANCE, styleQuality } from "./match-play-style.util";
 import { PLAYER_STYLE_BALANCE, playerStyleQuality } from "./match-player-style.util";
 
@@ -352,6 +362,8 @@ export type CollectAttackingSituationInput = {
   possessionTicks: number;
   latestEvent?: string | null;
   lastPassStyle?: AttackingPassStyle | null;
+  /** logic.md 25.57 TC7: he has jumped for it and heads it at goal: nothing else to choose. */
+  headsAtGoal?: boolean;
   tactics?: Partial<AttackingTactics>;
   activeCombination?: ActiveAttackingCombination | null;
   actionMemory?: AttackingActionMemory | null;
@@ -1323,6 +1335,7 @@ function getMidfieldTendency(role: string) {
 }
 
 export function generateAttackingOptions(situation: AttackingSituation): AttackingOption[] {
+  if (situation.headsAtGoal) return [createShotOption(situation, "header")];
   const options: AttackingOption[] = [
     createHoldOption(situation),
     createWaitOption(situation),
@@ -3770,6 +3783,16 @@ function createShotOption(
       footFit,
       style,
     }) *
+      // logic.md 25.56 ST3: a curled shot is as dangerous as the man who curls it.
+      (style === "placed"
+        ? getCurlDanger(
+            getCurlQuality({
+              finish: situation.carrier.stats.finish,
+              technique: getTechnique(situation.carrier),
+              footFit,
+            }),
+          )
+        : 1) *
       getOpenGoalFactor({
         shooter: situation.carrier.position,
         keeper: keeper?.position ?? null,
@@ -3864,7 +3887,8 @@ export function estimateShotExpectedGoal(input: {
     normal: 1,
     long_range: 1,
     first_time: 0.95,
-    placed: 1.05,
+    // ST3: worth more by getCurlDanger, which the shot option applies.
+    placed: 1,
     power: 1,
     header: 0.6,
   };
@@ -4176,6 +4200,10 @@ function scoreOption(situation: AttackingSituation, option: AttackingOption): nu
         shot.weakFootPenalty * 6 -
         option.executionError * 6,
     );
+    // logic.md 25.56: the kind of shot the situation asks for, drawn once a decision.
+    if (option.shotStyle !== "header" && !fitsShotStyle(option.shotStyle, getWantedShotStyle(situation))) {
+      score -= SHOT_TYPE_BALANCE.notPickedPenalty;
+    }
     if (situation.isSettlingAfterReceive && shot.expectedGoalValue < 0.2) {
       score -= ATTACKING_AI_BALANCE.shotSettlingPenalty;
     }
@@ -4389,6 +4417,8 @@ function isSkillShotChance(situation: AttackingSituation, option: AttackingOptio
   const personality = situation.carrier.personality;
   const skill = personality?.readyShotSkill;
   if (!skill || option.kind !== "shoot" || !option.shot) return false;
+  // logic.md 25.56 ST5: a shooting skill is struck with the foot.
+  if (option.shotStyle === "header") return false;
   if (option.shot.distanceToGoal > SKILL_READY_SHOT_METERS) return false;
   if (option.shot.blockedShotPenalty > SKILL_READY_MAX_COVER) return false;
   if (
@@ -5105,7 +5135,7 @@ function getAvailableShotStyles(situation: AttackingSituation): AttackingShotSty
   const lane = evaluateShotLane(situation);
   const exceptionalFirstContact =
     (situation.isOneTouchWindow &&
-      (situation.lastPassStyle === "cross" || goalDistance <= 18)) ||
+      (isBallInTheAir(situation) || goalDistance <= 18)) ||
     Boolean(situation.isSkillAssist);
   if (
     maximumDistance <= 0 ||
@@ -5121,19 +5151,83 @@ function getAvailableShotStyles(situation: AttackingSituation): AttackingShotSty
   ) {
     return [];
   }
+  // logic.md 25.56 ST5: a ball still in the air is headed at goal, or brought down first.
+  if (isBallInTheAir(situation) && !situation.isSkillAssist) {
+    return goalDistance <= SHOT_TYPE_BALANCE.headerMaxMeters ? ["header"] : [];
+  }
   const styles = new Set<AttackingShotStyle>(["normal"]);
+  const roomToStrike = hasShootingRoom(situation);
   const longShotQuality =
     (getLongShots(situation.carrier) * 0.34 +
       getTechnique(situation.carrier) * 0.24 +
       getComposure(situation.carrier) * 0.22 +
       getShotPower(situation.carrier) * 0.2) /
     100;
-  if (goalDistance >= 22 && longShotQuality >= 0.66) styles.add("long_range");
+  if (roomToStrike && goalDistance >= 22 && longShotQuality >= 0.66) styles.add("long_range");
   if (situation.isOneTouchWindow) styles.add("first_time");
-  if (goalDistance <= 28 && situation.bodyAlignment >= 0.46) styles.add("placed");
-  if (goalDistance >= 13 || situation.pressure >= 0.5) styles.add("power");
-  if (situation.lastPassStyle === "cross" && goalDistance <= 22) styles.add("header");
+  if (
+    getCurlFit({
+      distanceMeters: goalDistance,
+      roomMeters: getShooterRoom(situation.carrier.position, getOutfieldOpponents(situation)),
+      bodyAlignment: situation.bodyAlignment,
+    }) > 0
+  ) {
+    styles.add("placed");
+  }
+  if (roomToStrike) styles.add("power");
   return [...styles];
+}
+
+function getOutfieldOpponents(situation: AttackingSituation): AttackingAiPlayer[] {
+  return situation.opponents.filter((opponent) => normalizeRole(opponent.role) !== "GK");
+}
+
+/** logic.md 25.56 ST5: he plays a lofted ball before it is on the ground. */
+function isBallInTheAir(situation: AttackingSituation): boolean {
+  return (
+    situation.isOneTouchWindow &&
+    situation.lastPassStyle != null &&
+    isLoftedPassStyle(situation.lastPassStyle)
+  );
+}
+
+/** ST1: nobody on him, and nobody on him before his foot comes through. */
+function hasShootingRoom(situation: AttackingSituation): boolean {
+  return hasRoomToStrike(
+    situation.carrier.position,
+    getOutfieldOpponents(situation).map((opponent) => ({
+      position: opponent.position,
+      velocity: opponent.velocity,
+      speed: opponent.stats.speed,
+      acceleration: opponent.stats.acceleration,
+    })),
+  );
+}
+
+/** ST2–ST3: the kind of shot he looks for at this decision: a draw weighted by place, room and stats. */
+function getWantedShotStyle(situation: AttackingSituation) {
+  const { carrier } = situation;
+  const weights = getShotStyleWeights({
+    distanceMeters: metersBetween(carrier.position, situation.goal),
+    roomMeters: getShooterRoom(carrier.position, getOutfieldOpponents(situation)),
+    bodyAlignment: situation.bodyAlignment,
+    hasRoomToStrike: hasShootingRoom(situation),
+    isFirstTouch: situation.isOneTouchWindow,
+    finish: carrier.stats.finish,
+    technique: getTechnique(carrier),
+    shotPower: getShotPower(carrier),
+  });
+  return pickShotStyle(
+    weights,
+    createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)(),
+  );
+}
+
+function fitsShotStyle(
+  style: AttackingShotStyle | undefined,
+  wanted: ReturnType<typeof getWantedShotStyle>,
+): boolean {
+  return (style ?? "normal") === wanted || (wanted === "power" && style === "long_range");
 }
 
 function predictReceiverPosition(
@@ -5251,8 +5345,7 @@ function getShotStyleFit(
     first_time: situation.isOneTouchWindow ? clamp01(getTechnique(situation.carrier) / 100) : 0.12,
     placed: clamp01((1 - situation.pressure) * 0.55 + getComposure(situation.carrier) / 210),
     power: clamp01(0.3 + goalDistance / 65 + getShotPower(situation.carrier) / 260),
-    header:
-      situation.lastPassStyle === "cross" ? clamp01(getHeading(situation.carrier) / 100) : 0.05,
+    header: clamp01(getHeading(situation.carrier) / 100),
   };
   return fits[style];
 }

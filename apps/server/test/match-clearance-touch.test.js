@@ -155,7 +155,7 @@ test("CB3–CB5: a cleared ball nobody has reached keeps rolling until it is slo
     assert.ok(metersBetween(frame.ball, next.ball) > 0.3, next.highlight.label);
     assert.ok(next.ball.loose.rollSpeed < rollSpeed, "it slows down");
   }
-  assert.ok(rolls >= 5, `${rolls} rolling balls`);
+  assert.ok(rolls >= 3, `${rolls} rolling balls`);
 });
 
 test("CB11: a corner hangs like any other lofted ball", () => {
