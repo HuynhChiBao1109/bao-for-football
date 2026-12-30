@@ -106,17 +106,93 @@ Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không 
 - **T20. Đấu với đội của người khác (Lớn).** Theo mục 6.1 của [plan.md](plan.md): đối thủ do AI điều khiển nên không cần hai người cùng lúc.
 - **T21. Chia sẻ (Vừa).** Ảnh kết quả hoặc đoạn bàn thắng để gửi bạn bè. Nên làm sau Đ3.
 
-## 4. Trận đấu hay hơn để xem
+## 4. Trận đấu: di chuyển, chuyền, sút, chiến thuật
 
-Các điểm này thuộc engine và ảnh hưởng thẳng tới cảm giác đẹp mắt.
+Đã đối chiếu với engine và bỏ những gì có rồi: phối hợp kéo người, chồng biên, hoán đổi vị trí, bẫy việt vị, bài phạt góc. Số liệu lấy từ loạt 200 trận mới nhất và các lần đo ghi trong [logic.md](logic.md); mốc là mục tiêu tự đặt. Dấu ★ là mục nên làm trước.
 
-- **E1. Chuyền một chạm nhiều hơn (Vừa).** Hiện khoảng 1,3 lần một trận. Thử mức 4–6 khi có đồng đội trống ở gần.
-- **E2. Căng ngang trả ngược nhiều hơn (Vừa).** Hiện khoảng 0,1 lần một trận. Đây là kiểu tấn công biên dễ hiểu và đẹp mắt; thử mức 1.
-- **E3. Rê qua người ở 1/3 sân cuối (Vừa).** Hiện 17% tình huống một đối một, mục tiêu đã đặt là 25–35%.
-- **E4. Tiền vệ lại gần hỗ trợ biên (Vừa).** Hiện 38–40%, mục tiêu đã đặt là 50%.
-- **E5. Hiệp phụ và luân lưu (Lớn).** Cho các trận buộc phải có đội thắng. Luân lưu cũng là chỗ hợp để người chơi chọn hướng sút.
+**Gốc của nhiều vấn đề:** theo lần đo 2026-12-23, mỗi lượt cầm bóng chỉ có khoảng 4 quyết định rồi mất bóng. Đồng đội chưa kịp chạy tới thì pha bóng đã hết, nên biên, vòng cấm và tuyến giữa đều hụt mốc. Vì vậy E1 nên làm đầu tiên.
 
-Mỗi thay đổi ở đây cần chạy lại loạt 200 trận để giữ số bàn, số lỗi (4–6 một trận) và tỉ lệ sút trúng.
+### Phễu tấn công
+
+- **E1. ★ Giữ bóng lâu hơn khi chưa có khoảng trống (Lớn).** Nâng lên 5–6 quyết định mỗi lượt bằng cách che bóng, chuyền ra và xoay hướng. Cắt bóng hiện khoảng 25 lần mỗi trận.
+- **E2. ★ Đưa bóng vào vòng cấm nhiều hơn (Vừa).** Cả trận chỉ có 3,3 quyết định trong vòng cấm, trong khi sát vòng cấm có 10,4.
+- **E3. Thoát bóng từ sân nhà (Vừa).** Chỉ 30% lượt cầm bóng ở sân nhà vào được 1/3 sân cuối. Trung vệ nên dẫn lên khi không ai ép, để kéo một tiền vệ đối phương ra.
+- **E4. Người thứ ba (Vừa).** Chuỗi lên, nhả, lên chỉ có 3,1 lần mỗi trận, và người thứ ba là tiền vệ chỉ 0,9 lần. Làm sau E1, vì lượt cầm bóng ngắn thì không có chỗ cho chuỗi này.
+- **E5. Phản công có vai rõ (Vừa).** Một người dẫn, một người chạy sau lưng, một người mở rộng. Lỡ nhịp thì dừng lại giữ bóng.
+- **E6. Tấn công đợt hai (Vừa).** Khi bóng bị phá ra, giữ 2 người ở rìa vòng cấm để đoạt lại và đánh tiếp.
+
+### Di chuyển
+
+- **E7. ★ Tiền vệ tới gần biên sớm hơn (Vừa).** Có tiền vệ trung tâm trong 15 m ở 38–40% số khung, mốc 50%. Nên xuất phát lúc bóng đang bay ra biên.
+- **E8. ★ Chia chỗ trong vòng cấm khi tạt (Vừa).** Cột gần, cột xa, chấm phạt đền, rìa, mỗi chỗ một người. Tiền đạo ở cột gần mới đạt 32%.
+- **E9. Hậu vệ biên lên kịp (Vừa).** Đang 42–45%, mốc 50%.
+- **E10. Kéo giãn đội hình (Vừa).** Lần đo gần nhất, đội có bóng rộng khoảng 38 m. Cánh xa bóng nên giữ biên hoặc vào cột xa.
+- **E11. Hai hậu vệ biên mở rộng khi trung vệ có bóng (Nhỏ).** Đang 42–55%, mốc 60%.
+- **E12. Chạy đổi hướng (Vừa).** Giả lùi rồi bứt lên, chạy cong để tránh việt vị.
+- **E13. Dùng chiều cao và thể hình (Vừa).** Hai chỉ số này chưa được dùng. Người cao lợi khi nhảy, người đậm lợi khi che bóng, người nhỏ xoay nhanh hơn.
+
+### Chuyền
+
+- **E14. ★ Chuyền trả ngược từ biên ngang (Vừa).** Đang 0,1 lần mỗi trận, thử mức 1. Cần cánh tấn công khoảng trống sau lưng hậu vệ biên.
+- **E15. ★ Chuyền một chạm (Vừa).** Đang 1,3 lần mỗi trận, thử mức 4–6 khi đồng đội trống ở gần.
+- **E16. Căng ngang sệt trước khung thành (Vừa).** Tách khỏi tạt bổng, để người băng vào đệm bóng.
+- **E17. Tạt có nhiều kiểu (Vừa).** Sớm, xoáy vào, xoáy ra, bổng cột xa, chọn theo người đang chờ.
+- **E18. Bỏ bóng cho đồng đội phía sau (Vừa).** Hiếm, chỉ khi có người trống sau lưng.
+- **E19. Chuyền vào chân thuận của người nhận (Nhỏ).** Người chuyền giỏi làm được thường hơn.
+- **E20. Chuyền hỏng dễ hiểu (Nhỏ).** Non, dài hoặc lệch, tuỳ sức ép và chân không thuận.
+
+### Sút và dứt điểm
+
+- **E21. ★ Giảm khoảng cách sút (Vừa).** Tiền đạo vẫn sút trung bình từ 21,9 m. Thử mốc 17–19 m, vẫn giữ sút xa khi thật sự trống.
+- **E22. Đệm bóng cận thành (Vừa).** Một kiểu riêng cho cú chạm trong 6 m sau căng ngang hoặc bóng bật ra.
+- **E23. Rê qua thủ môn (Vừa).** Khi đối mặt và thủ môn đã lao ra.
+- **E24. Giả sút (Vừa).** Hậu vệ lao vào chặn thì kéo bóng sang bên rồi mới sút.
+- **E25. Đá bồi (Nhỏ).** Người gần nhất đọc hướng bóng bật ra theo khả năng của mình.
+- **E26. Đánh đầu nhiều kiểu (Vừa).** Cắm xuống, lái góc xa, bay người. Hiện 0,9 cú mỗi trận.
+
+### Rê bóng và phòng ngự
+
+- **E27. Rê 1 đối 1 ở 1/3 sân cuối (Vừa).** Đang 17%, mục tiêu 25–35%.
+- **E28. Nhiều cách qua người (Vừa).** Đẩy bóng rồi chạy, đảo hướng, xoay người, tuỳ tốc độ và kỹ thuật.
+- **E29. ★ Áp sát sau khi mất bóng (Vừa).** Đang 50–54%, mốc 60%. Cần đứng gần hơn từ trước, vì tăng xác suất không giúp thêm.
+- **E30. Vây hai người ở biên (Vừa).** Đang 10%, mốc 15%.
+- **E31. Che đường chuyền khi áp sát (Vừa).** Đang 29%, mốc 35%.
+- **E32. Thủ môn dâng cao bọc lót (Vừa).** Chưa có thành chỉ đạo riêng, đã nằm trong kế hoạch.
+
+### Chiến thuật
+
+- **E33. ★ Đổi sơ đồ trong trận (Lớn).** Chưa có. Cầu thủ chuyển dần sang vị trí mới.
+- **E34. ★ Hô hào từ đường biên (Vừa).** "Dồn lên", "Giữ bóng", "Áp sát ngay". Tác dụng ngắn, có thời gian chờ.
+- **E35. Kịch bản tự động (Vừa).** Ví dụ "phút 75 đang thua thì chuyển Tấn công".
+- **E36. Hai sơ đồ (Lớn).** Một khi có bóng, một khi mất bóng, ví dụ 4-4-2 thành 3-2-5.
+- **E37. Chọn hướng tấn công (Vừa).** Trái, giữa, phải, hoặc nhắm một hậu vệ yếu.
+- **E38. Chỉ định người đá (Vừa).** Phạt góc, đá phạt và phạt đền.
+- **E39. Chỉ đạo lên đối thủ (Vừa).** Luôn áp sát một người, ép sang chân không thuận.
+- **E40. Đối thủ có cá tính (Vừa).** Đội trùm kèm ngôi sao của người chơi, đổi cách đá khi bị dẫn.
+
+### Xem trận trực tiếp
+
+- **E41. ★ Hiện ý đồ của đội (Vừa).** Một dòng nhỏ như "Đang dồn biên trái". Engine đã tính sẵn nhưng người chơi không thấy.
+- **E42. ★ Phản hồi sau khi đổi chiến thuật (Vừa).** Cho biết đội đang đổi gì, và 5–10 phút sau có hiệu quả không.
+- **E43. ★ Tốc độ x1/x2 và xem lại bàn thắng.** Xem T1 và Đ3.
+- **E44. Chuyển động báo trước (Vừa).** Vung chân trước sút căng, nhìn lên trước chuyền dài, lấy đà trước khi nhảy.
+- **E45. Nhãn ngắn cho pha hay (Nhỏ).** "Cứa lòng", "Một chạm", "Cắt bóng", hiện cạnh cầu thủ rồi mất.
+- **E46. Vẽ đường chuyền quyết định (Nhỏ).** Hiện khi xem lại bàn thắng, nên làm cùng Đ3.
+- **E47. Thanh thế trận (Vừa).** Đội nào đang ép sân trong vài phút gần nhất.
+- **E48. Thống kê sâu hơn (Vừa).** Chất lượng cơ hội, bản đồ cú sút, cánh tấn công nhiều, điểm từng người.
+- **E49. Chạm vào cầu thủ (Vừa).** Xem thể lực, nhiệm vụ đang làm và chỉ đạo nhanh.
+- **E50. Bảng giữa hiệp (Vừa).** 2–3 nhận xét và nút sửa ngay. Dùng chung phần nhận xét với T10.
+- **E51. Âm thanh theo tình huống, thông báo không che vòng cấm.** Xem Đ1 và Đ2.
+- **E52. Hiệp phụ và luân lưu (Lớn).** Cho các trận buộc phải có đội thắng. Luân lưu cũng là chỗ hợp để người chơi chọn hướng sút.
+
+### Thứ tự nên làm trong phần này
+
+1. **Giữ bóng và vào vòng cấm:** E1, E2, E7, E8, E14, E15, E21. Bảy mục này hỗ trợ nhau nên đo chung.
+2. **Phòng ngự:** E29, E30, E31, ngay sau bước 1, vì tấn công tốt lên có thể đẩy số bàn vượt 3,2 mỗi trận.
+3. **Can thiệp của HLV:** E33, E34, E41, E42.
+4. **Xem trận hay hơn:** E43, E44, E45, E51.
+
+Mọi mục vẫn theo tỉ lệ và chỉ số cầu thủ. Mỗi thay đổi trong engine cần chạy lại loạt 200 trận để giữ số bàn (2,2–3,2), số lỗi (4–6 một trận) và tỉ lệ sút trúng.
 
 ## 5. Trước khi phát hành
 
@@ -129,4 +205,5 @@ Mỗi thay đổi ở đây cần chạy lại loạt 200 trận để giữ s�
 1. **Đợt 1, sửa nhanh:** M1, M3, Đ2, T3, T4, T5, T12.
 2. **Đợt 2, cảm giác trận đấu:** Đ1, Đ3, Đ5, T1, T13.
 3. **Đợt 3, người mới:** T2, T6, T7, T9, T10, P1, P3.
-4. **Đợt 4, theo kết quả đo và phản hồi:** M2, M5, Đ9, E1–E4, T11, T20.
+4. **Đợt 4, engine và chiều sâu:** E1, E2, E7, E8, E14, E15, E21, rồi E29–E31 và E33, E34, E41, E42.
+5. **Đợt 5, theo kết quả đo và phản hồi:** M2, M5, Đ9, T11, T20.
