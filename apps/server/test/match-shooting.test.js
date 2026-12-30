@@ -69,7 +69,8 @@ test("xG of an open central shot follows real-football values by distance", () =
   const long = xg(25);
   assert.ok(close > 0.6 && close < 0.8, `6 m ${close}`);
   assert.ok(spot > 0.4 && spot < 0.6, `11 m ${spot}`);
-  assert.ok(edge > 0.15 && edge < 0.26, `16.5 m ${edge}`);
+  // logic.md 25.54 VC5: a free shot from the edge of the box counts as a clear chance in full.
+  assert.ok(edge > 0.24 && edge < 0.32, `16.5 m ${edge}`);
   assert.ok(twenty > 0.06 && twenty < 0.12, `20 m ${twenty}`);
   assert.ok(long > 0.02 && long < 0.05, `25 m ${long}`);
 });

@@ -307,9 +307,8 @@ test("the ball path has its corner at the contact point", () => {
 
 // --- whole matches ---------------------------------------------------------
 
-// Match 6 is in the sample for its two passes out of play (P6); the first six
-// matches hold none since logic.md 25.39 changed what follows an offside pass.
-const matches = [0, 1, 2, 3, 4, 5, 6, 12].map((index) => {
+// Enough matches for the rarer cases: passes out of play (P6), parries that stay loose.
+const matches = Array.from({ length: 16 }, (_, index) => index).map((index) => {
   const { home, away, simulationSeed } = createBatchMatchup(
     { matches: 200, seed: 20261216 },
     index,
@@ -351,7 +350,7 @@ function openParries() {
 
 test("after a parry at least two players of each team go for the ball", () => {
   const parries = openParries();
-  assert.ok(parries.length >= 3, `${parries.length} parries in six matches`);
+  assert.ok(parries.length >= 3, `${parries.length} parries in these matches`);
   // A ball that drops at someone's feet is his at once (B7 / B8 in the next
   // frame), or a defender in front of his goal clears it first time (C2): the
   // play moves on with the new ball and nobody else needs to chase the old spot.

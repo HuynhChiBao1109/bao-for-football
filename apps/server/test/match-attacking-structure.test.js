@@ -227,7 +227,8 @@ test("Shoot is absent outside the role/attribute range and records explicit pena
 test("a newly received ball makes a routine shot less attractive during control-and-scan time", () => {
   // plan.md 1.3: first-time shots are allowed, but a routine (xG < 0.2) shot
   // straight after receiving loses utility compared with a settled carrier.
-  const carrier = player(11, "ST", 50, 21, {
+  // From 20 m: nearer, an open shot is a clear chance (logic.md 25.54 VC5).
+  const carrier = player(11, "ST", 50, 23, {
     stats: { finish: 82, longShots: 74, shotPower: 82, technique: 80, composure: 80 },
   });
   const base = {

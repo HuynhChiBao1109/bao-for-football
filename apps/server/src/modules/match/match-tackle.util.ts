@@ -1,4 +1,4 @@
-import { FOUL_RATE } from "./match-constants";
+import { FOUL_RATE, OWN_BOX_DUEL_EDGE } from "./match-constants";
 import { DOGSO_BALANCE, getDogsoCard, getDogsoRestraint } from "./match-dogso.util";
 import { isInOwnPenaltyArea } from "./match-pitch.util";
 
@@ -668,9 +668,12 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
   const awarenessSuccess =
     TACKLE_BALANCE.awarenessSuccess * (evaluation.awarenessEdge ?? 0) -
     DOGSO_BALANCE.lessSuccess * restraint;
+  // logic.md 25.54 VC4.
+  const boxEdge = evaluation.inOwnBox ? OWN_BOX_DUEL_EDGE.tackle : 0;
   const successChance = evaluation.forced
     ? clamp(
         TACKLE_BALANCE.forcedDuelBase +
+          boxEdge +
           qualityDelta * TACKLE_BALANCE.forcedDuelQualityWeight +
           skillBonus +
           awarenessSuccess -
@@ -681,6 +684,7 @@ export function resolveTackleOutcome(input: TackleResolutionInput): TackleResolu
       )
     : clamp(
         (style === "sliding" ? 0.46 : 0.55) +
+          boxEdge +
           qualityDelta * 0.38 +
           evaluation.timingQuality * 0.25 +
           skillBonus +

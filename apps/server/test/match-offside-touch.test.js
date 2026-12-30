@@ -290,6 +290,8 @@ test("OF6: a misplaced pass he gets to is an offside too, with no completion to 
 test("OF4: an indirect free kick for the defending side where he touched the ball, off the lines", () => {
   for (const { pass, frames } of called) {
     const offside = frames.at(-1);
+    // logic.md 25.52: play is called back for an earlier foul instead.
+    if (offside.snapshot.advantage?.status === "lost") continue;
     let state = pass;
     for (const frame of frames) state = advance(state, frame);
     const restart = step(state).snapshot;

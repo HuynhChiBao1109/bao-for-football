@@ -71,6 +71,8 @@
 | `match/match-defensive-ai.util.ts` | Utility AI phòng ngự: pressing, cover, kèm người, chặn đường chuyền, tắc, rút về |
 | `match/match-tackle.util.ts` | Máy trạng thái tắc bóng, tắc đứng/xoạc, phạm lỗi, thẻ |
 | `match/match-advantage.util.ts` | Luật lợi thế: còn giữ bóng không, đi tiếp có lợi không, thổi lại, thẻ rút sau (25.52) |
+| `match/match-foul-contact.util.ts` | Phạm lỗi: chỗ và lúc va chạm, còi sau va chạm, hai người đứng đâu (25.55) |
+| `match/match-box-entry.util.ts` | Đường vào vòng cấm có trống không, xác suất dẫn vào rồi mới sút (25.54) |
 | `match/match-dogso.util.ts` | Phạm lỗi chặn cơ hội ghi bàn rõ ràng: độ rõ của cơ hội, thẻ, mức cân nhắc của hậu vệ (16.3) |
 | `match/match-skills.util.ts` | Metadata skill, công thức hiệu ứng, quỹ đạo skill |
 | `match/match-flow.util.ts` | Thời lượng action, đồng hồ, thể lực, "match flow" (điều chỉnh theo tỉ số và thời gian) |
@@ -5111,6 +5113,16 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 - Ai chạm được bóng, giữ được hay không, phá đi hướng nào vẫn theo xác suất cũ. Phần đổi là bóng đi bao lâu, lăn tới đâu và người chạm bóng đứng ở đâu; vì thế ai lấy được bóng hai có thể khác trước.
 - **Mốc:** cắt bóng: bóng không nhảy quá 1,5 m giữa hai ảnh; người chạm bóng không quá 10 m/s; bóng phạt góc 15–25 m/s; chặng bật ra của bóng đánh đầu 8–15 m/s; bóng phá ra còn trong sân đứng im dưới 5 % thời gian khi chưa ai chạm; 200 trận: các chỉ số không xa `SIM_TARGETS` hơn trước.
 
+| Đo trên mã chuyển động của app, 24 trận | Trước | Sau |
+|---|---|---|
+| Cắt bóng và giữ được: bóng nhảy giữa hai ảnh (giữa / p90) | 6,8 / 21,5 m | 0,3 / 0,5 m |
+| Tốc độ người chạm bóng (p90): đánh đầu phá A3 / chạm bật ra P4 | 23 / 20 m/s | 4,8 / 6,7 m/s |
+| Thủ môn ra đấm bóng | 135 m/s | 7 m/s |
+| Khung bóng bay của phạt góc | 1,0 s | 2,2 s |
+| Bóng văng ra sau tranh chấp mà đứng im | 72 % | 0 % |
+
+- Bóng phá ra nay bay 11–15 m/s. **Chưa đạt:** bóng phá bằng chân còn đứng im 15 % thời gian khi chưa ai chạm (khoảng 0,08 s mỗi trận).
+
 ### 25.52 Lợi thế: phạm lỗi nhưng đội bị lỗi vẫn có lợi thì không thổi (2026-12-29)
 
 > Đặc tả viết trước khi code. Yêu cầu: "thêm tranh chấp phạm lỗi nhưng có lợi thế => không thổi phạm lỗi". Trước đây mọi lỗi đều dừng trận ngay, kể cả khi người bị phạm lỗi đã thoát qua và đang lao về khung thành.
@@ -5127,7 +5139,17 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 - Trạng thái nằm trong `snapshot.advantage` (chỉ ở server), điều app cần nằm trong `highlight.advantage = { kind, offenderPlayerId, fouledPlayerId, card }` với `kind` là `play_on`, `called_back` hoặc `late_card`. Tất định theo seed; đi tiếp được từ khung lưu JSON.
 - **Mốc:** 0,6–1,5 lần cho lợi thế mỗi trận, 20–45 % trong đó bị thổi lại; số lỗi được thổi theo 25.53.
-@@KQ52@@
+
+| 80 trận mỗi seed (20261216 / 20261217) | Kết quả |
+|---|---|
+| Cho lợi thế / trận | 0,98 / 1,21 |
+| Bị thổi lại | 40 / 28 % |
+| Có cú sút sau lợi thế / trận | 0,33 / 0,41 |
+| Bàn thắng sau lợi thế / trận | 0,06 / 0,11 |
+| Thẻ rút muộn / trận | 0,19 / 0,23 |
+
+- Đạt cả hai mốc. Trận lưu qua JSON rồi chạy tiếp cho kết quả giống hệt (16 trận).
+
 ### 25.53 Mỗi trận chỉ 4–6 lỗi (2026-12-29)
 
 > Yêu cầu: "lỗi chỉ nên 4-6 1 trận, hiện tại hơi nhiều". Đây là quyết định cho câu còn mở ở 30.6 (khoảng lỗi 10–25 so với 25.22): lấy 4–6.
@@ -5151,16 +5173,33 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 ### 25.54 Còn khoảng trống thì vào vòng cấm rồi sút; tranh chấp trong 16m50 nghiêng về bên phòng ngự (2026-12-29)
 
-> Đặc tả viết trước khi code. Yêu cầu: "khoảng trống vào vòng 16m50 rồi sút tăng cao cơ hội => các cầu thủ hiện tại quyết định sút hơi xa => tỉ lệ ra ngoài nhiều", "không phải 100% là phải vào 16m50 rồi sút", "vòng 16m50 lợi thế tranh chấp hơn cho đội đối thủ" (hiểu là đội đang phòng ngự vòng cấm đó). Đo 120 trận: 53 % cú sút bóng sống là từ ngoài vòng cấm; trong đó 2,5 cú mỗi trận sút khi trước mặt trống từ 10 m trở lên. Tỉ lệ vào: ngoài 20 m 7–9 %, trong vòng cấm 30 %; ra ngoài 52–63 % so với 38 %.
+> Đặc tả viết trước khi code, số đã cập nhật theo bản đã làm. Yêu cầu: "khoảng trống vào vòng 16m50 rồi sút tăng cao cơ hội => các cầu thủ hiện tại quyết định sút hơi xa => tỉ lệ ra ngoài nhiều", "không phải 100% là phải vào 16m50 rồi sút", "vòng 16m50 lợi thế tranh chấp hơn cho đội đối thủ" (hiểu là đội đang phòng ngự vòng cấm đó). Đo 120 trận: 53 % cú sút bóng sống là từ ngoài vòng cấm; trong đó 2,5 cú mỗi trận sút khi trước mặt trống từ 10 m trở lên. Tỉ lệ vào: ngoài 20 m 7–9 %, trong vòng cấm 30 %; ra ngoài 52–63 % so với 38 %.
 
 | Mã | Luật | Chỉ số và tỉ lệ |
 |---|---|---|
-| VC1 | **Đường vào vòng cấm có trống không (0–1).** Người có bóng ngoài vòng cấm, cách khung thành không quá 34 m, nhìn hành lang rộng 3,5 m mỗi bên từ bóng tới điểm vào vòng cấm gần nhất trên đường tới khung thành. Tính quãng trống tới hậu vệ đầu tiên phía trước, kể cả phần anh ta kịp bước vào; người đuổi phía sau chỉ tính khi nhanh hơn và kịp bắt | Trống 4 m: 0; từ 11 m: 1. Tốc độ, tăng tốc và rê bóng của người có bóng so với tốc độ người đuổi |
-| VC2 | **Đa số dẫn tiếp, không phải luôn luôn.** Xác suất dẫn vào = độ trống × tỉ lệ của người đó. Rút lại ở mỗi quyết định, nên vẫn có người sút giữa chừng | 0,72 ở mức trung bình; tăng theo đọc tình huống tấn công, rê bóng; giảm theo khả năng sút xa và thiên hướng sút; luôn trong 0,3–0,9 |
-| VC3 | Khi đã chọn dẫn vào: cú sút xa lúc đó mất điểm, không rút "sút luôn" (BL11), và hướng dẫn bóng ưu tiên vào vòng cấm. Kỹ năng sút xa giữ luật riêng (8.2) | – |
+| VC1 | **Đường vào vòng cấm có trống không (0–1).** Người có bóng ngoài vòng cấm, cách khung thành không quá 34 m, nhìn hành lang rộng 3,5 m mỗi bên từ bóng tới điểm vào vòng cấm, trên đường tới chỗ sút tốt: ngang chấm phạt đền, lệch giữa không quá 7 m. Tính quãng trống tới hậu vệ đầu tiên phía trước, kể cả phần anh ta kịp bước vào (18 % thời gian của người có bóng); người đuổi phía sau chỉ tính khi nhanh hơn và kịp bắt (độ trống còn 35 %) | Trống 4 m: 0; từ 10 m: 1. Tốc độ, tăng tốc và rê bóng của người có bóng so với tốc độ đối thủ |
+| VC2 | **Đa số dẫn tiếp, không phải luôn luôn.** Xác suất dẫn vào = độ trống × tỉ lệ của người đó. Rút lại ở mỗi quyết định, nên vẫn có người sút giữa chừng. Đã không chọn dẫn thì anh ta tìm cú sút từ chỗ đang đứng | 0,78 ở mức trung bình; tăng theo đọc tình huống tấn công, rê bóng; giảm theo khả năng sút xa và thiên hướng sút; luôn trong 0,3–0,9 |
+| VC3 | Khi đã chọn dẫn vào: cú sút xa lúc đó mất điểm, không rút "sút luôn" (BL11), hướng dẫn bóng ưu tiên vào vòng cấm và chạy thêm 5 m qua vạch. Vẫn sút khi cơ hội đã rõ, khi sút một chạm, và khi có kỹ năng sút xa (luật riêng, 8.2) | – |
 | VC4 | **Bên phòng ngự có lợi thế trong vòng cấm của mình** ở mọi loại tranh chấp: tắc bóng, cướp ở chạm đầu tiên, tranh 50/50, tranh bóng bổng. Chỉ là phần cộng vào xác suất; chỉ số hai bên vẫn quyết định phần lớn | Tắc và chạm đầu: + 0,08; bóng bổng: − 0,06 khả năng thắng của bên tấn công; 50/50: tới sớm hơn 0,04 s |
+| VC5 | **Cú sút trống trải từ trong vòng cấm được tính đủ mức cơ hội rõ ràng** (25.20 C1) tới tận vạch 16,5 m, trước đây chỉ tới 13 m; từ 22 m trở ra vẫn không cộng gì | Sút trống hoàn toàn, chính diện ở 16,5 m: xG 0,22 → 0,29 |
 
 - **Mốc:** sút từ ngoài vòng cấm còn 35–45 % số cú sút bóng sống; cú sút xa khi trước mặt trống từ 10 m giảm ít nhất 40 % nhưng không về 0; `SIM_TARGETS` vẫn đạt.
+
+| Seed 20261216 / 20261217 | Trước | Sau |
+|---|---|---|
+| Cú sút bóng sống từ ngoài vòng cấm (100 trận) | 54 / 53 % | 45 / 45 % |
+| Cú sút trong vòng cấm / trận | 4,20 / 4,22 | 4,73 / 4,57 |
+| Sút xa thường khi trước mặt trống từ 10 m / trận | 1,47 / 1,43 | 0,78 / 0,89 |
+| Như trên, kể cả sút bằng kỹ năng | 2,62 / 2,50 | 1,92 / 1,89 |
+| Trong vòng cấm: ra ngoài | 37 / 37 % | 43 / 42 % |
+| Bàn thắng / trận (200 trận) | 2,27 / 2,33 | 2,31 / 2,37 |
+| Cú sút / trận | 12,4 / 12,2 | 11,7 / 11,4 |
+| Tỉ lệ sút trúng đích, mọi cú sút | 42 / 43 % | 44 / 45 % |
+| Tỉ lệ hoà | 0,30 / 0,23 | 0,32 / 0,33 |
+
+- **Sút xa khi trống:** cú sút thường giảm khoảng 40 %, đạt mốc. Kể cả sút bằng kỹ năng thì chỉ giảm khoảng 25 %, vì khoảng 1 cú mỗi trận theo luật kỹ năng riêng và được giữ nguyên.
+- **Trong vòng cấm, từng cú sút ra ngoài nhiều hơn một chút,** vì có thêm cú sút ngay sau khi qua vạch, xa và lệch hơn. Bản đầu (lệch giữa tối đa 12 m, chạy thêm 3 m) là 50 / 48 %; kéo hướng dẫn vào giữa và sâu hơn đưa về mức trên.
+- Tỉ lệ hoà ở seed thứ hai vượt mức tối đa 0,32 một chút; các chỉ số khác trong `SIM_TARGETS` đều đạt ở cả hai seed.
 
 ### 25.55 Thấy hậu vệ lao vào rồi mới thổi phạt (2026-12-29)
 
@@ -5177,6 +5216,14 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 | FT7 | **Động tác trên app:** người phạm lỗi lấy đà rồi lao tới (xoạc nếu là xoạc bóng), được vẽ nằm trên; người bị lỗi ngã nghiêng, đúng lúc chạm | – |
 
 - Chỉ đổi thời điểm và vị trí trong khung; khả năng phạm lỗi (25.53) không đổi.
+
+| Lỗi khi tắc bóng, đo trên màn hình (giữa) | Trước (24 trận) | Sau (16 trận) |
+|---|---|---|
+| Còi và bảng "Phạm lỗi" từ đầu khung | 0 ms | 0,7 s (p90 1,1 s) |
+| Khoảng cách hai người lúc còi | 3,7 m (p90 15,8 m) | 1,9 m (p90 1,9 m) |
+| Khoảng cách cuối mọi pha tắc bóng (p90) | 10–12 m | 3,2 m |
+
+- Đã xem lại trên bản web: bảng, thẻ và dòng sự kiện hiện sau cú lao vào khoảng 0,13 s. Chưa xem trên điện thoại thật.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

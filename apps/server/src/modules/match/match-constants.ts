@@ -62,3 +62,17 @@ export const FRAMES_PER_ACTION = 7;
  * for 4–6 whistled fouls a match, both sides together.
  */
 export const FOUL_RATE = 0.52;
+/**
+ * logic.md 25.54 VC4: the side defending a penalty area has the edge in every
+ * duel inside it: it faces the ball and its men are in place. Only added to
+ * the chance; the two players' stats still decide most of it.
+ */
+export const OWN_BOX_DUEL_EDGE = Object.freeze({
+  /** Added to the chance that a tackle, or a challenge at the first touch, wins the ball. */
+  tackle: 0.08,
+  firstTouch: 0.08,
+  /** Taken off the attacker's chance to win the ball in the air. */
+  aerial: 0.06,
+  /** A race to a loose ball: the defender is this much earlier (seconds). */
+  raceSeconds: 0.04,
+});

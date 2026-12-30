@@ -7,7 +7,12 @@
 import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import type { TrajectoryPoint } from "./match-skills.util";
 import type { InternalLineupPlayer, PositionState } from "./match-types";
-import { FOUL_RATE, PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
+import {
+  FOUL_RATE,
+  OWN_BOX_DUEL_EDGE,
+  PITCH_LENGTH_METERS,
+  PITCH_WIDTH_METERS,
+} from "./match-constants";
 import { clamp, getPlayerPosition, pitchDistanceMeters } from "./match-geometry.util";
 import { getClampedPlayerAiTendency } from "./match-player.util";
 import { applyInstructionTackleRisk } from "./match-player-instruction.util";
@@ -448,6 +453,8 @@ export function getReceptionChallengeOdds(input: {
     (input.inOwnBox ? balance.looseBallOwnBoxFactor : 1);
   const win = clamp(
     balance.receptionWinBase +
+      // logic.md 25.54 VC4.
+      (input.inOwnBox ? OWN_BOX_DUEL_EDGE.firstTouch : 0) +
       balance.receptionWinQuality *
         (getChallengeDefenderQuality(input.defender) - getChallengeCarrierQuality(input.receiver)),
     balance.receptionWinMin,

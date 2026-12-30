@@ -8,6 +8,12 @@
 
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
+import {
+  BOX_ENTRY_BALANCE,
+  getBoxDriveEnd,
+  getBoxEntryChance,
+  getBoxEntryOpenness,
+} from "./match-box-entry.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
 import {
   CRESCENT_SHOT_BALANCE,
@@ -1426,8 +1432,16 @@ export function scoreAttackingOptions(
   applyTeamMemory(situation, scored);
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
   const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
+  // logic.md 25.54 VC2–VC3: he has seen the way into the box and takes it.
+  const boxDrive = getBoxDrive(situation);
+  const drivesIntoBox =
+    carryOption != null &&
+    boxDrive.target != null &&
+    getClearShotShare(getBestShotXg(scored)) <= 0;
   const carryToShoot = carryOption?.carry
-    ? evaluateCarryToShoot(situation, carryOption.carry, carryOption.target)
+    ? drivesIntoBox
+      ? 1
+      : evaluateCarryToShoot(situation, carryOption.carry, carryOption.target)
     : 0;
   // logic.md 8.2 SK1 / SK9: a skill shot worth taking is taken now, not after another carry.
   if (
@@ -1466,7 +1480,15 @@ export function scoreAttackingOptions(
   // logic.md 25.35 DR7: one man to beat in the final third.
   applyFinalThirdTakeOn(situation, scored);
   // logic.md 30 BL11: with a shot on he may simply have a go.
-  const haveAGoId = pickHaveAGoShot(situation, scored, carryToShoot);
+  // logic.md 25.54 VC2: the way is open but he has not gone for it: he looks
+  // for the shot from here, so the better one further on holds him back less.
+  const haveAGoId = drivesIntoBox
+    ? null
+    : pickHaveAGoShot(
+        situation,
+        scored,
+        carryToShoot * (1 - BOX_ENTRY_BALANCE.shootsAnywayShare * boxDrive.openness),
+      );
 
   const styleDirectPass = getStyleDirectPassTuning(situation);
   const directPassAdvantage = styleDirectPass
@@ -1504,13 +1526,9 @@ export function scoreAttackingOptions(
   });
 }
 
-/**
- * logic.md 25.42 CC2–CC3: when he sees that the shot he has is the chance (a
- * roll, better for a finisher who reads the game), every pass that leads to a
- * worse one loses points. A pass that makes a clearly better chance keeps them.
- */
-function applyPassedUpChance(situation: AttackingSituation, scored: AttackingOption[]): void {
-  const shotXg = Math.max(
+/** xG of the best shot he has within range now. */
+function getBestShotXg(scored: AttackingOption[]): number {
+  return Math.max(
     0,
     ...scored.map((option) =>
       option.kind === "shoot" &&
@@ -1520,6 +1538,15 @@ function applyPassedUpChance(situation: AttackingSituation, scored: AttackingOpt
         : 0,
     ),
   );
+}
+
+/**
+ * logic.md 25.42 CC2–CC3: when he sees that the shot he has is the chance (a
+ * roll, better for a finisher who reads the game), every pass that leads to a
+ * worse one loses points. A pass that makes a clearly better chance keeps them.
+ */
+function applyPassedUpChance(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const shotXg = getBestShotXg(scored);
   if (getClearShotShare(shotXg) <= 0) return;
   const carrier = situation.carrier;
   const sees =
@@ -3718,13 +3745,7 @@ function createShotOption(
       )
     : 0.86;
   const footFit = getShootingFootFit(situation);
-  const longShotQuality = clamp01(
-    (getLongShots(situation.carrier) * 0.34 +
-      getTechnique(situation.carrier) * 0.24 +
-      getComposure(situation.carrier) * 0.22 +
-      getShotPower(situation.carrier) * 0.2) /
-      100,
-  );
+  const longShotQuality = getLongShotQuality(situation.carrier);
   const maximumDistance = getMaximumShotDistance(situation.carrier);
   // logic.md 5.0: a header is finished with the head.
   const finishing = clamp01(
@@ -3807,8 +3828,8 @@ function createShotOption(
 export const CLEAR_CHANCE_BALANCE = Object.freeze({
   /** Extra xG share for a fully clear chance: 1 doubles it. */
   boost: 1.4,
-  /** Full boost up to here (metres)... */
-  fullBoostMeters: 13,
+  /** Full boost up to here (metres): the edge of the penalty area (25.54 VC5)... */
+  fullBoostMeters: 16.5,
   /** ...fading to none here: from range, carrying closer is the better chance (O2). */
   noBoostMeters: 22,
   /** A chaser rarely stops a shot already being struck: pressure counts this much. */
@@ -4628,6 +4649,9 @@ function withCurrentActionBonus(
   );
 }
 
+/** logic.md 25.54 VC3: the pull of the lane into the box once he goes for it. */
+const BOX_ENTRY_LANE_BONUS = 1.5;
+
 /** Q4: the winger's diagonal carry inside. */
 const CUT_INSIDE_BALANCE = Object.freeze({
   maxGoalMeters: 40,
@@ -4636,6 +4660,49 @@ const CUT_INSIDE_BALANCE = Object.freeze({
   strongFootBonus: 0.5,
   weakFootBonus: 0.08,
 });
+
+/**
+ * logic.md 25.54 VC1–VC2: how open the way into the box is, and where he
+ * enters it when he draws the carry over the shot at this decision (null
+ * otherwise). Drawn from the tick, so the carry lane and the scores see the
+ * same answer.
+ */
+function getBoxDrive(situation: AttackingSituation): {
+  openness: number;
+  target: AttackingPoint | null;
+} {
+  const { carrier } = situation;
+  if (situation.isSkillAssist || situation.isFirstTouch || normalizeRole(carrier.role) === "GK") {
+    return { openness: 0, target: null };
+  }
+  const { openness, entry } = getBoxEntryOpenness({
+    carrier: {
+      position: carrier.position,
+      speed: carrier.stats.speed,
+      acceleration: carrier.stats.acceleration,
+      dribbling: carrier.stats.dribbling,
+    },
+    opponents: situation.opponents
+      .filter((opponent) => normalizeRole(opponent.role) !== "GK")
+      .map((opponent) => ({
+        position: opponent.position,
+        speed: opponent.stats.speed,
+        acceleration: opponent.stats.acceleration,
+      })),
+    goal: situation.goal,
+    direction: situation.direction,
+  });
+  if (!entry || openness <= 0) return { openness: 0, target: null };
+  const chance = getBoxEntryChance({
+    openness,
+    attackAwareness: carrier.stats.attackAwareness ?? carrier.stats.vision,
+    dribbling: carrier.stats.dribbling,
+    longShotQuality: getLongShotQuality(carrier),
+    shootBias: carrier.personality?.shootBias,
+  });
+  const roll = createDeterministicSkillRandom(situation.tick * 47 + 29, carrier.id)();
+  return { openness, target: roll < chance ? entry : null };
+}
 
 function findBestCarryLane(situation: AttackingSituation): {
   target: AttackingPoint;
@@ -4659,7 +4726,19 @@ function findBestCarryLane(situation: AttackingSituation): {
         ? [inwardSign * runLength * 0.38, 0, -inwardSign * runLength * 0.26]
         : [0, -runLength * 0.38, runLength * 0.38];
   const currentGoalDistance = distance(current, situation.goal);
-  const lanes = lateralOffsets.map((lateralOffset) => ({ lateralOffset, forward: runLength }));
+  const lanes: { lateralOffset: number; forward: number; isBoxDrive?: boolean }[] =
+    lateralOffsets.map((lateralOffset) => ({ lateralOffset, forward: runLength }));
+  // logic.md 25.54 VC3: the lane that ends in the box, or on the way to it.
+  const boxEntry = getBoxDrive(situation).target;
+  if (boxEntry) {
+    // A pitch unit is close to a metre along the pitch, the way he mostly runs.
+    const end = getBoxDriveEnd(current, boxEntry, runLength);
+    lanes.push({
+      lateralOffset: end.x - current.x,
+      forward: (end.y - current.y) * situation.direction,
+      isBoxDrive: true,
+    });
+  }
   // Q4: in the final third a winger can cut inside toward the edge of the box,
   // best when that brings the ball onto his stronger foot.
   const cutsInside =
@@ -4677,8 +4756,8 @@ function findBestCarryLane(situation: AttackingSituation): {
     (inwardSign < 0 && situation.carrier.preferredFoot === "left");
 
   return lanes
-    .map(({ lateralOffset, forward }) => {
-      const isCutInside = cutsInside && forward < runLength;
+    .map(({ lateralOffset, forward, isBoxDrive }) => {
+      const isCutInside = !isBoxDrive && cutsInside && forward < runLength;
       const target = {
         x: clamp(current.x + lateralOffset, 4, 96),
         y: clamp(current.y + situation.direction * forward, 3, 97),
@@ -4704,7 +4783,8 @@ function findBestCarryLane(situation: AttackingSituation): {
       );
       const forwardSpace = clamp01(directBlockerDistance / 22);
       const progressionValue = clamp01(
-        directionProgress(situation, target) / (isCutInside ? forward : runLength),
+        directionProgress(situation, target) /
+          (isBoxDrive ? Math.max(1, forward) : isCutInside ? forward : runLength),
       );
       const dangerProgression = clamp01(
         (currentGoalDistance - distance(target, situation.goal)) / 13,
@@ -4719,6 +4799,7 @@ function findBestCarryLane(situation: AttackingSituation): {
         corridorSafety * 1.15 +
         progressionValue * 0.9 +
         dangerProgression * 0.75 +
+        (isBoxDrive ? BOX_ENTRY_LANE_BONUS : 0) +
         (role === "W" && lateralOffset === 0 ? 0.18 : 0) +
         (isCutInside
           ? (strongFootInside
@@ -4801,6 +4882,17 @@ function getConfidence(player: AttackingAiPlayer): number {
         (personality?.riskTaking ?? 0.5) * 8,
     1,
     100,
+  );
+}
+
+/** 0–1: how good he is from range. */
+function getLongShotQuality(player: AttackingAiPlayer): number {
+  return clamp01(
+    (getLongShots(player) * 0.34 +
+      getTechnique(player) * 0.24 +
+      getComposure(player) * 0.22 +
+      getShotPower(player) * 0.2) /
+      100,
   );
 }
 

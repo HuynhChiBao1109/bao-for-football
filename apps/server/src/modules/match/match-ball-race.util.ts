@@ -7,6 +7,9 @@
  * ball, and a third joins in front of goal.
  */
 
+import { OWN_BOX_DUEL_EDGE } from "./match-constants";
+import { isInOwnPenaltyArea } from "./match-pitch.util";
+
 export type RacePoint = { x: number; y: number };
 export type RaceSide = "home" | "away";
 
@@ -127,6 +130,20 @@ function canKeeperGo(arrival: RaceArrival, arrivals: RaceArrival[], point: RaceP
   return !firstOpponent || arrival.seconds + balance.keeperMarginSeconds <= firstOpponent.seconds;
 }
 
+/** logic.md 25.54 VC4: a ball loose in a penalty area: its defenders are a touch earlier. */
+function favourBoxDefenders(arrivals: RaceArrival[], point: RacePoint): RaceArrival[] {
+  const isDefending = (item: RaceArrival) =>
+    !item.player.isGoalkeeper && isInOwnPenaltyArea(item.player.side, point);
+  if (!arrivals.some(isDefending)) return arrivals;
+  return arrivals
+    .map((item) =>
+      isDefending(item)
+        ? { ...item, seconds: Math.max(0, item.seconds - OWN_BOX_DUEL_EDGE.raceSeconds) }
+        : item,
+    )
+    .sort((left, right) => left.seconds - right.seconds || left.player.id - right.player.id);
+}
+
 /**
  * B1–B3 and B6: who goes for the ball. Everybody else keeps his normal job.
  * `excludeIds` are players with another order this frame (a diving keeper…).
@@ -226,8 +243,11 @@ export function resolveBallRace(input: {
   random: () => number;
 }): RaceOutcome {
   const balance = BALL_RACE_BALANCE;
-  const contenders = input.arrivals.filter(
-    (item) => !item.player.isGoalkeeper || canKeeperGo(item, input.arrivals, input.point),
+  const contenders = favourBoxDefenders(
+    input.arrivals.filter(
+      (item) => !item.player.isGoalkeeper || canKeeperGo(item, input.arrivals, input.point),
+    ),
+    input.point,
   );
   const first = contenders[0];
   if (!first || first.seconds > input.windowSeconds) {

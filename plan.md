@@ -1624,11 +1624,11 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 
 | Bước | Nội dung | Luật | Trạng thái |
 |---|---|---|---|
-| 57.1 | Server: một cách tính thời lượng, tốc độ và quãng lăn cho mọi cú phá bóng | CB1–CB5 | 🆕 |
-| 57.2 | Server: điểm chạm bóng `highlight.contact`, hậu vệ có đủ thời gian chạy tới, cắt bóng hai nhịp | CB6–CB9 | 🆕 |
-| 57.2b | Server: phạt góc bay như bóng bổng thường (yêu cầu thêm trong ngày) | CB11 | 🆕 |
-| 57.3 | App: vẽ theo điểm chạm, độ cao, nảy, vệt bóng, vòng chỗ rơi | CB3, CB5, CB6, CB8, CB10 | 🆕 |
-| 57.4 | Đo lại trên mã chuyển động của app, 200 trận so với baseline, test | Mốc ở 25.51 | 🆕 |
+| 57.1 | Server: một cách tính thời lượng, tốc độ và quãng lăn cho mọi cú phá bóng | CB1–CB5 | ✅ |
+| 57.2 | Server: điểm chạm bóng `highlight.contact`, hậu vệ có đủ thời gian chạy tới, cắt bóng hai nhịp | CB6–CB9 | ✅ |
+| 57.2b | Server: phạt góc bay như bóng bổng thường (yêu cầu thêm trong ngày) | CB11 | ✅ |
+| 57.3 | App: vẽ theo điểm chạm, độ cao, nảy, vệt bóng, vòng chỗ rơi | CB3, CB5, CB6, CB8, CB10 | ✅ |
+| 57.4 | Đo lại trên mã chuyển động của app, 200 trận so với baseline, test | Mốc ở 25.51 | ✅ |
 
 ## Phase 58 – Luật lợi thế (2026-12-29)
 
@@ -1636,21 +1636,21 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 
 | Bước | Nội dung | Luật | Trạng thái |
 |---|---|---|---|
-| 58.1 | Server: xét giữ được bóng và có lợi hơn quả phạt không, cho mọi loại lỗi trong tranh chấp | LT1–LT4 | 🆕 |
-| 58.2 | Server: thổi lại tại chỗ phạm lỗi, thẻ rút ở lần bóng chết sau, thống kê | LT5–LT7 | 🆕 |
-| 58.3 | App: bảng "Lợi thế!", "Hết lợi thế", thẻ rút sau | LT4–LT6 | 🆕 |
-| 58.4 | Đo 200 trận, phát lại qua JSON, test | Mốc ở 25.52 | 🆕 |
-| 58.5 | Giảm số lỗi còn 4–6 mỗi trận bằng một nút chỉnh chung (yêu cầu thêm trong ngày) | 25.53 PL1–PL3 | 🆕 |
+| 58.1 | Server: xét giữ được bóng và có lợi hơn quả phạt không, cho mọi loại lỗi trong tranh chấp | LT1–LT4 | ✅ |
+| 58.2 | Server: thổi lại tại chỗ phạm lỗi, thẻ rút ở lần bóng chết sau, thống kê | LT5–LT7 | ✅ |
+| 58.3 | App: bảng "Lợi thế!", "Hết lợi thế", thẻ rút sau | LT4–LT6 | ✅ |
+| 58.4 | Đo 200 trận, phát lại qua JSON, test | Mốc ở 25.52 | ✅ |
+| 58.5 | Giảm số lỗi còn 4–6 mỗi trận bằng một nút chỉnh chung (yêu cầu thêm trong ngày) | 25.53 PL1–PL3 | ✅ |
 
 ## Phase 59 – Vào vòng cấm rồi mới sút, lợi thế tranh chấp trong 16m50 (2026-12-29)
 
-> Luật và số đo trước khi sửa: logic.md 25.54 (VC1–VC4).
+> Luật và số đo trước khi sửa: logic.md 25.54 (VC1–VC5).
 
 | Bước | Nội dung | Luật | Trạng thái |
 |---|---|---|---|
-| 59.1 | Còn khoảng trống thì đa số dẫn vào vòng cấm, theo xác suất | VC1–VC3 | 🆕 |
-| 59.2 | Bên phòng ngự được lợi hơn khi tranh chấp trong vòng cấm nhà | VC4 | 🆕 |
-| 59.3 | Đo lại vị trí cú sút, 200 trận, test | Mốc ở 25.54 | 🆕 |
+| 59.1 | Còn khoảng trống thì đa số dẫn vào vòng cấm, theo xác suất | VC1–VC3, VC5 | ✅ |
+| 59.2 | Bên phòng ngự được lợi hơn khi tranh chấp trong vòng cấm nhà | VC4 | ✅ |
+| 59.3 | Đo lại vị trí cú sút, 200 trận, test | Mốc ở 25.54 | ✅ |
 
 ## Phase 60 – Thấy hậu vệ lao vào rồi mới thổi phạt (2026-12-29)
 
@@ -1658,9 +1658,9 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 
 | # | Việc | Trạng thái |
 |---|---|---|
-| 60.1 | Server: điểm và thời điểm va chạm (`match-foul-contact.util.ts`), khung phạm lỗi khi tắc bóng, 50/50, bóng bổng; điểm gặp của pha bước vào chặn đường dẫn (FT1–FT6) | 🆕 |
-| 60.2 | App: còi, bảng, thẻ và bảng lợi thế từ lúc chạm; động tác lao vào và ngã (FT3, FT5, FT7) | 🆕 |
-| 60.3 | Đo lại trên màn hình, 200 trận × 2, test | 🆕 |
+| 60.1 | Server: điểm và thời điểm va chạm (`match-foul-contact.util.ts`), khung phạm lỗi khi tắc bóng, 50/50, bóng bổng; điểm gặp của pha bước vào chặn đường dẫn (FT1–FT6) | ✅ |
+| 60.2 | App: còi, bảng, thẻ và bảng lợi thế từ lúc chạm; động tác lao vào và ngã (FT3, FT5, FT7) | ✅ |
+| 60.3 | Đo lại trên màn hình, 200 trận × 2, test | ✅ |
 
 ## 8. Lộ trình đề xuất
 

@@ -33,7 +33,7 @@ let cached = null;
 function getFrames() {
   if (cached) return cached;
   cached = [];
-  for (let index = 0; index < 8; index += 1) {
+  for (let index = 0; index < 16; index += 1) {
     const matchup = createBatchMatchup({ matches: 999, seed: 20261229 }, index);
     const frames = [];
     replayMatch(

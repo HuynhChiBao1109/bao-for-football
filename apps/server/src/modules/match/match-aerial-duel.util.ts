@@ -8,7 +8,8 @@
  */
 
 import { getLoftedFlightSeconds } from "./match-ball-flight.util";
-import { FOUL_RATE } from "./match-constants";
+import { FOUL_RATE, OWN_BOX_DUEL_EDGE } from "./match-constants";
+import { isInPenaltyArea } from "./match-pitch.util";
 
 export type AerialDuelPoint = { x: number; y: number };
 
@@ -368,7 +369,7 @@ export function getAttackWinChance(input: {
   // The defender usually faces the ball; an attacker running on to it is not
   // caught with his back to the play.
   const runOn = clamp((input.receiver.velocity.y * input.attackDirection) / 6, 0, 1);
-  return logistic(
+  const chance = logistic(
     ratingTerm +
       spareTerm +
       runUpTerm +
@@ -376,6 +377,10 @@ export function getAttackWinChance(input: {
       model.defenceFacingBias +
       (input.bonus ?? 0),
   );
+  // logic.md 25.54 VC4: the box he attacks belongs to its defenders.
+  return isInPenaltyArea(input.landing, input.attackDirection === -1 ? "home" : "away")
+    ? Math.max(chance * 0.5, chance - OWN_BOX_DUEL_EDGE.aerial)
+    : chance;
 }
 
 /** AD6: chance a contested duel ends in a foul. */
