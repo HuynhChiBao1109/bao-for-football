@@ -27,4 +27,4 @@
 30-12-2026
 - các tình huống chuyền bổng chọt khe => xong tất cả cầu thủ chạy thiệt nhanh để lấy bóng (toàn bộ ) => nhịp độ trận đấu bị phá vỡ, cần cải thiện nhịp độ trận đấu khi có tình huống chuyền bổng chọt khe để các cầu thủ không chạy quá nhanh và giữ nhịp độ trận đấu ổn định hơn.
 - cầu thủ bức tốc không bóng quá nhanh làm hỏng nhịp độ
-- tank tackle: bật lên => cầu thủ đội bạn đưa banh chứ không phải lao vào cướp banh => cần cải thiện tình huống tank tackle để cầu thủ lao vào cướp banh thay vì bật lên và đưa banh cho đội bạn.
+- tank tackle: bật lên => cầu thủ đội bạn đưa banh chứ không phải lao vào cướp banh
