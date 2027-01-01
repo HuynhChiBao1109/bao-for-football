@@ -1,7 +1,7 @@
 /**
  * The clock the match is drawn by (logic.md 21.4). Every time in an engine
- * frame is match time; the phone's clock runs `rate` times as fast: 1 or 2
- * for the live match, 0 while it is held, less than 1 in a goal replay.
+ * frame is match time; the phone's clock runs `rate` times as fast: 1 or 2,
+ * and a little more while the screen catches up with the server.
  *
  * Plain logic, no React Native: apps/server/test/match-viewing-mobile.test.js reads it.
  */
@@ -88,19 +88,7 @@ export function getCatchUpPace(backlogMs: number) {
   return 1 + Math.floor(extra / CATCH_UP.step + 1e-6) * CATCH_UP.step;
 }
 
-/** TD10: what is left of the celebration after its replay is run through at this pace. */
-const CELEBRATION_REST_PACE = 6;
-
 /** The rate the live match is drawn at. */
-export function getLiveRate(input: {
-  speed: PlaybackSpeed;
-  backlogMs: number;
-  /** A goal replay is on: the live match waits. */
-  held: boolean;
-  /** The replay of this celebration is over. */
-  replayDone: boolean;
-}) {
-  if (input.held) return 0;
-  if (input.replayDone) return input.speed * CELEBRATION_REST_PACE;
+export function getLiveRate(input: { speed: PlaybackSpeed; backlogMs: number }) {
   return input.speed * getCatchUpPace(input.backlogMs);
 }

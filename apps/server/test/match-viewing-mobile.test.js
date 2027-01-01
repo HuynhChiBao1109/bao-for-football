@@ -11,10 +11,9 @@ const { createSimReplay, replayMatch } = require("../src/modules/match/simulatio
 const { toClientMatchSnapshot } = require("../src/modules/match/match-client-snapshot.util.ts");
 const { loadMobileModule, mobileSrc } = require("./helpers/mobile-module");
 
-// logic.md 21.4: what the app makes of the frames it is sent: speed, replay, cues, labels, notices, sounds.
+// logic.md 21.4: what the app makes of the frames it is sent: speed, cues, labels, notices, sounds.
 
 const timing = loadMobileModule("match/frameTiming.ts");
-const replay = loadMobileModule("match/replayFrames.ts");
 const cues = loadMobileModule("match/playCues.ts");
 const labels = loadMobileModule("match/playLabels.ts");
 const notices = loadMobileModule("match/noticePlace.ts");
@@ -22,8 +21,8 @@ const sounds = loadMobileModule("match/matchSounds.ts");
 const jumps = loadMobileModule("match/aerialJump.ts");
 const { normalizeSnapshot } = loadMobileModule("lib/normalizeMatchSnapshot.ts");
 
-const [GOAL, FREE_KICK, PASS, SHOOT, SAVE, INTERCEPTION, SLIDE, GOAL_RESET, CORNER] = [
-  7, 8, 35, 36, 38, 40, 43, 48, 51,
+const [GOAL, FREE_KICK, PASS, SHOOT, SAVE, INTERCEPTION, SLIDE, CORNER] = [
+  7, 8, 35, 36, 38, 40, 43, 51,
 ];
 const MATCHES = 6;
 
@@ -58,11 +57,10 @@ test("TD4: match time bends where the speed changes and never jumps or runs back
 });
 
 test("TD6: a screen in step plays at the match's own speed; one that is behind comes back", () => {
-  const live = { speed: 1, backlogMs: 0, held: false, replayDone: false };
+  const live = { speed: 1, backlogMs: 0 };
   assert.equal(timing.getLiveRate(live), 1);
   assert.equal(timing.getLiveRate({ ...live, speed: 2 }), 2);
   assert.equal(timing.getLiveRate({ ...live, backlogMs: timing.CATCH_UP.slackMs }), 1);
-  assert.equal(timing.getLiveRate({ ...live, held: true }), 0);
   let before = 1;
   for (let backlog = 0; backlog <= 20_000; backlog += 100) {
     const pace = timing.getCatchUpPace(backlog);
@@ -76,12 +74,12 @@ test("TD6: a screen in step plays at the match's own speed; one that is behind c
   assert.equal(timing.getBacklogMs([{ durationMs: 700 }, { durationMs: 900 }, { durationMs: 400 }]), 1600);
 });
 
-test("TD6: six seconds behind after a replay, the screen is back within slack in about 20 s, at either speed", () => {
+test("TD6: a screen six seconds behind is back within slack in about 20 s, at either speed", () => {
   for (const speed of [1, 2]) {
     let backlog = 6000;
     let wall = 0;
     while (backlog > timing.CATCH_UP.slackMs + 300 && wall < 60_000) {
-      const rate = timing.getLiveRate({ speed, backlogMs: backlog, held: false, replayDone: false });
+      const rate = timing.getLiveRate({ speed, backlogMs: backlog });
       backlog -= (rate - speed) * 100;
       wall += 100;
     }
@@ -91,90 +89,6 @@ test("TD6: six seconds behind after a replay, the screen is back within slack in
 
 test("TD1: the app takes no other speed from a packet", () => {
   assert.deepEqual([1, 2, 0.5, 3, "2", null, undefined].map(timing.toPlaybackSpeed), [1, 2, null, null, null, null, null]);
-});
-
-// ──────────────────────────────────────────────────────── replay
-
-test("TD8: every goal of six matches has a replay: the last seconds before it, in order, from live play", () => {
-  let goals = 0;
-  const lengths = [];
-  for (const frames of played) {
-    let history = [];
-    for (const [index, frame] of frames.entries()) {
-      history = replay.recordFrame(history, frame);
-      assert.ok(history.length <= replay.GOAL_REPLAY.historyFrames);
-      const shown = replay.getReplayFrames(history);
-      if (frame.highlight.event !== GOAL_RESET) {
-        assert.equal(shown, null);
-        continue;
-      }
-      goals += 1;
-      assert.ok(shown, `the goal before frame ${frame.frameId} has no replay`);
-      assert.equal(shown.at(-1).highlight.event, GOAL);
-      assert.equal(shown.at(-1).frameId, frames[index - 1].frameId);
-      assert.ok(shown.every((item, at) => at === 0 || item.frameId === shown[at - 1].frameId + 1));
-      // The opening frame is a position; what follows is play, and announces nothing.
-      assert.equal(shown[0].durationMs, 0);
-      const footage = shown.slice(1).reduce((sum, item) => sum + item.durationMs, 0);
-      lengths.push(footage);
-      assert.ok(shown.slice(1, -1).every((item) => ![CORNER, FREE_KICK, GOAL_RESET].includes(item.highlight.event)));
-      assert.ok(shown.every((item) => item.substitutions === null && !item.highlight.kickoffWhistle));
-    }
-  }
-  assert.ok(goals >= 6, `${goals} goals`);
-  // 4.5 s unless the move itself was shorter; never much longer.
-  assert.ok(lengths.every((length) => length > 300 && length < 4500 + 5000), `${lengths}`);
-});
-
-test("TD8: no replay without the goal's own frame, across a gap, or from the match before a restart", () => {
-  const frames = played.find((match) => match.some((frame) => frame.highlight.event === GOAL));
-  const at = frames.findIndex((frame) => frame.highlight.event === GOAL_RESET);
-  const build = (list) => list.reduce((history, frame) => replay.recordFrame(history, frame), []);
-  assert.ok(replay.getReplayFrames(build(frames.slice(at - 6, at + 1))));
-  assert.equal(replay.getReplayFrames(build([frames[at]])), null);
-  // The screen came back in the middle of the celebration: the goal was not seen.
-  assert.equal(replay.getReplayFrames(build([...frames.slice(at - 6, at - 1), frames[at]])), null);
-  const earlierRun = frames.slice(at - 6, at).map((frame) => ({ ...frame, simulationRunId: "before" }));
-  assert.equal(replay.getReplayFrames(build([...earlierRun, frames[at]])), null);
-  // The same frame twice is one frame.
-  assert.equal(build([frames[3], frames[3], frames[4]]).length, 2);
-});
-
-test("TD8: the replay is slower than the match at both speeds, slowest at the shot", () => {
-  const [build, goal] = [{ highlight: { event: PASS } }, { highlight: { event: GOAL } }];
-  for (const speed of [1, 2]) {
-    assert.ok(replay.getReplayRate(build, speed) < 1);
-    assert.ok(replay.getReplayRate(goal, speed) < replay.getReplayRate(build, speed));
-  }
-});
-
-test("TD9: the camera closes in on the goal with the ball, and never looks past the pitch", () => {
-  for (const top of [true, false]) {
-    let before = 1;
-    for (let away = 60; away >= 2; away -= 2) {
-      const ball = { x: 62, y: top ? away : 100 - away };
-      const camera = replay.getReplayCamera(ball, top);
-      const half = 50 / camera.scale;
-      assert.ok(camera.scale >= before - 1e-9 && camera.scale <= 2);
-      before = camera.scale;
-      for (const centre of [camera.x, camera.y]) assert.ok(centre - half >= -1e-6 && centre + half <= 100 + 1e-6);
-      // The ball, and the goal it goes to, are in the picture.
-      for (const point of [ball, { x: 50, y: top ? 4 : 96 }]) {
-        assert.ok(Math.abs(point.x - camera.x) <= half && Math.abs(point.y - camera.y) <= half);
-      }
-    }
-    assert.ok(before > 1.4);
-  }
-  // It follows without a jump and gets there.
-  let view = replay.WHOLE_PITCH;
-  const wanted = replay.getReplayCamera({ x: 55, y: 8 }, true);
-  for (let index = 0; index < 180; index += 1) {
-    const next = replay.followCamera(view, wanted, 16);
-    assert.ok(Math.abs(next.scale - view.scale) < 0.06);
-    view = next;
-  }
-  near(view.scale, wanted.scale, 0.01);
-  assert.deepEqual(replay.cameraOffset(replay.WHOLE_PITCH, 300, 463), { x: 0, y: 0 });
 });
 
 // ────────────────────────────────────────────────────────── cues
@@ -575,12 +489,12 @@ test("TD24: the crowd has no seam: its end runs into its start at the same level
   near(levels[0] / levels.at(-1), 1, 0.35);
 });
 
-test("TD25: the texts of the speed, the replay, the labels and the sound setting exist in both languages", () => {
+test("TD25: the texts of the speed, the labels and the sound setting exist in both languages", () => {
   const { match } = loadMobileModule("i18n/locales/match.ts");
   const { settings } = loadMobileModule("i18n/locales/settings.ts");
   for (const kind of labels.PLAY_LABELS) {
     assert.ok(match[`playLabel.${kind}`].vi && match[`playLabel.${kind}`].en, kind);
   }
   assert.equal(match["playLabel.curl"].vi, "Cứa lòng");
-  assert.ok(match.goalReplay.vi && settings.sound.vi && settings.soundOn.en && settings.soundOff.en);
+  assert.ok(match["speed.a11y"].vi && settings.sound.vi && settings.soundOn.en && settings.soundOff.en);
 });

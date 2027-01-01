@@ -286,8 +286,9 @@ export const RACE_CHASE_BALANCE = Object.freeze({
   /** Share of the frame left after the block / save / deflection happens. */
   reactionScale: 0.62,
   /** A marker closing down the receiver stops this far goal-side of the ball. */
-  closeDownGap: 2.6,
-  closeDownScale: 0.82,
+  closeDownGap: 1.5,
+  /** logic.md 25.59 RP5: he arrives with the pass; 2.6 units and 0.82 left him nearly three metres off. */
+  closeDownScale: 0.95,
   /** Chasers run through the ball instead of braking in front of it. */
   runThrough: 1.6,
   /** The shooter follows up his own shot within this distance of the rebound. */

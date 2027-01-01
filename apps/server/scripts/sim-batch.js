@@ -45,10 +45,12 @@ require("ts-node").register({ transpileOnly: true, project: path.join(ROOT, "tsc
 
 const LAB = path.join(ROOT, "src/modules/match/simulation-lab");
 const { runBatchMatch } = require(path.join(LAB, "sim-batch.ts"));
+const { buildDefenceReport, printDefenceReport } = require(path.join(LAB, "sim-defence-metrics.ts"));
 const { buildStyleReport } = require(path.join(LAB, "sim-style-report.ts"));
 const { aggregateMetrics, checkTargets, compareToBaseline } = require(
   path.join(LAB, "sim-metrics.ts"),
 );
+const { buildAttackReport } = require(path.join(LAB, "sim-attack-metrics.ts"));
 const { compareInstructionArms } = require(path.join(LAB, "sim-instruction-metrics.ts"));
 
 const DEFAULT_BASELINE = path.join(ROOT, "test/fixtures/sim-baseline.json");
@@ -395,6 +397,8 @@ async function main() {
     config: { ...config, tolerance: args.tolerance },
     aggregate,
     targets: checkTargets(aggregate),
+    defenceReport: buildDefenceReport(records.map((record) => record.defenceMetrics)),
+    attack: buildAttackReport(records.map((record) => record.attackMetrics)),
     finalFrameHashes: records.map((record) => record.finalFrameHash),
     ...(config.styles || config.styleMatrix ? { styleReport: buildStyleReport(records) } : {}),
     ...(config.instructions
@@ -428,6 +432,9 @@ async function main() {
   }
 
   printReport(report, diffs, baseline);
+  printDefenceReport(report.defenceReport);
+  console.log("-- Tấn công (logic.md 25.58) --");
+  console.table(report.attack);
   if (report.styleReport) printStyleReport(report.styleReport);
   if (report.instructionReport) {
     printInstructionReport(

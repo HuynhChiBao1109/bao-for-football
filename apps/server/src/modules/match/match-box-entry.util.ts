@@ -30,8 +30,8 @@ export const BOX_ENTRY_BALANCE = Object.freeze({
   /** VC1: half the width of the corridor he runs down (metres). */
   corridorHalfMeters: 3.5,
   /** VC1: free metres ahead that count as closed, and as fully open. */
-  closedMeters: 4,
-  openMeters: 10,
+  closedMeters: 3,
+  openMeters: 8,
   /** VC1: a defender just past the line still meets him (metres looked at beyond the entry point). */
   beyondEntryMeters: 3,
   /** VC1: he heads for a spot at most this far to the side of the goal (metres). */
@@ -45,7 +45,7 @@ export const BOX_ENTRY_BALANCE = Object.freeze({
   /** VC1: a chaser who catches him before the box leaves this share of the openness. */
   caughtShare: 0.35,
   /** VC2: chance on a fully open way, average player, and its limits. */
-  baseShare: 0.78,
+  baseShare: 0.88,
   minShare: 0.3,
   maxShare: 0.9,
   /** VC2: not gone for it, the better shot further on (S1) holds him back this much less. */
@@ -57,6 +57,35 @@ export const BOX_ENTRY_BALANCE = Object.freeze({
   longShot: 0.5,
   shootBias: 0.3,
 });
+
+/** logic.md 25.58 AF10: the ball to a man in the box. */
+export const BOX_PASS_BALANCE = Object.freeze({
+  points: 10,
+  /** An opponent this close to him (units) and it is worth nothing, this far everything. */
+  markedUnits: 2.5,
+  freeUnits: 7,
+  /** It has to arrive more often than this; worth everything from `sureDelivery`. */
+  minDelivery: 0.45,
+  sureDelivery: 0.8,
+});
+
+/** AF10: points for finding a man in the penalty area, by his room and the risk. */
+export function getBoxPassBonus(input: { receiverGap: number; deliveryChance: number }) {
+  const balance = BOX_PASS_BALANCE;
+  return (
+    balance.points *
+    clamp(
+      (input.receiverGap - balance.markedUnits) / (balance.freeUnits - balance.markedUnits),
+      0,
+      1,
+    ) *
+    clamp(
+      (input.deliveryChance - balance.minDelivery) / (balance.sureDelivery - balance.minDelivery),
+      0,
+      1,
+    )
+  );
+}
 
 const X_METERS = PITCH.widthMeters / PITCH.coordinateMax;
 const Y_METERS = PITCH.lengthMeters / PITCH.coordinateMax;
@@ -126,10 +155,31 @@ export function getBoxEntryOpenness(input: {
   if (!entry || metersBetween(from, input.goal) > balance.maxGoalMeters) {
     return { openness: 0, entry: null };
   }
-  const length = metersBetween(from, entry);
+  return {
+    openness: getPathOpenness({
+      carrier,
+      opponents: input.opponents,
+      target: entry,
+      corridorHalfMeters: balance.corridorHalfMeters,
+    }),
+    entry,
+  };
+}
+
+/** VC1: the free ground on the way to `target`, 0–1 (also the way to the byline, 25.58 AF6). */
+export function getPathOpenness(input: {
+  carrier: BoxEntryRunner & { dribbling: number };
+  opponents: BoxEntryRunner[];
+  target: Point;
+  corridorHalfMeters: number;
+}): number {
+  const balance = BOX_ENTRY_BALANCE;
+  const { carrier, target } = input;
+  const from = carrier.position;
+  const length = metersBetween(from, target);
   const along = {
-    x: ((entry.x - from.x) * X_METERS) / Math.max(0.01, length),
-    y: ((entry.y - from.y) * Y_METERS) / Math.max(0.01, length),
+    x: ((target.x - from.x) * X_METERS) / Math.max(0.01, length),
+    y: ((target.y - from.y) * Y_METERS) / Math.max(0.01, length),
   };
   const withBall =
     runSpeed(carrier) * (0.8 + 0.12 * (clamp(carrier.dribbling, 0, 100) / 100));
@@ -147,14 +197,14 @@ export function getBoxEntryOpenness(input: {
     }
     if (ahead > length + balance.beyondEntryMeters) continue;
     const step = ((runSpeed(opponent) * Math.max(0, ahead)) / withBall) * balance.frontStepShare;
-    if (aside - step <= balance.corridorHalfMeters) free = Math.min(free, Math.max(0, ahead));
+    if (aside - step <= input.corridorHalfMeters) free = Math.min(free, Math.max(0, ahead));
   }
   const open = clamp(
     (free - balance.closedMeters) / (balance.openMeters - balance.closedMeters),
     0,
     1,
   );
-  return { openness: open * (caught ? balance.caughtShare : 1), entry };
+  return open * (caught ? balance.caughtShare : 1);
 }
 
 /** VC2: chance that he goes on into the box rather than shooting from where he is. */

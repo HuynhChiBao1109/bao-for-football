@@ -19,7 +19,7 @@ Viết ngày 2026-12-30, dựa trên việc đọc mã, chụp các màn chính 
 | 6 | Đ2. Thông báo không che bóng | Nhỏ | Bảng "Phạt góc" đang che đúng vòng cấm |
 | 7 | T4. Mở rộng màn Cài đặt | Nhỏ | Hiện chỉ đổi được ngôn ngữ; các mục khác cần chỗ này |
 | 8 | T3. Sảnh gọn hơn | Nhỏ | Bảy dòng chế độ ngang hàng nhau, có cả PvP chưa chơi được |
-| 9 | Đ3. Xem lại bàn thắng | Vừa | Khoảnh khắc đáng nhớ nhất đang trôi qua một lần |
+| – | ~~Đ3. Xem lại bàn thắng~~ | – | **Đã bỏ** (2027-01-02): không dùng chế độ xem lại |
 | 10 | M2. Đổi cách vẽ trận | Lớn | Làm sau M1, nếu máy thật bị giật |
 
 ## 1. Mượt
@@ -54,7 +54,7 @@ Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không 
 
 - **Đ1. Âm thanh trận đấu (Vừa).** App hiện chỉ có 3 tiếng còi. Thứ tự nên thêm: tiếng sút và chuyền theo lực, khán giả nền dâng lên khi bóng vào vòng cấm, tiếng ồ khi sút hụt, tiếng hò reo khi ghi bàn, tiếng riêng cho skill. Phải có nút tắt (T4). Tiếng còi hiện vẫn kêu khi máy để im lặng; nên tôn trọng chế độ này, nhất là khi thêm tiếng khán giả.
 - **Đ2. Thông báo không che bóng (Nhỏ).** Bảng "Phạt góc" và "Đá phạt" nằm trên vòng cấm phía trên, che cả cầu thủ đang chờ bóng. Chuyển lên khoảng trống giữa bảng tỉ số và sân, hoặc sang nửa sân không có bóng.
-- **Đ3. Xem lại bàn thắng (Vừa).** Phát lại 4–5 giây cuối ở tốc độ chậm, sân phóng to về phía khung thành, có nút bỏ qua. Dùng lại các khung app đã nhận nên không cần server tính lại.
+- **~~Đ3. Xem lại bàn thắng~~ (đã bỏ, 2027-01-02: làm xong rồi gỡ theo yêu cầu, không làm lại).** Phát lại 4–5 giây cuối ở tốc độ chậm, sân phóng to về phía khung thành, có nút bỏ qua. Dùng lại các khung app đã nhận nên không cần server tính lại.
 - **Đ4. Máy quay nhẹ (Vừa).** Phóng to khoảng 10–15% khi bóng vào vòng cấm hoặc đá phạt đền. Cho tắt được, vì có người chóng mặt.
 - **Đ5. Cầu thủ đỡ rối (Vừa).** Khi đông người, đĩa tròn, thanh thể lực và nhãn tên chồng lên nhau. Chỉ hiện thanh thể lực khi dưới 50%, hoặc khi chạm vào cầu thủ; nhãn tên chỉ dành cho người có bóng.
 - **Đ6. Tranh bóng bổng rõ hơn (Nhỏ).** Hai người nhảy đang che một phần áo nhau. Tách nhẹ hai đĩa sang hai bên bóng lúc bật và đánh dấu người thắng.
@@ -104,7 +104,7 @@ Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không 
 - **T18. Nhắc nhẹ (Vừa).** Thông báo khi có quà ngày mới hoặc trận League chờ. Chỉ xin quyền sau trận thắng đầu tiên, mỗi ngày tối đa một lần.
 - **T19. Nhiệm vụ ngắn (Vừa).** Ba việc mỗi ngày, ví dụ "ghi bàn từ phạt góc", vừa thưởng vừa dạy cách chơi.
 - **T20. Đấu với đội của người khác (Lớn).** Theo mục 6.1 của [plan.md](plan.md): đối thủ do AI điều khiển nên không cần hai người cùng lúc.
-- **T21. Chia sẻ (Vừa).** Ảnh kết quả hoặc đoạn bàn thắng để gửi bạn bè. Nên làm sau Đ3.
+- **T21. Chia sẻ (Vừa).** Ảnh kết quả hoặc đoạn bàn thắng để gửi bạn bè.
 
 ## 4. Trận đấu: di chuyển, chuyền, sút, chiến thuật
 
@@ -174,10 +174,10 @@ Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không 
 
 - **E41. ★ Hiện ý đồ của đội (Vừa).** Một dòng nhỏ như "Đang dồn biên trái". Engine đã tính sẵn nhưng người chơi không thấy.
 - **E42. ★ Phản hồi sau khi đổi chiến thuật (Vừa).** Cho biết đội đang đổi gì, và 5–10 phút sau có hiệu quả không.
-- **E43. ★ Tốc độ x1/x2 và xem lại bàn thắng.** Xem T1 và Đ3.
+- **E43. ★ Tốc độ x1/x2.** Xem T1. Phần xem lại bàn thắng đã bỏ (2027-01-02).
 - **E44. Chuyển động báo trước (Vừa).** Vung chân trước sút căng, nhìn lên trước chuyền dài, lấy đà trước khi nhảy.
 - **E45. Nhãn ngắn cho pha hay (Nhỏ).** "Cứa lòng", "Một chạm", "Cắt bóng", hiện cạnh cầu thủ rồi mất.
-- **E46. Vẽ đường chuyền quyết định (Nhỏ).** Hiện khi xem lại bàn thắng, nên làm cùng Đ3.
+- **E46. Vẽ đường chuyền quyết định (Nhỏ).** Trước đây định hiện trong đoạn xem lại bàn thắng (Đ3, đã bỏ); nếu làm thì cần chỗ hiện khác, ví dụ lúc ăn mừng.
 - **E47. Thanh thế trận (Vừa).** Đội nào đang ép sân trong vài phút gần nhất.
 - **E48. Thống kê sâu hơn (Vừa).** Chất lượng cơ hội, bản đồ cú sút, cánh tấn công nhiều, điểm từng người.
 - **E49. Chạm vào cầu thủ (Vừa).** Xem thể lực, nhiệm vụ đang làm và chỉ đạo nhanh.
@@ -203,7 +203,7 @@ Mọi mục vẫn theo tỉ lệ và chỉ số cầu thủ. Mỗi thay đổi t
 ## Thứ tự làm gợi ý
 
 1. **Đợt 1, sửa nhanh:** M1, M3, Đ2, T3, T4, T5, T12.
-2. **Đợt 2, cảm giác trận đấu:** Đ1, Đ3, Đ5, T1, T13.
+2. **Đợt 2, cảm giác trận đấu:** Đ1, Đ5, T1, T13.
 3. **Đợt 3, người mới:** T2, T6, T7, T9, T10, P1, P3.
 4. **Đợt 4, engine và chiều sâu:** E1, E2, E7, E8, E14, E15, E21, rồi E29–E31 và E33, E34, E41, E42.
 5. **Đợt 5, theo kết quả đo và phản hồi:** M2, M5, Đ9, T11, T20.

@@ -347,7 +347,6 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Sút xa | Long shot |
 | Cứa lòng | Curled shot |
 | Sút căng | Driven shot |
-| Xem lại (bàn thắng) | Replay |
 | Lốp bóng | Lob |
 | Đối mặt thủ môn | One-on-one with the keeper |
 | 2 đánh 1 | Two-on-one |

@@ -59,9 +59,10 @@ export const FRAMES_PER_ACTION = 7;
  * logic.md 25.53 PL1: every foul chance of a duel (tackle, pull, first touch,
  * 50/50, in the air) × this. The one place to make a match have more or fewer
  * fouls; who fouls more, and where, stays with the duel's own formula. Set
- * for 4–6 whistled fouls a match, both sides together.
+ * for 4–6 whistled fouls a match, both sides together. 0.52 before logic.md
+ * 25.59: tighter pressing makes for about 1.7 more tackles a match.
  */
-export const FOUL_RATE = 0.52;
+export const FOUL_RATE = 0.46;
 /**
  * logic.md 25.54 VC4: the side defending a penalty area has the edge in every
  * duel inside it: it faces the ball and its men are in place. Only added to

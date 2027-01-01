@@ -38,6 +38,12 @@ export const DEFENSIVE_PAIR_BALANCE = Object.freeze({
   doubleInfield: 2.8,
   doubleGoalSide: 2.2,
 
+  /**
+   * logic.md 25.59 RP6: on the flank the man behind the presser stands this
+   * close (units; elsewhere `coverDistance`), so he is the second man there.
+   */
+  flankCoverDistance: 3.3,
+
   /** DM2: chance to close on the line of a pass. */
   shadowBase: 0.5,
   shadowAwareness: 0.5,

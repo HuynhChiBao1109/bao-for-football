@@ -735,7 +735,7 @@ function findShootingFreeKick(hint, pattern) {
   return null;
 }
 const curledSetup = findShootingFreeKick(27, /sut phat xoay/);
-const drivenSetup = findShootingFreeKick(193, /sut phat cang/);
+const drivenSetup = findShootingFreeKick(90, /sut phat cang/);
 
 test("GK5: a curled free kick is high, a driven one mid; a goal beats the keeper as in GK4", () => {
   assert.ok(curledSetup, "a match with a curled direct free kick");

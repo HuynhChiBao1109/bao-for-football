@@ -7,12 +7,13 @@
  */
 
 import { toAttackingAiRole } from "./match-roles.util";
-import { attackingGoalCenter, metersBetween } from "./match-pitch.util";
+import { attackingGoalCenter, isInPenaltyArea, metersBetween, PITCH } from "./match-pitch.util";
 import {
   BOX_ENTRY_BALANCE,
   getBoxDriveEnd,
   getBoxEntryChance,
   getBoxEntryOpenness,
+  getBoxPassBonus,
 } from "./match-box-entry.util";
 import { getShotRangeMeters } from "./match-shot-range.util";
 import {
@@ -42,6 +43,8 @@ import { createDeterministicSkillRandom } from "./match-random.util";
 import {
   getClearShotReadChance,
   getClearShotShare,
+  FREE_LONG_SHOT_BALANCE,
+  getCrowdedLongShotShare,
   getHaveAGoChance,
   getPassedUpChancePenalty,
 } from "./match-shot-selection.util";
@@ -101,6 +104,22 @@ import {
   type AttackLean,
   type MatchTeamMemory,
 } from "./match-team-memory.util";
+import {
+  BALL_KEEPING_BALANCE,
+  getBlockedCarryPenalty,
+  getKeepBallReadChance,
+  getRiskyPassPenalty,
+  getSafeForwardBonus,
+  getShieldBonus,
+} from "./match-ball-keeping.util";
+import { countCrossTargets, getCrossFillPoints } from "./match-box-split.util";
+import {
+  BYLINE_BALANCE,
+  getBylineChance,
+  getBylineLane,
+  getCutBackBonus,
+} from "./match-byline.util";
+import { getOneTouchGoalShare, getOneTouchMateShare, ONE_TOUCH_BALANCE } from "./match-one-touch.util";
 import { applyRotation, findRotation, type PositionRotation } from "./match-rotation.util";
 import {
   getOverlapPassBonus,
@@ -953,6 +972,116 @@ function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[
   });
 }
 
+/**
+ * logic.md 25.58 AF1–AF2: a carrier who sees that nothing is on keeps the ball:
+ * the risky pass and the carry into a man give way to the safe pass, and with
+ * no safe pass he shields it. A counter-attack is played at full risk.
+ */
+function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const carrier = situation.carrier;
+  if (normalizeRole(carrier.role) === "GK" || situation.teamIdea?.kind === "counter") return;
+  const reads =
+    createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)() <
+    getKeepBallReadChance({
+      vision: carrier.stats.vision,
+      composure: getComposure(carrier),
+      closePressure: situation.closePressure,
+      justWonBall: situation.isTransition,
+    });
+  if (!reads) return;
+  const hasSafeOutlet = scored.some(
+    (option) =>
+      option.kind === "pass" &&
+      (option.pass?.deliveryChance ?? 0) >= BALL_KEEPING_BALANCE.outletDelivery &&
+      (option.pass?.receiverGap ?? 0) >= BALL_KEEPING_BALANCE.outletGapUnits,
+  );
+  scored.forEach((option) => {
+    let shift = 0;
+    if (option.kind === "pass" && option.pass) {
+      if (option.passStyle === "cross" || option.passStyle === "cut_back") return;
+      const deliveryChance = option.pass.deliveryChance ?? option.pass.completionProbability;
+      shift = getSafeForwardBonus({
+        deliveryChance,
+        receiverGap: option.pass.receiverGap ?? 99,
+        progression: option.pass.progression,
+      });
+      shift -= getRiskyPassPenalty({
+        deliveryChance,
+        expectedChanceXg: option.pass.expectedChanceXg,
+        isFinalThird: situation.possessionZone === "finish",
+        hasSafeOutlet,
+      });
+    } else if (option.kind === "carry_ball" && option.carry) {
+      shift = -getBlockedCarryPenalty({
+        blockerUnits: option.carry.directBlockerDistance,
+        hasSafeOutlet,
+      });
+    } else if (option.kind === "hold") {
+      shift = getShieldBonus({
+        closePressure: situation.closePressure,
+        strength: carrier.stats.balance,
+        hasSafeOutlet,
+        wasHolding: situation.actionMemory?.currentAction === "hold",
+      });
+    }
+    option.baseScore = Math.max(0, option.baseScore + shift);
+  });
+}
+
+/** logic.md 25.58 AF6–AF7: round the outside to the byline, and back to the man who arrives. */
+function applyBylineAttack(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const goesOutside = getBylineDrive(situation) != null;
+  // AF8: who is there for a cross.
+  const crossPoints = scored.some((option) => option.passStyle === "cross")
+    ? getCrossFillPoints({
+        men: countCrossTargets({
+          players: situation.teammates.filter(
+            (player) =>
+              player.id !== situation.carrier.id && normalizeRole(player.role) !== "GK",
+          ),
+          goalLineY: PITCH.attackingGoalLineY[situation.side],
+        }),
+        vision: situation.carrier.stats.vision,
+      })
+    : 0;
+  const isOutsideBox = !isInPenaltyArea(situation.carrier.position, situation.side);
+  scored.forEach((option) => {
+    // AF10: a man with room in the box is what they are looking for.
+    if (isOutsideBox && option.pass && isInPenaltyArea(option.target, situation.side)) {
+      option.baseScore += getBoxPassBonus({
+        receiverGap: option.pass.receiverGap ?? 0,
+        deliveryChance: option.pass.deliveryChance ?? option.pass.completionProbability,
+      });
+    }
+    if (option.passStyle === "cross") {
+      option.baseScore = Math.max(0, option.baseScore + crossPoints);
+    } else if (option.kind === "carry_ball" && goesOutside) {
+      option.baseScore += BYLINE_BALANCE.carryPoints;
+    } else if (option.passStyle === "cut_back" && option.pass) {
+      option.baseScore += getCutBackBonus({
+        expectedChanceXg: option.pass.expectedChanceXg,
+        vision: situation.carrier.stats.vision,
+      });
+    }
+  });
+}
+
+/** logic.md 25.58 AF4: playing it first time, he looks for the free man next to him. */
+function applyOneTouchPass(situation: AttackingSituation, scored: AttackingOption[]): void {
+  if (!situation.isFirstTouch) return;
+  const points =
+    ONE_TOUCH_BALANCE.passBonus *
+    getOneTouchGoalShare(metersBetween(situation.carrier.position, situation.goal));
+  if (points <= 0) return;
+  const opponents = getOutfieldOpponents(situation).map((opponent) => opponent.position);
+  scored.forEach((option) => {
+    if (option.passStyle !== "one_touch") return;
+    option.baseScore +=
+      points *
+      getOneTouchMateShare({ from: situation.carrier.position, mate: option.target, opponents });
+  });
+}
+
 /** logic.md 25.46 WA5: the winger uses the full back who has come round him. */
 function applyWideAttack(situation: AttackingSituation, scored: AttackingOption[]): void {
   const runner = situation.teammates.find((player) => player.id === situation.wideRunnerId);
@@ -1443,6 +1572,20 @@ export function scoreAttackingOptions(
   applyTeamIdea(situation, scored);
   // logic.md 25.50 TA2.
   applyTeamMemory(situation, scored);
+  // logic.md 25.58 AF1–AF2.
+  applyBallKeeping(situation, scored);
+  // logic.md 25.58 AF4.
+  applyOneTouchPass(situation, scored);
+  // logic.md 25.58 AF6–AF7.
+  applyBylineAttack(situation, scored);
+  // logic.md 25.58 AF9.
+  scored.forEach((option) => {
+    if (option.kind !== "shoot" || !option.shot) return;
+    option.baseScore = Math.max(
+      0,
+      option.baseScore - FREE_LONG_SHOT_BALANCE.points * getCrowdedShotShare(situation, option),
+    );
+  });
   // S1: compare "shoot now" with "carry on, then shoot" before anything else.
   const carryOption = scored.find((option) => option.kind === "carry_ball" && option.carry);
   // logic.md 25.54 VC2–VC3: he has seen the way into the box and takes it.
@@ -1609,6 +1752,23 @@ function applyFinalThirdTakeOn(situation: AttackingSituation, scored: AttackingO
   });
 }
 
+/** logic.md 25.58 AF9: 0–1, a shot from range with a man in front of him. */
+function getCrowdedShotShare(situation: AttackingSituation, option: AttackingOption): number {
+  if (!option.shot || isSkillShotChance(situation, option)) return 0;
+  const from = situation.carrier.position;
+  const roomMeters = Math.min(
+    99,
+    ...getOutfieldOpponents(situation)
+      .filter((opponent) => (opponent.position.y - from.y) * situation.direction > -1)
+      .map((opponent) => metersBetween(opponent.position, from)),
+  );
+  return getCrowdedLongShotShare({
+    distanceMeters: option.shot.distanceToGoal,
+    roomMeters,
+    longShotQuality: option.shot.longShotQuality,
+  });
+}
+
 /**
  * logic.md 30 BL11: one chance per decision that the carrier takes the shot
  * that is on, whatever the utility scores say: from the shot's xG, his
@@ -1650,6 +1810,7 @@ function pickHaveAGoShot(
     closePressure: situation.closePressure,
     bestPassChanceXg,
     carryToShoot,
+    crowdedLongShot: getCrowdedShotShare(situation, best),
   });
   const roll = createDeterministicSkillRandom(situation.tick * 41 + 17, situation.carrier.id)();
   return roll < chance ? best.id : null;
@@ -2649,7 +2810,10 @@ export function createAttackingIntentions(
         gapMeters >
           (intent.midfieldDuty === "connector"
             ? MIDFIELD_BALANCE.connectorSprintMeters
-            : MIDFIELD_BALANCE.anchorSprintMeters)) ||
+            : // logic.md 25.58 AF5: with the ball on the flank he comes across too.
+              Math.abs(focus.x - 50) >= MIDFIELD_BALANCE.wideBallOffset
+              ? MIDFIELD_BALANCE.wideAnchorSprintMeters
+              : MIDFIELD_BALANCE.anchorSprintMeters)) ||
       situation.closePressure >= ATTACKING_AI_BALANCE.strongPressureThreshold;
   });
   const spaced = deconflictIntentTargets(timedCandidates, situation.direction);
@@ -4734,6 +4898,39 @@ function getBoxDrive(situation: AttackingSituation): {
   return { openness, target: roll < chance ? entry : null };
 }
 
+/** logic.md 25.58 AF6: the way outside the full back to the byline, when he sees it and goes. */
+function getBylineDrive(situation: AttackingSituation): AttackingPoint | null {
+  const { carrier } = situation;
+  const role = normalizeRole(carrier.role);
+  if (situation.isSkillAssist || situation.isFirstTouch || role === "GK" || role === "CB") {
+    return null;
+  }
+  const { openness, target } = getBylineLane({
+    carrier: {
+      position: carrier.position,
+      speed: carrier.stats.speed,
+      acceleration: carrier.stats.acceleration,
+      dribbling: carrier.stats.dribbling,
+    },
+    opponents: getOutfieldOpponents(situation).map((opponent) => ({
+      position: opponent.position,
+      speed: opponent.stats.speed,
+      acceleration: opponent.stats.acceleration,
+    })),
+    direction: situation.direction,
+  });
+  if (!target || openness <= 0) return null;
+  const chance = getBylineChance({
+    openness,
+    speed: carrier.stats.speed,
+    dribbling: carrier.stats.dribbling,
+    attackAwareness: carrier.stats.attackAwareness ?? carrier.stats.vision,
+    cutInsideBias: carrier.personality?.cutInsideBias,
+  });
+  const roll = createDeterministicSkillRandom(situation.tick * 61 + 37, carrier.id)();
+  return roll < chance ? target : null;
+}
+
 function findBestCarryLane(situation: AttackingSituation): {
   target: AttackingPoint;
   forwardSpace: number;
@@ -4763,6 +4960,16 @@ function findBestCarryLane(situation: AttackingSituation): {
   if (boxEntry) {
     // A pitch unit is close to a metre along the pitch, the way he mostly runs.
     const end = getBoxDriveEnd(current, boxEntry, runLength);
+    lanes.push({
+      lateralOffset: end.x - current.x,
+      forward: (end.y - current.y) * situation.direction,
+      isBoxDrive: true,
+    });
+  }
+  // logic.md 25.58 AF6: round the outside (the open way into the box comes first).
+  const byline = boxEntry ? null : getBylineDrive(situation);
+  if (byline) {
+    const end = getBoxDriveEnd(current, byline, runLength);
     lanes.push({
       lateralOffset: end.x - current.x,
       forward: (end.y - current.y) * situation.direction,
@@ -5094,7 +5301,9 @@ function getAvailablePassStyles(
     : situation.direction > 0
       ? situation.ball.y >= 68
       : situation.ball.y <= 32;
-  const nearByline = situation.direction > 0 ? situation.ball.y >= 84 : situation.ball.y <= 16;
+  // logic.md 25.58 AF7: near enough to the byline to pull it back.
+  const nearByline =
+    Math.abs(situation.goal.y - situation.ball.y) <= BYLINE_BALANCE.cutBackDepth;
   // AC2b: the early crosser whips it in from a little further in, to a runner
   // arriving at the box (not only one already in it).
   const carrierWide = Math.abs(situation.ball.x - 50) >= (earlyCrosser ? 18 : 24);

@@ -12,6 +12,7 @@
  * Pure functions; the caller passes its seeded random source.
  */
 import { BOX_ATTACK_BALANCE, getBoxRunnerCount } from "./match-attacking-runs.util";
+import { shareBoxPlaces } from "./match-box-split.util";
 import { toMatchRole } from "./match-roles.util";
 import { isInPenaltyArea, PENALTY_AREA, PITCH } from "./match-pitch.util";
 import {
@@ -47,7 +48,7 @@ export const TACTICS_SHAPE_BALANCE = Object.freeze({
    * none from reachFullUnits + reachFadeUnits.
    */
   reachFullUnits: 6,
-  reachFadeUnits: 12,
+  reachFadeUnits: 16,
   /** A box spot within this distance of the delivery belongs to the receiver. */
   receiverSpotRadius: 6,
   /** Spots are not exact: each runner lands up to this far from his spot (units). */
@@ -186,16 +187,24 @@ export function assignDeliveryBoxRuns(input: {
     .sort((left, right) => right.weight - left.weight || left.player.id - right.player.id);
 
   const runs: DeliveryBoxRun[] = [];
+  // logic.md 25.58 AF8: one man each, the nearest man his role allows.
+  const places = shareBoxPlaces({
+    players: chosen.map(({ player }) => ({
+      id: player.id,
+      position: player.position,
+      // logic.md 7.8 IT: `edge` takes the edge-of-the-box spot (3) first.
+      preference: orderInstructionBoxSpots(
+        player.instructions,
+        BOX_ATTACK_BALANCE.spotPreference[toMatchRole(player.role)] ?? [3, 2],
+        3,
+      ),
+    })),
+    spots,
+    taken,
+  });
   chosen.forEach(({ player }) => {
-    // logic.md 7.8 IT: `edge` takes the edge-of-the-box spot (3) first.
-    const preference = orderInstructionBoxSpots(
-      player.instructions,
-      BOX_ATTACK_BALANCE.spotPreference[toMatchRole(player.role)] ?? [3, 2],
-      3,
-    );
-    const spot = preference.find((index) => !taken.has(index));
+    const spot = places.get(player.id);
     if (spot == null) return;
-    taken.add(spot);
     const jitter = () => (input.random() * 2 - 1) * balance.spotJitter;
     // Wherever he ends up, it is inside the penalty area.
     const depth = clamp(

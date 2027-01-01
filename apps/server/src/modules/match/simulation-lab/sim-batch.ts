@@ -1,4 +1,6 @@
 import { COACH_PLAY_STYLES, type CoachPlayStyle } from "../../team/team-tactics";
+import { computeDefenceMetrics, type SimDefenceMetrics } from "./sim-defence-metrics";
+import { computeAttackMetrics, type SimAttackMetrics } from "./sim-attack-metrics";
 import { computeMatchMetrics, SimMatchMetrics } from "./sim-metrics";
 import { computeStyleSideMetrics, type SimStyleSideMetrics } from "./sim-style-metrics";
 import {
@@ -71,6 +73,10 @@ export type SimMatchRecord = {
   /** Hash of the final frame, a cheap fingerprint for the whole match. */
   finalFrameHash: string;
   metrics: SimMatchMetrics;
+  /** logic.md 25.59: pressing after a loss, pairs on the flank, covered passes. */
+  defenceMetrics: SimDefenceMetrics;
+  /** logic.md 25.58: how the match was attacked. */
+  attackMetrics: SimAttackMetrics;
   /** Only when the batch plays styles (logic.md 7.7 PS11). */
   styleMetrics?: Record<"home" | "away", SimStyleSideMetrics>;
   /** Only with an instruction plan (logic.md 7.8 IM2): the home players it picks. */
@@ -196,6 +202,8 @@ export function runBatchMatch(config: SimBatchConfig, index: number): SimMatchRe
     finished: result.finished,
     finalFrameHash: result.frameHashes.at(-1) ?? "",
     metrics: computeMatchMetrics(result.timeline),
+    defenceMetrics: computeDefenceMetrics(result.timeline),
+    attackMetrics: computeAttackMetrics(result.timeline),
     ...(getBatchStyles(config, index) ? { styleMetrics: computeStyleSideMetrics(result.timeline) } : {}),
     ...(matchup.trackedIds
       ? {

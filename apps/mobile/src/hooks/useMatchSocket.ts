@@ -294,7 +294,7 @@ export function useMatchSocket(matchId: string | undefined) {
     1;
   const status =
     liveStatus && liveStatus.matchId === matchId
-      ? // logic.md 21.4 TD10: the match is over on the server; here its last frames are still to come.
+      ? // logic.md 21.4 TD6: the match is over on the server; here its last frames are still to come.
         liveStatus.status === 'finished' && queuedTicks > 0
         ? (snapshot?.matchStep ?? 'in_progress')
         : liveStatus.status

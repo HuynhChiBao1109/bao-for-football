@@ -28,6 +28,12 @@ export const MOVEMENT = {
   fastRunShare: 0.8,
   /** MS3: a fast runner brakes from here and settles into his spot. */
   fastRunArrivalRadius: 4,
+  /**
+   * logic.md 25.59 RP4: a man closing the ball down brakes from here. With the
+   * usual radius he was braking all the way in and never got tight; his top
+   * pace stays the same.
+   */
+  closeDownArrivalRadius: 1.5,
   /** MS7: top-speed share from stamina in the play: base + share × stamina/100 (0.86–1.02). */
   involvedStaminaBase: 0.85,
   involvedStaminaShare: 0.17,
@@ -152,6 +158,8 @@ export type Player = {
    * run, whatever his state says.
    */
   fastRunLimit?: boolean;
+  /** logic.md 25.59 RP4: he closes the man on the ball (or its receiver) down. */
+  closesDown?: boolean;
   /** logic.md 25.41 CB1: he has an order to take the ball somewhere this frame. */
   carrying?: boolean;
   stats?: {
@@ -228,9 +236,11 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
   // CB3: a carrier does not brake for the point he takes the ball to.
   const arrivalRadius = carries
     ? MOVEMENT.carryArrivalRadius
-    : player.involvedPace
-      ? MOVEMENT.fastRunArrivalRadius
-      : MOVEMENT.arrivalRadius;
+    : player.closesDown
+      ? MOVEMENT.closeDownArrivalRadius
+      : player.involvedPace
+        ? MOVEMENT.fastRunArrivalRadius
+        : MOVEMENT.arrivalRadius;
   const arrivalScale = clamp(distance / arrivalRadius, 0.15, 1);
   const currentSpeed = length(player.velocity);
   const currentDirection = currentSpeed > 0.05 ? scale(player.velocity, 1 / currentSpeed) : direction;

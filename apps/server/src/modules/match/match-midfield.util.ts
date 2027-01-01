@@ -66,6 +66,19 @@ export const MIDFIELD_BALANCE = Object.freeze({
   /** ...and the connector stands this far inside (≈ 9.5 m) and this far behind (≈ 3 m). */
   wideConnectorInside: 14,
   wideConnectorBehind: 3,
+  /**
+   * logic.md 25.58 AF5: the holding midfielder comes across too, this share of
+   * the way back to the middle and this far behind the ball (usual 0.55 / 0.68
+   * and 9 / 12). With one central midfielder he is the only one there is.
+   */
+  wideAnchorCentreShare: 0.36,
+  wideAnchorBehind: 8,
+  /** AF5: and he runs when he is further from the ball than this (m; usual 23). */
+  wideAnchorSprintMeters: 14,
+  /** AF5: with a defender or midfielder on the ball the connector waits this far off the middle... */
+  connectorFlankOffset: 24,
+  /** ...this share of the way there from the ball (was 19 and 0.6). */
+  connectorFlankShare: 0.8,
 });
 
 const HALF_SPACE_OFFSET = 19;
@@ -182,16 +195,24 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
   const isForwardCarrier =
     carrierRole === "ST" || carrierRole === "W" || (carrierRole === "AM" && zone !== "launch");
 
+  const isWideForwardBall =
+    isForwardCarrier && Math.abs(input.ball.x - 50) >= MIDFIELD_BALANCE.wideBallOffset;
+
   if (zone === "finish") {
     const goalY = input.side === "home" ? 4 : 96;
     const ballGoalDepth = Math.abs(input.ball.y - goalY);
     const fromGoal = (units: number) => goalY - direction * units;
     const rim = MIDFIELD_BALANCE.rimDepth;
     if (input.duty === "anchor") {
-      return {
-        x: lerp(input.ball.x, 50, 0.68) + (isBallCentral ? -ballSide * 6 : 0),
-        y: fromGoal(clamp(ballGoalDepth + 12, rim + 9, 46)),
-      };
+      return isWideForwardBall
+        ? {
+            x: lerp(input.ball.x, 50, MIDFIELD_BALANCE.wideAnchorCentreShare),
+            y: fromGoal(clamp(ballGoalDepth + MIDFIELD_BALANCE.wideAnchorBehind, rim + 5, 46)),
+          }
+        : {
+            x: lerp(input.ball.x, 50, 0.68) + (isBallCentral ? -ballSide * 6 : 0),
+            y: fromGoal(clamp(ballGoalDepth + 12, rim + 9, 46)),
+          };
     }
     if (input.duty === "connector") {
       return {
@@ -226,6 +247,12 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
   }
 
   if (input.duty === "anchor") {
+    if (isWideForwardBall) {
+      return {
+        x: lerp(input.ball.x, 50, MIDFIELD_BALANCE.wideAnchorCentreShare),
+        y: ahead(-MIDFIELD_BALANCE.wideAnchorBehind),
+      };
+    }
     return {
       x: lerp(input.ball.x, 50, 0.55) - (isBallCentral ? ballSide * 8 : 0),
       y: ahead(-9),
@@ -234,7 +261,7 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
   if (input.duty === "connector") {
     // logic.md 25.34 WS2: a forward on the flank gets his connector in the
     // ball-side half-space, about level, for the inside pass and the one-two.
-    if (isForwardCarrier && Math.abs(input.ball.x - 50) >= MIDFIELD_BALANCE.wideBallOffset) {
+    if (isWideForwardBall) {
       return {
         x: input.ball.x + inward * MIDFIELD_BALANCE.wideConnectorInside,
         y: ahead(-MIDFIELD_BALANCE.wideConnectorBehind),
@@ -242,7 +269,15 @@ export function getMidfieldBasePoint(input: Omit<MidfieldTargetInput, "opponents
     }
     return isForwardCarrier
       ? { x: input.ball.x + inward * 8, y: ahead(-7) }
-      : { x: lerp(input.ball.x, 50 + ballSide * HALF_SPACE_OFFSET, 0.6), y: ahead(12) };
+      : {
+          // logic.md 25.58 AF5: on the winger's side already, before the ball goes there.
+          x: lerp(
+            input.ball.x,
+            50 + ballSide * MIDFIELD_BALANCE.connectorFlankOffset,
+            MIDFIELD_BALANCE.connectorFlankShare,
+          ),
+          y: ahead(12),
+        };
   }
   if (isForwardCarrier && toMatchRole(input.player.role) === "AM") {
     // N47 / R11: just behind and inside the forward, ready for the lay-off.

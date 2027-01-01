@@ -4,6 +4,7 @@
  */
 import { toMatchRole } from "./match-roles.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
+import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import { applyPlayStyleShape } from "./match-play-style.util";
 import {
   applyPlayerStyleShape,
@@ -40,6 +41,7 @@ import type {
   AttackingRunDecision,
   RunTimingState as AttackingRunTimingState,
 } from "./match-attacking-runs.util";
+import { BOX_SPLIT_BALANCE, isCrossComing } from "./match-box-split.util";
 import { applyAttackingWidth, isInPenaltyArea } from "./match-tactics-shape.util";
 import type { DefensiveAssignment, DefensivePlan } from "./match-defensive-ai.util";
 import { getMatchMovementIntensity, resolveMatchFlow, updateMatchStamina } from "./match-flow.util";
@@ -82,6 +84,11 @@ import {
   buildOffsideDebug,
 } from "./match-offside.util";
 import { RECEIVE_TOUCH_BALANCE } from "./match-loose-ball.util";
+import {
+  assignRestPressPartners,
+  getRestPressShare,
+  getRestPressTarget,
+} from "./match-rest-press.util";
 
 function toPlayerAiState(assignment: DefensiveAssignment, role: string): PlayerAIState {
   switch (assignment.state) {
@@ -338,6 +345,20 @@ export function projectPlayers(input: {
       isLoose: hasLooseBall,
     },
   };
+
+  // logic.md 25.59 RP1: who stands ready to press whom should the ball be lost now.
+  const restPressPartners =
+    input.matchStep === "play" &&
+    !input.restartRun &&
+    input.lineup[0]?.side === input.possession
+      ? assignRestPressPartners({
+          ball: input.ball,
+          holders: teammateMovement.filter(
+            (item) => !item.hasBall && item.id !== input.intendedReceiverId,
+          ),
+          opponents: opponentMovement,
+        })
+      : null;
 
   return input.lineup.map((player, index) => {
     const movementPlayer = teammateMovement.find((item) => item.id === player.userPlayerId)!;
@@ -695,6 +716,29 @@ export function projectPlayers(input: {
         checksOnside = checksOnside || instructed.pushedUp;
       }
     }
+    // logic.md 25.59 RP2: he holds his spot nearer to the man he would have to press.
+    const restPressOpponent = restPressPartners?.get(player.userPlayerId);
+    if (
+      restPressOpponent &&
+      !hasLooseBall &&
+      !chaseOrder &&
+      !keeperAction &&
+      !input.freeKickWallTargets.has(player.userPlayerId) &&
+      (!setPieceTarget || (setPieceTarget.openPlay && !setPieceTarget.afterRelease)) &&
+      REST_PRESS_STATES.has(aiState) &&
+      player.instructions?.defensiveSupport !== "stay_forward" &&
+      !isInPenaltyArea(target, player.side)
+    ) {
+      target = getRestPressTarget({
+        target,
+        opponent: restPressOpponent,
+        share: getRestPressShare({
+          counterPress: player.defensiveTactics?.counterPress ?? 0.5,
+          awareness: (resolveDefenseAwareness(player.raw.stats) - 40) / 60,
+          work: (getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8) - 0.45) / 1.35,
+        }),
+      });
+    }
     // logic.md 5.10 PB6 11.3: the keeper's style moves his spot off the line
     // while his team has the ball (none without a style).
     if (
@@ -802,11 +846,19 @@ export function projectPlayers(input: {
             playRun:
               onAttack && attackingIntent?.moveState
                 ? { read: clamp((Number(player.raw.stats.attackAwareness ?? 70) - 55) / 40, 0, 1) }
-                : null,
+                : // logic.md 25.58 AF8: a cross may come: he hurries to his place in the box.
+                  onAttack &&
+                    runTiming?.attacksBox &&
+                    isCrossComing(input.ball, attackDirection(player.side) < 0 ? 4 : 96) &&
+                    distance(prev, target) >= BOX_SPLIT_BALANCE.hurryUnits
+                  ? { read: clamp((Number(player.raw.stats.attackAwareness ?? 70) - 55) / 40, 0, 1) }
+                  : null,
             wideSupport:
               onAttack &&
               Boolean(attackingIntent?.isUrgent) &&
-              attackingIntent?.midfieldDuty === "connector" &&
+              // 25.58 AF5: and the holding midfielder who comes across.
+              (attackingIntent?.midfieldDuty === "connector" ||
+                attackingIntent?.midfieldDuty === "anchor") &&
               Math.abs(input.ball.x - 50) >= INVOLVED_PACE_BALANCE.wideSupportBallOffset
                 ? { read: clamp((Number(player.raw.stats.attackAwareness ?? 70) - 55) / 40, 0, 1) }
                 : null,
@@ -838,6 +890,12 @@ export function projectPlayers(input: {
     // MS2c: nobody outruns the fast run in open play; a race for the ball
     // (25.21) keeps its own sprint.
     movementPlayer.fastRunLimit = inOpenPlay && !chaseOrder && !runsOntoPass;
+    // logic.md 25.59 RP4: the presser on his way in, and the one who meets a receiver.
+    movementPlayer.closesDown =
+      inOpenPlay &&
+      !onAttack &&
+      aiState === "PRESS_BALL" &&
+      (chaseOrder ? input.intendedReceiverId != null : Boolean(defensiveAssignment?.urgent));
     const nextFastRun = involvement?.running ?? false;
     // logic.md 25.41 CB1: an order to take the ball somewhere (carry, take-on,
     // riding a tackle): he runs with it.
@@ -1050,6 +1108,20 @@ const ATTACKING_WIDTH_STATES = new Set<PlayerAIState>([
   "CHECK_BACK_ONSIDE",
 ]);
 
+/** logic.md 25.59 RP2: he holds a spot for the next pass, so it may be nearer to an opponent. */
+const REST_PRESS_STATES: ReadonlySet<PlayerAIState> = new Set<PlayerAIState>([
+  "HOLD_POSITION",
+  "SUPPORT_ATTACK",
+  "PASS_SUPPORT",
+  "MOVE_TO_SPACE",
+  "HOLD_WIDTH",
+  "HOLD_LINE",
+  "HOLD_DEPTH",
+  "RECOVER_SHAPE",
+  "DROP_SHORT",
+  "DELAY_RUN",
+]);
+
 function getMovementUrgency(input: {
   side: Side;
   role: string;
@@ -1143,6 +1215,9 @@ export const INVOLVED_PACE_BALANCE = Object.freeze({
   wideSupportAwareness: 0.15,
   /** BL16: share of the chance to set off (1 = like a player directly on the ball). */
   keepUpReactShare: 1,
+  /** logic.md 25.58 AF3: chance per frame that the man a pass is meant for runs to meet it. */
+  receiverReact: 0.85,
+  receiverReactWorkRate: 0.1,
 });
 
 /**
@@ -1328,7 +1403,12 @@ export function getInvolvedPace(input: {
         : keepUpOnly
           ? balance.keepUpReactShare
           : balance.secondaryReactShare);
-    return input.random() < Math.max(wideReactChance, usualReactChance)
+    // logic.md 25.58 AF3: the ball is played to him: nearly everybody goes to meet it.
+    const receiverReactChance =
+      input.onAttack && input.isIntendedReceiver
+        ? balance.receiverReact + balance.receiverReactWorkRate * willingness
+        : 0;
+    return input.random() < Math.max(wideReactChance, usualReactChance, receiverReactChance)
       ? { pace: "fast", running: true }
       : { pace: null, running: false };
   }

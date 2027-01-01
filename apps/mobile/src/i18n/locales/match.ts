@@ -348,13 +348,12 @@ export const match = defineLocale({
   kickoff: { vi: 'Giao bóng', en: 'Kick-off' },
   kickoffWhistle: { vi: 'Trọng tài thổi còi', en: 'The referee blows the whistle' },
 
-  // SpeedToggle.tsx, GoalReplay.tsx (logic.md 21.4): how fast the match is played, and a goal shown again.
+  // SpeedToggle.tsx (logic.md 21.4): how fast the match is played.
   'speed.value': { vi: 'x{speed}', en: 'x{speed}' },
   'speed.a11y': {
     vi: 'Tốc độ trận đấu x{speed}. Chạm để đổi sang x{other}',
     en: 'Match speed x{speed}. Tap to change to x{other}',
   },
-  goalReplay: { vi: 'Xem lại', en: 'Replay' },
 
   // PlayLabel.tsx (logic.md 21.4 TD15): a good moment, in a word or two, beside the player.
   'playLabel.chip': { vi: 'Lốp bóng', en: 'Lob' },

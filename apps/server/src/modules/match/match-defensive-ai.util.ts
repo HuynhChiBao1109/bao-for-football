@@ -2149,27 +2149,36 @@ function getPressTarget(
   };
 }
 
+/** M11; logic.md 25.59 RP6: on the flank the covering man is close enough to be the second one. */
+function getCoverDistance(situation: DefensiveSituation) {
+  const pair = DEFENSIVE_PAIR_BALANCE;
+  const isOnFlank =
+    Math.abs(situation.predictedCarrier.x - 50) >= pair.doubleWideOffset &&
+    getDefensiveBlock(situation).ballDepth <= pair.doubleMaxDepth;
+  return isOnFlank ? pair.flankCoverDistance : DEFENSIVE_ZONE_BALANCE.coverDistance;
+}
+
 /** logic.md 25.45 DM3: the covering spot itself, before anybody's place in the line. */
 function getCoverSpot(situation: DefensiveSituation) {
   const carrier = situation.predictedCarrier;
   const towardGoal = normalize(subtract(situation.ownGoal, carrier));
-  const length = DEFENSIVE_ZONE_BALANCE.coverDistance;
+  const length = getCoverDistance(situation);
   return { x: carrier.x + towardGoal.x * length, y: carrier.y + towardGoal.y * length };
 }
 
-/** 6–9 units goal-side of the presser, slightly infield; a defender stays on his line. */
+/** Goal-side of the presser (RP6: nearer on the flank), slightly infield; a defender stays on his line. */
 function getCoverTarget(situation: DefensiveSituation, defender: DefensiveAiPlayer) {
-  const balance = DEFENSIVE_ZONE_BALANCE;
+  const coverDistance = getCoverDistance(situation);
   const block = getDefensiveBlock(situation);
   const carrier = situation.predictedCarrier;
   const towardGoal = normalize(subtract(situation.ownGoal, carrier));
   const depth = getDepth(situation, {
     x: carrier.x,
-    y: carrier.y + towardGoal.y * balance.coverDistance,
+    y: carrier.y + towardGoal.y * coverDistance,
   });
   const onLine = block.slots.get(defender.id)?.unit === "back";
   return {
-    x: clamp(carrier.x + towardGoal.x * balance.coverDistance + (50 - carrier.x) * 0.06, 8, 92),
+    x: clamp(carrier.x + towardGoal.x * coverDistance + (50 - carrier.x) * 0.06, 8, 92),
     y: depthToY(
       situation,
       Math.max(5, onLine ? clamp(depth, block.lineDepth - 3, block.lineDepth + 4) : depth),

@@ -35,7 +35,6 @@ import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
 import type { CampaignCompletion, MatchAppearance, MatchPitchPlayer, MatchSnapshot } from '@/types';
 import { Button, Confirm, EmptyState, Notice, Screen, Segmented, Sheet, Txt } from '@/ui';
 import { getLiveRate, type PlaybackSpeed } from './frameTiming';
-import { GoalReplay } from './GoalReplay';
 import type { MatchMarking } from './MarkingLines';
 import { MatchControls, type MatchControl } from './MatchControls';
 import type { LeagueMatchOutcome } from './LeagueResult';
@@ -49,7 +48,6 @@ import { MatchSubstitutionFooter, MatchSubstitutionPanel, useMatchSubstitutions 
 import { Scoreboard } from './Scoreboard';
 import { SpeedToggle } from './SpeedToggle';
 import { StarIntro } from './StarIntro';
-import { useGoalReplay } from './useGoalReplay';
 import { useMatchSounds } from './useMatchSounds';
 
 const AUTO_START_ATTEMPTS = 3;
@@ -120,12 +118,11 @@ const LiveStage = memo(function LiveStage({
   isSpeedPending,
   onClose,
 }: LiveStageProps) {
-  const replay = useGoalReplay({ snapshot, backlogMs, speed });
   const rendered = useMatchMotion(snapshot, {
     onTickComplete,
     skillCharge: true,
     onProgress,
-    speed: getLiveRate({ speed, backlogMs, held: replay.held, replayDone: replay.replayDone }),
+    speed: getLiveRate({ speed, backlogMs }),
   });
   // One element for as long as it says the same: the strip it stands in draws on every frame.
   const speedToggle = useMemo(
@@ -173,17 +170,7 @@ const LiveStage = memo(function LiveStage({
                 awayTeamName={awayTeamName}
                 roomAbove={roomAbove}
                 speed={speed}
-              >
-                {replay.frames ? (
-                  <GoalReplay
-                    frames={replay.frames}
-                    speed={speed}
-                    appearance={appearance}
-                    width={pitchWidth}
-                    onDone={replay.finish}
-                  />
-                ) : null}
-              </MatchPitch>
+              />
             </View>
           ) : null
         ) : (

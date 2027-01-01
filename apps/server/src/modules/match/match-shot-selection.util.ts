@@ -21,10 +21,11 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
     [0.008, 0.09],
     [0.025, 0.24],
     [0.05, 0.34],
-    [0.1, 0.36],
+    // logic.md 25.58 AF11: and so is a good one (0.1 was 0.36, 0.2 was 0.55, 0.35 was 0.82).
+    [0.1, 0.46],
     // logic.md 25.42 CC4: a clear chance is hit at once far more often (was 0.38 / 0.4).
-    [0.2, 0.55],
-    [0.35, 0.82],
+    [0.2, 0.66],
+    [0.35, 0.86],
   ] as ReadonlyArray<readonly [number, number]>,
   /** Per unit of the player's shootBias above 1 (a shooter has a go more often). */
   shootBiasWeight: 0.6,
@@ -55,6 +56,48 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
   /** A shot he decided to take wins the decision by this much. */
   winMargin: 6,
 });
+
+/**
+ * logic.md 25.58 AF9: from range only a man who is really free has a go.
+ * Measured before: half of the open-play shots came from outside the box,
+ * strikers shot from 18.4 m on average.
+ */
+export const FREE_LONG_SHOT_BALANCE = Object.freeze({
+  /** AF9: from this distance (m) it counts, fully from there. */
+  fromMeters: 17,
+  fullMeters: 22,
+  /** AF9: an opponent this near (m) leaves him no room, this far all of it. */
+  tightMeters: 2.5,
+  freeMeters: 7,
+  /** AF9: share of the chance to have a go that a man without room loses... */
+  haveAGoShare: 0.3,
+  /** ...less for a striker of the ball from range (× 1 − this × long-shot quality). */
+  qualityShare: 0.4,
+  /** AF9: points the shot loses in the comparison with the other options. */
+  points: 3,
+});
+
+/** AF9: 0–1, how much a shot from here is one he should not hurry. */
+export function getCrowdedLongShotShare(input: {
+  distanceMeters: number;
+  /** Nearest outfield opponent ahead of him (m). */
+  roomMeters: number;
+  /** 0–1. */
+  longShotQuality: number;
+}) {
+  const balance = FREE_LONG_SHOT_BALANCE;
+  const range = clamp(
+    (input.distanceMeters - balance.fromMeters) / (balance.fullMeters - balance.fromMeters),
+    0,
+    1,
+  );
+  const tight = clamp(
+    (balance.freeMeters - input.roomMeters) / (balance.freeMeters - balance.tightMeters),
+    0,
+    1,
+  );
+  return range * tight * (1 - balance.qualityShare * clamp(input.longShotQuality, 0, 1));
+}
 
 /**
  * logic.md 25.42 (CC1–CC4): with a clear chance he shoots. Measured over 200
@@ -254,6 +297,8 @@ export function getHaveAGoChance(input: {
   bestPassChanceXg?: number;
   /** S1: 0–1, how much better "carry on, then shoot" looks. */
   carryToShoot?: number;
+  /** logic.md 25.58 AF9: `getCrowdedLongShotShare` (0 = a shot with room, or from near). */
+  crowdedLongShot?: number;
 }): number {
   const balance = SHOT_SELECTION_BALANCE;
   const xg = Math.max(0, input.expectedGoal);
@@ -277,7 +322,15 @@ export function getHaveAGoChance(input: {
       clamp(((input.bestPassChanceXg ?? 0) - xg) / balance.betterPassXgScale, 0, 1);
   const carryOn = 1 - balance.carryOnWeight * clamp((input.carryToShoot ?? 0) * 1.6, 0, 1);
   return clamp(
-    base * bias * priority * finishing * range * urgency * betterPass * carryOn,
+    base *
+      bias *
+      priority *
+      finishing *
+      range *
+      urgency *
+      betterPass *
+      carryOn *
+      (1 - FREE_LONG_SHOT_BALANCE.haveAGoShare * (input.crowdedLongShot ?? 0)),
     balance.minChance,
     balance.maxChance,
   );

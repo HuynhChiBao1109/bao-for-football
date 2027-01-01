@@ -1947,8 +1947,8 @@ export function useMatchMotion(
   options: {
     /**
      * logic.md 21.4 TD4: how fast match time runs on this screen: 1 (when it is
-     * left out), 2, a little more to catch up, less than 1 in a replay, 0 while
-     * the match is held. It can change in the middle of a frame.
+     * left out), 2, or a little more to catch up. It can change in the middle
+     * of a frame.
      */
     speed?: number;
     /** Called before each drawing of a frame; it must not set state. */

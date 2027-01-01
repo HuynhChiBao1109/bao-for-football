@@ -40,6 +40,13 @@ import {
   getLooseBallFoulChance,
   isInOwnPenaltyArea,
 } from "./match-challenge.util";
+import {
+  getOneTouchChanceBonus,
+  getOneTouchGoalShare,
+  getOneTouchMateShare,
+  getOneTouchSkill,
+  hasOpenRun,
+} from "./match-one-touch.util";
 import { createIdleTackleState } from "./match-tackle.util";
 import {
   DOGSO_BALANCE,
@@ -1081,6 +1088,13 @@ export function resolveLooseBallContest(input: {
             goalMeters: distanceToAttackingGoal(winner.side, landing),
             technique: (winner.raw.stats.dribbling * 0.5 + winner.raw.stats.lowPass * 0.5) / 100,
             heading: winner.raw.stats.heading,
+            oneTouchBonus: getOneTouchBonusAt({
+              receiver: winner,
+              landing,
+              homeLineup: input.homeLineup,
+              awayLineup: input.awayLineup,
+              positionState: input.previousPositionState,
+            }),
           }));
   // logic.md 25.25 F1–F6: a clean receive is a directional first touch, so the
   // receiver and the ball keep moving instead of standing still for a frame.
@@ -1128,6 +1142,43 @@ export function resolveLooseBallContest(input: {
     lastTouchSide: winner.side,
     playsFirstTime,
   };
+}
+
+/** logic.md 25.58 AF4: a free team-mate near the landing point invites the one-touch pass. */
+function getOneTouchBonusAt(input: {
+  receiver: InternalLineupPlayer;
+  landing: TrajectoryPoint;
+  homeLineup: InternalLineupPlayer[];
+  awayLineup: InternalLineupPlayer[];
+  positionState: PositionState;
+}) {
+  const isHome = input.receiver.side === "home";
+  const placesOf = (lineup: InternalLineupPlayer[], exceptId?: number) =>
+    lineup
+      .filter(
+        (player) => player.userPlayerId !== exceptId && normalizeRole(player.role) !== "GK",
+      )
+      .map((player) => input.positionState.players.get(player.userPlayerId))
+      .filter((point) => point != null);
+  const opponents = placesOf(isHome ? input.awayLineup : input.homeLineup);
+  const mates = placesOf(
+    isHome ? input.homeLineup : input.awayLineup,
+    input.receiver.userPlayerId,
+  );
+  const stats = input.receiver.raw.stats;
+  const goalShare = getOneTouchGoalShare(
+    distanceToAttackingGoal(input.receiver.side, input.landing),
+  );
+  return getOneTouchChanceBonus({
+    mateShare:
+      goalShare *
+      Math.max(
+        0,
+        ...mates.map((mate) => getOneTouchMateShare({ from: input.landing, mate, opponents })),
+      ),
+    skill: getOneTouchSkill(stats),
+    hasOpenRun: hasOpenRun(input.landing, opponents, attackDirection(input.receiver.side)),
+  });
 }
 
 /** logic.md 25.25: how a clean receive moves the ball on with the first touch. */
@@ -1290,11 +1341,14 @@ export function getFirstTouchPlayChance(input: {
   technique: number;
   /** 0–100; logic.md 25.21 LP4: a lofted ball can be headed or chested on at once. */
   heading?: number;
+  /** logic.md 25.58 AF4: a free team-mate nearby (0 = none). */
+  oneTouchBonus?: number;
 }) {
   const balance = FIRST_TOUCH_BALANCE;
   const isDelivery = input.passStyle === "cross" || input.passStyle === "cut_back";
   if (isDelivery && input.goalMeters <= balance.finishMeters) return balance.finishChance;
-  if (input.isCombination) return balance.combinationChance;
+  const oneTouch = input.oneTouchBonus ?? 0;
+  if (input.isCombination) return balance.combinationChance + oneTouch * 0.5;
   const loftedLayOff =
     input.isOpponentClose &&
     input.heading != null &&
@@ -1305,6 +1359,7 @@ export function getFirstTouchPlayChance(input: {
   return input.isOpponentClose
     ? balance.pressedBase +
         clamp(input.technique - 0.5, 0, 0.5) * balance.pressedTechnique +
-        loftedLayOff
-    : balance.freeChance;
+        loftedLayOff +
+        oneTouch
+    : balance.freeChance + oneTouch;
 }

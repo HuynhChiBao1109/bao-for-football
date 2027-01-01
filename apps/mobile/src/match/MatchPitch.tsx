@@ -64,8 +64,7 @@ export const PITCH_ASPECT = 68 / 105;
  * `roomAbove` is the empty height the caller leaves over the pitch box: a
  * notice that fits there stands there, off the pitch (noticePlace.ts).
  * `speed` (logic.md 21.4 TD4) is how fast the frames are played, for the poses
- * that run on their own clock. `replay` draws a goal shown again: the play
- * only, nothing is announced a second time.
+ * that run on their own clock.
  *
  * Nothing of the match is drawn outside the pitch box: the players and the
  * ball are kept whole inside it (pitchLayout.ts) and their layer is cut at its edge.
@@ -82,7 +81,6 @@ export function MatchPitch({
   awayTeamName,
   roomAbove = 0,
   speed = 1,
-  replay = false,
   children,
 }: {
   snapshot: RenderedMatchSnapshot;
@@ -93,7 +91,6 @@ export function MatchPitch({
   /** Free points over the pitch box, on the caller's screen. */
   roomAbove?: number;
   speed?: number;
-  replay?: boolean;
   children?: ReactNode;
 }) {
   // Once per render: the pitch reads one label of its own, the announcements read theirs.
@@ -150,7 +147,7 @@ export function MatchPitch({
       awayPlayers.find((player) => String(player.id) === skillCast.actorId) ??
       null)
     : null;
-  const stoppage = replay ? null : getStoppageInfo(snapshot);
+  const stoppage = getStoppageInfo(snapshot);
   const advantageFrame = useAdvantageFrame(snapshot);
   // logic.md 25.43: the board with the added minutes; a goal or a skill is announced first.
   const boardTitle = goalCelebration || isGoalEvent(snapshot) || activeSkill ? '' : getBoardTitle(snapshot);
@@ -159,25 +156,23 @@ export function MatchPitch({
       ? getAdvantageInfo(advantageFrame)
       : null;
   // One board at a time: what the referee gives, the advantage, then the added minutes.
-  const board = replay
-    ? null
-    : stoppage
-      ? { key: String(frameKey), icon: 'whistle' as const, ...stoppage }
-      : advantage
-        ? {
-            key: `advantage-${advantageFrame?.frameId ?? ''}`,
-            icon:
-              advantageFrame?.highlight.advantage?.kind === 'late_card'
-                ? ('card' as const)
-                : ('hand-back-right' as const),
-            ...advantage,
-          }
-        : boardTitle
-          ? { key: 'added-time', icon: 'timer-outline' as const, title: boardTitle, detail: '' }
-          : null;
+  const board = stoppage
+    ? { key: String(frameKey), icon: 'whistle' as const, ...stoppage }
+    : advantage
+      ? {
+          key: `advantage-${advantageFrame?.frameId ?? ''}`,
+          icon:
+            advantageFrame?.highlight.advantage?.kind === 'late_card'
+              ? ('card' as const)
+              : ('hand-back-right' as const),
+          ...advantage,
+        }
+      : boardTitle
+        ? { key: 'added-time', icon: 'timer-outline' as const, title: boardTitle, detail: '' }
+        : null;
   const isBallInNet = hasBallReachedGoal(snapshot);
   // logic.md 21.4 TD16: a label has the pitch to itself: nothing else is being announced.
-  const isLabelFree = !replay && !board && !activeSkill && !goalCelebration && !isBallInNet;
+  const isLabelFree = !board && !activeSkill && !goalCelebration && !isBallInNet;
   const label = usePlayLabel(snapshot, isLabelFree);
   // Where the ball is drawn: a name tag keeps out from under it.
   const ballAt = measured
@@ -206,7 +201,7 @@ export function MatchPitch({
     snapshot.matchStep !== 'full_time';
 
   return (
-    <PitchShell replay={replay}>
+    <Tut id="match-pitch" style={styles.shell}>
       <View style={styles.pitch} onLayout={handleLayout} accessibilityLabel={t('match.pitchA11y')}>
         <View style={styles.surface}>{measured ? <PitchSurface width={width} height={height} /> : null}</View>
         {measured ? (
@@ -321,7 +316,7 @@ export function MatchPitch({
                 mirrorY={mirrorY}
               />
             ) : null}
-            {activeSkill && !replay ? (
+            {activeSkill ? (
               <SkillOverlay
                 skill={activeSkill}
                 released={skillCast?.phase === 'release'}
@@ -331,7 +326,7 @@ export function MatchPitch({
               />
             ) : null}
             <GoalOverlay
-              show={isBallInNet && !replay}
+              show={isBallInNet}
               celebrating={goalCelebration}
               // One announcement at a time: the card is gone the moment the kick-off is stamped.
               cut={kickoffStamp}
@@ -344,7 +339,7 @@ export function MatchPitch({
               height={height}
             />
             <KickoffWhistleOverlay
-              show={kickoffStamp && !replay}
+              show={kickoffStamp}
               width={width}
               height={height}
               tokenSize={tokenSize}
@@ -373,16 +368,6 @@ export function MatchPitch({
         ) : null}
         {children ? <View style={styles.extras}>{children}</View> : null}
       </View>
-    </PitchShell>
-  );
-}
-
-/** The guided tour points at the live pitch, not at the one a goal is shown again on. */
-function PitchShell({ replay, children }: { replay: boolean; children: ReactNode }) {
-  if (replay) return <View style={styles.shell}>{children}</View>;
-  return (
-    <Tut id="match-pitch" style={styles.shell}>
-      {children}
     </Tut>
   );
 }
