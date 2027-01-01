@@ -2,7 +2,7 @@ import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { type PitchPoint, type PitchSide } from "./match-pitch.util";
 
 /**
- * Looking after the ball outside the final third (logic.md 25.61 SB1–SB3).
+ * Looking after the ball outside the final third (logic.md 25.61 SB1–SB4).
  *
  * Measured before (30 matches): 17.5 balls a match were lost in the middle
  * third, 7 of them in a tackle, and 5.4 in the own third. A carry with nobody
@@ -32,6 +32,16 @@ export const SAFE_BUILD_UP_BALANCE = Object.freeze({
   riskScale: Object.freeze({ own: 1.5, middle: 1.1 }),
   /** SB3: and how much more often he sees that nothing is on. */
   readBonus: Object.freeze({ own: 0.25, middle: 0.1 }),
+  /**
+   * SB4: points a one-two or a through ball loses with a safe pass on. Measured
+   * (42 matches): judged 90–94 % sure, they were lost 15–17 % and 17–26 %.
+   */
+  quickPassPoints: Object.freeze({
+    one_two: Object.freeze({ own: 16, middle: 9 }),
+    through: Object.freeze({ own: 16, middle: 10 }),
+  }),
+  /** SB4: one that makes a chance of this xG keeps all its points. */
+  quickPassXg: 0.1,
 });
 
 export type BuildUpThird = "own" | "middle" | "final";
@@ -84,6 +94,22 @@ export function getCarryStopPoint(input: {
 /** SB2: points a take-on loses here when a safe pass is on. */
 export function getEarlyTakeOnPenalty(third: BuildUpThird, hasSafeOutlet: boolean): number {
   return third === "final" || !hasSafeOutlet ? 0 : SAFE_BUILD_UP_BALANCE.takeOnPoints[third];
+}
+
+/** SB4: points a one-two or a through ball loses here when a safe pass is on. */
+export function getEarlyQuickPassPenalty(input: {
+  third: BuildUpThird;
+  passStyle?: string;
+  hasSafeOutlet: boolean;
+  expectedChanceXg: number;
+}): number {
+  const balance = SAFE_BUILD_UP_BALANCE;
+  if (input.third === "final" || !input.hasSafeOutlet) return 0;
+  if (input.passStyle !== "one_two" && input.passStyle !== "through") return 0;
+  return (
+    balance.quickPassPoints[input.passStyle][input.third] *
+    (1 - clamp01(input.expectedChanceXg / balance.quickPassXg))
+  );
 }
 
 function metersBetween(from: PitchPoint, to: PitchPoint) {

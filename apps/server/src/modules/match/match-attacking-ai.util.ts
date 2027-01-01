@@ -114,6 +114,7 @@ import {
 } from "./match-ball-keeping.util";
 import {
   getBuildUpThird,
+  getEarlyQuickPassPenalty,
   getEarlyTakeOnPenalty,
   SAFE_BUILD_UP_BALANCE,
 } from "./match-safe-build-up.util";
@@ -985,7 +986,7 @@ function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[
 function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption[]): void {
   const carrier = situation.carrier;
   if (normalizeRole(carrier.role) === "GK" || situation.teamIdea?.kind === "counter") return;
-  // logic.md 25.61 SB2–SB3: a ball lost here is the dearest one.
+  // logic.md 25.61 SB2–SB4: a ball lost here is the dearest one.
   const third = getBuildUpThird(situation.side, carrier.position);
   const reads =
     createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)() <
@@ -1021,6 +1022,12 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
           isFinalThird: situation.possessionZone === "finish",
           hasSafeOutlet,
         });
+      shift -= getEarlyQuickPassPenalty({
+        third,
+        passStyle: option.passStyle,
+        hasSafeOutlet,
+        expectedChanceXg: option.pass.expectedChanceXg,
+      });
     } else if (option.kind === "dribble") {
       shift = -getEarlyTakeOnPenalty(third, hasSafeOutlet);
     } else if (option.kind === "carry_ball" && option.carry) {
