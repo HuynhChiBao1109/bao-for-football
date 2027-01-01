@@ -84,6 +84,7 @@ import {
   lerp,
   clamp,
 } from "./match-geometry.util";
+import { TANK_CHARGE_BALANCE } from "./match-tank-charge.util";
 import { consumeSkillCharge, getChargedSkill } from "./match-player.util";
 import type { FoulSituation } from "./match-advantage.util";
 import { LOOSE_BALL_BALANCE, advanceLooseBallWithSpeed, toRacePlayers } from "./match-ball.util";
@@ -133,6 +134,9 @@ type LooseBallContest = {
   ballTouch?: BallTouch;
   /** AD16: the pass was played as completed, the defender won it in the air. */
   passCredit?: PassCredit;
+  /** logic.md 8.5 TT3: the receiver a Tank Tackle hits, and where it knocks the ball (units). */
+  tankVictim?: InternalLineupPlayer;
+  tankKnock?: TrajectoryPoint;
   /** logic.md 8.5 TT2: the contest was a Tank Tackle on the receiver. */
   skill?: EPlayerSkill | null;
   /**
@@ -826,7 +830,10 @@ export function resolveLooseBallContest(input: {
     favouriteId === winner.userPlayerId &&
     normalizeRole(winner.role) !== "GK" &&
     rivalArrival != null &&
-    rivalArrival.seconds <= TANK_RECEIVE_BALANCE.maxSeconds
+    rivalArrival.seconds <= TANK_RECEIVE_BALANCE.maxSeconds &&
+    // TT3: seen to run in, not from half the pitch away.
+    pitchDistanceMeters(rivalArrival.player.position, landing) <=
+      TANK_CHARGE_BALANCE.maxReceiverMeters
       ? findPlayer(rivalArrival.player.id)
       : null;
   if (
@@ -855,6 +862,7 @@ export function resolveLooseBallContest(input: {
         playsFirstTime: false,
         label: `${tankLabel} cuop bong cua ${winner.shortName}`,
         skill: EPlayerSkill.TANK_TACKLE,
+        tankVictim: winner,
       };
     }
     const angle = random() * Math.PI * 2;
@@ -873,6 +881,8 @@ export function resolveLooseBallContest(input: {
       playsFirstTime: false,
       label: `${tankLabel} huc ${winner.shortName}, bong bat ra`,
       skill: EPlayerSkill.TANK_TACKLE,
+      tankVictim: winner,
+      tankKnock: { x: Math.cos(angle) * knock, y: Math.sin(angle) * knock },
     };
   }
 

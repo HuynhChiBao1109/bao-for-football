@@ -15,6 +15,13 @@ import {
   getSkillLabel,
 } from "./match-skills.util";
 import { TANK_TACKLE_REACH_UNITS } from "./match-tackle.util";
+import { buildTankCharge, getTankContact } from "./match-tank-charge.util";
+import {
+  getBuildUpThird,
+  getCarryStopPoint,
+  getSeesChallengeChance,
+} from "./match-safe-build-up.util";
+import { getTouchPath } from "./match-clearance-flight.util";
 import { getMatchActionDurationMs, getMatchPassPresentation } from "./match-flow.util";
 import type { Side, SetPiecePlayerTarget, MatchNextTickResult } from "./match-types";
 import { FRAMES_PER_ACTION } from "./match-constants";
@@ -520,6 +527,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
     // logic.md 30 BL1: nobody close went in: a defender near the carry path
     // may step into it. The tackle model settles the duel where they meet;
     // the carrier is not slowed (25.36, 25.41).
+    let carryStop: { x: number; y: number } | null = null;
     const stepIn =
       !closeDecision &&
       attackingDecision.selected.kind === "carry_ball" &&
@@ -543,6 +551,32 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
                 actor.userPlayerId * 37 + candidate.defender.userPlayerId,
               )();
               if (roll >= candidate.chance) continue;
+              // logic.md 25.61 SB1: outside the final third he sees the man
+              // coming and stops the ball before they meet.
+              const stop =
+                getBuildUpThird(possession, latestTick.ball) === "final"
+                  ? null
+                  : getCarryStopPoint({
+                      ball: latestTick.ball,
+                      meetingPoint: candidate.meetingPoint,
+                      defender: getPlayerPosition(previousPositionState, candidate.defender),
+                    });
+              if (
+                stop &&
+                createDeterministicSkillRandom(
+                  actionTick * 59 + 13,
+                  actor.userPlayerId * 7 + candidate.defender.userPlayerId,
+                )() <
+                  getSeesChallengeChance({
+                    vision: actor.raw.stats.vision,
+                    composure: actor.raw.stats.balance,
+                    dribbling: actor.raw.stats.dribbling,
+                    closePressure: attackingDecision.situation.closePressure,
+                  })
+              ) {
+                carryStop = stop;
+                return null;
+              }
               const decision = resolveDebugDefensiveAction({
                 defender: candidate.defender,
                 actor,
@@ -889,6 +923,27 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       }
 
       const newPossession: Side = possession === "home" ? "away" : "home";
+      // logic.md 8.5 TT3: the carrier keeps the ball, the tank runs in and through him.
+      const tankCharge =
+        tackleDecision.skill === EPlayerSkill.TANK_TACKLE
+          ? buildTankCharge({
+              tank: challenger,
+              victim: actor,
+              contact: getTankContact({
+                ball: latestTick.ball,
+                ballTarget: challengePoint,
+                victim: actor,
+                positionState: previousPositionState,
+              }),
+              wins: tackleDecision.outcome === "won",
+              knock: {
+                x: tackleDecision.target.x - challengePoint.x,
+                y: tackleDecision.target.y - challengePoint.y,
+              },
+              positionState: previousPositionState,
+            })
+          : null;
+      const tackleTargets = tankCharge?.targets ?? tacklePlayerTargets;
       const snapshot = buildSnapshot({
         frameId,
         minute,
@@ -902,11 +957,18 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
         homeLineup,
         awayLineup,
         ballOwner: challenger,
-        ball: tackleDecision.target,
-        ballPath: pathBetween(
-          { x: latestTick.ball.x, y: latestTick.ball.y },
-          tackleDecision.target,
-        ),
+        ball: tankCharge?.ball ?? tackleDecision.target,
+        ballPath: tankCharge
+          ? getTouchPath(
+              { x: latestTick.ball.x, y: latestTick.ball.y },
+              tankCharge,
+              tankCharge.ball,
+            )
+          : pathBetween(
+              { x: latestTick.ball.x, y: latestTick.ball.y },
+              tackleDecision.target,
+            ),
+        ballTouch: tankCharge?.ballTouch ?? null,
         highlight: createHighlight(
           tackleDecision.event,
           `Tick ${nextTickValue}: ${challenger.shortName} ${tackleDecision.label}`,
@@ -918,11 +980,11 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
         activeSkill: tackleDecision.skill ?? null,
         focusId: challenger.userPlayerId,
         pressId: actor.userPlayerId,
-        durationMsOverride: tackleDurationMs,
+        durationMsOverride: tankCharge?.durationMs ?? tackleDurationMs,
         forceLooseBall: tackleDecision.outcome === "loose_ball",
         forceAttachBall: tackleDecision.outcome === "won",
-        setPieceTargetsOverride: tacklePlayerTargets,
-        committedIds: [...tacklePlayerTargets.keys()],
+        setPieceTargetsOverride: tackleTargets,
+        committedIds: [...tackleTargets.keys()],
         attackingDecision,
         positionState: previousPositionState,
       });
@@ -938,7 +1000,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           payload: {
             label: snapshot.highlight.label,
             from: { x: latestTick.ball.x, y: latestTick.ball.y },
-            to: tackleDecision.target,
+            to: tankCharge?.ball ?? tackleDecision.target,
             recoveredPossession: newPossession,
             skill: tackleDecision.skill ?? null,
             skillLabel: tackleDecision.skillLabel ?? null,
@@ -973,7 +1035,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
           actionTick,
         })
       : null;
-    const dribbleTarget = skillDribble?.move.end ?? tempoDecision.ballTarget;
+    const dribbleTarget = skillDribble?.move.end ?? carryStop ?? tempoDecision.ballTarget;
     // logic.md 25.35 DR6: a take-on at a defender in range who cannot go in
     // this frame is settled by the dribble roll; won, he is gone past (DR5).
     const uncontestedTakeOnTargets =

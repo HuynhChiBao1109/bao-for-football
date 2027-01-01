@@ -1,0 +1,98 @@
+import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
+import { type PitchPoint, type PitchSide } from "./match-pitch.util";
+
+/**
+ * Looking after the ball outside the final third (logic.md 25.61 SB1–SB3).
+ *
+ * Measured before (30 matches): 17.5 balls a match were lost in the middle
+ * third, 7 of them in a tackle, and 5.4 in the own third. A carry with nobody
+ * within 7 m was still tackled 15 % of the time, by a man who set off 13–14 m
+ * away: the carrier never saw him coming. A take-on there was lost 35 % of the
+ * time, and a through ball out of the own third 26 %.
+ *
+ * Pure rules: no state, no Math.random.
+ */
+export const SAFE_BUILD_UP_BALANCE = Object.freeze({
+  /** Share of the pitch from the own goal line: the own third, and where the final third begins. */
+  ownThird: 1 / 3,
+  finalThird: 2 / 3,
+  /** SB1: chance that the carrier sees the man coming in, at the average and its span. */
+  seeBase: 0.62,
+  seeSkill: 0.5,
+  seePressure: 0.3,
+  seeMax: 0.92,
+  /** SB1: a man who sets off from nearer than this cannot be seen coming (m). */
+  seeFromMeters: 4,
+  /** SB1: he stops the ball this far short of where they would meet, and only after at least this much (m). */
+  stopShortMeters: 3.2,
+  minCarryMeters: 1.5,
+  /** SB2: points a take-on loses with a safe pass on: own third, middle third. */
+  takeOnPoints: Object.freeze({ own: 26, middle: 14 }),
+  /** SB3: how much heavier a risky pass weighs (25.58 AF1). */
+  riskScale: Object.freeze({ own: 1.5, middle: 1.1 }),
+  /** SB3: and how much more often he sees that nothing is on. */
+  readBonus: Object.freeze({ own: 0.25, middle: 0.1 }),
+});
+
+export type BuildUpThird = "own" | "middle" | "final";
+
+export function getBuildUpThird(side: PitchSide, ball: PitchPoint): BuildUpThird {
+  const depth = (side === "home" ? 96 - ball.y : ball.y - 4) / 92;
+  if (depth < SAFE_BUILD_UP_BALANCE.ownThird) return "own";
+  return depth < SAFE_BUILD_UP_BALANCE.finalThird ? "middle" : "final";
+}
+
+/** SB1: chance (0–1) that the carrier sees the defender who is coming to meet him. */
+export function getSeesChallengeChance(input: {
+  vision: number;
+  composure: number;
+  dribbling: number;
+  closePressure: number;
+}): number {
+  const balance = SAFE_BUILD_UP_BALANCE;
+  const skill = (input.vision * 0.4 + input.composure * 0.35 + input.dribbling * 0.25 - 70) / 50;
+  return Math.max(
+    0.15,
+    Math.min(
+      balance.seeMax,
+      balance.seeBase + balance.seeSkill * skill - balance.seePressure * clamp01(input.closePressure),
+    ),
+  );
+}
+
+/**
+ * SB1: where he stops the ball instead of running into the man; null when it
+ * is too late for that (he comes from close by, or they meet at once).
+ */
+export function getCarryStopPoint(input: {
+  ball: PitchPoint;
+  meetingPoint: PitchPoint;
+  defender: PitchPoint;
+}): PitchPoint | null {
+  const balance = SAFE_BUILD_UP_BALANCE;
+  if (metersBetween(input.defender, input.ball) < balance.seeFromMeters) return null;
+  const run = metersBetween(input.ball, input.meetingPoint);
+  const carry = run - balance.stopShortMeters;
+  if (carry < balance.minCarryMeters) return null;
+  const share = carry / run;
+  return {
+    x: input.ball.x + (input.meetingPoint.x - input.ball.x) * share,
+    y: input.ball.y + (input.meetingPoint.y - input.ball.y) * share,
+  };
+}
+
+/** SB2: points a take-on loses here when a safe pass is on. */
+export function getEarlyTakeOnPenalty(third: BuildUpThird, hasSafeOutlet: boolean): number {
+  return third === "final" || !hasSafeOutlet ? 0 : SAFE_BUILD_UP_BALANCE.takeOnPoints[third];
+}
+
+function metersBetween(from: PitchPoint, to: PitchPoint) {
+  return Math.hypot(
+    ((from.x - to.x) * PITCH_WIDTH_METERS) / 100,
+    ((from.y - to.y) * PITCH_LENGTH_METERS) / 100,
+  );
+}
+
+function clamp01(value: number) {
+  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0));
+}

@@ -2051,6 +2051,98 @@ Bản dựng mobile (2026-12-23), những chỗ làm khác bảng trên:
 | Người ra đi bộ ra biên trong mô phỏng | Đợt này là hoạt cảnh của app (TH4) |
 | Chấn thương buộc thay người | Chưa có chấn thương trong engine |
 
+### 7.10 Lời hô, đổi sơ đồ trong trận và điều HLV được báo lại (2027-01-01)
+
+> Yêu cầu: suggest.md mục 4, E33, E34, E41, E42. Luật đã chốt ở plan 2.1, 2.3, 2.5 và mục 10 (trận không bao giờ dừng vì một lệnh).
+>
+> Mã luật: HH (lời hô), DO (đổi sơ đồ), YD (ý đồ của đội), PH (phản hồi sau thay đổi). Trận không có hai lệnh mới cho hash giống hệt baseline; có lệnh thì phát lại từ seed + log lệnh ra đúng trận đó, kể cả chạy tiếp từ khung lưu JSON.
+
+#### HH – Lời hô
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| HH1 | Ba lời hô: `push_up` "Dồn lên", `keep_ball` "Giữ bóng", `press_now` "Áp sát ngay". Lệnh `shout` đi qua hàng đợi 2.1, có hiệu lực ở khung kế tiếp, ghi vào replay log | ✅ |
+| HH2 | Kéo dài 40 khung (`durationFrames`, khoảng 9,5 phút trận) rồi tự hết | ✅ |
+| HH3 | Mỗi đội một lời hô trong 80 khung (`cooldownFrames`, khoảng 19 phút trận), bất kể lời nào. Hô sớm: 429 `rate_limited` kèm `retryAfterFrames` | ✅ |
+| HH4 | Tác dụng là **delta đặt lên trên** chiến thuật của HLV trong lúc chạy một khung: mạo hiểm, nhịp, trực diện, sút, pressing, chiều cao hàng thủ, cự ly, người trong vòng cấm, tốc độ chạy. Kèm chỉ đạo chung bằng đúng các nhóm của 7.8 (`push_up`: dâng cao + sút nhiều; `keep_ball`: sút ít, rê ít, chuyền an toàn, cân nhắc như lối chơi Kiểm soát bóng; `press_now`: áp sát + kèm sát). Chỉ đạo cá nhân HLV đã đặt cho một người luôn thắng lời hô. AI vẫn tự cân nhắc, không hành động nào bị ép | ✅ |
+| HH5 | Ghi khung ra thì chiến thuật, chỉ đạo, hồ sơ AI trở lại **đúng bản của HLV**; thứ duy nhất còn lại là thể lực. Cái giá: hao thể lực × 1,35 (`push_up`), × 0,95 (`keep_ball`), × 1,6 (`press_now`); `keep_ball` mất lãnh thổ và cú sút | ✅ |
+
+Đo bằng cặp: từ cùng một khung, 40 khung tiếp theo được đá hai lần, có và không có lời hô (`node scripts/sim-coach.js --matches 80 --seed 20261217`, 319 cặp mỗi lời; `se` = số lần sai số chuẩn).
+
+| Lời hô | Đúng hướng mong muốn | Cái giá | Không đổi rõ |
+|---|---|---|---|
+| Dồn lên | Hàng thủ 33,2 → 36,3 m (5,9 se); bóng ở phần sân đối phương 49,9 → 53,2% (2,4 se); sút 0,70 → 0,82 (2,0 se); người trong vòng cấm 0,54 → 0,65 (2,0 se) | Thể lực mất 1,78 → 2,46 (19 se) | Bàn thua, sút phải nhận |
+| Giữ bóng | Kiểm soát 50,0 → 53,8% (3,6 se); đường chuyền 6,8 → 8,3 (7,9 se); chuyền chính xác 79,8 → 84,8% (4,3 se) | Sút 0,70 → 0,50 (−3,8 se); lãnh thổ 49,9 → 46,4% (−2,4 se) | Thể lực chỉ đỡ 0,12 |
+| Áp sát ngay | Người gần nhất cách người cầm bóng 6,04 → 5,45 m (−3,9 se); sút phải nhận 0,67 → 0,53 (−2,8 se); hàng thủ +3,2 m (5,8 se) | Thể lực mất 1,78 → 3,01 (33 se) | **Số lần đoạt bóng 2,58 → 2,59 (0,2 se)**; kiểm soát bóng −2,0 điểm (−2,0 se) |
+
+Seed 20261216 (240 cặp) cùng hướng ở số đo chính: hàng thủ +3,1 m, khoảng cách áp sát −0,65 m, kiểm soát +3,1 điểm; cú sút của "Dồn lên" và cú sút phải nhận của "Áp sát ngay" ở seed này không khác rõ (0,4 và 0,8 se). 40 khung **sau** khi hết hiệu lực (seed 20261216, 150 cặp): thể lực mất thêm +0,04 / −0,03 / +0,01, tức là hết. Hàng thủ sau "Dồn lên" còn cao hơn 2,6 m (3,1 se) và cú sút còn +0,20 (2,4 se): chiến thuật đã trả về đúng từng con số (test), phần này là thế trận đang có nối tiếp và nhiễu mẫu, chưa tách được.
+
+#### DO – Đổi sơ đồ
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| DO1 | Lệnh `formation` với một trong sáu sơ đồ. Áp ở khung kế tiếp; nếu khung vừa rồi có người bị đuổi thì đợi một khung | ✅ |
+| DO2 | **Ai vào ô nào:** ghép cả mười người sao cho tổng chi phí nhỏ nhất: đúng nghề (CB, FB, CM, W, ST), gần bên cũ, chỉ số hợp tuyến. CDM và CAM vào ô tiền vệ giữa thì vẫn đá như CDM, CAM. Thủ môn giữ nguyên | ✅ |
+| DO3 | **Không ai nhảy chỗ:** vị trí nhà dời đều trong 10 khung (`shiftFrames`, khoảng 2,4 phút trận); người chạy tới bằng tốc độ bình thường | ✅ |
+| DO4 | Đổi lại đúng sơ đồ lúc giao bóng thì trả về đúng các ô HLV đã tự kéo lúc đó | ✅ |
+| DO5 | Thiếu người: bảng riêng cho 10 người (4-4-1, 4-3-2, 3-5-1, 3-4-2, 4-4-1 hai cánh thấp, 5-3-1); dưới 10 người bỏ dần, giữ hàng thủ và một người phía trên. Bị đuổi giữa lúc đang dời thì chốt chỗ ngay | ✅ |
+| DO6 | Style và chỉ đạo cá nhân được xét lại theo ô mới; cái không dùng được thì cất đi, về ô cũ thì có lại. Lệnh kèm người giữ nguyên mục tiêu | ✅ |
+| DO7 | Người vào thay giữa lúc đang dời thì đi tiếp đoạn đường của người ra | ✅ |
+| DO8 | **Chỉ đổi trận này.** Khác với lệnh `tactics` (7.4: áp dụng trong trận là lưu luôn cho đội, giữ nguyên như cũ), sơ đồ đã lưu **không** bị đổi: nó gắn với 11 ô và toạ độ HLV đã xếp, ghi đè sẽ làm mất bản xếp đó. App nói rõ điều này ngay dưới tiêu đề | ✅ |
+
+Đo: 10 trận × 5 sơ đồ, 15 khung sau lệnh: tốc độ p99 9,33 m/s, lớn nhất 11,6 m/s (8.184 mẫu); đá thường p99 9,54, lớn nhất 18,9 m/s (39.600 mẫu). Cả hai đều gồm các khung chạy về vị trí bóng chết. Hàng thủ đúng 3 / 4 / 5 người sau khi đổi (test).
+
+#### YD – Ý đồ của đội
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| YD1 | Nguồn là `attackingIntent.teamIdea` của engine (25.48), đọc từ khung đã sinh. Engine không đọc ngược lại | ✅ |
+| YD2 | Chỉ hiện khi cùng một ý đồ đã giữ 3 khung, và dòng đang hiện đứng ít nhất 8 khung mới nhường chỗ | ✅ |
+| YD3 | Mất bóng dưới 5 khung thì giữ dòng; từ 5 khung thì bỏ | ✅ |
+| YD4 | Câu chữ: "Đang phản công", "Đang dồn biên trái / phải", "Đang chuyển bóng sang cánh trái / phải", "Đang kéo giãn hàng thủ đối phương", "Đang dồn người vào vòng cấm", "Đang giữ bóng chờ cơ hội" | ✅ |
+| YD5 | **Chỉ HLV của chính đội đó nhận được**, qua phòng `user:<id>`, không bao giờ qua phòng trận. Chỉ gửi khi nội dung đổi, ngay trước snapshot của khung đó; app hiện khi khung đó lên màn hình | ✅ |
+| YD6 | Trạng thái nằm trong Redis runtime, nên `GET /matches/:id` trả lại đúng bản cuối (`coach`) sau khi kết nối lại hoặc server khởi động lại | ✅ |
+
+Đo 10 trận: ý đồ thô đổi sau trung vị 3 khung, dòng trên màn hình đứng trung vị 9 khung (khoảng 6 giây), ngắn nhất 5; có dòng ở 51% số khung (phần lớn còn lại là lúc đối phương có bóng); khoảng 30 tin mỗi đội mỗi trận (không tính tin do lệnh).
+
+#### PH – Phản hồi sau thay đổi
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| PH1 | Mở khi một lệnh `tactics`, `formation`, `shout` của đội được áp. Nói ngay đội đang đổi gì; với chiến thuật là tối đa 3 khác biệt lớn nhất của số engine. Áp lại đúng chiến thuật cũ thì không có gì để báo | ✅ |
+| PH2 | So **cùng độ dài** trước và sau: 10 phút bóng sống mỗi bên, ít nhất 5. Đầu trận hoặc cuối trận không đủ 5 phút: "Chưa rõ", nói rõ vì quá ngắn | ✅ |
+| PH3 | Số liệu thật: kiểm soát bóng, tỉ lệ bóng ở phần sân đối phương, cú sút, cú sút phải nhận. "Tốt hơn" / "Kém hơn" chỉ khi chênh lệch vượt 2 lần độ lệch thường thấy của hai khoảng 10 phút liền nhau **khi không ai đổi gì**; còn lại "Chưa rõ hiệu quả" | ✅ |
+| PH4 | Câu chữ là điều quan sát được: app ghi "chưa chắc do thay đổi này mà ra" | ✅ |
+| PH5 | Thay đổi mới thay bản theo dõi cũ | ✅ |
+
+Chuẩn: 80 trận, 560 cặp khoảng 10 phút không có thay đổi: độ lệch chuẩn kiểm soát 21 điểm %, lãnh thổ 27,5 điểm %, hiệu số cú sút 1,58. Kiểm lại ở seed khác (20261217, 420 cặp, không ai đổi gì): báo nhầm "tốt hơn" hoặc "kém hơn" ở 13,1% (chiến thuật, sơ đồ), 13,8% (dồn lên), 2,2% (giữ bóng), 5,7% (áp sát). Sau lời hô thật (30 trận, 60 lần mỗi lời): "Dồn lên" 9 tốt hơn, 3 kém hơn, 48 chưa rõ; "Giữ bóng" 0 / 2 / 58; "Áp sát ngay" 1 / 1 / 58. **Giới hạn:** tác dụng của một lời hô nhỏ hơn nhiều so với dao động tự nhiên của 10 phút bóng, nên phần lớn là "Chưa rõ" kèm số liệu; đó là câu trả lời đúng, không phải lỗi.
+
+#### API và socket
+
+| Cái gì | Nội dung |
+|---|---|
+| `POST /api/v1/matches/:id/commands` (và socket `match:command`) | `{type: "formation", payload: {formation: "4-4-2"}}` (nhận cả "442" và số `ETeamFormation` 1–6); `{type: "shout", payload: {shout: "push_up" \| "keep_ball" \| "press_now"}}` |
+| Trả về, `match:command_accepted` (user) | Như các lệnh khác; `payload` của sơ đồ: `{formation: số, startFormation: số \| null}`; `applyAt: "next_tick"` |
+| Từ chối, `match:command_rejected` (user) | `invalid_payload` (sai tên; sơ đồ đang đá rồi), `rate_limited` (429, `retryAfterFrames`) |
+| `match:command_applied` (phòng trận) | Như cũ: chỉ loại lệnh, đội và khung, **không** có payload |
+| `match:coach` (mới, chỉ phòng `user:<id>`) | `{matchId, simulationRunId, frameId, coach}` |
+| `GET /api/v1/matches/:id` | Thêm `coach`: cùng dạng; `null` với người không dẫn đội nào trong trận hoặc trận không còn runtime |
+
+`coach` = `{side, formation: 1–6 | null, idea: {kind, flank: -1 | 0 | 1} | null, shout: {kind, fromFrame, untilFrame} | null, shoutReadyFrame: số | null, review: {id, type, effects?, formation?: {from, to}, shout?, frameId, clockLabel, status: "running" | "done", minutes, before, after, verdict?: "better" | "worse" | "unclear", reason?: "short" | "close"} | null}`; `before` / `after` = `{possession, territory, shots, shotsAgainst}` (hai số đầu 0–1).
+
+#### App
+
+- Một hàng cao 52 điểm giữa sân và dòng sự kiện (`MatchCoachBar`): trái là ý đồ hoặc phản hồi, phải là nút "Hô đội"; chạm là mở ba lời hô (hai chạm, nút cao 44 điểm), không che sân. Chiều cao cố định nên sân không nhảy; đổi lại khung sân mất 52 điểm chiều cao.
+- Thẻ "Đội" của bảng chiến thuật có thêm "Thay đổi gần nhất" (bảng trước / sau) và "Sơ đồ trong trận" (sáu ô + nút xác nhận).
+
+#### File và test
+
+Server: `match-shout.util.ts`, `match-formation-change.util.ts`, `match-coach-orders.util.ts`, `match-coach-view.util.ts`, `simulation-lab/sim-coach-metrics.ts`, `scripts/sim-coach.js`. Hook: `match-tick.ts`, `match-commands.util.ts`, `match.service.ts`, `match.controller.ts`, `match-client-snapshot.util.ts`; một dòng ở `match-projection.util.ts` (nhân tốc độ chạy với `player.shoutTempo ?? 1`).
+App: `lib/coachReport.ts`, `hooks/useMatchCoach.ts`, `match/MatchCoach.tsx`, `i18n/locales/coach.ts`; vài dòng ở `MatchScreen.tsx`.
+Test: `match-shout`, `match-formation-change`, `match-coach-view`, `coach-mobile`.
+
+Sửa kèm: nhận một lệnh khác loại làm mất bộ đếm `acceptedSubstitutions` của hàng đợi (`enqueueMatchCommand`); nay giữ nguyên.
+
 ---
 
 ## 8. Thiết kế skill cầu thủ
@@ -3255,12 +3347,14 @@ Có hai lớp. **Defensive Utility AI** (`match-defensive-ai.util.ts`) giao nhi�
 | `POST :id/auto-tick/start` / `stop` | Bật / tắt vòng lặp tự động phía server |
 | `PATCH :id/tactics` | **Đổi chiến thuật trong trận** |
 | `POST :id/reset` | Reset hoặc đá lại |
+| `POST :id/speed` | Đổi tốc độ phát x1 / x2 (21.4 TD1–TD5) |
+| `POST :id/commands` | Lệnh HLV: chiến thuật, chỉ đạo, thay người, sơ đồ, lời hô (2.1, 7.10) |
 
 Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9 tham số và `lineup[]`.
 
 ### 20.2 Vòng lặp auto-tick
 
-- Chuỗi `setTimeout` cho mỗi trận. Độ trễ = `clamp(durationMs của snapshot, 120, 10000) − thời gian xử lý`. Nhờ vậy nhịp phát bằng thời lượng thật của từng snapshot.
+- Chuỗi `setTimeout` cho mỗi trận. Độ trễ = `clamp(durationMs của snapshot, 120, 10000) / tốc độ phát − thời gian xử lý`, sàn 120 ms (tốc độ x1 hoặc x2, 21.4 TD2). Nhờ vậy nhịp phát bằng thời lượng thật của từng snapshot.
 - **Mỗi tick:**
   1. Đọc Redis `match:{id}:runtime` (khoảng 90–120 KB, không tăng theo số frame).
   2. Gọi `generateNextMatchTick(lịch sử nhẹ + snapshot cuối, lineup, seed)`.
@@ -3299,7 +3393,9 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 | Message | Hướng | Nội dung |
 |---|---|---|
 | `match:join` / `match:leave` | client → server | `{matchId}` |
-| `match:snapshot` | server → room | `{matchId, simulationRunId, frameId, tick, minute, snapshot}` |
+| `match:snapshot` | server → room | `{matchId, simulationRunId, frameId, tick, minute, snapshot, playbackSpeed}` |
+| `match:playback` | server → room | `{matchId, speed}` (21.4 TD5) |
+| `match:coach` | server → `user:<id>` | Ý đồ đội, lời hô, phản hồi sau thay đổi; chỉ HLV của đội đó nhận (7.10) |
 | `match:event` | server → room | Khi có highlight event hoặc skill |
 | `match:completed` | server → room | `{homeScore, awayScore, campaignCompletion}` |
 | `ping` | client → server | Trả `pong` |
@@ -3356,13 +3452,95 @@ Chiến thuật trước trận: `POST /api/v1/tactics`, body gồm formation, 9
 ### 21.3 Thành phần hiển thị
 
 - **Cầu thủ:** vòng tròn màu đội, số áo, tên (≤ 12 ký tự), trạng thái có bóng / được highlight / ăn mừng / xoạc / skill / thủ môn đổ người, thẻ, thanh rage cho từng skill.
-- **Overlay:** "Skill activated", "GOAL!" (kèm confetti), "WHISTLE / KICK OFF" (còi tổng hợp bằng WebAudio ở 1880 Hz và 2630 Hz).
+- **Overlay:** "Skill activated", "GOAL!" (kèm confetti), "WHISTLE / KICK OFF" (còi và mọi tiếng khác là file WAV, phát qua `useMatchSounds.ts`, 21.4 TD21).
 - **Bảng bên:**
   - Thống kê: kiểm soát bóng, sút, sút trúng đích, chuyền, tỉ lệ chuyền, tắc, phạm lỗi, việt vị, phạt góc, cứu thua.
   - Danh sách ghi bàn.
   - Dòng sự kiện (tối đa 16).
 - **Nút:** "Chiến thuật" (drawer đổi chiến thuật), Stop Match, Reset Match, Đóng.
 - **Kết thúc trận:** "YOU WIN" / "RETRY", phần thưởng, "Continue Campaign" / "Retry Match".
+
+### 21.4 Xem trận: tốc độ, động tác báo trước, nhãn, thông báo, âm thanh (TD1–TD25, 2027-01-01)
+
+Engine không đổi: 40 trận đầu (seed 20261216) trùng `finalFrameHashes` của baseline 40/40. Mọi thứ dưới đây là nhịp phát của server và cách app vẽ các khung đã nhận.
+
+**Tốc độ (E43)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TD1 | Trận phát ở x1 hoặc x2, không có mức khác và không chậm hơn x1. Nút nằm ở dải dưới tỉ số | ✅ |
+| TD2 | Thời gian thật của một khung = `clamp(durationMs, …, 10000) / tốc độ`, sàn 120 ms. Thời gian tính tick được trừ vào độ trễ; tick chậm hơn khung thì tick sau chạy ngay, không chạy hai tick | ✅ |
+| TD3 | Chỉ người có đội trong trận được đổi, và chỉ khi không có người thứ hai ở băng ghế bên kia (đội máy có `userId = null`). Người không được đổi không thấy nút; trận đang x2 thì họ thấy chữ "x2" | ✅ |
+| TD4 | Đổi giữa khung: phần còn lại của khung được chia lại theo tốc độ mới, ở server (hẹn lại đúng một tick) và ở app (đồng hồ trận đổi độ dốc, không nhảy). Tạm dừng và reset giữ tốc độ; trận kết thúc thì quên. Tốc độ nằm trong bộ nhớ server: khởi động lại server thì về x1 | ✅ |
+| TD5 | Mọi máy xem cùng một tốc độ: server báo bằng `match:playback`, và ghi `playbackSpeed` vào từng `match:snapshot` nên máy lỡ tin hoặc nối lại vẫn đúng | ✅ |
+| TD6 | Máy chậm hơn server quá 1,2 s (thời gian trận) thì phát nhanh thêm tối đa 30 % cho tới khi kịp; không bỏ khung nào | ✅ |
+
+**Không có đoạn xem lại bàn thắng** (TD8–TD10 bỏ trống). Đã làm ngày 2027-01-01 rồi gỡ ngày 2027-01-02 theo yêu cầu của người dùng. Sau bàn thắng trận chạy tiếp bình thường.
+
+**Động tác báo trước (E44).** Tính từ tiến độ của khung, không có state theo khung hình.
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TD11 | Sút căng, sút xa: chân vung ra sau rồi quét qua bóng. Bóng chờ tối đa 140 ms và 22 % thời gian bay | ✅ |
+| TD12 | Chuyền dài, đổi cánh, bổng từ 24 m: nhìn lên trước. Bóng chờ tối đa 160 ms và 18 % | ✅ |
+| TD13 | Tranh bóng trên không: nhún 200 ms trước khi rời đất. Cầu thủ nhún tại chỗ, không có bước chạy đà | một phần |
+| TD14 | Server thêm `highlight.shotStyle` vào **bản gửi client**, chỉ ở chính khung của cú sút (sút, bàn, cản phá, chặn) và chỉ khi người sút là người của khung. Không có dữ liệu AI nào khác; không lộ pha bóng sắp tới | ✅ |
+
+**Nhãn (E45)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TD15 | Bảy nhãn, hiếm trước: Lốp bóng, Đánh đầu, Xoạc bóng, Một chạm, Sút căng, Cứa lòng, Cắt bóng. Chỉ hiện khi việc đó đã xảy ra (cắt bóng: khi bóng đã tới chân) | ✅ |
+| TD16 | Mỗi lúc một nhãn, 1,1 s. Hiếm hơn thì thay ngay, thường hơn thì phải chờ nhãn trước hiện đủ 650 ms. Nhường chỗ khi có thông báo khác | ✅ |
+| TD17 | Đứng cạnh áo cầu thủ, không đè lên áo, không ra ngoài sân | ✅ |
+
+**Thông báo (E51)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TD18 | Không thông báo nào nằm trên vòng cấm. Bảng đứng giữa hai vòng cấm, ở nửa sân không có bóng | ✅ |
+| TD19 | Phía trên sân đủ chỗ thì bảng rời hẳn khỏi sân | ✅ |
+| TD20 | Bảng trọng tài và bảng thay người cùng lúc: không đè nhau; thiếu chỗ thì bảng trọng tài bỏ dòng chi tiết | ✅ |
+
+**Âm thanh (E51)**
+
+| Mã | Luật | Trạng thái |
+|---|---|---|
+| TD21 | Tiếng tự tổng hợp bằng `scripts/make-match-sounds.mjs`, không tải về, không thêm thư viện. Ồ khi sút hụt hoặc bị cản, reo khi có bàn (đội kia ghi bàn: 0,6) | ✅, **chưa ai nghe** |
+| TD22 | Lực: chuyền dưới 12 m nhẹ 0,5; từ 12 m nhẹ 0,8; từ 26 m chắc 0,8; sút thường chắc; sút căng, sút xa, sút bằng skill nặng; đánh đầu, lốp nhẹ | ✅, **chưa ai nghe** |
+| TD23 | Một khung chỉ kêu một lần dù vẽ hay nhận bao nhiêu lần. Cùng loại có khoảng cách tối thiểu theo đồng hồ máy (x2 không dồn tiếng). Nhảy quá 3 khung thì im | ✅ |
+| TD24 | Khán giả là một vòng lặp 8 s: 0,35 ở giữa sân, tới 0,6 gần vòng cấm, 1 trong vòng cấm; lên nhanh, xuống chậm | ✅, **chưa ai nghe** |
+| TD25 | Cài đặt có mục Âm thanh bật / tắt, lưu như ngôn ngữ, áp cho cả còi. Máy để im lặng thì mọi tiếng im, kể cả còi; không ngắt nhạc đang nghe | ✅ trong code, chưa thử trên máy thật |
+
+**API và socket thêm mới**
+
+| Chỗ | Nội dung |
+|---|---|
+| `POST /api/v1/matches/:matchId/speed` | Body `{speed: 1 \| 2}`, trả `{matchId, speed}`. 400: giá trị khác hoặc trận đã xong; 403: không có đội trong trận, hoặc có người thứ hai; 404: không có trận |
+| `GET /api/v1/matches/:id` | Thêm `playback: {speed, canChange}` |
+| `match:playback` (server → room) | `{matchId, speed}` |
+| `match:snapshot` | Thêm `playbackSpeed` cạnh `snapshot` |
+| `snapshot.highlight.shotStyle` | TD14. Chỉ có ở bản gửi client, không lưu Redis / DB |
+
+**File.** Server: `match-playback.util.ts` (mới), `match.service.ts` (`startAutoTick`, `setPlaybackSpeed`), `match.controller.ts`, `match-client-snapshot.util.ts`, `socket-event.enum.ts`. App, logic thuần trong `src/match/`: `frameTiming.ts`, `playCues.ts`, `playLabels.ts`, `noticePlace.ts`, `matchSounds.ts`, `aerialJump.ts`; phần vẽ: `PlayCueMark.tsx`, `PlayLabel.tsx`, `SpeedToggle.tsx`, `useNoticePlaces.ts`, `useMatchSounds.ts` (thay `whistles.ts`, đã xoá); `src/lib/soundSetting.ts`. Test: `match-playback-speed.test.js` (13), `match-viewing-mobile.test.js` (26).
+
+**Số đo**
+
+| Chỉ số | Trước | Sau | Mẫu |
+|---|---|---|---|
+| Khung ngắn nhất theo đồng hồ thật | 400 ms | 400 ms ở x1, 200 ms ở x2 (sàn 120 ms không chạm tới); tính một tick 6,1 ms | 20 trận |
+| Đổi x1 / x2 chín lần giữa khung | – | không mất khung, chậm nhất 0,7 s, bước bóng lớn nhất 1,03 m mỗi lần vẽ | 1 lần chạy |
+| Nhãn mỗi trận | 0 | 10,6 (6–15): cắt bóng 3,7, cứa lòng 2,4, sút căng 1,6, một chạm 1,4, xoạc 0,8, đánh đầu 0,65, lốp 0 | 20 trận |
+| Động tác mỗi trận | 0 | vung chân 1,6, nhìn lên 11,5; tranh bóng trên không khoảng 7,9 | 20 trận |
+| Tiếng mỗi trận, x1 → x2 | chỉ có còi | sút và chuyền 130,7 → 130,7; ồ 7,05 → 7,05; reo 2,6 → 2,6; skill 11,4 → 11,3; còi khai cuộc 4,6 → 4,55 | 20 trận |
+| Script mỗi lần vẽ, CPU chậm 4 lần | 30,0 / 27,7 ms | 29,7 / 27,8 ms (không khác đo được) | 2 × 18 s mỗi bản, trình duyệt |
+| Mức đỉnh của file tiếng | còi 0,32 | khán giả 0,22, chạm nhẹ 0,22, chắc 0,32, nặng 0,42, ồ 0,34, reo 0,42, skill 0,24; không mẫu nào chạm trần; file mới khoảng 439 KB | 7 file |
+| Mối nối vòng lặp khán giả | – | bước 0,004, nhỏ hơn bước lớn nhất bên trong (0,126) | 1 file |
+
+Các số "trình duyệt" đo bằng `MatchScreen` thật trong Chrome không cửa sổ, với khung dựng sẵn và socket, server, tiếng giả.
+
+**Còn lại:** nghe thử mọi tiếng trên loa điện thoại; xem trên máy thật (iOS, Android); kiểm tra nút gạt im lặng trên iPhone. "Chỉ xem tình huống hay" và bỏ qua tới kết quả (T1) không nằm trong đợt này.
+
 
 ---
 
@@ -5264,6 +5442,150 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 - **TC7, các số** (`HEADER_INTENT_BALANCE`): đánh đầu về khung thành trong 15 m; ở đó vẫn có 6–60 % cơ hội chuyền thay vì sút, tăng theo khoảng cách (9 → 17 m), góc hẹp và khả năng đọc tình huống; đồng đội phải cách 3–13 m, không có đối phương trong 2,5 m và không việt vị. Xa hơn 15 m mà không có ai trống thì đỡ xuống. Phạt góc sát nút: bóng rơi ra tối đa 14 %. Trước đó người thắng pha nhảy "đánh đầu" rồi lại sút căng hoặc chọc khe bằng chân.
 - **Mốc:** 100 % bóng bổng có hai bên trong 1,8 m là có tranh chấp và có nhảy; không khung nào bóng chạm cỏ trước khi tranh chấp; ai thắng, số bàn và số cú sút không xa trước.
 - **Kết quả** (100 trận): 23,5 bóng bổng mỗi trận, 28 % có hai bên cùng nhảy, và mọi lần hai bên cùng ở dưới bóng đều có tranh chấp (0,7 % còn lại là hết hiệp hoặc thủ môn ra bắt). Mọi quả phạt góc đều có 2–4 người nhảy; kết cục: phá 42 %, thủ môn bắt hoặc đấm 14–17 %, chuyền hoặc nối bằng đầu 9–12 %, rơi ra 5–8 %, còn lại là đánh đầu về khung thành. Đã xem trên bản web: hai người bật lên có bóng đổ trên cỏ, bóng được chơi ở tầm đầu. Chưa xem trên điện thoại thật.
+
+### 25.58 Giữ bóng, một chạm, xuống biên và chia chỗ trong vòng cấm (2027-01-01)
+
+> Yêu cầu: suggest.md mục 4, E1, E2, E7, E8, E14, E15, E21. Ràng buộc: không để thủ kém đi hay sút dễ vào hơn để có thêm tấn công; không đưa lại các lỗi đã báo: phất dài ngay cho tiền đạo, còn chỗ trống mà chuyền, gần khung thành mà chuyền, cả đội chạy theo bóng.
+>
+> Giới hạn: trận có khoảng 200 quyết định và số này gần như cố định theo đồng hồ. Mỗi lượt cầm bóng dài hơn nghĩa là ít lượt hơn và ít cú sút hơn.
+
+| Mã | Luật | Số | Trạng thái |
+|---|---|---|---|
+| AF1 | **Chưa có gì thì giữ bóng.** Người có bóng nhận ra là chưa có khoảng trống (xác suất theo nhãn quan và bình tĩnh, giảm khi bị áp sát, tăng ngay sau khi đoạt bóng) thì đường chuyền rủi ro và pha dẫn vào người mất điểm, đường chuyền an toàn lên phía trước cho người trống được cộng điểm. Không áp dụng cho thủ môn, khi phản công và ở 1/3 cuối (phần trừ điểm chuyền); đường chuyền tạo cơ hội giữ nguyên điểm | Xác suất nền 0,5, tới + 0,6 theo chỉ số; an toàn từ 86 %; trừ tối đa 45 điểm, còn một nửa khi không có ai để chuyền an toàn; cộng tối đa 18 | ✅ |
+| AF2 | **Che bóng** khi có người áp sát và không có đường chuyền an toàn | 18 điểm; mỗi khung che thêm chỉ còn 35 % | ✅ |
+| AF3 | **Người được chuyền tới chạy ra đón bóng** thay vì đứng chờ | 0,85 + 0,1 × chăm chỉ mỗi khung | ✅ |
+| AF4 | **Một chạm khi đồng đội trống ở gần.** Đồng đội cách 5–18 m, không ai kèm, đường chuyền thông. Trước mặt trống thì ưu tiên mang bóng đi (25.35 DR1); gần khung thành thì ưu tiên sút | + 0,16 xác suất theo kỹ thuật và nhãn quan (còn 30 % khi trước mặt trống); + 7 điểm; tắt dần từ 24 tới 17 m trước khung thành | ✅ |
+| AF5 | **Tiền vệ tới biên sớm hơn.** Bóng ở biên: tiền vệ mỏ neo cũng dạt sang, chạy nhanh khi còn xa quá 14 m (trước 23). Tiền vệ nối đứng sẵn về phía biên khi hậu vệ hoặc tiền vệ còn giữ bóng | Mỏ neo 0,36 đường về giữa, sau bóng 8 đv; tiền vệ nối lệch 24 đv (trước 19) | 🟡 |
+| AF6 | **Xuống biên ngang.** Khoảng ngoài và sau lưng hậu vệ biên trống thì cầu thủ cánh đi vòng ngoài | Xác suất nền 0,75 × độ trống, theo tốc độ, rê bóng, đọc tình huống; 0,15–0,9; người thích cắt vào trong đi ít hơn | ✅ |
+| AF7 | **Trả ngược** cho người tới sau hàng thủ, theo cơ hội ở đầu kia | Cách vạch ngang tới 15 đv (trước 12); tới 80 điểm, đủ khi xG 0,07 | ✅ |
+| AF8 | **Mỗi người một chỗ khi tạt** (cột gần, cột xa, chấm, rìa): ghép người gần nhất với chỗ vai trò của mình cho phép; sắp có tạt thì chạy nhanh tới chỗ. Người tạt chờ vòng cấm có người | Tầm chạy tới tắt dần trong 16 đv (trước 12); điểm tạt theo số người có mặt | 🟡 |
+| AF9 | **Sút xa chỉ khi thật sự trống.** Từ 17 m, đủ từ 22 m: có người trong 2,5 m thì giảm, trống 7 m thì như cũ; người sút xa giỏi giảm ít hơn | Xác suất sút ngay tới − 30 %, tới − 3 điểm | ✅ |
+| AF10 | **Đưa bóng cho người trống trong vòng cấm**, và dẫn vào vòng cấm sớm hơn (sửa số của 25.54 VC1, VC2) | Tới 10 điểm; đường vào đóng / mở 4 / 10 → 3 / 8 m; xác suất 0,78 → 0,88 | 🟡 |
+| AF11 | **Cơ hội rõ gần khung thành thì sút ngay** (sửa đường cong chọn sút, gồm 25.42 CC4). Chỉ đổi lúc chọn sút, không đổi tỉ lệ vào | xG 0,1: 0,36 → 0,46; 0,2: 0,55 → 0,66; 0,35: 0,82 → 0,86 | ✅ |
+
+- File mới: `match-ball-keeping.util.ts` (AF1, AF2), `match-one-touch.util.ts` (AF4), `match-byline.util.ts` (AF6, AF7), `match-box-split.util.ts` (AF8), `simulation-lab/sim-attack-metrics.ts` (số đo, in cuối mỗi lần chạy `scripts/sim-batch.js`, chỉ đọc khung hình).
+- File sửa: `match-attacking-ai.util.ts` (móc các luật vào `scoreAttackingOptions`), `match-loose-ball.util.ts` (AF4), `match-midfield.util.ts` (AF5), `match-projection.util.ts` (AF3, AF5, AF8), `match-tactics-shape.util.ts` (AF8), `match-box-entry.util.ts` (AF10), `match-shot-selection.util.ts` (AF9, AF11).
+- Test: `match-attack-together.test.js` (21 test).
+- Test cũ phải sửa: `match-involved-pace.test.js` (BL16 so với người chạy chỗ đã thả, vì AF3 cho người nhận bóng chạy sớm hơn), `match-box-entry.test.js` (VC1 theo hằng số mới), `match-offside-touch.test.js` (cảnh 50/50 không chọn hậu vệ đang đứng dậy sau pha tắc bóng; engine cũ cho kết quả y hệt ở cảnh đó).
+
+**Trước và sau** (200 trận mỗi seed, 20261216 / 20261217, cùng bộ đo; engine cũ có gắn bộ đo cho 200 / 200 hash giống fixture):
+
+| Số đo | Trước | Sau | Mốc | Đạt |
+|---|---|---|---|---|
+| E1 Quyết định mỗi lượt cầm bóng | 4,24 / 4,21 | 4,56 / 4,58 | 5–6 | Chưa |
+| … cắt bóng mỗi trận | 24,6 / 25,0 | 21,6 / 22,1 | giảm | ✅ |
+| … chuyền thành công | 82,7 / 82,5 % | 85,1 / 85,0 % | 75–88 % | ✅ |
+| … lượt từ sân nhà tới 1/3 cuối | 31,8 / 32,4 % | 33,3 / 33,5 % | – | Tăng ít |
+| E2 Quyết định trong vòng cấm (bộ đo cũ) | 3,26 / 3,32 | 3,67 / 3,35 | tăng | Một phần |
+| … trong đúng vùng 16 m 50 | 10,4 / 9,7 | 10,9 / 10,7 | tăng | Một phần |
+| … lượt cầm bóng vào vòng cấm | 15,1 / 14,7 % | 16,3 / 16,2 % | tăng | Một phần |
+| E7 Có tiền vệ trung tâm trong 15 m, bóng ở biên | 35,5 / 37,4 % | 38,9 / 39,5 % | 50 % | Chưa |
+| … khi sân có từ hai tiền vệ trung tâm | 41,4 / 43,0 % | 43,5 / 44,7 % | – | Tăng ít |
+| E8 Số chỗ có người mỗi quả tạt (trên 4) | 1,73 / 1,74 | 1,87 / 1,86 | tăng | Một phần |
+| … từ ba chỗ trở lên | 14,8 / 15,2 % | 21,6 / 19,8 % | tăng | Một phần |
+| … có người ở cột gần | 31,1 / 32,7 % | 39,8 / 39,4 % | tăng | ✅ |
+| … cột xa; chấm; rìa | 21 / 21; 44 / 42; 77 / 77 % | 24 / 25; 45 / 47; 79 / 75 % | – | – |
+| E14 Trả ngược mỗi trận | 0,07 / 0,06 | 1,04 / 0,92 | ~1 | ✅ |
+| … đồng đội giữ được; dẫn tới cú sút | quá ít để tính | 42 / 46 %; 21 / 21 % | – | – |
+| E15 Chuyền một chạm mỗi trận | 0,94 / 1,04 | 5,63 / 5,25 | 4–6 | ✅ |
+| … thành công | 86 / 75 % | 91 / 90 % | – | ✅ |
+| E21 Tiền đạo sút từ (`shotDistanceByRole`) | 21,9 / 21,6 m | 21,0 / 21,3 m | 17–19 m | Chưa |
+| … tính từ vạch khung thành thật, bóng sống | 18,4 / 17,9 m | 17,4 / 17,7 m | 17–19 m | Trong khoảng cả trước và sau |
+| … sút ngoài vòng cấm | 48,6 / 48,6 % | 46,2 / 46,8 % | giảm | Giảm ít |
+
+Ghi chú E21: `shotDistanceByRole` đo tới mép toạ độ 0 / 100, tức 4,2 m sau vạch khung thành, nên con số 21,9 m của suggest.md dài hơn thật khoảng 4 m. Không sửa thước cũ để còn so được với baseline.
+
+| Cân bằng (200 trận mỗi seed) | Trước | Sau | `SIM_TARGETS` |
+|---|---|---|---|
+| Bàn / trận | 2,445 / 2,215 | 2,490 / 2,310 | 2,2–3,2 ✅ |
+| Cú sút mỗi đội | 5,82 / 5,91 | 5,80 / 5,79 | 5,5–9 ✅ |
+| Trúng đích | 44,6 / 41,8 % | 44,7 / 44,3 % | 30–45 % ✅ (sát trần) |
+| Việt vị | 0,63 / 0,70 | 0,81 / 0,76 | 0,5–5 ✅ |
+| Phạm lỗi | 5,21 / 5,18 | 5,25 / 5,46 | 4–6 ✅ |
+| Thẻ vàng; thẻ đỏ | 1,44 / 1,34; 0,165 / 0,150 | 1,34 / 1,37; 0,115 / 0,160 | ✅ |
+| Hoà | 28,0 / 23,5 % | 28,0 / 30,0 % | 20–32 % ✅ |
+
+| Lỗi cũ không được quay lại | Trước | Sau |
+|---|---|---|
+| Phất dài từ sân nhà | 13,6 / 13,8 % | 11,1 / 11,2 % |
+| Trước mặt trống mà vẫn chuyền | 29,9 / 29,2 % | 27,1 / 27,2 % |
+| Gần khung thành: sút; chuyền | 64,9 / 66,9; 17,0 / 14,7 % | 64,5 / 66,2; 16,0 / 16,4 % |
+| Cầu thủ ngoài sân đang chạy nhanh (cả hai đội) | 22,2 / 22,2 % | **24,1 / 24,0 %** (tăng, do AF3, AF5, AF8) |
+
+- Sai số của số bàn ở 200 trận khoảng ± 0,1: bàn thắng coi như không đổi.
+- **Vì sao E1 dừng ở 4,6.** Riêng AF1 đem lại khoảng + 0,28 quyết định mỗi lượt nhưng mất khoảng 0,5 cú sút mỗi đội, vì số quyết định cả trận cố định. Trừ điểm mạnh hơn (60 thay cho 45) không kéo dài thêm lượt bóng. Muốn 5–6 thì phải nhận ít cú sút hơn 5,5 mỗi đội hoặc kéo dài thời gian bóng lăn.
+- **Vì sao E7 dừng ở 39 %.** Khoảng 30 % số khung bóng ở biên chỉ có một tiền vệ trung tâm trên sân, và người đó cách trung bình 24 m. Khi có hai người, đa số lần hụt là do tiền vệ đã chạy nhanh mà còn khoảng 15 m. Kéo mỏ neo sát hơn nữa chỉ thêm khoảng 2 điểm và mất bàn thắng.
+- **Đã thử và bỏ:** chờ đồng đội lên rồi mới đi tiếp (không đổi số nào); trừ thêm điểm cho chọc khe và cho chuyền tới người bị kèm (mất cú sút); trừ điểm chuyền cả ở 1/3 cuối (bàn còn 2,35); giảm điểm sút xa mạnh hơn hoặc nhẹ hơn (hoà chạm trần 32 %, không lợi gì).
+
+**Chỉnh số nào để được gì:**
+
+| Hằng số | Đang | Tác dụng |
+|---|---|---|
+| `BALL_KEEPING_BALANCE.riskPoints` | 45 | Núm chính của E1. Giảm thì nhiều cú sút hơn, lượt bóng ngắn hơn |
+| `BALL_KEEPING_BALANCE.chanceXg` | 0,12 | Giảm thì đường chuyền tạo cơ hội ít bị trừ điểm hơn |
+| `SHOT_SELECTION_BALANCE.haveAGoCurve` (AF11) | 0,46 / 0,66 / 0,86 | Tăng thì sút sớm hơn ở gần khung thành: thêm cú sút |
+| `ONE_TOUCH_BALANCE.chance` | 0,16 | Núm của E15 |
+| `BYLINE_BALANCE.cutBackXg` | 0,07 | Giảm thì nhiều trả ngược hơn |
+
+### 25.59 Đứng sẵn để áp sát, vây ở biên, che đường chuyền (2027-01-01)
+
+> Yêu cầu: suggest.md mục 4, E29 (áp sát sau khi mất bóng, mốc 60 %), E30 (vây hai người ở biên, mốc 15 %), E31 (che đường chuyền khi áp sát, mốc 35 %). Ba việc còn lại của Phase 56 (25.50). Ràng buộc: issue.md không muốn chạy nước rút thêm và cả đội đuổi một quả bóng, nên đổi **chỗ đứng** và **cách phanh**, không đổi tốc độ.
+>
+> Lý do tăng xác suất không giúp: ngay trước khi mất bóng, người gần nhất của bên mất bóng cách người sắp có bóng trung bình 8,9 m; ở biên, người thứ hai cách 12–13 m. Quyết định nhanh hơn không bù được quãng đó.
+
+| Mã | Luật | Số | Trạng thái |
+|---|---|---|---|
+| RP1 | **Mỗi đối phương gần bóng có một người "đứng sẵn"** trong lúc đội còn giữ bóng. Đối phương gần bóng nhất chọn trước, lấy người gần nó nhất; một người một đối phương. Thủ môn, trung vệ, người có bóng và người sắp nhận bóng không tính (trung vệ đã có luật kèm riêng, 25.24) | Đối phương trong 30 m quanh bóng; người đứng sẵn cách không quá 22 m | ✅ |
+| RP2 | **Chỗ đứng dời về phía đối phương đó.** Chỉ khi người ấy đang giữ chỗ (chờ bóng, hỗ trợ, giữ độ rộng, về đội hình); người đang chạy chỗ, người trong vòng cấm đối phương và người được HLV dặn "ở lại phía trên" giữ nguyên | Dời tối đa 17 m × RP3; không gần hơn 2 m | ✅ |
+| RP3 | **Dời bao nhiêu** tuỳ chiến thuật và chỉ số: 0,4 + 0,3 × phản pressing của đội + 0,2 × đọc tình huống phòng ngự + 0,1 × chăm phòng ngự | 0,4–1 | ✅ |
+| RP4 | **Áp sát thì phanh muộn.** Người áp sát đang lao vào và người ra đón đường chuyền của đối phương chỉ giảm tốc khi còn 1,5 đv, trước là 4 đv nên họ phanh suốt và luôn hụt một khoảng. Tốc độ tối đa không đổi | 4 → 1,5 đv | ✅ |
+| RP5 | **Ra đón người nhận thì tới cùng lúc với bóng:** đứng gần hơn, chạy gần hết tốc độ của pha đua bóng | Khoảng cách 2,6 → 1,5 đv; tốc độ × 0,82 → × 0,95 | ✅ |
+| RP6 | **Ở biên, người bọc sau người áp sát đứng đủ gần để thành người thứ hai** (M11 ở chỗ khác giữ 7,5 đv) | 7,5 → 3,3 đv, cùng vùng biên với DM1 | 🟡 |
+| PL1 | `FOUL_RATE` hạ để số lỗi ở lại 4–6: áp sát chặt hơn sinh thêm khoảng 1,6 pha tắc bóng mỗi trận | 0,52 → 0,46 | ✅ |
+
+- File: `match-rest-press.util.ts` (mới: RP1–RP3, `REST_PRESS_BALANCE`); móc vào `projectPlayers` ở `match-projection.util.ts` (RP2 và `closesDown` của RP4); `match-movement.util.ts` (`MOVEMENT.closeDownArrivalRadius`); `match-ball.util.ts` (`RACE_CHASE_BALANCE.closeDownGap`, `closeDownScale`); `match-defensive-pairs.util.ts` (`flankCoverDistance`) và `match-defensive-ai.util.ts` (`getCoverDistance`); `match-constants.ts` (`FOUL_RATE`).
+- Số đo: `simulation-lab/sim-defence-metrics.ts`, in cuối mỗi lần chạy `scripts/sim-batch.js`, chỉ đọc khung hình (200 / 200 hash giống fixture khi engine chưa đổi). Bảng 25.50 không ghi định nghĩa nên định nghĩa được dựng lại và chốt trước khi sửa luật: E29 = khung đầu tiên sau khi mất bóng mà bên kia có bóng trong chân, có người (trừ thủ môn) trong 5 m quanh bóng; E30 = người có bóng cách trục giữa từ 21 đv, trong 62 đv cuối, có hai hậu vệ trong 5 m; E31 = người áp sát trong 8 m đứng cách không quá 1 m một đường chuyền 8–25 m không chuyền về.
+- Test: `match-rest-press.test.js`, `sim-defence-metrics.test.js`. `match-shot-height.test.js` chỉ đổi số trận gợi ý (193 → 90), vì trận cũ không còn quả phạt sút căng mà test cần.
+
+**Trước và sau** (200 trận mỗi seed, 20261216 / 20261217, cùng định nghĩa):
+
+| Số đo | Trước | Sau | Mốc | Đạt |
+|---|---|---|---|---|
+| E29 Mất bóng: có người trong 5 m | 53,3 / 52,7 % | 59,2 / 57,9 % | 60 % | Gần đạt |
+| … không tính bóng vào tay thủ môn | 58,4 / 57,8 % | 63,9 / 63,3 % | – | Tăng |
+| … người gần nhất ngay trước đó | 8,89 / 8,80 m | 8,56 / 8,50 m | – | Gần hơn |
+| E30 Vây hai người ở biên | 9,7 / 9,6 % | 13,7 / 12,9 % | 15 % | Chưa |
+| E31 Người áp sát che một đường chuyền | 28,5 / 28,9 % | 34,7 / 34,4 % | 35 % | Gần đạt |
+| Có người bọc sau người áp sát | 59,0 / 59,2 % | 59,0 / 59,2 % | giữ | ✅ |
+| Từ ba người quanh một bóng | 1,4 / 1,5 % | 2,3 / 2,2 % | – | Tăng, vẫn hiếm |
+| Chạy từ 5,5 m/s khi không bóng: phòng ngự | 10,9 / 10,9 % | 10,1 / 10,1 % | không tăng | ✅ |
+| … tấn công | 18,4 / 18,3 % | 16,4 / 16,4 % | không tăng | ✅ |
+| … từ ba người một đội cùng lúc | 21,2 / 21,0 % | 18,3 / 18,3 % | không tăng | ✅ |
+| Quãng đường không bóng mỗi cầu thủ | 3,37 / 3,35 m/s | 3,24 / 3,25 m/s | không tăng | ✅ |
+
+| Cân bằng (200 trận mỗi seed) | Trước | Sau | `SIM_TARGETS` |
+|---|---|---|---|
+| Bàn / trận | 2,445 / 2,215 | 2,255 / 2,235 | 2,2–3,2 ✅ |
+| Cú sút cả hai đội | 11,6 / 11,8 | 11,2 / 11,4 | 11–18 ✅ |
+| Trúng đích | 44,6 / 41,8 % | 43,4 / 44,0 % | 30–45 % ✅ |
+| Chuyền thành công | 82,7 / 82,5 % | 81,3 / 81,1 % | 75–88 % ✅ |
+| Phạm lỗi | 5,21 / 5,18 | 5,61 / 5,29 | 4–6 ✅ |
+| Thẻ vàng; thẻ đỏ | 1,44 / 1,34; 0,165 / 0,150 | 1,33 / 1,46; 0,145 / 0,085 | ✅ |
+| Hoà | 28,0 / 23,5 % | 29,5 / 25,5 % | 20–32 % ✅ |
+| Cắt bóng | 24,6 / 25,0 | 28,1 / 28,0 | – |
+
+- Bàn và cú sút sát ngưỡng dưới (2,2 bàn; 5,5 cú mỗi đội). Sai số của số bàn ở 200 trận khoảng ±0,1.
+- **Đã thử và bỏ** vì không giúp hoặc hại số khác (80 trận mỗi lần): cử riêng một người chờ sẵn ở biên; cả tuyến giữa dịch thêm về phía bóng; tăng xác suất vây DM1 (0,35 → 0,65: không tăng E30 ở 200 trận, và đội nào cũng gần như luôn vây); tiền vệ bước lên; người chặn đường chuyền sau khi mất bóng đứng sâu hơn trong đường chuyền; người áp sát chọn đường chuyền trước rồi mới vào (E29 còn 46–50 %).
+
+**Chỉnh số nào để được gì** (số đo 200 trận):
+
+| Hằng số | Đang | Tác dụng khi tăng |
+|---|---|---|
+| `REST_PRESS_BALANCE.maxShiftMeters` | 17 | Núm chính của E29. 11 → 59,0 / 33,7 % (E29 / E31, có DM1 0,65; một seed); 17 → 59,2 / 34,7 %; 21 → 59,9 / 35,3 % và 59,4 / 35,1 % ở hai seed. Với 21, E31 đạt mốc nhưng seed 20261217 còn 2,195 bàn và trúng đích 45,5 %, ngoài ngưỡng một chút. Nếu phần tấn công đẩy số bàn lên thì nên thử 21 |
+| `MOVEMENT.closeDownArrivalRadius` | 1,5 | **Giảm** thì người áp sát vào chặt hơn: E31 tăng. Trả về 4 là tắt RP4 |
+| `RACE_CHASE_BALANCE.closeDownGap` / `closeDownScale` | 1,5 / 0,95 | Người ra đón người nhận; trả về 2,6 / 0,82 là tắt RP5 |
+| `DEFENSIVE_PAIR_BALANCE.flankCoverDistance` | 3,3 | **Giảm** thì vây ở biên nhiều hơn nhưng bọc lót mỏng hơn. Trả về 7,5 là tắt RP6 |
+| `FOUL_RATE` | 0,46 | Số lỗi, gần như tỉ lệ thuận; không đụng E29–E31 |
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

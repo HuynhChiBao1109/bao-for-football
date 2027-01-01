@@ -1682,6 +1682,60 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | 62.2 | App: độ cao bóng nối qua hai khung, cầu thủ bật nhảy | TC1, TC2, TC4 | ✅ |
 | 62.3 | Đo lại, xem trên bản web, 200 trận × 2, test | Mốc ở 25.57 | ✅ |
 
+## Phase 63 – Giữ bóng và vào vòng cấm (2027-01-01)
+
+> Luật và số đo: logic.md 25.58 (AF1–AF11). Từ suggest.md E1, E2, E7, E8, E14, E15, E21.
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 63.1 | Bộ đo tấn công trong `sim-batch` (không đổi hash) | – | ✅ |
+| 63.2 | Giữ bóng, che bóng, ra đón bóng, một chạm | AF1–AF4 | ✅ E15 đạt; E1 chưa đạt mốc |
+| 63.3 | Tiền vệ dạt biên, xuống biên ngang, trả ngược | AF5–AF7 | ✅ E14 đạt; E7 chưa đạt mốc |
+| 63.4 | Chia chỗ khi tạt, đưa bóng vào vòng cấm, chọn cú sút | AF8–AF11 | 🟡 E2, E8 tăng một phần |
+| 63.5 | 200 trận × 2, test | – | ✅ |
+
+## Phase 64 – Áp sát sau khi mất bóng, vây ở biên, che đường chuyền (2027-01-01)
+
+> Luật, số đo và hằng số: logic.md 25.59 (RP1–RP6). Nguồn: suggest.md E29–E31, "Còn lại sau Phase 56".
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 64.1 | Số đo E29–E31, bọc lót và lượng chạy không bóng trong `sim-batch`, đo engine cũ trước | – | ✅ |
+| 64.2 | Đứng sẵn gần đối phương khi đội còn giữ bóng | RP1–RP3 | 🟡 E29 59,2 / 57,9 %, mốc 60 % |
+| 64.3 | Áp sát phanh muộn, ra đón người nhận cùng lúc với bóng | RP4, RP5 | 🟡 E31 34,7 / 34,4 %, mốc 35 % |
+| 64.4 | Người bọc lót ở biên thành người thứ hai | RP6 | 🟡 E30 13,7 / 12,9 %, mốc 15 % |
+| 64.5 | Số lỗi về 4–6, 200 trận × 2 seed, test | PL1 | ✅ |
+
+**Còn lại sau Phase 64:** E30 dừng ở khoảng 13–14 % vì người thứ hai bắt đầu cách 12–13 m và bóng ở biên rời chân trước khi người đó tới; muốn lên nữa thì pha bóng ở biên phải kéo dài hơn (việc của phần tấn công). Chưa xem các thay đổi này trên app.
+
+## Phase 65 – Lời hô, đổi sơ đồ, ý đồ và phản hồi cho HLV (2027-01-01)
+
+> Luật và số đo: logic.md 7.10 (HH, DO, YD, PH). Xong plan 2.3; của plan 2.5 xong ba lời hô, chưa làm "Bình tĩnh" (không nằm trong yêu cầu E34).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 65.1 | Server: lệnh `shout`, hiệu lực 40 khung, chờ 80 khung, trả chiến thuật về nguyên bản, giá thể lực | HH1–HH5 | ✅ |
+| 65.2 | Server: lệnh `formation`, ghép người vào ô, dời 10 khung, thiếu người, thay người giữa chừng | DO1–DO8 | ✅ |
+| 65.3 | Server: ý đồ đội và bản theo dõi thay đổi, kênh riêng `match:coach`, `coach` trong GET | YD1–YD6, PH1–PH5 | ✅ |
+| 65.4 | App: hàng HLV dưới sân, ba lời hô, chọn sơ đồ, bảng trước / sau, vi + en | HH, DO, YD, PH | ✅ code, chưa xem trên máy |
+| 65.5 | Đo bằng cặp, hiệu chỉnh ngưỡng "Chưa rõ", test | Mốc ở 7.10 | ✅ |
+| 65.6 | Lời hô "Áp sát ngay" chưa làm tăng số lần đoạt bóng | HH4 | 🟡 |
+
+## Phase 66 – Xem trận hay hơn: tốc độ, báo trước, nhãn, âm thanh (2027-01-01)
+
+> Luật, API và số đo: logic.md 21.4 (TD1–TD25).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 66.1 | Server: tốc độ x1 / x2, quyền đổi, báo cho cả phòng | TD1–TD5 | ✅ |
+| 66.2 | App: nút tốc độ, đồng hồ trận đổi nhịp giữa khung, đuổi kịp server | TD1, TD3–TD6 | ✅ |
+| 66.3 | App: xem lại bàn thắng | – | Đã làm rồi gỡ theo yêu cầu người dùng (2027-01-02) |
+| 66.4 | Vung chân, nhìn lên, nhún trước khi nhảy; server gửi `shotStyle` | TD11–TD14 | ✅, chưa có bước chạy đà |
+| 66.5 | Nhãn ngắn cạnh cầu thủ | TD15–TD17 | ✅ |
+| 66.6 | Thông báo không che vòng cấm, 360x640 tới 430x932 | TD18–TD20 | ✅ |
+| 66.7 | Âm thanh theo tình huống, mục Âm thanh trong Cài đặt, tôn trọng chế độ im lặng | TD21–TD25 | code ✅, **chưa nghe thử** |
+| 66.8 | Xem và nghe trên điện thoại thật | TD21–TD25 | chưa làm |
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

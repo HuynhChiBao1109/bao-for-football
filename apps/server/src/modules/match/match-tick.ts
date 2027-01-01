@@ -23,6 +23,7 @@ import {
   pathBetween,
 } from "./match-ball.util";
 import { getTouchPath } from "./match-clearance-flight.util";
+import { buildTankCharge, getTankContact } from "./match-tank-charge.util";
 import { resolveLooseBallContest } from "./match-loose-ball.util";
 import { buildSnapshot } from "./match-snapshot.util";
 import {
@@ -388,6 +389,27 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
   if (looseBallContest) {
     const { winner, rival, loose } = looseBallContest;
     const from = { x: latestTick.ball.x, y: latestTick.ball.y };
+    // logic.md 8.5 TT3: the receiver has the ball, the tank runs in and through him.
+    const tankMan = looseBallContest.tankVictim ? (winner ?? rival) : null;
+    const tankCharge =
+      tankMan && looseBallContest.tankVictim
+        ? buildTankCharge({
+            tank: tankMan,
+            victim: looseBallContest.tankVictim,
+            contact: getTankContact({
+              ball: from,
+              rolling: {
+                heading: getLooseBallHeading(latestTick),
+                speed: getRollingBallSpeed(latestTick),
+              },
+              victim: looseBallContest.tankVictim,
+              positionState: previousPositionState,
+            }),
+            wins: winner != null,
+            knock: looseBallContest.tankKnock,
+            positionState: previousPositionState,
+          })
+        : null;
     if (winner) {
       const isKeeper = normalizeRole(winner.role) === "GK";
       const isRecoveryByOpponent = winner.side !== (latestTick.possession ?? winner.side);
@@ -519,7 +541,15 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
         ballOwner: winner,
         ball: receivedBall,
         ballPath: receivedBallPath,
-        ...(receiveMeeting
+        ...(tankCharge
+          ? {
+              ball: tankCharge.ball,
+              ballPath: getTouchPath(from, tankCharge, tankCharge.ball),
+              ballTouch: tankCharge.ballTouch,
+              durationMsOverride: tankCharge.durationMs,
+              setPieceTargetsOverride: tankCharge.targets,
+            }
+          : receiveMeeting
           ? {
               durationMsOverride: receiveMeeting.durationMs,
               setPieceTargetsOverride: new Map<number, SetPiecePlayerTarget>([
@@ -570,7 +600,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
         activeSkill: null,
         focusId: winner.userPlayerId,
         pressId: rival?.userPlayerId ?? null,
-        collectsLooseBall: !receiveMeeting,
+        collectsLooseBall: !receiveMeeting && !tankCharge,
         passCredit,
         positionState: previousPositionState,
       });
@@ -623,16 +653,21 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
       homeLineup,
       awayLineup,
       ballOwner: nearest,
-      ball: looseBallContest.ball,
+      ball: tankCharge?.ball ?? looseBallContest.ball,
       // logic.md 25.51 CB6: headed away, the path turns where he meets it.
-      ballPath: looseBallContest.ballTouch
+      ballPath: tankCharge
+        ? getTouchPath(from, tankCharge, tankCharge.ball)
+        : looseBallContest.ballTouch
         ? getTouchPath(
             from,
             { ballTouch: looseBallContest.ballTouch, durationMs: looseBallContest.durationMs },
             looseBallContest.ball,
           )
         : pathBetween(from, looseBallContest.ball),
-      ballTouch: looseBallContest.ballTouch,
+      ballTouch: tankCharge?.ballTouch ?? looseBallContest.ballTouch,
+      ...(tankCharge
+        ? { setPieceTargetsOverride: tankCharge.targets, committedIds: [...tankCharge.targets.keys()] }
+        : {}),
       highlight: createHighlight(
         EMatchEvent.TACKLE,
         `Tick ${nextTickValue}: ${looseLabel}`,
@@ -652,7 +687,10 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
       // AD16: a header away travels at a header's pace, and the pass was lost.
       // One still pending was never counted as completed: nothing to take back.
       passCredit: latestTick.ball.loose?.passPending ? undefined : looseBallContest.passCredit,
-      durationMsOverride: looseBallContest.durationMs ?? LOOSE_BALL_BALANCE.raceFrameDurationMs,
+      durationMsOverride:
+        tankCharge?.durationMs ??
+        looseBallContest.durationMs ??
+        LOOSE_BALL_BALANCE.raceFrameDurationMs,
       positionState: previousPositionState,
     });
 
@@ -671,7 +709,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
           looseBallSource: looseBallContest.loose.source,
           sourceEvent: looseBallContest.sourceEvent,
           from,
-          to: looseBallContest.ball,
+          to: tankCharge?.ball ?? looseBallContest.ball,
         },
       },
     };

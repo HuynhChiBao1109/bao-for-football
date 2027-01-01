@@ -1,3 +1,4 @@
+import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { PITCH } from "./match-pitch.util";
 import { toCoreMatchRole } from "./match-roles.util";
 import { type PlayerAiProfile, type PlayerAiTendencies } from "src/modules/player/player-ai.types";
@@ -162,6 +163,8 @@ export type Player = {
   closesDown?: boolean;
   /** logic.md 25.41 CB1: he has an order to take the ball somewhere this frame. */
   carrying?: boolean;
+  /** logic.md 25.60 NP1: the most he may run this frame, in metres per second (none without it). */
+  paceLimitMps?: number | null;
   stats?: {
     speed?: number;
     acceleration?: number;
@@ -229,7 +232,17 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
   }
 
   const direction = distance > 0 ? scale(toTarget, 1 / distance) : { x: 0, y: 0 };
-  const maxSpeed = getPlayerMaxSpeed(player) * safeSpeedMultiplier;
+  const maxSpeed = Math.min(
+    getPlayerMaxSpeed(player) * safeSpeedMultiplier,
+    // NP1: a unit along the pitch is half as long again as one across it: the limit is in metres.
+    player.paceLimitMps != null
+      ? player.paceLimitMps /
+          Math.hypot(
+            (direction.x * PITCH_WIDTH_METERS) / 100,
+            (direction.y * PITCH_LENGTH_METERS) / 100,
+          )
+      : Infinity,
+  );
   // logic.md 25.41 CB1: with an order to carry the ball he runs on with it.
   const carries = Boolean(player.carrying && player.hasBall);
   // logic.md 25.36 MS3: a fast runner brakes a little later than the others;

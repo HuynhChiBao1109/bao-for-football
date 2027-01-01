@@ -89,6 +89,7 @@ import {
   getRestPressShare,
   getRestPressTarget,
 } from "./match-rest-press.util";
+import { findDropRunners, getOffBallPaceLimit } from "./match-off-ball-pace.util";
 
 function toPlayerAiState(assignment: DefensiveAssignment, role: string): PlayerAIState {
   switch (assignment.state) {
@@ -255,6 +256,8 @@ export function projectPlayers(input: {
   /** Set while a restart is being prepared. */
   restartRun: { durationMs: number; takerId: number } | null;
   forceLooseBall: boolean;
+  /** logic.md 25.60 NP3: a lofted ball is in the air in this frame. */
+  isLoftedFlight?: boolean;
   highlightEvent: EMatchEvent | null;
   activeSkill: EPlayerSkill | null;
   keeperAction: KeeperReactionAction | null;
@@ -264,6 +267,8 @@ export function projectPlayers(input: {
   possessionTicks: number;
   tacticalPhase: TacticalPhase;
   actionDeltaSeconds: number;
+  /** How long the frame is shown; the players move for `actionDeltaSeconds` of it. */
+  frameSeconds: number;
   matchMinute: number;
   homeScore: number;
   awayScore: number;
@@ -357,6 +362,16 @@ export function projectPlayers(input: {
             (item) => !item.hasBall && item.id !== input.intendedReceiverId,
           ),
           opponents: opponentMovement,
+        })
+      : null;
+
+  // logic.md 25.60 NP3.
+  const dropRunners =
+    input.isLoftedFlight && input.matchStep === "play"
+      ? findDropRunners({
+          drop: input.ball,
+          players: teammateMovement.filter((item) => normalizeRole(item.role) !== "GK"),
+          committedIds: [...input.raceChase.keys(), input.intendedReceiverId, input.pressId],
         })
       : null;
 
@@ -886,7 +901,22 @@ export function projectPlayers(input: {
               0.85,
           })
         : null;
-    movementPlayer.involvedPace = involvement?.pace ?? null;
+    // logic.md 25.60 NP3: while a lofted ball is in the air only the men who can
+    // matter where it drops run for it; the others keep the shape.
+    const pace =
+      dropRunners && !dropRunners.has(player.userPlayerId) ? null : (involvement?.pace ?? null);
+    movementPlayer.involvedPace = pace;
+    // NP1, NP2: nobody is faster than his own sprint; a run is below it, and
+    // without a reason to run he jogs.
+    movementPlayer.paceLimitMps = inOpenPlay
+      ? getOffBallPaceLimit({
+          speed: player.raw.stats.speed,
+          races: Boolean(chaseOrder) || runsOntoPass,
+          runs: pace != null,
+        }) *
+        // NP1: what is seen: he covers his metres over the whole frame.
+        (input.frameSeconds / Math.max(0.05, input.actionDeltaSeconds))
+      : null;
     // MS2c: nobody outruns the fast run in open play; a race for the ball
     // (25.21) keeps its own sprint.
     movementPlayer.fastRunLimit = inOpenPlay && !chaseOrder && !runsOntoPass;
@@ -896,7 +926,7 @@ export function projectPlayers(input: {
       !onAttack &&
       aiState === "PRESS_BALL" &&
       (chaseOrder ? input.intendedReceiverId != null : Boolean(defensiveAssignment?.urgent));
-    const nextFastRun = involvement?.running ?? false;
+    const nextFastRun = pace != null && (involvement?.running ?? false);
     // logic.md 25.41 CB1: an order to take the ball somewhere (carry, take-on,
     // riding a tackle): he runs with it.
     movementPlayer.carrying =

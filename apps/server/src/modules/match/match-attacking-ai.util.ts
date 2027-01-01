@@ -112,6 +112,11 @@ import {
   getSafeForwardBonus,
   getShieldBonus,
 } from "./match-ball-keeping.util";
+import {
+  getBuildUpThird,
+  getEarlyTakeOnPenalty,
+  SAFE_BUILD_UP_BALANCE,
+} from "./match-safe-build-up.util";
 import { countCrossTargets, getCrossFillPoints } from "./match-box-split.util";
 import {
   BYLINE_BALANCE,
@@ -980,8 +985,11 @@ function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[
 function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption[]): void {
   const carrier = situation.carrier;
   if (normalizeRole(carrier.role) === "GK" || situation.teamIdea?.kind === "counter") return;
+  // logic.md 25.61 SB2–SB3: a ball lost here is the dearest one.
+  const third = getBuildUpThird(situation.side, carrier.position);
   const reads =
     createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)() <
+    (third === "final" ? 0 : SAFE_BUILD_UP_BALANCE.readBonus[third]) +
     getKeepBallReadChance({
       vision: carrier.stats.vision,
       composure: getComposure(carrier),
@@ -1005,12 +1013,16 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
         receiverGap: option.pass.receiverGap ?? 99,
         progression: option.pass.progression,
       });
-      shift -= getRiskyPassPenalty({
-        deliveryChance,
-        expectedChanceXg: option.pass.expectedChanceXg,
-        isFinalThird: situation.possessionZone === "finish",
-        hasSafeOutlet,
-      });
+      shift -=
+        (third === "final" ? 1 : SAFE_BUILD_UP_BALANCE.riskScale[third]) *
+        getRiskyPassPenalty({
+          deliveryChance,
+          expectedChanceXg: option.pass.expectedChanceXg,
+          isFinalThird: situation.possessionZone === "finish",
+          hasSafeOutlet,
+        });
+    } else if (option.kind === "dribble") {
+      shift = -getEarlyTakeOnPenalty(third, hasSafeOutlet);
     } else if (option.kind === "carry_ball" && option.carry) {
       shift = -getBlockedCarryPenalty({
         blockerUnits: option.carry.directBlockerDistance,

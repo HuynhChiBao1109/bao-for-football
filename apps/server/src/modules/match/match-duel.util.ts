@@ -32,6 +32,7 @@ import {
   TackleResolution,
   TackleStyle,
 } from "./match-tackle.util";
+import { isInTankChargeReach } from "./match-tank-charge.util";
 import { MIDFIELD_ROLE_DEFENDING } from "./match-defensive-ai.util";
 import type {
   Side,
@@ -119,7 +120,10 @@ export function resolveDebugDefensiveAction(input: {
     vx: input.actor.vx ?? 0,
     vy: input.actor.vy ?? 0,
   };
-  const skill = getChargedSkill(input.defender, "tackle");
+  // logic.md 8.5 TT3: from too far away the man on the ball would run into him: no skill.
+  const skill = isInTankChargeReach(defenderPosition, actorPosition)
+    ? getChargedSkill(input.defender, "tackle")
+    : null;
   const random = createDeterministicSkillRandom(
     input.nextTick * 17 + input.actor.userPlayerId,
     input.defender.userPlayerId * 13 + input.actor.userPlayerId,

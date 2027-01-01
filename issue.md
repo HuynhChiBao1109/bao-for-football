@@ -15,16 +15,19 @@
 - thêm logic và chỉ số chân thuận theo 5 cấp độ (tự đặt tên), thêm logic sút bóng bằng chân thuận hay không thuận ảnh hưởng độ chính xác và lực sút => từ đó update logic cầu thủ đưa banh vào chân thuận nếu có thể để dứt điểm
 
 25-12-2026
+
 - phạm lỗi ở tình huống tấn công ăn bàn rõ ràng => tăng mạnh án phạt => hiện tại khi phạm lỗi ở tình huống tấn công ăn bàn rõ ràng thì án phạt chưa đủ mạnh, dẫn đến việc cầu thủ phạm lỗi vẫn có thể tiếp tục chơi => và cũng update tư duy cầu thủ khi phạm lỗi ở tình huống tấn công ăn bàn rõ ràng sẽ bị phạt nặng hơn, dẫn đến việc cầu thủ sẽ cân nhắc hơn khi phạm lỗi ở tình huống này.
 - phạm lỗi trong vòng 16m mới penaty
 - check lại tình huống tấn công gần khung thành thay vì sút mà cầu thủ lại chuyền => dẫn đến việc bỏ lỡ cơ hội ghi bàn rõ ràng, cần cải thiện tư duy cầu thủ khi tấn công gần khung thành để tăng khả năng ghi bàn
 
 29-12-2026
+
 - các tình huống phá bóng => trái bóng văng ra ngoài rồi đứng im và văng ra rất nhanh => trái banh phải banh di chuyển chậm hơn và có quỹ đạo rõ ràng hơn để người chơi có thể can thiệp vào tình huống phá bóng => và hiện tại khi chạm đất trái banh đứng im, nó phải lăn tiếp giống thực tế
 - hậu vệ cắt banh => hoạt ảnh hậu vệ giật quá nhanh => cần cải thiện hoạt ảnh hậu vệ cắt banh để nó diễn ra chậm hơn và có quỹ đạo rõ ràng dễ nhìn.
 - phạt góc trái banh banh di chuyển quá nhanh => cần cải thiện tốc độ di chuyển của trái banh khi phạt góc để người chơi có thể can thiệp vào tình huống phạt góc tốt hơn.
 
 30-12-2026
+
 - các tình huống chuyền bổng chọt khe => xong tất cả cầu thủ chạy thiệt nhanh để lấy bóng (toàn bộ ) => nhịp độ trận đấu bị phá vỡ, cần cải thiện nhịp độ trận đấu khi có tình huống chuyền bổng chọt khe để các cầu thủ không chạy quá nhanh và giữ nhịp độ trận đấu ổn định hơn.
 - cầu thủ bức tốc không bóng quá nhanh làm hỏng nhịp độ
 - tank tackle: bật lên => cầu thủ đội bạn đưa banh chứ không phải lao vào cướp banh
