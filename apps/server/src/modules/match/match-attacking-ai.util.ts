@@ -113,9 +113,12 @@ import {
   getShieldBonus,
 } from "./match-ball-keeping.util";
 import {
+  breaksCommitment,
   getBuildUpThird,
   getEarlyQuickPassPenalty,
   getEarlyTakeOnPenalty,
+  getMarkedReceiverPenalty,
+  getPressedCarryPenalty,
   SAFE_BUILD_UP_BALANCE,
 } from "./match-safe-build-up.util";
 import { countCrossTargets, getCrossFillPoints } from "./match-box-split.util";
@@ -986,7 +989,7 @@ function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[
 function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption[]): void {
   const carrier = situation.carrier;
   if (normalizeRole(carrier.role) === "GK" || situation.teamIdea?.kind === "counter") return;
-  // logic.md 25.61 SB2–SB4: a ball lost here is the dearest one.
+  // logic.md 25.61 SB2–SB7: a ball lost here is the dearest one.
   const third = getBuildUpThird(situation.side, carrier.position);
   const reads =
     createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)() <
@@ -1022,6 +1025,10 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
           isFinalThird: situation.possessionZone === "finish",
           hasSafeOutlet,
         });
+      shift -= getMarkedReceiverPenalty({
+        targetThird: getBuildUpThird(situation.side, option.target),
+        receiverGap: option.pass.receiverGap ?? 99,
+      });
       shift -= getEarlyQuickPassPenalty({
         third,
         passStyle: option.passStyle,
@@ -1031,8 +1038,15 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
     } else if (option.kind === "dribble") {
       shift = -getEarlyTakeOnPenalty(third, hasSafeOutlet);
     } else if (option.kind === "carry_ball" && option.carry) {
-      shift = -getBlockedCarryPenalty({
-        blockerUnits: option.carry.directBlockerDistance,
+      shift =
+        -(third === "final" ? 1 : SAFE_BUILD_UP_BALANCE.blockedCarryScale[third]) *
+        getBlockedCarryPenalty({
+          blockerUnits: option.carry.directBlockerDistance,
+          hasSafeOutlet,
+        });
+      shift -= getPressedCarryPenalty({
+        third,
+        closePressure: situation.closePressure,
         hasSafeOutlet,
       });
     } else if (option.kind === "hold") {
@@ -2375,13 +2389,23 @@ export function selectAttackingAction(
     situation.tick < memory.minimumCommitUntilTick &&
     situation.closePressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
   );
-  if (insideMinimumCommit && currentOption) return currentOption;
+  // logic.md 25.61 SB6: outside the final third a clearly better pass ends the carry.
+  const letsGo =
+    currentOption != null &&
+    currentOption.kind !== "pass" &&
+    ranked[0].kind === "pass" &&
+    breaksCommitment({
+      third: getBuildUpThird(situation.side, situation.carrier.position),
+      currentScore: currentOption.finalScore,
+      passScore: ranked[0].finalScore,
+    });
+  if (insideMinimumCommit && currentOption && !letsGo) return currentOption;
   const insideDecisionCooldown = Boolean(
     memory?.currentAction &&
     situation.tick < Number(memory.decisionCooldownUntilTick ?? 0) &&
     situation.closePressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
   );
-  if (insideDecisionCooldown && currentOption) return currentOption;
+  if (insideDecisionCooldown && currentOption && !letsGo) return currentOption;
 
   // logic.md 28 MF10: between routes of about the same value the choice is a
   // weighted draw, so the same route does not win every time.

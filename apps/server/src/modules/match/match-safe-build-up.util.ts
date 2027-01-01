@@ -2,7 +2,7 @@ import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { type PitchPoint, type PitchSide } from "./match-pitch.util";
 
 /**
- * Looking after the ball outside the final third (logic.md 25.61 SB1–SB4).
+ * Looking after the ball outside the final third (logic.md 25.61 SB1–SB7).
  *
  * Measured before (30 matches): 17.5 balls a match were lost in the middle
  * third, 7 of them in a tackle, and 5.4 in the own third. A carry with nobody
@@ -21,6 +21,8 @@ export const SAFE_BUILD_UP_BALANCE = Object.freeze({
   seeSkill: 0.5,
   seePressure: 0.3,
   seeMax: 0.92,
+  /** SB1: in the own third he looks around more. */
+  seeOwnThird: 0.18,
   /** SB1: a man who sets off from nearer than this cannot be seen coming (m). */
   seeFromMeters: 4,
   /** SB1: he stops the ball this far short of where they would meet, and only after at least this much (m). */
@@ -28,6 +30,23 @@ export const SAFE_BUILD_UP_BALANCE = Object.freeze({
   minCarryMeters: 1.5,
   /** SB2: points a take-on loses with a safe pass on: own third, middle third. */
   takeOnPoints: Object.freeze({ own: 26, middle: 14 }),
+  /** SB2: how much heavier a carry into a man weighs (25.58 AF1). */
+  blockedCarryScale: Object.freeze({ own: 2.4, middle: 1.4 }),
+  /** SB2: points a carry loses with a man on him and a safe pass on, full at this pressure. */
+  pressedCarryPoints: Object.freeze({ own: 34, middle: 10 }),
+  pressedCarryAt: 0.5,
+  /**
+   * SB6: he had to go on with a carry he had begun, whatever turned up; now a
+   * pass this many points better makes him let go of it.
+   */
+  commitBreakPoints: Object.freeze({ own: 8, middle: 14 }),
+  /** SB7: points a pass to a marked man loses in the own third: full on him, none with this much room (units). */
+  markedReceiverPoints: 24,
+  markedReceiverUnits: 9,
+  /** SB5: a team-mate this sure to get the ball lets him play it early... */
+  earlyReleaseOutlet: 0.75,
+  /** ...and this share of the chance to be robbed on the release is left. */
+  earlyReleaseShare: Object.freeze({ own: 0.35, middle: 0.6 }),
   /** SB3: how much heavier a risky pass weighs (25.58 AF1). */
   riskScale: Object.freeze({ own: 1.5, middle: 1.1 }),
   /** SB3: and how much more often he sees that nothing is on. */
@@ -54,6 +73,7 @@ export function getBuildUpThird(side: PitchSide, ball: PitchPoint): BuildUpThird
 
 /** SB1: chance (0–1) that the carrier sees the defender who is coming to meet him. */
 export function getSeesChallengeChance(input: {
+  third: BuildUpThird;
   vision: number;
   composure: number;
   dribbling: number;
@@ -65,7 +85,10 @@ export function getSeesChallengeChance(input: {
     0.15,
     Math.min(
       balance.seeMax,
-      balance.seeBase + balance.seeSkill * skill - balance.seePressure * clamp01(input.closePressure),
+      balance.seeBase +
+        balance.seeSkill * skill +
+        (input.third === "own" ? balance.seeOwnThird : 0) -
+        balance.seePressure * clamp01(input.closePressure),
     ),
   );
 }
@@ -91,6 +114,20 @@ export function getCarryStopPoint(input: {
   };
 }
 
+/** SB2: points a carry loses here with a man on him and a safe pass on. */
+export function getPressedCarryPenalty(input: {
+  third: BuildUpThird;
+  closePressure: number;
+  hasSafeOutlet: boolean;
+}): number {
+  const balance = SAFE_BUILD_UP_BALANCE;
+  if (input.third === "final" || !input.hasSafeOutlet) return 0;
+  return (
+    balance.pressedCarryPoints[input.third] *
+    clamp01(input.closePressure / balance.pressedCarryAt)
+  );
+}
+
 /** SB2: points a take-on loses here when a safe pass is on. */
 export function getEarlyTakeOnPenalty(third: BuildUpThird, hasSafeOutlet: boolean): number {
   return third === "final" || !hasSafeOutlet ? 0 : SAFE_BUILD_UP_BALANCE.takeOnPoints[third];
@@ -110,6 +147,44 @@ export function getEarlyQuickPassPenalty(input: {
     balance.quickPassPoints[input.passStyle][input.third] *
     (1 - clamp01(input.expectedChanceXg / balance.quickPassXg))
   );
+}
+
+/** SB6: a pass is so much better here that he gives up what he had begun. */
+export function breaksCommitment(input: {
+  third: BuildUpThird;
+  currentScore: number;
+  passScore: number;
+}): boolean {
+  return (
+    input.third !== "final" &&
+    input.passScore >= input.currentScore + SAFE_BUILD_UP_BALANCE.commitBreakPoints[input.third]
+  );
+}
+
+/** SB7: points a pass loses when its receiver, in the own third, has a man on him. */
+export function getMarkedReceiverPenalty(input: {
+  targetThird: BuildUpThird;
+  receiverGap: number;
+}): number {
+  if (input.targetThird !== "own") return 0;
+  const balance = SAFE_BUILD_UP_BALANCE;
+  return (
+    balance.markedReceiverPoints * clamp01(1 - input.receiverGap / balance.markedReceiverUnits)
+  );
+}
+
+/**
+ * SB5: share of the release challenge (30 BL2) that is left when he saw the
+ * presser and had a man to play to: the ball is gone before the foot comes in.
+ */
+export function getEarlyReleaseShare(input: {
+  third: BuildUpThird;
+  bestOutlet: number;
+  sawPresser: boolean;
+}): number {
+  const balance = SAFE_BUILD_UP_BALANCE;
+  if (input.third === "final" || !input.sawPresser) return 1;
+  return input.bestOutlet >= balance.earlyReleaseOutlet ? balance.earlyReleaseShare[input.third] : 1;
 }
 
 function metersBetween(from: PitchPoint, to: PitchPoint) {

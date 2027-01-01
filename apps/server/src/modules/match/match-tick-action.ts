@@ -19,6 +19,7 @@ import { buildTankCharge, getTankContact } from "./match-tank-charge.util";
 import {
   getBuildUpThird,
   getCarryStopPoint,
+  getEarlyReleaseShare,
   getSeesChallengeChance,
 } from "./match-safe-build-up.util";
 import { getTouchPath } from "./match-clearance-flight.util";
@@ -380,7 +381,26 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
       actionTick * 7 + 5,
       actor.userPlayerId * 31 + presser.userPlayerId,
     )();
-    if (roll >= tight.chance) return null;
+    // logic.md 25.61 SB5: at the back he plays it before the man is on him.
+    const sawPresser =
+      createDeterministicSkillRandom(
+        actionTick * 61 + 17,
+        actor.userPlayerId * 11 + presser.userPlayerId,
+      )() <
+      getSeesChallengeChance({
+        vision: actor.raw.stats.vision,
+        composure: actor.raw.stats.balance,
+        dribbling: actor.raw.stats.dribbling,
+        third: getBuildUpThird(possession, latestTick.ball),
+        // The man is right in front of him: nothing to overlook.
+        closePressure: 0,
+      });
+    const releaseShare = getEarlyReleaseShare({
+      third: getBuildUpThird(possession, latestTick.ball),
+      bestOutlet: attackingDecision.bestOutlet,
+      sawPresser,
+    });
+    if (roll >= tight.chance * releaseShare) return null;
     const decision = resolveDebugDefensiveAction({
       defender: presser,
       actor,
@@ -571,6 +591,7 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
                     vision: actor.raw.stats.vision,
                     composure: actor.raw.stats.balance,
                     dribbling: actor.raw.stats.dribbling,
+                    third: getBuildUpThird(possession, latestTick.ball),
                     closePressure: attackingDecision.situation.closePressure,
                   })
               ) {
