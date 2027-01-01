@@ -265,6 +265,7 @@ the owner of `common.ts` adds to it.
 | `market.ts` | `market` | `src/features/market`, `src/enums/player.ts` |
 | `modes.ts` | `modes` | `src/features/modes`, `src/hooks/useGameModes.ts`, `src/components/StoryDialogue.tsx`, `src/lib/story.ts` |
 | `match.ts` | `match` | `src/match` |
+| `coach.ts` | `coach` | `src/lib/coachReport.ts`, `src/hooks/useMatchCoach.ts`, `src/match/MatchCoach.tsx` |
 | `substitutions.ts` | `substitutions` | `src/lib/substitutions.ts`, `src/match/MatchSubstitutions.tsx`, `src/match/SubstitutionLayer.tsx`, the substitution list of `src/match/MatchResult.tsx` |
 | `leaderboard.ts` | `leaderboard` | `src/features/leaderboard` |
 | `league.ts` | `league` | `src/features/modes/LeagueScreen.tsx`, `src/features/modes/league`, `src/match/LeagueResult.tsx`; the hub and pre-match read `league.title` and `league.division.*` |

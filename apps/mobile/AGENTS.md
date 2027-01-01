@@ -72,7 +72,7 @@ next to a web app that is no longer in this repository; the types, hooks and API
 | `/league` | the football league (logic.md 1.11): the next match, the table, the fixtures, the best players; opened from the hub |
 | `/kit` | the club's home and away shirts (logic.md 6.6), opened from the hub |
 | `/leaderboard` | the ten clubs with the best starting XI (logic.md 1.10), opened from the hub |
-| `/settings` | settings, built from a list of items (logic.md 29.3): language, app version; opened from the hub |
+| `/settings` | settings, built from a list of items (logic.md 29.3): language, match sound, app version; opened from the hub |
 | `/pre-match?campaignMatchId=` or `?leagueFixtureId=` | review the saved lineup, then start the match |
 | `/match/[id]` | the live match |
 | `/player/[id]` | one player card (`id` = `userPlayerId`) |

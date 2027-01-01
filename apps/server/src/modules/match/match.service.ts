@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -66,7 +67,15 @@ import {
   MatchReplayLog,
   QueuedMatchCommand,
   takeDueMatchCommands,
+  getShoutReadyFrame,
 } from "./match-commands.util";
+import {
+  advanceCoachView,
+  CoachSideReport,
+  MatchCoachView,
+  readCoachReport,
+} from "./match-coach-view.util";
+import { isMatchShoutKind } from "./match-shout.util";
 import {
   SUBSTITUTION_BALANCE,
   createSubstitutionState,
@@ -90,6 +99,15 @@ import {
   toStoredMatchSnapshot,
   withoutCoachOrders,
 } from "./match-client-snapshot.util";
+import {
+  getFrameRealMs,
+  getPlaybackRefusal,
+  MATCH_PLAYBACK,
+  type MatchPlaybackSpeed,
+  type MatchPlaybackState,
+  parsePlaybackSpeed,
+  rescaleRemainingMs,
+} from "./match-playback.util";
 import { createPlayerTally, getMatchGoals } from "./match-player-tally.util";
 import {
   generateTeamBench,
@@ -182,15 +200,37 @@ type MatchRuntimeState = {
   substitutions?: MatchSubstitutions | null;
   /** logic.md 1.8 S15: the side a story stage promises the win to, and by how much; missing elsewhere. */
   assuredWin?: AssuredWin | null;
+  /**
+   * logic.md 7.10 YD5: who coaches each side and the formation it kicked off
+   * in. Read once per match; `userId` null: nobody to tell anything to.
+   */
+  coaches?: Record<MatchCommandSide, MatchSideCoach>;
+  /** logic.md 7.10 YD / PH: what each coach is told about his own side. Never an input of the engine. */
+  coachView?: MatchCoachView;
   /** Legacy caches (written before light history) carry the full timeline. */
   timeline?: MatchSnapshot[];
 };
+
+type MatchSideCoach = { userId: number | null; formation: number | null };
+
+/** One message for one coach (socket `match:coach`). */
+type CoachMessage = { userId: number; report: CoachSideReport };
 
 /** A command's type and payload in engine form, before it gets its side and id. */
 type MatchCommandBody =
   | Pick<Extract<QueuedMatchCommand, { type: "tactics" }>, "type" | "payload">
   | Pick<Extract<QueuedMatchCommand, { type: "instructions" }>, "type" | "payload">
-  | Pick<Extract<QueuedMatchCommand, { type: "substitution" }>, "type" | "payload">;
+  | Pick<Extract<QueuedMatchCommand, { type: "substitution" }>, "type" | "payload">
+  | Pick<Extract<QueuedMatchCommand, { type: "formation" }>, "type" | "payload">
+  | Pick<Extract<QueuedMatchCommand, { type: "shout" }>, "type" | "payload">;
+
+/** logic.md 7.10 DO / HH: why a `formation` or `shout` command is refused (shown to the coach). */
+export const MATCH_COACH_MESSAGES = Object.freeze({
+  malformedFormation:
+    "Lệnh đổi sơ đồ không hợp lệ: cần formation là một trong 4-4-2, 4-3-3, 3-5-2, 3-4-3, 4-5-1, 5-4-1.",
+  sameFormation: "Đội đang đá đúng sơ đồ này rồi.",
+  malformedShout: "Lời hô không hợp lệ: cần shout là push_up, keep_ball hoặc press_now.",
+});
 
 /** logic.md 7.9 LA: why a `substitution` command cannot be read (shown to the coach). */
 export const MATCH_SUBSTITUTION_MESSAGES = Object.freeze({
@@ -205,6 +245,18 @@ export const MATCH_INSTRUCTION_MESSAGES = Object.freeze({
   missingInstructions: "Lệnh chỉ đạo cá nhân thiếu instructions (gửi null để xoá chỉ đạo).",
   notOnPitch: "Cầu thủ này không có trên sân của đội bạn.",
 });
+
+/** "4-4-2", "442" or the ETeamFormation number; null when it is none of the six. */
+function readFormation(value: unknown): ETeamFormation | null {
+  const label = typeof value === "string" ? `F${value.replace(/[^0-9]/g, "")}` : "";
+  const formation =
+    label in ETeamFormation
+      ? ETeamFormation[label as keyof typeof ETeamFormation]
+      : typeof value === "number" && value in ETeamFormation
+        ? value
+        : null;
+  return formation as ETeamFormation | null;
+}
 
 type MatchTickOptions = {
   emitSocket?: boolean;
@@ -297,6 +349,13 @@ export class MatchService implements IMatchService {
   private readonly autoTickInFlight = new Set<number>();
   private readonly autoTickSettleWaiters = new Map<number, Set<() => void>>();
   private readonly autoTickStopOperations = new Map<number, Promise<void>>();
+  /** logic.md 21.4 TD4: matches played faster than x1, until they end. */
+  private readonly playbackSpeeds = new Map<number, MatchPlaybackSpeed>();
+  /** TD4: the tick each match is waiting for; no entry while it is being computed. */
+  private readonly nextAutoTicks = new Map<
+    number,
+    { dueAt: number; schedule: (delayMs: number) => void }
+  >();
   private readonly matchResetOperations = new Map<number, Promise<MatchEntity>>();
 
   constructor(
@@ -561,6 +620,11 @@ export class MatchService implements IMatchService {
     }
     const coachedSide = this.getCoachedSide(match, user);
     this.hideOtherTeamsInstructions(match, coachedSide);
+    // logic.md 21.4 TD5: a client that opens the match, or comes back to it, learns its speed.
+    const playback: MatchPlaybackState = {
+      speed: this.getPlaybackSpeed(matchId),
+      canChange: getPlaybackRefusal(user?.id, this.getCoachUserIds(match)) === null,
+    };
 
     const runtimeState = await this.readRuntimeState(matchId);
     const persistedRunId = (match.latestSnapshot as MatchSnapshot | null)?.simulationRunId;
@@ -570,11 +634,13 @@ export class MatchService implements IMatchService {
     if (runtimeState) {
       const lineups = this.getRuntimeLineups(runtimeState);
       const latestSnapshot = toClientMatchSnapshot(runtimeState.latestSnapshot);
+      const coachTeam = coachedSide === "home" ? match.homeTeam : match.awayTeam;
       // Redis is the authoritative live-simulation view. Reading every mutable
       // field from the same generation prevents a GET spanning Reset from
       // combining an old database snapshot with the new runtime run ID.
       return Object.assign(match, {
         league,
+        playback,
         simulationRunId: runtimeState.simulationRunId ?? persistedRunId,
         status: runtimeState.status,
         currentMinute: runtimeState.currentMinute,
@@ -598,6 +664,10 @@ export class MatchService implements IMatchService {
         pendingSubstitutions: coachedSide
           ? getPendingSubstitutions(runtimeState.commandQueue, coachedSide)
           : [],
+        // logic.md 7.10 YD6: his own side only; the same as the last `match:coach`.
+        coach: coachedSide
+          ? this.readCoachReport(runtimeState, coachedSide, coachTeam?.formation ?? null)
+          : null,
       });
     }
 
@@ -609,6 +679,7 @@ export class MatchService implements IMatchService {
     return withoutCoachOrders(
       Object.assign(match, {
         league,
+        playback,
         simulationRunId: persistedRunId,
         latestSnapshot: toClientMatchSnapshot(match.latestSnapshot as MatchSnapshot | null),
         instructions,
@@ -702,6 +773,7 @@ export class MatchService implements IMatchService {
       homeTeamId: runtimeState.homeTeamId ?? null,
       simulationSeed: runtimeState.simulationSeed,
       substitutions: lineups.substitutions ?? null,
+      coachOrders: lineups.coachOrders ?? null,
       assuredWin: runtimeState.assuredWin ?? null,
     });
 
@@ -743,7 +815,16 @@ export class MatchService implements IMatchService {
       commandQueue,
       // logic.md 7.9 TH1: from here on the snapshot carries the substitution state.
       substitutions: null,
+      coachView: advanceCoachView(runtimeState.coachView, {
+        snapshot: nextTick.snapshot,
+        commands: appliedCommands,
+        before: this.getRuntimeLineups(runtimeState),
+        after: lineups,
+      }),
     };
+    const coaches = runtimeState.coaches ?? (await this.readMatchCoaches(runtimeState));
+    if (coaches) nextRuntimeState.coaches = coaches;
+    const coachMessages = this.getCoachMessages(runtimeState, nextRuntimeState);
 
     // Applied commands join the replay log (Redis, and the database as before).
     // null: a run resumed mid-match, which cannot be replayed.
@@ -817,7 +898,7 @@ export class MatchService implements IMatchService {
         matchId,
         nextTick.snapshot,
         isFinished,
-        { campaignCompletion, leagueCompletion, playerProgress },
+        { campaignCompletion, leagueCompletion, playerProgress, coachMessages },
         appliedCommands,
       );
       await this.emitDroppedCommands(matchId, runtimeState, droppedCommands);
@@ -830,7 +911,62 @@ export class MatchService implements IMatchService {
       playerProgress,
       appliedCommands,
       droppedCommands,
+      coachMessages,
     };
+  }
+
+  /** logic.md 7.10 YD5: null when the teams cannot be read now; the next frame tries again. */
+  private async readMatchCoaches(
+    state: MatchRuntimeState,
+  ): Promise<Record<MatchCommandSide, MatchSideCoach> | null> {
+    try {
+      const [home, away] = await Promise.all(
+        [state.homeTeamId, state.awayTeamId].map(async (teamId) => {
+          const team = teamId ? await this.repository.findTeamById(Number(teamId)) : null;
+          return {
+            userId: team?.userId ? Number(team.userId) : null,
+            formation: team?.formation ? Number(team.formation) : null,
+          };
+        }),
+      );
+      return { home, away };
+    } catch (error) {
+      console.error(`Coaches of match ${state.matchId} were not read`, error);
+      return null;
+    }
+  }
+
+  /** logic.md 7.10 YD5: what the coach of one side knows about it now. */
+  private readCoachReport(
+    state: MatchRuntimeState,
+    side: MatchCommandSide,
+    formation: number | null = null,
+  ): CoachSideReport {
+    return readCoachReport({
+      view: state.coachView,
+      side,
+      coachOrders: state.latestSnapshot?.coachOrders,
+      startFormation: state.coaches?.[side]?.formation ?? formation,
+      shoutReadyFrame: getShoutReadyFrame(
+        state.commandQueue,
+        side,
+        getNextFrameId(state.latestSnapshot),
+      ),
+    });
+  }
+
+  /** YD5: one message per coach whose picture changed with this frame. */
+  private getCoachMessages(before: MatchRuntimeState, after: MatchRuntimeState): CoachMessage[] {
+    return (["home", "away"] as const).flatMap((side) => {
+      const userId = after.coaches?.[side]?.userId;
+      if (!userId) return [];
+      const report = this.readCoachReport(after, side);
+      const isNew =
+        !before.coachView ||
+        !before.coaches ||
+        JSON.stringify(this.readCoachReport(before, side)) !== JSON.stringify(report);
+      return isNew ? [{ userId, report }] : [];
+    });
   }
 
   /**
@@ -1118,14 +1254,15 @@ export class MatchService implements IMatchService {
         });
       }
 
-      const refusal = this.checkCommandAgainstMatch(normalized.command, side, runtimeState);
+      const command = this.withStartFormation(normalized.command, side, runtimeState);
+      const refusal = this.checkCommandAgainstMatch(command, side, runtimeState);
       if (refusal) {
         throw reject(refusal);
       }
 
       const result = enqueueMatchCommand(
         runtimeState.commandQueue,
-        { ...normalized.command, id: randomUUID(), side },
+        { ...command, id: randomUUID(), side },
         getNextFrameId(runtimeState.latestSnapshot),
       );
       if (result.ok === false) {
@@ -1283,9 +1420,39 @@ export class MatchService implements IMatchService {
           ? { command: { type, payload: order } }
           : { message: MATCH_SUBSTITUTION_MESSAGES.malformed };
       }
+      case "formation": {
+        // logic.md 7.10 DO1: "4-4-2" (or its ETeamFormation number).
+        const formation = isObject
+          ? readFormation((payload as Record<string, unknown>).formation)
+          : null;
+        return formation
+          ? { command: { type, payload: { formation, startFormation: ownedTeam.formation ?? null } } }
+          : { message: MATCH_COACH_MESSAGES.malformedFormation };
+      }
+      case "shout": {
+        const shout = isObject ? (payload as Record<string, unknown>).shout : null;
+        return isMatchShoutKind(shout)
+          ? { command: { type, payload: { shout } } }
+          : { message: MATCH_COACH_MESSAGES.malformedShout };
+      }
       default:
         return { message: `Invalid ${String(type)} command payload` };
     }
+  }
+
+  /**
+   * logic.md 7.10 DO4: the formation the side kicked off in, as this match
+   * remembers it (the saved one may have been changed since).
+   */
+  private withStartFormation(
+    command: MatchCommandBody,
+    side: MatchCommandSide,
+    state: MatchRuntimeState,
+  ): MatchCommandBody {
+    const startFormation = state.coaches?.[side]?.formation;
+    return command.type === "formation" && startFormation
+      ? { ...command, payload: { ...command.payload, startFormation } }
+      : command;
   }
 
   /**
@@ -1309,6 +1476,14 @@ export class MatchService implements IMatchService {
         side,
         payload: command.payload,
       });
+    }
+    if (command.type === "formation") {
+      const current =
+        state.latestSnapshot?.coachOrders?.[side]?.formation?.formation ??
+        command.payload.startFormation;
+      return Number(current) === command.payload.formation
+        ? { reason: "invalid_payload", message: MATCH_COACH_MESSAGES.sameFormation }
+        : null;
     }
     if (command.type !== "instructions") return null;
     const invalid = (message: string): MatchCommandRejection => ({
@@ -1394,9 +1569,11 @@ export class MatchService implements IMatchService {
 
     const scheduleTick = (delayMs: number) => {
       const timer = setTimeout(() => {
+        this.nextAutoTicks.delete(matchId);
         void runTick();
       }, delayMs);
       this.autoTickTimers.set(matchId, timer);
+      this.nextAutoTicks.set(matchId, { dueAt: Date.now() + delayMs, schedule: scheduleTick });
     };
 
     const runTick = async () => {
@@ -1410,15 +1587,11 @@ export class MatchService implements IMatchService {
       const tickStartedAt = Date.now();
       this.autoTickInFlight.add(matchId);
       let shouldContinue = true;
-      let nextDelayMs = AUTO_TICK_INTERVAL_MS;
+      let frameMs: number = AUTO_TICK_INTERVAL_MS;
       try {
         const nextTick = await this.getNextTick(matchId, { emitSocket: false });
         const isFinished = nextTick.snapshot.highlight?.event === EMatchEvent.MATCH_END;
-        const snapshotDuration = Number(nextTick.snapshot.durationMs);
-        nextDelayMs =
-          Number.isFinite(snapshotDuration) && snapshotDuration > 0
-            ? Math.max(120, Math.min(10_000, snapshotDuration))
-            : AUTO_TICK_INTERVAL_MS;
+        frameMs = Number(nextTick.snapshot.durationMs);
 
         // A tick that already started must finish as one atomic unit: persist,
         // emit its snapshot, then settle. Public Stop cancels only future work
@@ -1434,6 +1607,7 @@ export class MatchService implements IMatchService {
         if (isFinished) {
           shouldContinue = false;
           this.cancelAutoTickTimer(matchId);
+          this.playbackSpeeds.delete(Number(matchId));
         }
       } catch (error) {
         shouldContinue = false;
@@ -1442,6 +1616,12 @@ export class MatchService implements IMatchService {
       } finally {
         this.markAutoTickSettled(matchId);
         if (shouldContinue && this.autoTickTimers.has(matchId)) {
+          // The speed of now: it may have changed while the tick was computed (21.4 TD4).
+          const nextDelayMs = getFrameRealMs(
+            frameMs,
+            this.getPlaybackSpeed(matchId),
+            AUTO_TICK_INTERVAL_MS,
+          );
           const tickProcessingMs = Date.now() - tickStartedAt;
           scheduleTick(Math.max(0, nextDelayMs - tickProcessingMs));
         }
@@ -1478,7 +1658,59 @@ export class MatchService implements IMatchService {
     return { matchId: String(matchId), autoTicking: false };
   }
 
+  /** 21.4 TD3: who coaches the two teams. A BOT team belongs to the admin account, but nobody coaches it. */
+  private getCoachUserIds(match: MatchEntity) {
+    return [match.homeTeam, match.awayTeam].map((team) =>
+      Number(team?.type) === ETeamType.BOT ? null : team?.userId,
+    );
+  }
+
+  private getPlaybackSpeed(matchId: number | string): MatchPlaybackSpeed {
+    return this.playbackSpeeds.get(Number(matchId)) ?? MATCH_PLAYBACK.defaultSpeed;
+  }
+
+  /**
+   * logic.md 21.4 TD1, TD3, TD4: plays the match at x1 or x2 for everybody who watches it.
+   * The frames stay the same; a paused match takes the speed when it goes on,
+   * and a reset keeps it.
+   */
+  async setPlaybackSpeed(matchId: number, user: AuthUser, value: unknown) {
+    const speed = parsePlaybackSpeed(value);
+    if (speed === null) throw new BadRequestException("speed must be 1 or 2");
+    const match = await this.repository.findMatchById(matchId);
+    if (!match) throw new NotFoundException("Match not found");
+    const refusal = getPlaybackRefusal(user?.id, this.getCoachUserIds(match));
+    if (refusal) {
+      throw new ForbiddenException(
+        refusal === "not_your_match"
+          ? "You do not own a team in this match"
+          : "Another coach is in this match",
+      );
+    }
+    const isFinished = match.status === EMatchStatus.FINISHED;
+    if (isFinished) throw new BadRequestException("Match is not in progress");
+
+    const previous = this.getPlaybackSpeed(matchId);
+    if (speed !== previous) {
+      if (speed === MATCH_PLAYBACK.defaultSpeed) this.playbackSpeeds.delete(Number(matchId));
+      else this.playbackSpeeds.set(Number(matchId), speed);
+      const next = this.nextAutoTicks.get(matchId);
+      if (next) {
+        clearTimeout(this.autoTickTimers.get(matchId));
+        next.schedule(rescaleRemainingMs(next.dueAt - Date.now(), previous, speed));
+      }
+    }
+    const playback = { matchId: String(matchId), speed };
+    this.socketService.emitToRoom({
+      roomId: `${ESocketChannel.MATCH}${String(matchId)}`,
+      event: ESocketEvent.MATCH_PLAYBACK,
+      data: playback,
+    });
+    return playback;
+  }
+
   private cancelAutoTickTimer(matchId: number) {
+    this.nextAutoTicks.delete(matchId);
     const timer = this.autoTickTimers.get(matchId);
     if (timer) {
       clearTimeout(timer);
@@ -1615,6 +1847,8 @@ export class MatchService implements IMatchService {
       substitutions: state.latestSnapshot
         ? (state.latestSnapshot.substitutions ?? null)
         : (state.substitutions ?? null),
+      // logic.md 7.10: the shout and the formation change in force.
+      coachOrders: state.latestSnapshot?.coachOrders ?? null,
     };
   }
 
@@ -2025,6 +2259,8 @@ export class MatchService implements IMatchService {
         frameId: snapshot.frameId,
         tick: snapshot.tick,
         minute: snapshot.minute,
+        // logic.md 21.4 TD5: every frame says how fast it is played, so clients cannot drift apart.
+        playbackSpeed: this.getPlaybackSpeed(matchId),
         snapshot: toClientMatchSnapshot(snapshot),
       },
     });
@@ -2053,13 +2289,28 @@ export class MatchService implements IMatchService {
       campaignCompletion = null,
       leagueCompletion = null,
       playerProgress = [],
+      coachMessages = [],
     }: {
       campaignCompletion?: CampaignCompletionResult | null;
       leagueCompletion?: LeagueCompletion | null;
       playerProgress?: PlayerProgressAward[];
+      coachMessages?: CoachMessage[];
     } = {},
     appliedCommands: MatchCommand[] = [],
   ) {
+    // logic.md 7.10 YD5: to the coach alone (room user:<id>), never to the match room.
+    coachMessages.forEach(({ userId, report }) =>
+      this.socketService.emitToRoom({
+        roomId: `${ESocketChannel.USER}${String(userId)}`,
+        event: ESocketEvent.MATCH_COACH,
+        data: {
+          matchId: String(matchId),
+          simulationRunId: snapshot.simulationRunId,
+          frameId: snapshot.frameId,
+          coach: report,
+        },
+      }),
+    );
     // plan.md 2.1: the coach sees which frame a command took effect in.
     appliedCommands.forEach((command) =>
       this.socketService.emitToRoom({

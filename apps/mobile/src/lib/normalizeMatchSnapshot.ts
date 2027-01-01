@@ -10,6 +10,14 @@ import { normalizeSubstitutions } from './substitutions';
 type RawPlayer = Record<string, unknown>;
 
 const SHOT_HEIGHTS: ReadonlySet<string> = new Set(['low', 'mid', 'high', 'over', 'chip']);
+const SHOT_STYLES: ReadonlySet<string> = new Set([
+  'normal',
+  'power',
+  'placed',
+  'long_range',
+  'first_time',
+  'header',
+]);
 const GOAL_REASONS: ReadonlySet<string> = new Set(['high', 'chip', 'wide', 'power', 'wrong_way']);
 
 function clampPercent(value: unknown, fallback: number) {
@@ -186,6 +194,9 @@ export function normalizeSnapshot(
       kickoffWhistle: Boolean(snapshot?.highlight?.kickoffWhistle),
       restartHoldMs: Number(snapshot?.highlight?.restartHoldMs ?? 0) || null,
       runUpMs: Number(snapshot?.highlight?.runUpMs ?? 0) || null,
+      shotStyle: SHOT_STYLES.has(String(snapshot?.highlight?.shotStyle))
+        ? (snapshot?.highlight?.shotStyle as MatchSnapshot['highlight']['shotStyle'])
+        : null,
       shotHeight: SHOT_HEIGHTS.has(String(snapshot?.highlight?.shotHeight))
         ? (snapshot?.highlight?.shotHeight as MatchShotHeight)
         : null,

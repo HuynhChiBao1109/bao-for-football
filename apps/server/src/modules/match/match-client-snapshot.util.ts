@@ -1,3 +1,4 @@
+import { EMatchEvent } from "./enums";
 import type { MatchRenderPlayer, MatchSnapshot } from "./match-simulation.util";
 import { toClientSubstitutions, type ClientMatchSubstitutions } from "./match-substitution.util";
 
@@ -44,6 +45,8 @@ const SERVER_ONLY_SNAPSHOT_FIELDS = [
   "setPieceRoutine",
   "teamMemory",
   "advantage",
+  // logic.md 7.10: a coach's shout and formation change; he reads his own from `coach`.
+  "coachOrders",
 ] as const satisfies readonly (keyof MatchSnapshot)[];
 
 export type ClientMatchPlayer = Omit<MatchRenderPlayer, (typeof SERVER_ONLY_PLAYER_FIELDS)[number]>;
@@ -56,7 +59,35 @@ export type ClientMatchSnapshot = Omit<
   awayPlayers: ClientMatchPlayer[];
   /** logic.md 7.9 TH6: the benches without ratings, AI profile, skills or stored instructions. */
   substitutions?: ClientMatchSubstitutions;
+  highlight: MatchSnapshot["highlight"] & { shotStyle?: ClientShotStyle };
 };
+
+/** logic.md 21.4 TD14: how a shot was struck, for the app's wind-up and label. */
+export type ClientShotStyle = NonNullable<
+  NonNullable<NonNullable<MatchSnapshot["tactical"]>["attackingDecision"]>["shotStyle"]
+>;
+
+const SHOT_FRAME_EVENTS: ReadonlySet<EMatchEvent | null> = new Set([
+  EMatchEvent.SHOOT,
+  EMatchEvent.GOAL,
+  EMatchEvent.GOALKEEPER_SAVE,
+  EMatchEvent.BLOCK,
+]);
+
+/**
+ * TD14: the kind of shot the man of this frame has just struck, read from the
+ * decision that is otherwise not sent. Only on the shot's own frame, so it
+ * tells nobody what is coming; undefined for any other frame.
+ */
+export function getClientShotStyle(snapshot: MatchSnapshot): ClientShotStyle | undefined {
+  const decision = snapshot.tactical?.attackingDecision;
+  if (!decision || decision.kind !== "shoot" || !SHOT_FRAME_EVENTS.has(snapshot.highlight?.event)) {
+    return undefined;
+  }
+  return decision.actorPlayerId === snapshot.highlight.actorPlayerId
+    ? decision.shotStyle
+    : undefined;
+}
 
 export function isMatchSnapshotDebugEnabled() {
   return process.env.MATCH_SNAPSHOT_DEBUG === "true";
@@ -139,6 +170,8 @@ export function toClientMatchSnapshot<T extends MatchSnapshot | null | undefined
     const { offside: _pendingOffside, ...loose } = snapshot.ball.loose;
     copy.ball = { ...snapshot.ball, loose };
   }
+  const shotStyle = getClientShotStyle(snapshot);
+  if (shotStyle) copy.highlight = { ...snapshot.highlight, shotStyle };
   // logic.md 7.9 TH6: a bench player's card data and stored orders stay on the server.
   if (snapshot.substitutions) {
     const substitutions = toClientSubstitutions(snapshot.substitutions);

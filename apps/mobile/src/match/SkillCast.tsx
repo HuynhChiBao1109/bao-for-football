@@ -556,6 +556,7 @@ export function SkillCastLayer({
   tokenSize,
   ballSize,
   mirrorY,
+  speed = 1,
 }: {
   cast: SkillCast | null;
   trail: BallTrail | null;
@@ -567,8 +568,11 @@ export function SkillCastLayer({
   tokenSize: number;
   ballSize: number;
   mirrorY: boolean;
+  /** logic.md 21.4 TD4: how fast the match is played. */
+  speed?: number;
 }) {
   if (!cast) return null;
+  const chargeMs = cast.chargeMs / speed;
 
   const place = (point: Point, size: number) => ({
     width: size,
@@ -590,7 +594,7 @@ export function SkillCastLayer({
       ) : null}
       {charging && actor ? (
         <View style={[styles.anchor, place(actor, auraSize)]}>
-          <SkillAura skill={cast.skill} chargeMs={cast.chargeMs} size={auraSize} />
+          <SkillAura skill={cast.skill} chargeMs={chargeMs} size={auraSize} />
         </View>
       ) : null}
       {cast.skill === EPlayerSkill.EAGLE_EYE ? (
@@ -598,7 +602,7 @@ export function SkillCastLayer({
           <SkillReticle
             locked={!charging || cast.progress >= 0.7}
             released={!charging}
-            chargeMs={cast.chargeMs}
+            chargeMs={chargeMs}
             size={reticleSize}
           />
         </View>

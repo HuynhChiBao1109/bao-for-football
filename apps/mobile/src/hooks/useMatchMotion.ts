@@ -7,6 +7,15 @@ import {
   withAerialJump,
   type AerialJump,
 } from '../match/aerialJump';
+import {
+  createMotionClock,
+  FRAME_DURATION_MAX_MS,
+  FRAME_DURATION_MIN_MS,
+  getWhistleShare,
+  readMotionClock,
+  setMotionRate,
+} from '../match/frameTiming';
+import { getCueLeadMs, getPlayCue, withPlayCue } from '../match/playCues';
 import type { MatchPitchPlayer, MatchShotHeight, MatchSnapshot } from '../types';
 
 /**
@@ -49,6 +58,8 @@ export type RenderedMatchSnapshot = MatchSnapshot & {
     landing?: { x: number; y: number } | null;
   };
   skillCast?: SkillCast | null;
+  /** Presentation only (logic.md 21.4): how much of this frame has been played, 0 to 1. */
+  frameProgress?: number;
   /**
    * Presentation only (logic.md 25.39 OF3, 25.55): an offside frame in which
    * the offside player has not touched the ball yet, or a foul frame in which
@@ -58,6 +69,8 @@ export type RenderedMatchSnapshot = MatchSnapshot & {
   /** Presentation only (logic.md 25.55): the foul this frame shows, whistled or played on. */
   foulContact?: FoulContact | null;
 };
+
+export { getWhistleShare };
 
 export type FoulContact = {
   offenderId: string;
@@ -92,6 +105,8 @@ const GOAL_KICK_EVENT = 52;
 const THROW_IN_EVENT = 50;
 const PENALTY_EVENT = 53;
 const OFFSIDE_EVENT = 47;
+/** The least time a frame waits for the next one before it gives way (ms of the phone's clock). */
+const FRAME_JITTER_BUFFER_MIN_MS = 48;
 /** Pitch size in metres: snapshot x runs across (68 m), y runs goal to goal (105 m). */
 const PITCH_WIDTH_M = 68;
 const PITCH_LENGTH_M = 105;
@@ -106,8 +121,6 @@ const CARRIER_BALL_MAX_GAP_M = 3;
 const PASS_RELEASE_SHARE = 0.1;
 const TACKLE_CONTACT_SHARE = 0.3;
 const FRAME_JITTER_BUFFER_MAX_MS = 120;
-const FRAME_DURATION_MIN_MS = 140;
-const FRAME_DURATION_MAX_MS = 5000;
 /** More missing frames than this (reconnect, dropped queue) cut to the new frame. */
 const MAX_INTERPOLATED_FRAME_GAP = 3;
 /** Pitch units a player cannot cover in one frame, unless the frame is long enough. */
@@ -361,20 +374,6 @@ function isBallFlightSnapshot(snapshot: MatchSnapshot) {
 function isLightningDribbleSnapshot(snapshot: MatchSnapshot) {
   const skill = snapshot.ball.skillTrajectory ?? snapshot.highlight?.skill ?? null;
   return Boolean(snapshot.ball.trajectory?.length) && skill === EPlayerSkill.LIGHTNING_DRIBBLE;
-}
-
-/**
- * The share of the frame that is played before the referee whistles: at the
- * touch of an offside player (logic.md 25.39 OF3), or when the offender has
- * reached the man he fouls (25.55). 0 for every other frame, and for a foul
- * the engine gives no time for.
- */
-export function getWhistleShare(snapshot: MatchSnapshot) {
-  const event = snapshot.highlight?.event;
-  if (event !== OFFSIDE_EVENT && event !== FOUL_EVENT) return 0;
-  const whistleAtMs = Number(snapshot.highlight.whistleAtMs ?? 0);
-  const frameMs = Number(snapshot.durationMs ?? 0);
-  return whistleAtMs > 0 && frameMs > whistleAtMs ? whistleAtMs / frameMs : 0;
 }
 
 function getBallAnimationDuration(snapshot: MatchSnapshot, frameDuration: number) {
@@ -1931,29 +1930,46 @@ function withBallWake(
   };
 }
 
+/** logic.md 21.4: where a frame stands, told on every animation frame without a render. */
+export type FrameProgress = {
+  /** Match time since the frame was opened, a skill's charge included (ms). */
+  elapsedMs: number;
+  /** How much of its time has been played, 0 to 1; the next frame can come a little before 1. */
+  frame: number;
+  /** How much of its way the ball has made, 0 to 1. */
+  ball: number;
+  /** Where the ball is drawn (engine coordinates). */
+  ballAt: { x: number; y: number };
+};
+
 export function useMatchMotion(
   snapshot: MatchSnapshot | null,
   options: {
+    /**
+     * logic.md 21.4 TD4: how fast match time runs on this screen: 1 (when it is
+     * left out), 2, a little more to catch up, less than 1 in a replay, 0 while
+     * the match is held. It can change in the middle of a frame.
+     */
+    speed?: number;
+    /** Called before each drawing of a frame; it must not set state. */
+    onProgress?: (snapshot: MatchSnapshot, progress: FrameProgress) => void;
     onTickComplete?: (snapshot: MatchSnapshot) => void;
     /** Hold the pitch while a skill charges (live match only). */
     skillCharge?: boolean;
-    /**
-     * logic.md 25.39 OF3, 25.55: the offside player has the ball at his feet
-     * on screen, or the offender has reached his man; the referee whistles
-     * now. Once per frame.
-     */
-    onWhistle?: (snapshot: MatchSnapshot) => void;
   } = {},
 ) {
   const skillChargeEnabled = Boolean(options.skillCharge);
+  const speed = Math.max(0, options.speed ?? 1);
   const [rendered, setRendered] = useState<RenderedMatchSnapshot | null>(snapshot);
   const lastRenderedRef = useRef<MatchSnapshot | null>(snapshot);
   const previousRef = useRef<MatchSnapshot | null>(snapshot);
   const nextRef = useRef<MatchSnapshot | null>(snapshot);
   const onTickCompleteRef = useRef(options.onTickComplete);
-  const onWhistleRef = useRef(options.onWhistle);
-  /** The offside or foul frame whose whistle has gone: a frame sent twice is whistled once. */
-  const whistledFrameRef = useRef<number | null>(null);
+  const onProgressRef = useRef(options.onProgress);
+  /** Every time below is match time, read from this clock. */
+  const clockRef = useRef(createMotionClock(0, 1));
+  /** Sets the waiting timer and drawing of the frame on screen again, at the speed of now. */
+  const retimeRef = useRef<(() => void) | null>(null);
   const startRef = useRef(0);
   const durationRef = useRef(400);
   const ballDurationRef = useRef(400);
@@ -1981,12 +1997,18 @@ export function useMatchMotion(
   }, [options.onTickComplete]);
 
   useEffect(() => {
-    onWhistleRef.current = options.onWhistle;
-  }, [options.onWhistle]);
+    onProgressRef.current = options.onProgress;
+  }, [options.onProgress]);
 
   useEffect(() => {
     skillChargeRef.current = skillChargeEnabled;
   }, [skillChargeEnabled]);
+
+  // Before the frame's own effect: a frame that comes with a new speed starts at it.
+  useEffect(() => {
+    setMotionRate(clockRef.current, speed, performance.now());
+    retimeRef.current?.();
+  }, [speed]);
 
   useEffect(() => {
     if (!snapshot) {
@@ -2018,8 +2040,6 @@ export function useMatchMotion(
     }
 
     const previous = lastRenderedRef.current ?? nextRef.current;
-    // Another frame is on: an offside frame played again later is whistled again.
-    if (whistledFrameRef.current !== frameIdOf(snapshot)) whistledFrameRef.current = null;
     const shouldSnapToTimeline = isTimelineDiscontinuity(previous, snapshot);
     const requestedDuration = Number(snapshot.durationMs ?? 400);
     const serverDuration = clamp(
@@ -2043,7 +2063,12 @@ export function useMatchMotion(
     const castSkill = skillChargeRef.current && !instantFrame ? skillOf(snapshot) : 0;
     const jitterBuffer = instantFrame
       ? 0
-      : clamp(baseDuration * 0.3, 48, FRAME_JITTER_BUFFER_MAX_MS);
+      : // TD4: the network is no faster at x2: the buffer keeps its length on the phone's clock.
+        clamp(
+          baseDuration * 0.3,
+          FRAME_JITTER_BUFFER_MIN_MS * Math.max(1, clockRef.current.rate),
+          FRAME_JITTER_BUFFER_MAX_MS * Math.max(1, clockRef.current.rate),
+        );
     previousRef.current = shouldSnapToTimeline
       ? snapshot
       : isKickoffReset(previous, snapshot)
@@ -2066,7 +2091,11 @@ export function useMatchMotion(
             120,
             Math.min(durationRef.current, getBallAnimationDuration(snapshot, durationRef.current)),
           );
-    startRef.current = performance.now();
+    startRef.current = readMotionClock(clockRef.current, performance.now());
+    // logic.md 21.4 TD11, TD12: the ball waits for the leg, or for the look up.
+    const ballFrom = previousRef.current?.ball ?? snapshot.ball;
+    const cue = instantFrame || chargingSkill ? null : getPlayCue(snapshot, ballFrom);
+    const cueLeadMs = getCueLeadMs(cue, Math.min(promotionDuration, ballDurationRef.current));
     // logic.md 25.51 CB3, CB10: a landed clearance hops on, and the ball's height
     // runs on from where the last frame left it instead of jumping.
     const height = heightRef.current;
@@ -2100,11 +2129,20 @@ export function useMatchMotion(
         Number(frame.ball.height ?? 0) +
         hopHeight(at) +
         height.offset * Math.max(0, 1 - sinceMs / heightBlendMs);
+      const posed = (players: MatchPitchPlayer[]) =>
+        withPlayCue(
+          withAerialJump(players, jumpRef.current, at),
+          snapshot,
+          cue,
+          ballFrom,
+          sinceMs,
+          cueLeadMs,
+        );
       return {
         ...frame,
         ball: { ...frame.ball, height: Math.max(0, drawn) },
-        homePlayers: withAerialJump(frame.homePlayers, jumpRef.current, at),
-        awayPlayers: withAerialJump(frame.awayPlayers, jumpRef.current, at),
+        homePlayers: posed(frame.homePlayers),
+        awayPlayers: posed(frame.awayPlayers),
       };
     };
     let didAcknowledgeTick = false;
@@ -2113,10 +2151,19 @@ export function useMatchMotion(
       didAcknowledgeTick = true;
       onTickCompleteRef.current?.(snapshot);
     };
-    promotionTimerRef.current = setTimeout(
-      acknowledgeTick,
-      Math.max(16, promotionDuration + 32 + chargeMs),
-    );
+    /** For a screen that is not drawn (a tab in the background): the frame still ends on time. */
+    const armPromotionTimer = () => {
+      if (promotionTimerRef.current !== null) clearTimeout(promotionTimerRef.current);
+      promotionTimerRef.current = null;
+      const clock = clockRef.current;
+      if (didAcknowledgeTick || clock.rate <= 0) return;
+      const played = readMotionClock(clock, performance.now()) - startRef.current;
+      promotionTimerRef.current = setTimeout(
+        acknowledgeTick,
+        Math.max(16, (promotionDuration + chargeMs - played) / clock.rate + 32),
+      );
+    };
+    armPromotionTimer();
 
     /**
      * The ball's clock in this frame (logic.md 25.9 T10, T12; 25.40 GK3): set-up
@@ -2145,11 +2192,24 @@ export function useMatchMotion(
                 Math.min(ballDurationRef.current, durationRef.current - runUpMs),
               ),
             }
-          : { startMs: chargeMs, durationMs: ballDurationRef.current * runShare };
+          : cueLeadMs > 0
+            ? {
+                startMs: chargeMs + cueLeadMs,
+                leadMs: cueLeadMs,
+                durationMs: Math.max(120, ballDurationRef.current * runShare - cueLeadMs),
+              }
+            : { startMs: chargeMs, durationMs: ballDurationRef.current * runShare };
       return { runShare, runUpMs, clock, whistleShare };
     };
 
-    const animate = (now: number) => {
+    /** Draws again at the next animation frame; not while the match is held (TD4). */
+    const drawAgain = () => {
+      frameRef.current = clockRef.current.rate > 0 ? requestAnimationFrame(animate) : null;
+    };
+    let isPlayedOut = false;
+
+    const animate = (wall: number) => {
+      const now = readMotionClock(clockRef.current, wall);
       const next = nextRef.current;
       if (!next) {
         return;
@@ -2168,10 +2228,11 @@ export function useMatchMotion(
           playerMotionDurationRef.current,
           ballClock,
         );
+        onProgressRef.current?.(next, { elapsedMs: sinceStart, frame: 0, ball: 0, ballAt: held.ball });
         setRendered(
           withSkillCast(withDrawnHeight(held, 0, now), next, chargingSkill, 'charge', sinceStart / chargeMs),
         );
-        frameRef.current = requestAnimationFrame(animate);
+        drawAgain();
         return;
       }
 
@@ -2179,11 +2240,6 @@ export function useMatchMotion(
       // Set-up frames end with a pause (restartHoldMs): players get to their
       // places first, then stand still until the whistle (logic.md 25.9 T10).
       const playerProgress = Math.min(1, elapsed / (durationRef.current * runShare));
-      // logic.md 25.39 OF3, 25.55: the ball is touched, the man is caught: the whistle goes.
-      if (whistleShare > 0 && playerProgress >= 1 && whistledFrameRef.current !== frameIdOf(next)) {
-        whistledFrameRef.current = frameIdOf(next);
-        onWhistleRef.current?.(next);
-      }
       // T12: a set kick opens with the taker's run-up; the ball waits on the spot.
       const ballProgress = Math.min(
         1,
@@ -2223,11 +2279,20 @@ export function useMatchMotion(
         playerProgress,
         now,
       );
-      const frame =
-        castSkill && SKILL_CHARGE_MS[castSkill]
+      const frameProgress = Math.min(1, elapsed / durationRef.current);
+      const frame: RenderedMatchSnapshot = {
+        ...(castSkill && SKILL_CHARGE_MS[castSkill]
           ? withSkillCast(drawn, next, castSkill, 'release', ballProgress)
-          : drawn;
+          : drawn),
+        frameProgress,
+      };
       lastRenderedRef.current = frame;
+      onProgressRef.current?.(next, {
+        elapsedMs: sinceStart,
+        frame: frameProgress,
+        ball: ballProgress,
+        ballAt: frame.ball,
+      });
       setRendered(frame);
 
       const promotionTime = Math.max(0, durationRef.current - promotionLeadRef.current);
@@ -2237,9 +2302,10 @@ export function useMatchMotion(
 
       // 25.55: after the whistle the frame is held to its end; the next one does not cut the stop short.
       if (playerProgress < 1 || (whistleShare > 0 && !didAcknowledgeTick)) {
-        frameRef.current = requestAnimationFrame(animate);
+        drawAgain();
       } else {
         frameRef.current = null;
+        isPlayedOut = true;
         if (!didAcknowledgeTick) {
           acknowledgeTick();
         }
@@ -2250,8 +2316,13 @@ export function useMatchMotion(
       cancelAnimationFrame(frameRef.current);
     }
     frameRef.current = requestAnimationFrame(animate);
+    retimeRef.current = () => {
+      armPromotionTimer();
+      if (!isPlayedOut && frameRef.current === null) drawAgain();
+    };
 
     return () => {
+      retimeRef.current = null;
       if (frameRef.current) {
         cancelAnimationFrame(frameRef.current);
         frameRef.current = null;

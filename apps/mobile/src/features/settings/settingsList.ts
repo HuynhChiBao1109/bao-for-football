@@ -8,6 +8,7 @@
  */
 import Constants from 'expo-constants';
 import { LANGUAGES, setLanguage, useLanguage, useT } from '@/i18n';
+import { setSoundSetting, useSoundSetting } from '@/lib/soundSetting';
 
 export type SettingOption = { value: string; label: string };
 
@@ -58,6 +59,7 @@ function choice<V extends string>(item: {
 export function useSettingsSections(): SettingSection[] {
   const t = useT();
   const language = useLanguage();
+  const sound = useSoundSetting();
 
   return [
     {
@@ -72,6 +74,18 @@ export function useSettingsSections(): SettingSection[] {
           // Each language under its own name, whatever the current one is.
           options: LANGUAGES.map(({ code, name }) => ({ value: code, label: name })),
           onChange: setLanguage,
+        }),
+        // logic.md 21.4 TD25.
+        choice({
+          id: 'sound',
+          title: t('settings.sound'),
+          hint: t('settings.soundHint'),
+          value: sound,
+          options: [
+            { value: 'on', label: t('settings.soundOn') },
+            { value: 'off', label: t('settings.soundOff') },
+          ],
+          onChange: setSoundSetting,
         }),
       ],
     },

@@ -19,6 +19,7 @@ import { TrajectoryPoint } from "./match-skills.util";
 import { PlayerAIState, TacticalPhase } from "./match-movement.util";
 import type { MatchOutcomeCode } from "./match-rebound.util";
 import type { MatchTeamMemory } from "./match-team-memory.util";
+import type { MatchCoachOrders } from "./match-coach-orders.util";
 import { PlayerTackleState, TackleCard } from "./match-tackle.util";
 import type {
   AttackingActionMemory,
@@ -479,6 +480,11 @@ export type MatchRenderPlayer = {
   instructions?: PlayerInstructions;
   aiProfileBase?: PlayerAiProfile;
   markTargetId?: number | null;
+  /**
+   * logic.md 7.10 HH4: how much harder he runs while a shout that asks for it
+   * lasts. Only on the lineup of a frame being played, never in a snapshot.
+   */
+  shoutTempo?: number;
   teamTactics?: AttackingTactics;
   defensiveTactics?: DefensiveTactics;
   skills?: EPlayerSkill[];
@@ -618,6 +624,8 @@ export type MatchSnapshot = {
   addedTime?: MatchAddedTime;
   /** logic.md 25.50 TA1: how the attacks of both sides went; missing in a match begun before it. */
   teamMemory?: MatchTeamMemory;
+  /** logic.md 7.10: shouts and formation changes in force; missing when there are none. */
+  coachOrders?: MatchCoachOrders;
   /** logic.md 25.52: a foul that was played on, until it is over and its card shown. */
   advantage?: MatchAdvantage;
   /** logic.md 1.8 S15: the roll that is being followed to an overdue goal (assured matches only). */

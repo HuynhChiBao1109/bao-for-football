@@ -6,6 +6,7 @@
  * namespace: create the file, import it here and add it to the object.
  */
 import { auth } from './auth';
+import { coach } from './coach';
 import { common } from './common';
 import { hub } from './hub';
 import { instructions } from './instructions';
@@ -28,6 +29,7 @@ import { tutorial } from './tutorial';
 
 export const dictionaries = {
   auth,
+  coach,
   common,
   hub,
   instructions,

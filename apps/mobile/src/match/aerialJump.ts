@@ -11,6 +11,8 @@ import type { MatchPitchPlayer } from '@/types';
 export const JUMP_RISE_MS = 300;
 /** The header is played this long after the next frame opens (ms): they are highest then. */
 export const JUMP_PEAK_AFTER_MS = 60;
+/** logic.md 21.4 TD13: before he leaves the grass he bends his knees for this long (ms). */
+export const JUMP_CROUCH_MS = 200;
 
 export type AerialJump = {
   playerIds: string[];
@@ -25,11 +27,21 @@ export function getJumpShare(jump: AerialJump | null, now: number) {
   return Math.max(0, 1 - away * away);
 }
 
+/** TD13: 0 upright, 1 at the deepest; over by the time he takes off. */
+export function getCrouchShare(jump: AerialJump | null, now: number) {
+  if (!jump) return 0;
+  const share = (now - (jump.peakAt - JUMP_RISE_MS - JUMP_CROUCH_MS)) / JUMP_CROUCH_MS;
+  return share > 0 && share < 1 ? Math.sin(share * Math.PI) : 0;
+}
+
 export function withAerialJump(players: MatchPitchPlayer[], jump: AerialJump | null, now: number) {
   const share = getJumpShare(jump, now);
-  if (!jump || share <= 0) return players;
+  const crouch = share > 0 ? 0 : getCrouchShare(jump, now);
+  if (!jump || (share <= 0 && crouch <= 0)) return players;
   return players.map((player) =>
-    jump.playerIds.includes(String(player.id)) ? { ...player, jump: share } : player,
+    jump.playerIds.includes(String(player.id))
+      ? { ...player, ...(share > 0 ? { jump: share } : { crouch }) }
+      : player,
   );
 }
 

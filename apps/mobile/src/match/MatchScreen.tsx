@@ -8,7 +8,7 @@
  */
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StoryDialogue } from '@/components/StoryDialogue';
@@ -16,8 +16,15 @@ import { TacticsControls } from '@/components/TacticsControls';
 import { resultFromMargin } from '@/features/modes/league/leagueText';
 import { useStory } from '@/hooks/useGameModes';
 import { useMatchAppearance } from '@/hooks/useKit';
-import { useResetMatch, useStartAutoMatchTick, useStopAutoMatchTick, useUpdateMatchTactics } from '@/hooks/useMatch';
-import { useMatchMotion } from '@/hooks/useMatchMotion';
+import {
+  useResetMatch,
+  useSetMatchSpeed,
+  useStartAutoMatchTick,
+  useStopAutoMatchTick,
+  useUpdateMatchTactics,
+} from '@/hooks/useMatch';
+import { useMatchCoach } from '@/hooks/useMatchCoach';
+import { useMatchMotion, type FrameProgress } from '@/hooks/useMatchMotion';
 import { useMatchSocket } from '@/hooks/useMatchSocket';
 import { useSession } from '@/hooks/useSession';
 import { useTactics } from '@/hooks/useTactics';
@@ -27,9 +34,12 @@ import { space } from '@/theme';
 import { useTutorialHoldKickoff } from '@/tutorial/tutorialContext';
 import type { CampaignCompletion, MatchAppearance, MatchPitchPlayer, MatchSnapshot } from '@/types';
 import { Button, Confirm, EmptyState, Notice, Screen, Segmented, Sheet, Txt } from '@/ui';
+import { getLiveRate, type PlaybackSpeed } from './frameTiming';
+import { GoalReplay } from './GoalReplay';
 import type { MatchMarking } from './MarkingLines';
 import { MatchControls, type MatchControl } from './MatchControls';
 import type { LeagueMatchOutcome } from './LeagueResult';
+import { MatchCoachBar, MatchCoachPanel } from './MatchCoach';
 import { MATCH_EVENT } from './matchEvents';
 import { EventTicker, InsightsSheet } from './MatchInsights';
 import { MatchInstructionEditor, MatchInstructionList, useMatchInstructions } from './MatchInstructions';
@@ -37,8 +47,10 @@ import { MatchPitch, PITCH_ASPECT } from './MatchPitch';
 import { MatchResultOverlay } from './MatchResult';
 import { MatchSubstitutionFooter, MatchSubstitutionPanel, useMatchSubstitutions } from './MatchSubstitutions';
 import { Scoreboard } from './Scoreboard';
+import { SpeedToggle } from './SpeedToggle';
 import { StarIntro } from './StarIntro';
-import { useKickoffWhistle, useRefereeWhistles, useWhistlePlayer } from './whistles';
+import { useGoalReplay } from './useGoalReplay';
+import { useMatchSounds } from './useMatchSounds';
 
 const AUTO_START_ATTEMPTS = 3;
 const AUTO_START_RETRY_MS = 650;
@@ -63,8 +75,14 @@ type LiveStageProps = {
   failed: boolean;
   /** The frame has been played to its end: the next one may come. */
   onTickComplete: (completedSnapshot: MatchSnapshot) => void;
-  /** logic.md 25.39 OF3: the offside player has touched the ball on the pitch: the whistle goes now. */
-  onWhistle: () => void;
+  /** logic.md 21.4 TD21: every drawn frame is heard here. */
+  onProgress: (snapshot: MatchSnapshot, progress: FrameProgress) => void;
+  /** logic.md 21.4 TD1, TD6: the speed of the match, and how far this screen is behind the server (ms of match time). */
+  speed: PlaybackSpeed;
+  backlogMs: number;
+  /** TD3: null for who may not choose the speed of a match at x1. */
+  onSpeed: ((speed: PlaybackSpeed) => void) | null;
+  isSpeedPending: boolean;
   onClose: () => void;
 };
 
@@ -95,10 +113,26 @@ const LiveStage = memo(function LiveStage({
   isLoading,
   failed,
   onTickComplete,
-  onWhistle,
+  onProgress,
+  speed,
+  backlogMs,
+  onSpeed,
+  isSpeedPending,
   onClose,
 }: LiveStageProps) {
-  const rendered = useMatchMotion(snapshot, { onTickComplete, skillCharge: true, onWhistle });
+  const replay = useGoalReplay({ snapshot, backlogMs, speed });
+  const rendered = useMatchMotion(snapshot, {
+    onTickComplete,
+    skillCharge: true,
+    onProgress,
+    speed: getLiveRate({ speed, backlogMs, held: replay.held, replayDone: replay.replayDone }),
+  });
+  // One element for as long as it says the same: the strip it stands in draws on every frame.
+  const speedToggle = useMemo(
+    () =>
+      onSpeed ? <SpeedToggle speed={speed} disabled={isSpeedPending} onChange={onSpeed} /> : null,
+    [isSpeedPending, onSpeed, speed],
+  );
   const [stage, setStage] = useState({ width: 0, height: 0 });
 
   function handleLayout(event: LayoutChangeEvent) {
@@ -125,6 +159,7 @@ const LiveStage = memo(function LiveStage({
         awayTeamName={awayTeamName}
         homeKit={appearance?.kit.home.shirt}
         awayKit={appearance?.kit.away.shirt}
+        extra={speedToggle}
       />
       <View style={styles.stage} onLayout={handleLayout}>
         {rendered ? (
@@ -137,7 +172,18 @@ const LiveStage = memo(function LiveStage({
                 homeTeamName={homeTeamName}
                 awayTeamName={awayTeamName}
                 roomAbove={roomAbove}
-              />
+                speed={speed}
+              >
+                {replay.frames ? (
+                  <GoalReplay
+                    frames={replay.frames}
+                    speed={speed}
+                    appearance={appearance}
+                    width={pitchWidth}
+                    onDone={replay.finish}
+                  />
+                ) : null}
+              </MatchPitch>
             </View>
           ) : null
         ) : (
@@ -183,6 +229,9 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
     isConnected,
     isLoading,
     error,
+    backlogMs,
+    playbackSpeed,
+    applyPlaybackSpeed,
     ackActiveTick,
     resetLiveState,
     campaignCompletion,
@@ -213,11 +262,14 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   const updateMatchTactics = useUpdateMatchTactics(matchId);
   const ownSide = !ownsMatchTeam ? null : Number(match?.homeTeamId ?? 0) === sessionTeamId ? 'home' : 'away';
   const matchInstructions = useMatchInstructions({ matchId, match, snapshot, side: ownSide });
-  const playWhistle = useWhistlePlayer();
-  useKickoffWhistle(snapshot, playWhistle);
-  useRefereeWhistles(snapshot, playWhistle);
-  // logic.md 25.39 OF3, 25.55: the pitch times the whistle of an offside (the touch) and of a foul (the contact).
-  const playTimedWhistle = useCallback(() => playWhistle('stoppage'), [playWhistle]);
+  const matchCoach = useMatchCoach({ matchId, match, snapshot, side: ownSide });
+  const setMatchSpeed = useSetMatchSpeed(matchId);
+  const requestSpeed = setMatchSpeed.mutate;
+  // logic.md 21.4 TD5: the answer, like the socket, says the speed the server plays at.
+  const changeSpeed = useCallback(
+    (speed: PlaybackSpeed) => requestSpeed(speed, { onSuccess: (answer) => applyPlaybackSpeed(answer.speed) }),
+    [applyPlaybackSpeed, requestSpeed],
+  );
   const {
     mutate: startAutoTick,
     isPending: isStartingAutoTick,
@@ -228,6 +280,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   // The frame on screen carries the event of the engine frame it plays, so the
   // engine frame tells as well as the rendered one that the final whistle has gone.
   const isMatchEnded = snapshot?.highlight?.event === MATCH_EVENT.MATCH_END;
+  const playFrameSounds = useMatchSounds({ playing: isAutoTicking && !isMatchEnded, ownSide });
   const matchSubstitutions = useMatchSubstitutions({
     matchId,
     match,
@@ -483,7 +536,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
   // A control that failed says so above the bar for a few seconds; the result panel shows its own retry error.
   const controlFailure = isMatchEnded
     ? null
-    : (resetMatch.error ?? stopAutoTick.error ?? (isPaused ? startAutoTickError : null) ?? null);
+    : (resetMatch.error ?? stopAutoTick.error ?? setMatchSpeed.error ?? (isPaused ? startAutoTickError : null) ?? null);
   const [readFailure, setReadFailure] = useState<Error | null>(null);
   const controlError = controlFailure && controlFailure !== readFailure ? controlFailure.message : null;
 
@@ -506,7 +559,11 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
           isLoading={isLoading}
           failed={Boolean(error)}
           onTickComplete={ackActiveTick}
-          onWhistle={playTimedWhistle}
+          onProgress={playFrameSounds}
+          speed={playbackSpeed}
+          backlogMs={backlogMs}
+          onSpeed={match?.playback?.canChange && !isMatchEnded ? changeSpeed : null}
+          isSpeedPending={setMatchSpeed.isPending}
           onClose={handleClose}
         />
         {(connectionLost && !isMatchEnded) || controlError ? (
@@ -518,6 +575,7 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
             </View>
           </View>
         ) : null}
+        <MatchCoachBar state={matchCoach} disabled={isMatchEnded} />
         <EventTicker events={events} onOpen={openInsights} />
         <MatchControls
           tactics={tacticsControl}
@@ -566,6 +624,13 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
                   style={styles.sheetAction}
                   disabled={updateMatchTactics.isPending || isMatchEnded || isTacticsLoading}
                   onPress={() => {
+                    // logic.md 7.10 DO: one button for the whole tab, so a formation picked above it goes too.
+                    // With nothing else changed, the tactics are not sent (and saved) again.
+                    const formation = matchCoach.pickedFormation;
+                    if (formation) {
+                      matchCoach.changeFormation(formation);
+                      if (JSON.stringify(liveTactics) === JSON.stringify(savedTactics ?? DEFAULT_TACTICS)) return;
+                    }
                     updateMatchTactics.mutate(liveTactics, {
                       onSuccess: (updated) => {
                         setLiveTactics(updated);
@@ -608,15 +673,18 @@ export function MatchScreen({ matchId }: { matchId: string | undefined }) {
         ) : isTacticsLoading ? (
           <Txt tone="ash">{t('match.tactics.loading')}</Txt>
         ) : (
-          <TacticsControls
-            value={liveTactics}
-            onChange={(value) => {
-              setLiveTactics(value);
-              setTacticsApplied(false);
-            }}
-            disabled={updateMatchTactics.isPending}
-            compact
-          />
+          <>
+            <MatchCoachPanel state={matchCoach} disabled={isMatchEnded} />
+            <TacticsControls
+              value={liveTactics}
+              onChange={(value) => {
+                setLiveTactics(value);
+                setTacticsApplied(false);
+              }}
+              disabled={updateMatchTactics.isPending}
+              compact
+            />
+          </>
         )}
       </Sheet>
 

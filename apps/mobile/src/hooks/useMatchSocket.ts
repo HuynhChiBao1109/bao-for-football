@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ESocketEvent } from '../enums/socket';
 import { normalizeSnapshot } from '../lib/normalizeMatchSnapshot';
 import { getAddedMinute } from '../match/addedTime';
+import { getBacklogMs, toPlaybackSpeed, type PlaybackSpeed } from '../match/frameTiming';
 import { useMatch } from './useMatch';
 import { useSocketSession } from './useSocketSession';
 import type {
@@ -37,7 +38,11 @@ type SnapshotPacket = {
   matchId?: number | string;
   simulationRunId?: string;
   snapshot?: Partial<MatchSnapshot> | null;
+  /** logic.md 21.4 TD5: how fast the server plays this frame. */
+  playbackSpeed?: number;
 };
+
+type PlaybackPacket = { matchId?: number | string; speed?: number };
 
 type MatchEventPacket = {
   matchId?: number | string;
@@ -209,6 +214,8 @@ export function useMatchSocket(matchId: string | undefined) {
   } | null>(null);
   const completedFrameIdRef = useRef(-1);
   const [liveStatus, setLiveStatus] = useState<{ matchId: string; status: string } | null>(null);
+  // TD5: what the socket said last; the match itself says it until then.
+  const [livePlayback, setLivePlayback] = useState<{ matchId: string; speed: PlaybackSpeed } | null>(null);
   const [campaignCompletionState, setCampaignCompletionState] = useState<{
     matchId: string;
     completion: CampaignCompletion | null;
@@ -280,9 +287,17 @@ export function useMatchSocket(matchId: string | undefined) {
   const snapshot = activeLiveSnapshot ?? initialSnapshot;
   const events = liveEvents && liveEvents.matchId === matchId ? liveEvents.events : initialEvents;
   const queuedTicks = tickBuffer && tickBuffer.matchId === matchId ? tickBuffer.queue.length : 0;
+  const backlogMs = tickBuffer && tickBuffer.matchId === matchId ? getBacklogMs(tickBuffer.queue) : 0;
+  const playbackSpeed: PlaybackSpeed =
+    (livePlayback && livePlayback.matchId === matchId ? livePlayback.speed : null) ??
+    toPlaybackSpeed(data?.playback?.speed) ??
+    1;
   const status =
     liveStatus && liveStatus.matchId === matchId
-      ? liveStatus.status
+      ? // logic.md 21.4 TD10: the match is over on the server; here its last frames are still to come.
+        liveStatus.status === 'finished' && queuedTicks > 0
+        ? (snapshot?.matchStep ?? 'in_progress')
+        : liveStatus.status
       : (data?.status ?? (isLoading ? 'loading' : 'ready'));
   const campaignCompletion =
     campaignCompletionState && campaignCompletionState.matchId === matchId
@@ -384,6 +399,18 @@ export function useMatchSocket(matchId: string | undefined) {
     [acceptSimulationRun, matchId, promoteSnapshotEvent],
   );
 
+  /** TD5: the speed the socket, or the answer to this user's own request, gives. */
+  const applyPlaybackSpeed = useCallback(
+    (value: unknown) => {
+      const speed = toPlaybackSpeed(value);
+      if (!matchId || speed === null) return;
+      setLivePlayback((current) =>
+        current?.matchId === matchId && current.speed === speed ? current : { matchId, speed },
+      );
+    },
+    [matchId],
+  );
+
   const resetLiveState = useCallback(
     (match: MatchState) => {
       if (!matchId) {
@@ -434,6 +461,7 @@ export function useMatchSocket(matchId: string | undefined) {
         return;
       }
       hasAuthoritativeBufferRef.current = true;
+      applyPlaybackSpeed(packet.playbackSpeed);
       const snapshotTick = normalizeSnapshot(packet.snapshot);
       if (incomingRunId) {
         snapshotTick.simulationRunId = incomingRunId;
@@ -477,6 +505,10 @@ export function useMatchSocket(matchId: string | undefined) {
           lastAcceptedFrameId: nextFrameId,
         };
       });
+    };
+
+    const handlePlayback = (packet: PlaybackPacket) => {
+      if (sameMatch(packet?.matchId, matchId)) applyPlaybackSpeed(packet?.speed);
     };
 
     const handleEvent = (packet: MatchEventPacket) => {
@@ -534,6 +566,7 @@ export function useMatchSocket(matchId: string | undefined) {
 
     socket.on('connect', joinMatch);
     socket.on(ESocketEvent.MATCH_SNAPSHOT, handleSnapshot);
+    socket.on(ESocketEvent.MATCH_PLAYBACK, handlePlayback);
     socket.on(ESocketEvent.MATCH_EVENT, handleEvent);
     socket.on(ESocketEvent.MATCH_COMPLETED, handleCompleted);
 
@@ -545,10 +578,11 @@ export function useMatchSocket(matchId: string | undefined) {
       socket.emit(ESocketEvent.MATCH_LEAVE, { matchId });
       socket.off('connect', joinMatch);
       socket.off(ESocketEvent.MATCH_SNAPSHOT, handleSnapshot);
+      socket.off(ESocketEvent.MATCH_PLAYBACK, handlePlayback);
       socket.off(ESocketEvent.MATCH_EVENT, handleEvent);
       socket.off(ESocketEvent.MATCH_COMPLETED, handleCompleted);
     };
-  }, [acceptSimulationRun, matchId, promoteSnapshotEvent, socket]);
+  }, [acceptSimulationRun, applyPlaybackSpeed, matchId, promoteSnapshotEvent, socket]);
 
   return useMemo(
     () => ({
@@ -560,6 +594,9 @@ export function useMatchSocket(matchId: string | undefined) {
       isLoading,
       error,
       queuedTicks,
+      backlogMs,
+      playbackSpeed,
+      applyPlaybackSpeed,
       ackActiveTick,
       resetLiveState,
       campaignCompletion,
@@ -568,11 +605,14 @@ export function useMatchSocket(matchId: string | undefined) {
     }),
     [
       ackActiveTick,
+      applyPlaybackSpeed,
+      backlogMs,
       data,
       error,
       events,
       isConnected,
       isLoading,
+      playbackSpeed,
       queuedTicks,
       resetLiveState,
       snapshot,

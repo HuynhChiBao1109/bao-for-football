@@ -348,6 +348,23 @@ export const match = defineLocale({
   kickoff: { vi: 'Giao bóng', en: 'Kick-off' },
   kickoffWhistle: { vi: 'Trọng tài thổi còi', en: 'The referee blows the whistle' },
 
+  // SpeedToggle.tsx, GoalReplay.tsx (logic.md 21.4): how fast the match is played, and a goal shown again.
+  'speed.value': { vi: 'x{speed}', en: 'x{speed}' },
+  'speed.a11y': {
+    vi: 'Tốc độ trận đấu x{speed}. Chạm để đổi sang x{other}',
+    en: 'Match speed x{speed}. Tap to change to x{other}',
+  },
+  goalReplay: { vi: 'Xem lại', en: 'Replay' },
+
+  // PlayLabel.tsx (logic.md 21.4 TD15): a good moment, in a word or two, beside the player.
+  'playLabel.chip': { vi: 'Lốp bóng', en: 'Lob' },
+  'playLabel.header': { vi: 'Đánh đầu', en: 'Header' },
+  'playLabel.slide': { vi: 'Xoạc bóng', en: 'Sliding tackle' },
+  'playLabel.one_touch': { vi: 'Một chạm', en: 'First-time' },
+  'playLabel.driven': { vi: 'Sút căng', en: 'Driven shot' },
+  'playLabel.curl': { vi: 'Cứa lòng', en: 'Curled shot' },
+  'playLabel.interception': { vi: 'Cắt bóng', en: 'Interception' },
+
   // PlayerToken.tsx: what a screen reader says of one player. The facts are joined by commas, in this order.
   'token.homeA11y': {
     vi: '{name}, số {number}, {position}, đội nhà',

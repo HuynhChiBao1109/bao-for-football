@@ -688,6 +688,20 @@ export type MatchPitchPlayer = {
   diveLean?: number;
   /** logic.md 25.57: presentation only: how far up his jump for a lofted ball he is, 0 (on the grass) to 1. */
   jump?: number;
+  /** logic.md 21.4 TD13: presentation only: how deep he bends before that jump, 0 to 1. */
+  crouch?: number;
+  /** logic.md 21.4 TD11, TD12: presentation only: what gives away the ball he is about to play. */
+  cue?: PlayerCue | null;
+};
+
+/** logic.md 21.4: the leg swung back before a driven shot, or the look up before a long pass. */
+export type PlayerCue = {
+  kind: 'swing' | 'look';
+  /** 0 at the start of the frame, 1 when the ball is struck, 2 when the cue is gone. */
+  phase: number;
+  /** The way the ball goes: a unit vector in metre space, engine coordinates. */
+  x: number;
+  y: number;
 };
 
 export type MatchTeamSummary = {
@@ -869,6 +883,8 @@ export type MatchSnapshot = {
     restartHoldMs?: number | null;
     /** logic.md 25.9 T12: the taker's run-up at the start of a set kick (ms). */
     runUpMs?: number | null;
+    /** logic.md 21.4 TD14: how a shot was struck; only on the shot's own frame. */
+    shotStyle?: AttackingShotStyle | null;
     /** logic.md 25.40 GK2: how high a shot goes in (unset: drawn as before). */
     shotHeight?: MatchShotHeight | null;
     /**
@@ -1034,6 +1050,8 @@ export type MatchState = {
   substitutions?: unknown;
   /** logic.md 7.9 TH7: the substitutions of the caller's own side that still wait for a stoppage. */
   pendingSubstitutions?: PendingSubstitution[] | null;
+  /** logic.md 7.10 YD5: what the caller knows as the coach of his side (read with normalizeCoachReport); null for anyone else. */
+  coach?: unknown;
   matchPlayerStats?: MatchPlayerStats[];
   campainMatch?: {
     id: number | string;
@@ -1050,6 +1068,8 @@ export type MatchState = {
   };
   /** logic.md 1.11: where a league match belongs; null for every other mode. */
   league?: LeagueMatchContext | null;
+  /** logic.md 21.4 TD3, TD5: how fast the match is played now, and whether the caller may change it. */
+  playback?: { speed: number; canChange: boolean } | null;
 };
 
 export type MatchStartResponse = {

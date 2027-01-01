@@ -8,6 +8,7 @@ import { getNextFrameId, type MatchHistoryFrame } from "./match-history.util";
 import { advanceTackleState } from "./match-tackle.util";
 import type { MatchAdvantage, MatchRenderPlayer, MatchSnapshot, MatchSubstitutions } from "./match-types";
 import type { AssuredWin } from "./match-assured-win.util";
+import type { MatchCoachOrders } from "./match-coach-orders.util";
 import { DEBUG_TICK_STEP } from "./match-constants";
 import { findNearestPlayer, distanceToAttackingGoal, normalizeRole } from "./match-geometry.util";
 import { addTickSkillCharge } from "./match-player.util";
@@ -45,6 +46,11 @@ export type MatchTickInput = {
    * the one in the latest snapshot. A match without one has no bench (TN1).
    */
   substitutions?: MatchSubstitutions | null;
+  /**
+   * logic.md 7.10: shouts and formation changes in force. Missing: those of
+   * the latest snapshot. A match without any plays as before.
+   */
+  coachOrders?: MatchCoachOrders | null;
   /** logic.md 1.8 S15: the side that is certain to win, and by how much; missing in every other match. */
   assuredWin?: AssuredWin | null;
   /** logic.md 25.57 TC7: the man on the ball has won it in the air and heads it at goal. */

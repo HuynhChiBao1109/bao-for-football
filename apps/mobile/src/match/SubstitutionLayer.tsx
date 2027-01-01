@@ -4,8 +4,8 @@
  * - A notice names who comes on and who goes off. It stands in the empty band
  *   over the pitch when the screen has one tall enough, else across the middle
  *   of the pitch: never over a goal or a penalty area, where the restart is
- *   played and the keepers stand (the referee's stoppage is announced at the
- *   top of the pitch in the same frame).
+ *   played and the keepers stand. The referee's board of the same frame stands
+ *   clear of it (noticePlace.ts, logic.md 21.4 TD20).
  * - The player who went off is no longer in the frames: the app walks his
  *   shirt from where he stood to the touchline, then lets it fade (TH4).
  * - The player who came on is a player of the frame like any other: the
@@ -28,6 +28,8 @@ import type { MatchAppearance, MatchPitchPlayer } from '@/types';
 import { Icon, Txt } from '@/ui';
 import { getPlayerInitials } from './matchEvents';
 import { EASE_OUT, NATIVE, useOnce } from './motion';
+import type { NoticePlace } from './noticePlace';
+import { noticeEdge } from './PitchOverlays';
 import { tokenPoint } from './pitchLayout';
 import { kitShirt, plainShirt, ShirtPattern, type TokenShirt } from './PlayerToken';
 
@@ -39,9 +41,6 @@ const NOTICE_OUT_MS = 300;
 const FADE_MS = 400;
 
 type Shown = { key: string; lines: SubstitutionLine[] };
-
-/** Where the notice stands: in the band over the pitch box, or across the middle of the pitch. */
-export type SubstitutionNoticePlace = 'above' | 'middle';
 
 /** Free points the notice leaves between itself and the pitch box when it stands over it. */
 const NOTICE_GAP = 6;
@@ -75,7 +74,7 @@ export const SubstitutionNotice = memo(function SubstitutionNotice({
 }: {
   noticeKey: string;
   lines: SubstitutionLine[];
-  place: SubstitutionNoticePlace;
+  place: NoticePlace;
   homeTeamName: string;
   awayTeamName: string;
   onDone: (key: string) => void;
@@ -115,7 +114,7 @@ export const SubstitutionNotice = memo(function SubstitutionNotice({
       accessibilityLabel={spoken}
       style={[
         styles.banner,
-        place === 'above' ? styles.bannerAbove : styles.bannerMiddle,
+        noticeEdge(place.at === 'above' ? { at: 'above', lift: NOTICE_GAP } : place),
         {
           opacity: value,
           transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
@@ -375,10 +374,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     pointerEvents: 'none',
   },
-  // In the empty band over the pitch box.
-  bannerAbove: { bottom: '100%', paddingBottom: NOTICE_GAP },
-  // Across the middle of the pitch: clear of both penalty areas.
-  bannerMiddle: { top: 0, bottom: 0, justifyContent: 'center' },
   panel: {
     maxWidth: '92%',
     gap: space.sm,

@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { Animated, Easing, StyleSheet, View, type ViewStyle } from 'react-native';
 import { EPlayerSkill, skillName } from '@/enums/skill';
 import { useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
@@ -7,6 +7,7 @@ import { color, radius, space, type ColorName } from '@/theme';
 import type { MatchGoalReason } from '@/types';
 import { GameImage, hapticImpact, Icon, Slab, Txt } from '@/ui';
 import { EASE_IN_OUT, EASE_OUT, NATIVE, turn, useLoop, useOnce, usePresence } from './motion';
+import type { NoticePlace } from './noticePlace';
 import { skillAnnounceTone, skillIcon } from './skills';
 
 /*
@@ -125,10 +126,13 @@ function FocusStreaks({ width, height }: Box) {
 export const SkillOverlay = memo(function SkillOverlay({
   skill,
   released,
+  panelTop,
   width,
   height,
 }: Box & {
   skill: number;
+  /** logic.md 21.4 TD18: the top edge of the panel with its name, clear of both penalty areas. */
+  panelTop: number;
   /** The charge is over and the skill is playing out. */
   released: boolean;
 }) {
@@ -166,7 +170,7 @@ export const SkillOverlay = memo(function SkillOverlay({
       ) : (
         <PulseRing width={width} height={height} tint={tint} double={skill === EPlayerSkill.EAGLE_EYE} />
       )}
-      <Animated.View style={[styles.banner, { paddingTop: height * 0.1, opacity: label }]}>
+      <Animated.View style={[styles.banner, { top: panelTop, opacity: label }]}>
         <View style={styles.skillPanel}>
           {/* The panel is light, so its accent takes the readable form of the skill's colour. */}
           <View style={[styles.skillAccent, { backgroundColor: power ? color.cyanInk : color.ink }]} />
@@ -523,6 +527,9 @@ export const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({
   return <KickoffStamp width={width} height={height} tokenSize={tokenSize} />;
 });
 
+/** The height of the panel with a skill's name: its icon, the padding round it and the accent over it. */
+export const SKILL_PANEL_HEIGHT = 40 + space.sm * 2 + 2;
+
 /**
  * logic.md 25.9 T9: what the referee has given (foul, offside, corner...).
  * Give it a key that changes with the engine frame, so it slides in once a frame.
@@ -530,12 +537,13 @@ export const KickoffWhistleOverlay = memo(function KickoffWhistleOverlay({
 export const StoppageOverlay = memo(function StoppageOverlay({
   title,
   detail,
-  height,
+  place,
   icon = 'whistle',
 }: {
   title: string;
   detail: string;
-  height: number;
+  /** logic.md 21.4 TD18: never over a penalty area (noticePlace.ts). */
+  place: NoticePlace;
   icon?: ComponentProps<typeof Icon>['name'];
 }) {
   const enter = useOnce(250);
@@ -546,8 +554,8 @@ export const StoppageOverlay = memo(function StoppageOverlay({
       style={[
         styles.banner,
         styles.stoppage,
+        noticeEdge(place),
         {
-          paddingTop: height * 0.09,
           opacity: enter,
           transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }],
         },
@@ -559,7 +567,7 @@ export const StoppageOverlay = memo(function StoppageOverlay({
           <Txt variant="h3" numberOfLines={1}>
             {title}
           </Txt>
-          {detail ? (
+          {detail && (place.at === 'above' || place.detail) ? (
             <Txt variant="small" tone="ash" numberOfLines={2}>
               {detail}
             </Txt>
@@ -570,10 +578,15 @@ export const StoppageOverlay = memo(function StoppageOverlay({
   );
 });
 
+/** The style that puts a notice in its place: a top edge on the pitch, or a bottom edge in the band over it. */
+export function noticeEdge(place: NoticePlace): ViewStyle {
+  return place.at === 'above' ? { bottom: '100%', paddingBottom: place.lift } : { top: place.top };
+}
+
 const styles = StyleSheet.create({
   cover: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, pointerEvents: 'none' },
   part: { position: 'absolute', pointerEvents: 'none' },
-  banner: { position: 'absolute', left: 0, top: 0, right: 0, alignItems: 'center', pointerEvents: 'none' },
+  banner: { position: 'absolute', left: 0, right: 0, alignItems: 'center', pointerEvents: 'none' },
   bannerText: { flexShrink: 1 },
 
   skill: { zIndex: 10, overflow: 'hidden' },

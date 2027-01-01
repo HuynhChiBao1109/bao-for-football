@@ -37,12 +37,19 @@ export class MatchController {
   @Post(":matchId/next-tick")
   async getNextTick(@Param("matchId") matchId: number) {
     const result = await this.matchService.stepNextTick(matchId);
-    return { ...result, snapshot: toClientMatchSnapshot(result.snapshot) };
+    // logic.md 7.10 YD5: what each coach is told goes to him alone (socket, GET).
+    return {
+      ...result,
+      coachMessages: undefined,
+      snapshot: toClientMatchSnapshot(result.snapshot),
+    };
   }
 
   /**
    * plan.md 2.1: coach command {type, payload}, queued and applied when due
    * (the next tick for "tactics"). Same as the match:command socket message.
+   * logic.md 7.10: {type: "formation", payload: {formation: "4-4-2"}} and
+   * {type: "shout", payload: {shout: "push_up" | "keep_ball" | "press_now"}}.
    */
   @Post(":matchId/commands")
   async submitCommand(
@@ -91,6 +98,16 @@ export class MatchController {
   @Post(":matchId/auto-tick/stop")
   async stopAutoTick(@Param("matchId") matchId: number) {
     return this.matchService.stopAutoTick(matchId);
+  }
+
+  /** logic.md 21.4 TD5: body `{ speed: 1 | 2 }`; everybody in the match room gets `match:playback`. */
+  @Post(":matchId/speed")
+  async setPlaybackSpeed(
+    @Param("matchId") matchId: number,
+    @CurrentUser() user: AuthUser,
+    @Body("speed") speed: unknown,
+  ) {
+    return this.matchService.setPlaybackSpeed(matchId, user, speed);
   }
 
   /** Alias of a "tactics" command (plan.md 2.1), kept for existing clients. */

@@ -481,7 +481,7 @@ export function checkSubstitutionPair(input: {
 
 // ─── The swap (KH, NR) ───────────────────────────────────────────────────────
 
-function getStaminaFloor(natural: number): number {
+export function getStaminaFloor(natural: number): number {
   return Math.max(28, natural * 0.42);
 }
 

@@ -65,6 +65,12 @@ import { advanceTeamMemory } from "./match-team-memory.util";
 import { getAssuredForm, playAssuredFrame, restoreStats, withForm } from "./match-assured-win.util";
 import type { MatchSnapshot } from "./match-types";
 import {
+  beginCoachOrders,
+  finishCoachOrders,
+  readCoachOrders,
+  withCoachShouts,
+} from "./match-coach-orders.util";
+import {
   finishSubstitutionFrame,
   prepareSubstitutionTick,
   readSubstitutionState,
@@ -75,15 +81,18 @@ import {
  * frame (TN12). A match without one goes straight to the frame, as before (TN1).
  */
 export function generateNextMatchTick(input: MatchTickInput): MatchNextTickResult | null {
-  const substitutionState = readSubstitutionState(input);
-  let result: MatchNextTickResult | null;
-  if (!substitutionState) {
-    result = playFrame(input);
-  } else {
-    const prepared = prepareSubstitutionTick(input, substitutionState);
-    result = playFrame(prepared.input);
-    if (result) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
+  // logic.md 7.10: a formation on the move, and the shouts; null in a match without any.
+  const coachOrders = readCoachOrders(input, getLatestSnapshot(input));
+  const coached = coachOrders ? beginCoachOrders(input, coachOrders, getLatestSnapshot(input)) : null;
+  const ordered = coached?.input ?? input;
+  const substitutionState = readSubstitutionState(ordered);
+  const prepared = substitutionState ? prepareSubstitutionTick(ordered, substitutionState) : null;
+  const ready = prepared?.input ?? ordered;
+  const result = playFrame(coached ? withCoachShouts(ready, coached.orders) : ready);
+  if (result && coached) {
+    finishCoachOrders(result.snapshot, ready, coached.orders, prepared?.substitutions ?? null);
   }
+  if (result && prepared) finishSubstitutionFrame(result.snapshot, prepared.substitutions);
   // logic.md 25.43: what the frame cost the half, and the board when the half is up.
   if (result) {
     // logic.md 25.57: who goes up for the ball this frame sends in the air.

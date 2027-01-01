@@ -11,6 +11,7 @@ import type { KitDesign, KitPattern, MatchPitchPlayer, MatchSideKit } from '@/ty
 import { Txt } from '@/ui';
 import { clampPercent, getPlayerDisplayName, getPlayerInitials } from './matchEvents';
 import { NATIVE, turn, useLoop, useOnce } from './motion';
+import { PlayCueMark } from './PlayCueMark';
 import { NAME_TAG_GAP, NAME_TAG_MAX_WIDTH, nameTagLift, nameTagPlace, tokenGauge, tokenPoint } from './pitchLayout';
 import { skillCode, type SkillTone } from './skills';
 
@@ -44,6 +45,8 @@ const READY_WHITE: ReadonlySet<number> = new Set([
 /** logic.md 25.57: at the top of his jump he is this far up (share of the shirt) and this much larger. */
 const JUMP_RISE = 0.42;
 const JUMP_GROWTH = 0.16;
+/** logic.md 21.4 TD13: how much smaller he is at the deepest of the bend before it, seen from above. */
+const CROUCH_SHRINK = 0.14;
 
 const DIVE_EASE = Easing.bezier(0.18, 0.78, 0.2, 1);
 const SLIDE_EASE = Easing.bezier(0.2, 0.72, 0.24, 1);
@@ -277,39 +280,39 @@ type FoulMotion = { key: number; part: FoulPart; x: number; y: number; dustDelay
  * `drive` runs 0 (standing) to 1 (at full stretch, or down) and back; the
  * offender first leans back (LUNGE_WIND), so that the lunge is seen coming.
  */
-function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: number, y: number) {
+function useFoulMotion(key: number, part: FoulPart | null, atMs: number, x: number, y: number, speed: number) {
   const drive = useRef(new Animated.Value(0)).current;
   const [motion, setMotion] = useState<FoulMotion | null>(null);
   const runRef = useRef<Animated.CompositeAnimation | null>(null);
-  const timingRef = useRef({ atMs, x, y });
-  timingRef.current = { atMs, x, y };
+  const timingRef = useRef({ atMs, x, y, speed });
+  timingRef.current = { atMs, x, y, speed };
 
   useEffect(() => {
     // The frame without a foul that follows does not end the movement.
     if (!part) return;
-    const { atMs: contactMs, x: wayX, y: wayY } = timingRef.current;
+    const { atMs: contactMs, x: wayX, y: wayY, speed: pace } = timingRef.current;
     runRef.current?.stop();
     drive.setValue(0);
     const step = (toValue: number, duration: number, easing: (value: number) => number) =>
-      Animated.timing(drive, { toValue, duration, easing, useNativeDriver: NATIVE });
+      Animated.timing(drive, { toValue, duration: duration / pace, easing, useNativeDriver: NATIVE });
     const inMs = Math.max(1, Math.min(LUNGE_IN_MS, contactMs));
     const windMs = Math.max(1, Math.min(LUNGE_WIND_MS, contactMs - inMs));
     const run =
       part === 'fall' || part === 'stumble'
         ? Animated.sequence([
-            Animated.delay(Math.max(0, contactMs)),
+            Animated.delay(Math.max(0, contactMs) / pace),
             step(1, FALL_DOWN_MS, Easing.out(Easing.quad)),
-            Animated.delay(part === 'fall' ? FALL_STAY_MS : 0),
+            Animated.delay((part === 'fall' ? FALL_STAY_MS : 0) / pace),
             step(0, FALL_UP_MS, Easing.inOut(Easing.quad)),
           ])
         : Animated.sequence([
-            Animated.delay(Math.max(0, contactMs - inMs - windMs)),
+            Animated.delay(Math.max(0, contactMs - inMs - windMs) / pace),
             step(LUNGE_WIND, windMs, Easing.out(Easing.quad)),
             step(1, inMs, Easing.in(Easing.quad)),
             step(0, LUNGE_BACK_MS, Easing.out(Easing.quad)),
           ]);
     runRef.current = run;
-    setMotion({ key, part, x: wayX, y: wayY, dustDelayMs: Math.max(0, contactMs - inMs) });
+    setMotion({ key, part, x: wayX, y: wayY, dustDelayMs: Math.max(0, contactMs - inMs) / pace });
     run.start(({ finished }) => {
       if (finished) setMotion(null);
     });
@@ -359,6 +362,8 @@ type TokenBodyProps = TokenShirt & {
   /** The name tag moved sideways to stay in the pitch box (points), and put over the gauge instead of under the disc. */
   tagShift: number;
   tagAbove: boolean;
+  /** logic.md 21.4 TD4: how fast the match is played: a pose lasts as long as its frame. */
+  speed: number;
 };
 
 const TokenBody = memo(function TokenBody({
@@ -395,6 +400,7 @@ const TokenBody = memo(function TokenBody({
   longDive,
   tagShift,
   tagAbove,
+  speed,
 }: TokenBodyProps) {
   // The body is memoised and draws only when the player's state changes, so it reads the language itself.
   const t = useT();
@@ -421,10 +427,14 @@ const TokenBody = memo(function TokenBody({
   const drive = useRef(new Animated.Value(0)).current;
   const diveDelayRef = useRef(diveDelayMs);
   diveDelayRef.current = diveDelayMs;
+  // Read when a pose starts: a change of speed does not start it again.
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
 
   useEffect(() => {
     drive.setValue(0);
     if (pose === 'none') return undefined;
+    const pace = speedRef.current;
     const motion =
       pose === 'celebrate'
         ? Animated.loop(
@@ -434,12 +444,12 @@ const TokenBody = memo(function TokenBody({
             ]),
           )
         : pose === 'slide'
-          ? Animated.timing(drive, { toValue: 1, duration: 500, easing: SLIDE_EASE, useNativeDriver: NATIVE })
+          ? Animated.timing(drive, { toValue: 1, duration: 500 / pace, easing: SLIDE_EASE, useNativeDriver: NATIVE })
           : // logic.md 25.37 LB6: the save dive is timed to the ball's arrival.
             Animated.timing(drive, {
               toValue: 1,
-              duration: 580,
-              delay: Math.max(0, diveDelayRef.current),
+              duration: 580 / pace,
+              delay: Math.max(0, diveDelayRef.current) / pace,
               easing: DIVE_EASE,
               useNativeDriver: NATIVE,
             });
@@ -447,7 +457,14 @@ const TokenBody = memo(function TokenBody({
     return () => motion.stop();
   }, [drive, pose]);
 
-  const { drive: foulDrive, motion: foulMotion } = useFoulMotion(foulKey, foulPart, foulAtMs, foulX, foulY);
+  const { drive: foulDrive, motion: foulMotion } = useFoulMotion(
+    foulKey,
+    foulPart,
+    foulAtMs,
+    foulX,
+    foulY,
+    speed,
+  );
 
   const poseTransform = useMemo(() => {
     const reach = size / 24;
@@ -731,6 +748,8 @@ type PlayerTokensProps = {
   ballSize?: number;
   /** logic.md 25.40 GK7: this frame's goal sent the keeper the wrong way. */
   wrongWayGoal?: boolean;
+  /** logic.md 21.4 TD4: how fast the match is played (a replay: less than 1). */
+  speed?: number;
 };
 
 /** The width of a name tag before it is drawn: the letters of the smallest type, and its padding. */
@@ -765,6 +784,7 @@ export function PlayerTokens({
   ball = null,
   ballSize = 0,
   wrongWayGoal = false,
+  speed = 1,
 }: PlayerTokensProps) {
   const half = size / 2;
   const away = side === 'away';
@@ -809,6 +829,7 @@ export function PlayerTokens({
         const number = numbers?.[id] ?? player.jerseyNumber;
         const keeper = player.position === 'GK';
         const jump = player.jump ?? 0;
+        const crouch = player.crouch ?? 0;
         const shirt = keeper ? keeperShirt : outfieldShirt;
         // The man the frame is about (he has just shot, passed or tackled) wears a name tag.
         const highlighted = Boolean(highlightedPlayerId && id === String(highlightedPlayerId));
@@ -859,7 +880,7 @@ export function PlayerTokens({
                 transform: [
                   { translateX: centre.x - half },
                   { translateY: centre.y - half - Math.min(jump * size * JUMP_RISE, Math.max(0, centre.y - half)) },
-                  { scale: 1 + jump * JUMP_GROWTH },
+                  { scale: (1 + jump * JUMP_GROWTH) * (1 - crouch * CROUCH_SHRINK) },
                 ],
               },
             ]}
@@ -878,6 +899,7 @@ export function PlayerTokens({
                 ]}
               />
             ) : null}
+            {player.cue ? <PlayCueMark cue={player.cue} size={size} mirrorY={mirrorY} /> : null}
             <TokenBody
               size={size}
               side={side}
@@ -912,6 +934,7 @@ export function PlayerTokens({
               longDive={wrongWayGoal && keeperAction === 'dive'}
               tagShift={tagShift}
               tagAbove={tagAbove}
+              speed={speed}
             />
           </View>
         );

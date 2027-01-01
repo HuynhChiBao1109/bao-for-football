@@ -20,6 +20,12 @@ import {
 } from "./match-substitution.util";
 import type { MatchSubstitutions } from "./match-types";
 import type { AssuredWin } from "./match-assured-win.util";
+import {
+  applyFormationOrder,
+  applyShoutOrder,
+  type MatchCoachOrders,
+} from "./match-coach-orders.util";
+import { SHOUT_BALANCE, type MatchShoutKind } from "./match-shout.util";
 
 /**
  * Coach commands are the only inputs that may change a running simulation.
@@ -77,10 +83,40 @@ export type MatchSubstitutionCommand = {
   id?: string;
 };
 
+/**
+ * logic.md 7.10 DS: another formation. Only the match changes: the team keeps
+ * the formation and the lineup it saved.
+ */
+export type MatchFormationCommand = {
+  type: "formation";
+  frameId: number;
+  side: MatchCommandSide;
+  payload: {
+    /** ETeamFormation. */
+    formation: number;
+    /** DO4: the formation of the kick-off, written by the server. */
+    startFormation: number | null;
+  };
+  /** Server id of the queued command (feedback to the coach); not read by the engine. */
+  id?: string;
+};
+
+/** logic.md 7.10 HH: a shout from the touchline, over by itself after a while. */
+export type MatchShoutCommand = {
+  type: "shout";
+  frameId: number;
+  side: MatchCommandSide;
+  payload: { shout: MatchShoutKind };
+  /** Server id of the queued command (feedback to the coach); not read by the engine. */
+  id?: string;
+};
+
 export type MatchCommand =
   | MatchTacticsCommand
   | MatchInstructionsCommand
-  | MatchSubstitutionCommand;
+  | MatchSubstitutionCommand
+  | MatchFormationCommand
+  | MatchShoutCommand;
 
 export type MatchCommandType = MatchCommand["type"];
 
@@ -127,17 +163,44 @@ function isSubstitutionDue(latestSnapshot: MatchSnapshot | null, queued: QueuedM
 }
 
 /**
- * One entry per command type. Formation, substitution, instruction, shout,
- * skill and penalty-order commands join this table in plan.md 2.2–2.8 / 3.2.
+ * logic.md 7.10 DO5: a man just sent off is still in the lineup for one frame;
+ * the formation is drawn for the men who play on, in the frame after it.
+ */
+function isFormationDue(latestSnapshot: MatchSnapshot | null, queued: QueuedMatchCommand) {
+  const players = queued.side === "home" ? latestSnapshot?.homePlayers : latestSnapshot?.awayPlayers;
+  return !(players ?? []).some((player) => player.card === "red");
+}
+
+/**
+ * One entry per command type. Skill and penalty-order commands join this
+ * table in plan.md 2.8 / 3.2.
  */
 const MATCH_COMMAND_TIMING: Record<MatchCommandType, MatchCommandTiming> = {
   tactics: { applyAt: "next_tick", isDue: () => true },
   instructions: { applyAt: "next_tick", isDue: () => true },
   substitution: { applyAt: "dead_ball", isDue: isSubstitutionDue },
+  formation: { applyAt: "next_tick", isDue: isFormationDue },
+  shout: { applyAt: "next_tick", isDue: () => true },
 };
 
 /** plan.md 2.1: at most one command per type and side within this many frames. */
 export const MATCH_COMMAND_COOLDOWN_FRAMES = 5;
+
+/** logic.md 7.10 HH3: a shout has a longer wait, whichever of them comes next. */
+export function getMatchCommandCooldownFrames(type: MatchCommandType): number {
+  return type === "shout" ? SHOUT_BALANCE.cooldownFrames : MATCH_COMMAND_COOLDOWN_FRAMES;
+}
+
+/** logic.md 7.10 HH3: the first frame a side's next shout is accepted in; null: at once. */
+export function getShoutReadyFrame(
+  queue: MatchCommandQueue | null | undefined,
+  side: MatchCommandSide,
+  nextFrameId: number,
+): number | null {
+  const last = queue?.lastAcceptedFrame[`${side}:shout`];
+  const ready = last === undefined ? 0 : last + getMatchCommandCooldownFrames("shout");
+  return ready > nextFrameId ? ready : null;
+}
 
 export type MatchCommandRejectionReason =
   | "match_not_found"
@@ -186,13 +249,14 @@ export function enqueueMatchCommand(
   }
   const key = `${command.side}:${command.type}`;
   const lastFrame = current.lastAcceptedFrame[key];
-  if (lastFrame !== undefined && nextFrameId - lastFrame < MATCH_COMMAND_COOLDOWN_FRAMES) {
-    const retryAfterFrames = lastFrame + MATCH_COMMAND_COOLDOWN_FRAMES - nextFrameId;
+  const cooldownFrames = getMatchCommandCooldownFrames(command.type);
+  if (lastFrame !== undefined && nextFrameId - lastFrame < cooldownFrames) {
+    const retryAfterFrames = lastFrame + cooldownFrames - nextFrameId;
     return {
       ok: false,
       rejection: {
         reason: "rate_limited",
-        message: `One ${command.type} command per ${MATCH_COMMAND_COOLDOWN_FRAMES} ticks; retry in ${retryAfterFrames} ticks`,
+        message: `One ${command.type} command per ${cooldownFrames} ticks; retry in ${retryAfterFrames} ticks`,
         retryAfterFrames,
       },
     };
@@ -203,6 +267,7 @@ export function enqueueMatchCommand(
     ok: true,
     queued,
     queue: {
+      ...current,
       pending: [...current.pending, queued],
       lastAcceptedFrame: { ...current.lastAcceptedFrame, [key]: nextFrameId },
     },
@@ -390,6 +455,8 @@ export type MatchLineups = {
   awayLineup: MatchRenderPlayer[];
   /** logic.md 7.9 TH1: travels with the lineups; missing / null = a match without a bench. */
   substitutions?: MatchSubstitutions | null;
+  /** logic.md 7.10: shouts and formation changes in force; missing / null = none. */
+  coachOrders?: MatchCoachOrders | null;
 };
 
 export type MatchReplayLog = {
@@ -462,6 +529,17 @@ export function applyMatchCommandWithResult(
     }
     case "substitution":
       return applySubstitutionOrder(lineups, command);
+    case "shout":
+      return {
+        lineups: applyShoutOrder(lineups, command.side, command.payload.shout, command.frameId),
+        rejection: null,
+      };
+    case "formation": {
+      const next = applyFormationOrder(lineups, command.side, command.payload);
+      return next
+        ? { lineups: next, rejection: null }
+        : { lineups, rejection: { reason: "invalid_payload", message: "Unknown formation" } };
+    }
     default:
       return { lineups, rejection: null };
   }

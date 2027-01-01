@@ -319,6 +319,8 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Tiếng Việt | English |
 | --- | --- |
 | Áp sát, pressing | Pressing |
+| Lời hô (từ đường biên) | Shout (from the touchline) |
+| Dồn biên | Overload the flank |
 | Pressing tầm cao | High press |
 | Chọc khe | Through ball |
 | Tạt bóng, quả tạt | Cross |
@@ -344,6 +346,8 @@ The English names are the ones of `lib/playerStyle.ts`; they are names, written 
 | Đá bồi | Rebound |
 | Sút xa | Long shot |
 | Cứa lòng | Curled shot |
+| Sút căng | Driven shot |
+| Xem lại (bàn thắng) | Replay |
 | Lốp bóng | Lob |
 | Đối mặt thủ môn | One-on-one with the keeper |
 | 2 đánh 1 | Two-on-one |

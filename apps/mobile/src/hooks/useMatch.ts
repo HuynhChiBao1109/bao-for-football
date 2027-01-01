@@ -82,6 +82,25 @@ export function useStopAutoMatchTick(matchId: string | undefined) {
   });
 }
 
+/** logic.md 21.4 TD1, TD3: x1 or x2, for everybody who watches the match; the server says who may choose. */
+export function useSetMatchSpeed(matchId: string | undefined) {
+  const { token } = useAuth();
+
+  return useMutation<{ matchId: string; speed: number }, Error, 1 | 2>({
+    mutationFn: async (speed) => {
+      if (!matchId) {
+        throw new Error('Missing match id');
+      }
+
+      return apiClient(`/api/v1/matches/${matchId}/speed`, {
+        method: 'POST',
+        token,
+        body: { speed },
+      }) as Promise<{ matchId: string; speed: number }>;
+    },
+  });
+}
+
 export function useResetMatch(matchId: string | undefined) {
   const { token } = useAuth();
 

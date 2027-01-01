@@ -16,6 +16,13 @@ export const settings = defineLocale({
     vi: 'Đổi là áp dụng ngay cho cả trò chơi.',
     en: 'A change applies to the whole game right away.',
   },
+  sound: { vi: 'Âm thanh trận đấu', en: 'Match sound' },
+  soundHint: {
+    vi: 'Tiếng còi, cú đá và khán giả. Máy đang để im lặng thì trận đấu cũng im lặng.',
+    en: 'Whistles, kicks and the crowd. A phone on silent keeps the match silent too.',
+  },
+  soundOn: { vi: 'Bật', en: 'On' },
+  soundOff: { vi: 'Tắt', en: 'Off' },
 
   sectionAbout: { vi: 'Thông tin', en: 'About' },
   version: { vi: 'Phiên bản', en: 'Version' },

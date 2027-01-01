@@ -79,6 +79,7 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
       homeTeamId: replay.homeTeamId,
       simulationSeed: replay.simulationSeed,
       substitutions: lineups.substitutions ?? null,
+      coachOrders: lineups.coachOrders ?? null,
       assuredWin: replay.assuredWin ?? null,
     });
     if (!result) break;
@@ -92,6 +93,7 @@ export function replayMatch(replay: MatchReplayLog, options: ReplayOptions = {})
       homeLineup: result.snapshot.homePlayers,
       awayLineup: result.snapshot.awayPlayers,
       substitutions: result.snapshot.substitutions ?? null,
+      coachOrders: result.snapshot.coachOrders ?? null,
     };
 
     if (result.event.event === EMatchEvent.MATCH_END) {

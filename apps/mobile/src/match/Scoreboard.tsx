@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
 import { useT } from '@/i18n';
@@ -174,6 +174,7 @@ export function Scoreboard({
   awayTeamName,
   homeKit,
   awayKit,
+  extra,
 }: {
   snapshot: MatchSnapshot | null;
   status: string;
@@ -181,6 +182,8 @@ export function Scoreboard({
   awayTeamName: string;
   homeKit?: KitDesign | null;
   awayKit?: KitDesign | null;
+  /** A small control of the match, between the clock and the status. Keep the same element: the strip draws on every frame. */
+  extra?: ReactNode;
 }) {
   const statusCode = getMatchStatus(status, snapshot);
 
@@ -196,6 +199,7 @@ export function Scoreboard({
       />
       <View style={styles.strip}>
         <Clock label={snapshot?.clockLabel ?? '00:00'} added={formatAddedClock(snapshot)} />
+        {extra}
         <Status status={statusCode} addedMinutes={getBoardMinutes(snapshot)} />
       </View>
     </Tut>

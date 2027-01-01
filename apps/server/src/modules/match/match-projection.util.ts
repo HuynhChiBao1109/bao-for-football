@@ -882,7 +882,8 @@ export function projectPlayers(input: {
       const isLooseBallChase = hasLooseBall && aiState === "PRESS_BALL";
       const movementSpeedMultiplier =
         PLAYER_MOVEMENT_TEMPO_MULTIPLIER *
-        (input.matchStep === "play" ? flow.movementTempo : 1) *
+        // logic.md 7.10 HH4: a shout makes the side run harder while it lasts (absent otherwise).
+        (input.matchStep === "play" ? flow.movementTempo * (player.shoutTempo ?? 1) : 1) *
         (hasBall && input.activeSkill === EPlayerSkill.LIGHTNING_DRIBBLE ? 1.5 : 1) *
         (isCheckingBackOnside ? 1.3 : 1) *
         (input.matchStep === "goal_celebration" && onAttack ? 2.8 : 1) *
