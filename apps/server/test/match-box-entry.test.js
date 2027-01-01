@@ -117,8 +117,9 @@ test("VC1: the entry point is on the edge of the box and on the way to a place t
 test("VC1: the free ground ahead decides how open the way is", () => {
   assert.equal(openness([]), 1);
   const at = (meters) => openness([runner(50, 32 - meters / 1.05)]);
-  assert.equal(at(3), 0);
-  assert.ok(at(7) > 0.2 && at(7) < 0.8);
+  assert.equal(at(BOX_ENTRY_BALANCE.closedMeters - 0.5), 0);
+  const middle = at((BOX_ENTRY_BALANCE.closedMeters + BOX_ENTRY_BALANCE.openMeters) / 2);
+  assert.ok(middle > 0.2 && middle < 0.8, `${middle}`);
   assert.equal(at(12), 1);
   assert.ok(at(5) < at(6) && at(6) < at(8));
   assert.equal(openness([runner(75, 27)]), 1, "a defender well to the side is not in the way");

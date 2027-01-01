@@ -29,7 +29,7 @@ export const BOX_ENTRY_BALANCE = Object.freeze({
   maxGoalMeters: 34,
   /** VC1: half the width of the corridor he runs down (metres). */
   corridorHalfMeters: 3.5,
-  /** VC1: free metres ahead that count as closed, and as fully open. */
+  /** VC1: free metres ahead that count as closed, and as fully open (25.58 AF10; were 4 and 10). */
   closedMeters: 3,
   openMeters: 8,
   /** VC1: a defender just past the line still meets him (metres looked at beyond the entry point). */
@@ -44,7 +44,7 @@ export const BOX_ENTRY_BALANCE = Object.freeze({
   behindMeters: 1.5,
   /** VC1: a chaser who catches him before the box leaves this share of the openness. */
   caughtShare: 0.35,
-  /** VC2: chance on a fully open way, average player, and its limits. */
+  /** VC2: chance on a fully open way (25.58 AF10; was 0.78), average player, and its limits. */
   baseShare: 0.88,
   minShare: 0.3,
   maxShare: 0.9,

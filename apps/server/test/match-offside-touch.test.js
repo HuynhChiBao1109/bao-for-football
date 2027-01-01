@@ -591,8 +591,14 @@ test("a 50-50 with a defender: his touch or a shared touch is an offside, the de
   const ball = groundPass.snapshot.ball;
   const pending = pendingOf(groundPass.snapshot);
   const attackingSide = playerOf(groundPass.snapshot, pending.playerId).side;
+  // A defender still getting up from a tackle cannot contest anything.
   const defender = everybody(groundPass.snapshot)
-    .filter((player) => player.side !== attackingSide && player.role !== "GK")
+    .filter(
+      (player) =>
+        player.side !== attackingSide &&
+        player.role !== "GK" &&
+        player.aiState !== "TACKLE_RECOVERY",
+    )
     .sort((a, b) => metres(a, ball) - metres(b, ball))[0];
   // Both equally near a misplaced pass: nobody has the receiver's priority (B7 / B8).
   const snapshot = rearranged(groundPass, (player) =>

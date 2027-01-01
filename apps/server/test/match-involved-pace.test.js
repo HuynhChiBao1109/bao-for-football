@@ -331,10 +331,13 @@ test("BL16: a held run jogs; behind the play he sets off with a chance, like a m
   const balance = INVOLVED_PACE_BALANCE;
   // Without the rule a held run has no reason to run fast.
   assert.equal(startShare({ keepUp: null }), 0);
-  // Behind the play: the chance of a man directly on the ball (an intended receiver)...
-  const receiver = startShare({ aiState: "HOLD_LINE", runTimingState: null, isIntendedReceiver: true });
+  // Behind the play: the chance of a man directly on the ball (a released run)...
+  const released = startShare({ aiState: "RUN_ON_SHOULDER", runTimingState: "TriggerRun" });
   const keepsUp = startShare({ keepUp: { read: 0 } });
-  assert.ok(Math.abs(keepsUp - receiver) < 0.03, `${keepsUp} vs receiver ${receiver}`);
+  assert.ok(Math.abs(keepsUp - released) < 0.03, `${keepsUp} vs released run ${released}`);
+  // ...less than the man the ball is played to (logic.md 25.58 AF3).
+  const receiver = startShare({ aiState: "HOLD_LINE", runTimingState: null, isIntendedReceiver: true });
+  assert.ok(receiver > keepsUp + 0.2, `receiver ${receiver} vs ${keepsUp}`);
   // ...not the small chance of a secondary reason (a planned run).
   const planned = startShare({ runType: "BOX_RUN", ballMeters: 10, keepUp: null });
   assert.ok(planned < keepsUp * 0.6, `planned run ${planned} vs keeping up ${keepsUp}`);
