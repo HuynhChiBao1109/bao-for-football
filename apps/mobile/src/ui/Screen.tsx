@@ -7,6 +7,7 @@ import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, TutFocusContext, TutScrollContext } from '@/tutorial/targets';
 import { IconButton } from './Button';
 import { Ground } from './Ground';
+import { Enter } from './Moving';
 import { Txt } from './Txt';
 
 type ScreenProps = {
@@ -93,7 +94,7 @@ export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: Scre
           <IconButton icon="chevron-left" size={32} label={t('common.back')} onPress={goBack} />
         </Tut>
       )}
-      <View style={styles.headerText}>
+      <Enter from="left" style={styles.headerText}>
         <Txt variant="h1" numberOfLines={1} adjustsFontSizeToFit accessibilityRole="header">
           {title}
         </Txt>
@@ -102,7 +103,7 @@ export function ScreenHeader({ title, hint, root, onBack, right, tutBack }: Scre
             {hint}
           </Txt>
         ) : null}
-      </View>
+      </Enter>
       {right}
     </View>
   );

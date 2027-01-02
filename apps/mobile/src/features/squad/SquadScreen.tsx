@@ -4,12 +4,13 @@
  * (pages/ClubPage.tsx).
  */
 import { useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { InstructionSheet } from '@/components/instructions/InstructionSheet';
-import { LineupPitch, type PitchToken } from '@/components/LineupPitch';
+import { PLATE_HEADER_HEIGHT, PlateHeader } from '@/components/PlateHeader';
+import { StadiumNight } from '@/components/StadiumNight';
 import { TacticsControls } from '@/components/TacticsControls';
 import { useTeam } from '@/hooks/useTeam';
 import { useT } from '@/i18n';
@@ -19,8 +20,9 @@ import {
   instructionMarksOf,
   type PlayerInstructions,
 } from '@/lib/playerInstructions';
+import { playerOverall } from '@/lib/lineupRating';
 import { isDayOnePlayer } from '@/lib/squadIdentity';
-import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
+import { color, DOCK_HEIGHT, MAX_WIDTH, radius, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { useTutorialActive } from '@/tutorial/tutorialContext';
 import {
@@ -30,15 +32,19 @@ import {
   hapticSuccess,
   hapticTap,
   hapticWarning,
-  IconButton,
+  Icon,
   Loading,
   Notice,
   Screen,
-  Segmented,
+  Slab,
   Txt,
+  useCountUp,
+  type IconName,
 } from '@/ui';
+import { BenchStrip } from './BenchStrip';
 import { FormationSheet } from './FormationSheet';
-import { shortName } from './lineupRules';
+import { LineupBoard, type BoardToken } from './LineupBoard';
+import { positionFit, shortName } from './lineupRules';
 import { RosterList } from './RosterList';
 import { SlotBar } from './SlotBar';
 import { SlotSheet } from './SlotSheet';
@@ -46,13 +52,68 @@ import { useLineupEditor } from './useLineupEditor';
 
 type SquadView = 'lineup' | 'tactics';
 
-/** Heights of the fixed parts, to size the pitch so the list starts on screen. */
-const HEADER_HEIGHT = 56;
-const FOOTER_HEIGHT = 68;
-/** The slot bar, the list heading and the first player row. */
-const LIST_PEEK = 172;
-/** Below this width the footer has no room for three worded buttons. */
-const NARROW_WIDTH = 360;
+/** Heights of the fixed parts, to size the board so the bench starts on screen. */
+const PLATES_HEIGHT = 50;
+/** The slot bar, the title of the bench and most of its cards. */
+const BENCH_PEEK = 176;
+
+/** A button that lies on the pitch. */
+function BoardButton({ icon, label, a11y, disabled, onPress }: {
+  icon: IconName;
+  label: string;
+  a11y?: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={a11y ?? label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
+      disabled={disabled}
+      onPress={() => {
+        hapticTap();
+        onPress();
+      }}
+      style={({ pressed }) => [styles.boardButton, pressed ? styles.boardButtonPressed : null]}
+    >
+      <Icon name={icon} size={20} tone="white" />
+      <Txt variant="smallStrong" tone="white">
+        {label}
+      </Txt>
+    </Pressable>
+  );
+}
+
+/** The mean overall of the eleven, as the hub and the leaderboard count it (logic.md 1.10), and how it moved since the last save. */
+function PowerPlate({ value, saved }: { value: number | null; saved: number | null }) {
+  const t = useT();
+  const counted = useCountUp(value ?? 0, { fromZero: true });
+  const change = value !== null && saved !== null ? Math.round((value - saved) * 10) / 10 : 0;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${t('hub.teamPower')}: ${value === null ? t('squad.powerUnknown') : value.toFixed(1)}`}
+    >
+      <Slab shape="leanLeft" fill={color.panel} stroke={color.line} style={styles.power}>
+        <Icon name="sword-cross" size={28} tone="white" />
+        <View>
+          <Txt variant="micro" tone="cyanInk">
+            {t('hub.teamPower')}
+          </Txt>
+          <View style={styles.powerLine}>
+            <Txt variant="h3" tone="goldInk" style={styles.powerValue}>
+              {value === null ? '—' : counted.toFixed(1)}
+            </Txt>
+            {change !== 0 ? (
+              <Icon name={change > 0 ? 'triangle' : 'triangle-down'} size={13} tone={change > 0 ? 'ok' : 'danger'} />
+            ) : null}
+          </View>
+        </View>
+      </Slab>
+    </View>
+  );
+}
 
 /** logic.md 1.9 TU2: facts the guided tour reads while this tab is in front. */
 function SquadTutMarks({ stSelected, dayOneInXi }: { stSelected: boolean; dayOneInXi: boolean }) {
@@ -79,14 +140,6 @@ export function SquadScreen() {
   const [instructionsOpen, setInstructionsOpen] = useState(false);
   const [confirmAutoFill, setConfirmAutoFill] = useState(false);
 
-  const views = useMemo<{ value: SquadView; label: string }[]>(
-    () => [
-      { value: 'lineup', label: t('squad.tabLineup') },
-      { value: 'tactics', label: t('squad.tabTactics') },
-    ],
-    [t],
-  );
-
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollState = useRef({ offset: 0, viewport: 0, listY: 0, dayOneY: -1, dayOneHeight: 0 }).current;
   const editorRef = useRef(editor);
@@ -104,16 +157,24 @@ export function SquadScreen() {
     }, [queryClient]),
   );
 
+  // "Ra sân" on the players screen: the man himself when he starts, else the slot that suits him best.
+  const { player: deployId } = useLocalSearchParams<{ player?: string }>();
+  useEffect(() => {
+    if (!deployId || editor.isLoading || !editor.cards.length) return;
+    router.setParams({ player: undefined });
+    setView('lineup');
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    if (editorRef.current.deployPlayer(Number(deployId))) hapticTap();
+    else hapticWarning();
+  }, [deployId, editor.cards.length, editor.isLoading, router]);
+
   const columnWidth = Math.min(screen.width, MAX_WIDTH);
-  const viewport =
-    screen.height - insets.top - insets.bottom - DOCK_HEIGHT - HEADER_HEIGHT - FOOTER_HEIGHT;
-  const pitchHeight = Math.round(
-    Math.min(columnWidth * 1.22, Math.max(columnWidth * 0.96, viewport - LIST_PEEK)),
-  );
+  const room = screen.height - insets.top - insets.bottom - DOCK_HEIGHT - PLATE_HEADER_HEIGHT - PLATES_HEIGHT - BENCH_PEEK;
+  const boardHeight = Math.round(Math.min(columnWidth * 1.3, Math.max(columnWidth * 1.18, room)));
 
   const selectedSlotId = editor.selectedSlot.slotId;
   const instructions = editor.instructions;
-  const tokens = useMemo<PitchToken[]>(
+  const tokens = useMemo<BoardToken[]>(
     () =>
       editor.startingLineup.map(({ slot, card }) => {
         const tut: string[] = [];
@@ -132,9 +193,9 @@ export function SquadScreen() {
           label: slot.label,
           x: slot.x,
           y: slot.y,
-          name: card ? shortName(card.name) : null,
-          // logic.md 6.6 UI6: his number on the disc, the dash while he has none.
-          number: card ? (card.shirtNumber ?? null) : undefined,
+          card,
+          name: card ? shortName(card.name) : t('squad.empty'),
+          fit: card ? positionFit(card, slot.role) : 0,
           marks,
           tut: tut.length ? tut : undefined,
           accessibilityLabel: marks ? t('instructions.tokenA11y', { label: spoken, count: marks.count }) : spoken,
@@ -142,6 +203,18 @@ export function SquadScreen() {
       }),
     [editor.startingLineup, instructions, selectedSlotId, t],
   );
+
+  const starters = useMemo(() => tokens.filter((token) => token.card), [tokens]);
+  const harmony = starters.length
+    ? Math.round((starters.reduce((sum, token) => sum + Math.min(1, token.fit), 0) / starters.length) * 100)
+    : null;
+  const power =
+    starters.length === 11
+      ? Math.round((starters.reduce((sum, token) => sum + (token.card ? playerOverall(token.card) : 0), 0) / 11) * 10) / 10
+      : null;
+  // What the eleven was worth when it was last saved: the plate says which way a change goes.
+  const savedPower = useRef<number | null>(null);
+  if (!editor.dirty) savedPower.current = power;
 
   const selectedCard = editor.selectedCard;
   const selectedInstructions = selectedCard ? (instructions[String(selectedCard.userPlayerId)] ?? null) : null;
@@ -234,21 +307,16 @@ export function SquadScreen() {
     else hapticWarning();
   }
 
-  const header = (
-    <View style={styles.header}>
-      <View>
-        <Segmented options={views} value={view} onChange={setView} />
-        {/* logic.md 1.9 TU2: the tour points at the way into the tactics settings. */}
-        <Tut id="lineup-tactics" style={styles.tacticsTarget}>
-          {null}
-        </Tut>
-      </View>
-    </View>
-  );
+  const header =
+    view === 'tactics' ? (
+      <PlateHeader title={t('squad.tabTactics')} backLabel={t('squad.backToLineup')} onBack={() => setView('lineup')} />
+    ) : (
+      <PlateHeader title={t('squad.tabLineup')} />
+    );
 
   if (editor.loadError || editor.isLoading || editor.cards.length === 0) {
     return (
-      <Screen dock scroll={false} header={header}>
+      <Screen dock scroll={false} header={header} backdrop={<StadiumNight />}>
         <SquadTutMarks stSelected={false} dayOneInXi={false} />
         {editor.loadError ? (
           <EmptyState
@@ -272,7 +340,9 @@ export function SquadScreen() {
   }
 
   const short = editor.starterCount < 11;
-  const footer = (
+  // Nothing to save: the bar makes room for the bench. The guided tour may point at the button at any time.
+  const showFooter = editor.dirty || short || Boolean(editor.message.text) || view === 'tactics' || tutorialActive;
+  const footer = showFooter ? (
     <View style={styles.footer}>
       {editor.message.text ? (
         <Notice tone={editor.message.tone === 'error' ? 'error' : 'ok'}>{editor.message.text}</Notice>
@@ -280,54 +350,31 @@ export function SquadScreen() {
         <Txt variant="small" tone="ash" accessibilityLiveRegion="polite">
           {t('squad.startersShort', { count: editor.starterCount })}
         </Txt>
-      ) : view === 'tactics' && editor.dirty ? (
+      ) : editor.dirty ? (
         <Txt variant="small" tone="cyanInk">
           {t('squad.unsavedChanges')}
         </Txt>
       ) : null}
-      <View style={styles.actions}>
-        <Button
-          label={editor.formation}
-          variant="quiet"
-          accessibilityLabel={t('squad.changeFormationA11y', { formation: editor.formation })}
-          disabled={editor.isSaving}
-          onPress={() => setFormationOpen(true)}
-        />
-        {view !== 'lineup' ? null : columnWidth < NARROW_WIDTH ? (
-          <IconButton
-            icon="auto-fix"
-            label={t('squad.autoPick')}
-            size={22}
-            disabled={editor.isSaving}
-            onPress={askAutoFill}
-            style={styles.square}
-          />
-        ) : (
-          <Button
-            label={t('squad.autoPickShort')}
-            variant="quiet"
-            accessibilityLabel={t('squad.autoPick')}
-            disabled={editor.isSaving}
-            onPress={askAutoFill}
-          />
-        )}
-        <Tut id="lineup-save" style={styles.save}>
+      {/* After a save only the message stays. */}
+      {editor.dirty || short || view === 'tactics' || tutorialActive ? (
+        <Tut id="lineup-save">
           <Button
             label={view === 'tactics' ? t('squad.saveTactics') : t('squad.saveLineup')}
             variant={editor.dirty ? 'primary' : 'quiet'}
             icon={editor.dirty || short ? undefined : 'check'}
             full
+            shine
             loading={editor.isSaving}
             disabled={short}
             onPress={() => void save()}
           />
         </Tut>
-      </View>
+      ) : null}
     </View>
-  );
+  ) : undefined;
 
   return (
-    <Screen dock bleed scroll={false} header={header} footer={footer}>
+    <Screen dock bleed scroll={false} header={header} footer={footer} backdrop={<StadiumNight />} contentStyle={styles.flush}>
       <SquadTutMarks stSelected={selectedSlotId === 'st'} dayOneInXi={editor.dayOneInXi} />
 
       {view === 'lineup' ? (
@@ -344,9 +391,35 @@ export function SquadScreen() {
             scrollState.viewport = event.nativeEvent.layout.height;
           }}
         >
-          <LineupPitch
+          <View style={styles.plates}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('squad.changeFormationA11y', { formation: editor.formation })}
+              disabled={editor.isSaving}
+              onPress={() => {
+                hapticTap();
+                setFormationOpen(true);
+              }}
+            >
+              {({ pressed }) => (
+                <Slab shape="leanRight" fill={pressed ? color.blueDown : color.panel} stroke={color.line} style={styles.formation}>
+                  <View>
+                    <Txt variant="micro" tone="cyanInk">
+                      {t('squad.formation')}
+                    </Txt>
+                    <Txt variant="h3">{editor.formation}</Txt>
+                  </View>
+                  <Icon name="chevron-down" size={20} tone="ash" />
+                </Slab>
+              )}
+            </Pressable>
+            <PowerPlate value={power} saved={savedPower.current} />
+          </View>
+
+          <LineupBoard
             tokens={tokens}
-            height={pitchHeight}
+            width={columnWidth}
+            height={boardHeight}
             selectedSlotId={selectedSlotId}
             movingSlotId={movingSlotId}
             onPressToken={handlePressToken}
@@ -354,21 +427,25 @@ export function SquadScreen() {
             onMove={handleMove}
             onMoveEnd={handleMoveEnd}
           >
-            <View style={styles.plate}>
-              <Txt variant="figureSm" tone="white">
-                {t('squad.startersCount', { count: editor.starterCount })}
-              </Txt>
-              {editor.dirty ? (
-                // On the dark plate over the grass: the shirt cyan reads, cyanInk would not.
-                <Txt variant="micro" tone="cyan">
-                  {t('squad.unsaved')}
+            <View style={styles.boardLeft}>
+              {harmony === null ? null : (
+                <Txt variant="micro" tone="white">
+                  {t('squad.harmony')} <Txt variant="figureSm" tone={harmony >= 88 ? 'cyanInk' : 'goldInk'}>{harmony}%</Txt>
                 </Txt>
-              ) : null}
+              )}
+              <BoardButton
+                icon="auto-fix"
+                label={t('squad.autoPickShort')}
+                a11y={t('squad.autoPick')}
+                disabled={editor.isSaving}
+                onPress={askAutoFill}
+              />
             </View>
-            <Txt variant="micro" tone="white" numberOfLines={1} style={styles.dragHint}>
-              {t('squad.dragHint')}
-            </Txt>
-          </LineupPitch>
+            {/* logic.md 1.9 TU2: the tour points at the way into the tactics settings. */}
+            <Tut id="lineup-tactics" style={styles.boardRight}>
+              <BoardButton icon="strategy" label={t('squad.tabTactics')} onPress={() => setView('tactics')} />
+            </Tut>
+          </LineupBoard>
 
           <SlotBar
             slot={editor.selectedSlot}
@@ -377,7 +454,20 @@ export function SquadScreen() {
             onOpenDetail={openDetail}
           />
 
+          <View style={styles.below}>
+            <BenchStrip
+              bench={editor.roster.bench}
+              role={editor.selectedSlot.label}
+              disabled={editor.isSaving}
+              onPick={pickPlayer}
+            />
+            <Txt variant="small" tone="ash" style={styles.dragHint}>
+              {t('squad.dragHint')}
+            </Txt>
+          </View>
+
           <View
+            style={styles.below}
             onLayout={(event) => {
               scrollState.listY = event.nativeEvent.layout.y;
             }}
@@ -472,30 +562,29 @@ export function SquadScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  header: { paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.sm },
-  tacticsTarget: { position: 'absolute', top: 0, bottom: 0, right: 0, width: '50%', pointerEvents: 'none' },
+  flush: { paddingBottom: 0 },
   footer: { gap: space.sm },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  save: { flex: 1 },
-  square: { backgroundColor: color.fog },
-  tactics: { paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.xxl },
-  plate: {
-    position: 'absolute',
-    left: space.sm,
-    top: space.sm,
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    backgroundColor: color.scrim,
-    pointerEvents: 'none',
+  plates: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: PLATES_HEIGHT },
+  formation: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: PLATES_HEIGHT, paddingLeft: space.lg, paddingRight: space.xl },
+  dragHint: { paddingHorizontal: space.lg, paddingBottom: space.sm },
+  power: { flexDirection: 'row', alignItems: 'center', gap: space.sm, height: PLATES_HEIGHT, paddingLeft: space.xl, paddingRight: space.lg },
+  powerLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  powerValue: { minWidth: 42, fontVariant: ['tabular-nums'] },
+  boardLeft: { position: 'absolute', left: space.md, bottom: space.sm, gap: space.xs },
+  boardRight: { position: 'absolute', right: space.md, bottom: space.sm },
+  boardButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 44,
+    paddingHorizontal: space.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: color.cyanDown,
+    backgroundColor: color.panel,
   },
-  dragHint: {
-    position: 'absolute',
-    right: space.sm,
-    top: space.sm,
-    paddingHorizontal: space.sm,
-    paddingVertical: space.xs,
-    backgroundColor: color.scrim,
-    textAlign: 'right',
-    pointerEvents: 'none',
-  },
+  boardButtonPressed: { backgroundColor: color.blueDown },
+  // The night sky ends with the pitch: lists lie on solid ground.
+  below: { backgroundColor: color.paper },
+  tactics: { paddingHorizontal: space.xl, paddingTop: space.lg, paddingBottom: space.xxl, backgroundColor: color.paper },
 });

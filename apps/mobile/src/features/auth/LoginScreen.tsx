@@ -11,7 +11,7 @@ import { BRAND_FULL_NAME } from '@/lib/brand';
 import { DEFAULT_API_BASE_URL, getApiBaseUrl, getServerOverride, setServerOverride } from '@/lib/config';
 import { uiArt } from '@/lib/uiArt';
 import { color, MAX_WIDTH, space } from '@/theme';
-import { Button, Field, hapticSuccess, Notice, Segmented, Sheet, Slab, Txt } from '@/ui';
+import { Button, Enter, Field, hapticSuccess, Notice, Segmented, Sheet, Slab, Txt } from '@/ui';
 
 type Mode = 'login' | 'register';
 
@@ -116,7 +116,9 @@ export function LoginScreen() {
       >
         <View style={styles.column}>
           <Slab shape="drop" drop={44} speed art={uiArt('login-hero')} fill={color.blue} style={[styles.hero, { paddingTop: insets.top + space.xl }]}>
-            <Wordmark size={132} />
+            <Enter from="left">
+              <Wordmark size={132} />
+            </Enter>
             <Txt variant="h3" accessibilityRole="header">
               {BRAND_FULL_NAME}
             </Txt>

@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { useTeam } from '@/hooks/useTeam';
 import { formatDate, formatMoney, useT } from '@/i18n';
 import { expiryLine } from '@/features/market/marketFormat';
@@ -9,13 +10,53 @@ import { uiArt, type UiArtSlot } from '@/lib/uiArt';
 import { color, font, radius, space, type CardTint, type ColorName } from '@/theme';
 import type { GachaBanner } from '@/types';
 import { Tut } from '@/tutorial/targets';
-import { GameImage, Ground, hapticTap, Icon, IconButton, Slab, TiltCard, Txt, type IconName } from '@/ui';
+import {
+  Confetti,
+  GameImage,
+  Ground,
+  hapticTap,
+  Icon,
+  IconButton,
+  Slab,
+  TiltCard,
+  Txt,
+  useCountUp,
+  useLively,
+  useLoop,
+  useReducedMotion,
+  type IconName,
+} from '@/ui';
+import { EASE_IN_OUT, useOnce } from '@/ui/motion';
 
-/** The picture of the hub. It hangs from the top, so a shorter phone loses grass, not faces. */
+/**
+ * The picture of the hub. It hangs from the top, so a shorter phone loses grass, not faces.
+ * The camera pushes in when it opens, then breathes; paper drifts down in front of it.
+ */
 export function HubBackdrop() {
   const art = uiArt('hub-hero');
+  const still = useReducedMotion();
+  const push = useOnce(1100);
+  const breath = useLoop(still === false, 4800, { yoyo: true, easing: EASE_IN_OUT });
   if (!art) return <Ground />;
-  return <Image source={art} contentFit="cover" contentPosition="top" style={styles.art} />;
+  const camera = {
+    transform: [
+      { translateY: breath.interpolate({ inputRange: [0, 1], outputRange: [0, -7] }) },
+      {
+        scale: Animated.multiply(
+          push.interpolate({ inputRange: [0, 1], outputRange: [1.16, 1] }),
+          breath.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }),
+        ),
+      },
+    ],
+  };
+  return (
+    <View style={styles.backdrop}>
+      <Animated.View style={[styles.art, still ? null : camera]}>
+        <Image source={art} contentFit="cover" contentPosition="top" style={styles.art} />
+      </Animated.View>
+      <Confetti />
+    </View>
+  );
 }
 
 function Counter({ icon, tone, label, value }: { icon: IconName; tone: ColorName; label: string; value: string }) {
@@ -25,6 +66,19 @@ function Counter({ icon, tone, label, value }: { icon: IconName; tone: ColorName
       <Txt variant="figure" tone="white" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.counterText}>
         {value}
       </Txt>
+    </View>
+  );
+}
+
+/** The two things the club collects: money and rank points. */
+export function HubCounters({ team }: { team: Pick<ReturnType<typeof useTeam>, 'budget' | 'rankPoint'> }) {
+  const t = useT();
+  // Money won in a match is counted onto the old sum.
+  const budget = Math.round(useCountUp(team.budget));
+  return (
+    <View style={styles.counters}>
+      <Counter icon="circle-multiple" tone="gold" label={t('hub.budget')} value={formatMoney(budget)} />
+      <Counter icon="medal" tone="cyanInk" label={t('hub.rankPoints')} value={formatMoney(team.rankPoint)} />
     </View>
   );
 }
@@ -53,10 +107,7 @@ export function HubTopBar({ team, onSignOut }: { team: ReturnType<typeof useTeam
             {team.hasManagerName ? t('hub.coachLine', { name: team.managerName }) : team.managerName}
           </Txt>
         </View>
-        <View style={styles.counters}>
-          <Counter icon="circle-multiple" tone="gold" label={t('hub.budget')} value={formatMoney(team.budget)} />
-          <Counter icon="medal" tone="cyanInk" label={t('hub.rankPoints')} value={formatMoney(team.rankPoint)} />
-        </View>
+        <HubCounters team={team} />
       </Tut>
       {/* logic.md 29.3 SE1: the way into Settings. */}
       <View style={styles.tools}>
@@ -74,8 +125,31 @@ type RailButtonProps = {
   /** Something can be collected here now. */
   waiting?: boolean;
   onPress: () => void;
-  tut?: string;
+  tut?: string | string[];
 };
+
+/** What can be collected shakes now and then, like a parcel with something in it. */
+function Shaking({ active, children }: { active: boolean; children: ReactNode }) {
+  const lively = useLively();
+  const clock = useLoop(active && lively, 2600);
+  return (
+    <Animated.View
+      style={{
+        transform: [
+          {
+            rotate: clock.interpolate({
+              inputRange: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 1],
+              outputRange: ['0deg', '-15deg', '13deg', '-10deg', '7deg', '0deg', '0deg'],
+            }),
+          },
+          { scale: clock.interpolate({ inputRange: [0, 0.1, 0.25, 1], outputRange: [1, 1.14, 1, 1] }) },
+        ],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
 
 export function RailButton({ icon, label, a11y, waiting, onPress, tut }: RailButtonProps) {
   return (
@@ -89,7 +163,9 @@ export function RailButton({ icon, label, a11y, waiting, onPress, tut }: RailBut
         }}
         style={({ pressed }) => [styles.rail, pressed ? styles.railPressed : null]}
       >
-        <Icon name={icon} size={28} tone={waiting ? 'gold' : 'white'} />
+        <Shaking active={Boolean(waiting)}>
+          <Icon name={icon} size={28} tone={waiting ? 'gold' : 'white'} />
+        </Shaking>
         <Txt tone="white" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.railText}>
           {label}
         </Txt>
@@ -114,6 +190,7 @@ export function BannerPoster({ banner, onPress }: { banner: GachaBanner; onPress
       tint="violet"
       art={uiArt('gacha-banner')}
       icon="cards"
+      shine
       onPress={onPress}
       accessibilityLabel={t('hub.bannerA11y', { name: banner.bannerName, expiry: expiryLine(banner) })}
       style={narrow ? styles.posterNarrow : styles.poster}
@@ -134,6 +211,7 @@ export function BannerPoster({ banner, onPress }: { banner: GachaBanner; onPress
 export function TeamPower({ value }: { value: number }) {
   const t = useT();
   const shown = value.toFixed(1);
+  const counted = useCountUp(value, { fromZero: true, duration: 1100 }).toFixed(1);
   return (
     <View accessible accessibilityLabel={`${t('hub.teamPower')}: ${shown}`}>
       <Slab shape="leanLeft" fill={color.panel} stroke={color.cyan} style={styles.power}>
@@ -143,7 +221,7 @@ export function TeamPower({ value }: { value: number }) {
             {t('hub.teamPower')}
           </Txt>
           <Txt variant="h2" tone="goldInk" style={styles.powerValue}>
-            {shown}
+            {counted}
           </Txt>
         </View>
       </Slab>
@@ -183,6 +261,7 @@ export function ModeCard({ tint, slot, icon, name, status, quiet, onPress }: Mod
 }
 
 const styles = StyleSheet.create({
+  backdrop: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, overflow: 'hidden', pointerEvents: 'none' },
   art: { position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', pointerEvents: 'none' },
 
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, height: 92 },
@@ -254,6 +333,7 @@ const styles = StyleSheet.create({
   posterNarrow: { width: 156, height: 80 },
   posterText: { textShadowColor: color.deep, textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 4 },
   power: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingLeft: space.xl, paddingRight: space.md, paddingVertical: 6 },
-  powerValue: { lineHeight: 34 },
+  // Wide enough for the whole number, so the plate does not grow while it counts.
+  powerValue: { lineHeight: 34, minWidth: 62, fontVariant: ['tabular-nums'] },
   mode: { flex: 1 },
 });

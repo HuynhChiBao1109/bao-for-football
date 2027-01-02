@@ -21,6 +21,17 @@ const LINES: readonly (readonly string[])[] = [
   ['LW', 'RW', 'SS', 'CF', 'ST'],
 ];
 
+export type SquadLine = 'GK' | 'DF' | 'MF' | 'FW';
+
+const LINE_NAMES: readonly SquadLine[] = ['GK', 'DF', 'MF', 'FW'];
+
+/** The line he belongs to by his best position. */
+export function lineOf(card: UserPlayerCard): SquadLine {
+  const best = bestPosition(card);
+  const index = LINES.findIndex((line) => line.includes(best));
+  return LINE_NAMES[index] ?? 'MF';
+}
+
 /** The position a card plays best. */
 function bestPosition(card: UserPlayerCard): string {
   const best = [...(card.positions ?? [])].sort((a, b) => Number(b.effect ?? 0) - Number(a.effect ?? 0))[0];

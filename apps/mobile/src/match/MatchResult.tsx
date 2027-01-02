@@ -17,7 +17,7 @@ import {
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import type { CampaignCompletion, GameMode, MatchSnapshot, PlayerProgressAward } from '@/types';
-import { Button, Icon, Notice, Slab, Txt } from '@/ui';
+import { Button, Confetti, Enter, Icon, Notice, Slab, Txt } from '@/ui';
 import { LeagueResultExtras, useLeagueWhere, type LeagueMatchOutcome } from './LeagueResult';
 import { formatEventMinute } from './matchEvents';
 import { StageResultExtras } from './StageResultExtras';
@@ -112,6 +112,7 @@ export function MatchResultOverlay({
       style={[StyleSheet.absoluteFill, { opacity: reveal, paddingTop: insets.top, paddingBottom: insets.bottom }]}
     >
       <View style={[StyleSheet.absoluteFill, styles.veil]} />
+      {won ? <Confetti gold /> : null}
       <Tut id="match-result" style={styles.column}>
         <ScrollView
           style={styles.fill}
@@ -120,11 +121,13 @@ export function MatchResultOverlay({
         >
           <View style={styles.heading}>
             {won ? (
-              <Slab shape="skew" fill={color.blue} style={styles.titleSlab}>
-                <Txt variant="h1" tone="ink" accessibilityRole="header">
-                  {title}
-                </Txt>
-              </Slab>
+              <Enter from="pop" delay={120}>
+                <Slab shape="skew" glow fill={color.blue} style={styles.titleSlab}>
+                  <Txt variant="h1" tone="ink" accessibilityRole="header">
+                    {title}
+                  </Txt>
+                </Slab>
+              </Enter>
             ) : (
               <Txt variant="h1" accessibilityRole="header">
                 {title}
@@ -146,7 +149,9 @@ export function MatchResultOverlay({
             style={styles.score}
           >
             <View style={styles.scoreSide}>
-              <Txt variant="hero">{snapshot.homeScore}</Txt>
+              <Enter delay={220}>
+                <Txt variant="hero">{snapshot.homeScore}</Txt>
+              </Enter>
               <View style={styles.scoreTeam}>
                 <View style={[styles.marker, styles.markerHome]} />
                 <Txt variant="small" tone="ash" numberOfLines={1} style={styles.shrink}>
@@ -158,7 +163,9 @@ export function MatchResultOverlay({
               :
             </Txt>
             <View style={[styles.scoreSide, styles.scoreSideAway]}>
-              <Txt variant="hero">{snapshot.awayScore}</Txt>
+              <Enter delay={340}>
+                <Txt variant="hero">{snapshot.awayScore}</Txt>
+              </Enter>
               <View style={styles.scoreTeam}>
                 <Txt variant="small" tone="ash" numberOfLines={1} style={styles.shrink}>
                   {awayTeamName}

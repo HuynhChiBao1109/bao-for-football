@@ -1841,6 +1841,14 @@ Penalty không dùng chỉ số này.
 
 Đã kiểm tra: `tsc`, `eslint`, `check-i18n` sạch. Xem trên bản web với dữ liệu mẫu, cỡ 390 × 844: sảnh, chợ, mở thẻ, đội hình, cầu thủ, hồ sơ, Story, thoại, Đấu giải, Du đấu, xếp hạng, áo đấu, cài đặt, điểm danh, trước trận, trận đấu, kết quả, đăng nhập; cỡ 360 × 640: sảnh, chợ, trận đấu. Đã thử đủ 10 khe bằng ảnh giả rồi gỡ ra. Chưa xem trên điện thoại thật.
 
+## Phase 76 – Ảnh thật cho poster và thẻ chế độ (2027-01-02)
+
+- Năm ảnh người dùng gửi đã vào `apps/mobile/assets/game/ui/`: `gacha-banner` (1535 × 672, 96 KB), `card-match` (1024 × 1024, 62 KB), `card-league` (1280 × 800, 80 KB), `card-tour` (1280 × 800, 63 KB), `card-story` (1408 × 704, 49 KB). Nén WebP 0,86 từ bản gốc khoảng 0,9–1,1 MB, đã so bằng mắt với bản gốc.
+- Ảnh gốc ở thư mục gốc repo (kể cả `hub_hero.png`) đã xóa theo yêu cầu.
+- Cả năm ảnh có dấu sao bốn cánh của công cụ vẽ ở góc dưới phải, giữ nguyên.
+- Đã chạy: `npm run sync-assets`, `npx tsc --noEmit` sạch. **Chưa xem** các ảnh này trên bản xem trước.
+- Còn thiếu: `card-pvp`, `login-hero`, `gacha-stage`, `page-ground`.
+
 ## Nhật ký test và số đo
 
 > Xem bảng này **trước khi chạy lại**. Mỗi dòng ghi mã engine (`npm run sim:hash` trong `apps/server`). Mã hiện tại trùng với mã trong dòng thì kết quả còn đúng, không cần chạy lại để xác nhận.

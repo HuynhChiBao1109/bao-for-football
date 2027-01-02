@@ -9,11 +9,11 @@ File này viết tay, `scripts/story-art/prompts.js` không ghi đè lên nó.
 | Thứ tự | File | Tỉ lệ | Kích thước xuất | Hiện ở đâu |
 |---|---|---|---|---|
 | ✅ 1 | `hub-hero` | 9:19,5 dọc | 1080 × 2340 | Toàn màn sảnh, ảnh quan trọng nhất |
-| 2 | `gacha-banner` | 16:7 ngang | 1280 × 560 | Poster ở sảnh, banner chưa có ảnh riêng ở Chợ |
-| 3 | `card-match` | 1:1 | 1200 × 1200 | Thẻ trận kế tiếp (xanh) |
-| 4 | `card-league` | 8:5 ngang | 1200 × 750 | Thẻ Đấu giải (tím) |
-| 5 | `card-tour` | 8:5 ngang | 1200 × 750 | Thẻ Du đấu (vàng cam) |
-| 6 | `card-story` | 2:1 ngang | 1200 × 600 | Thẻ Story (xanh đậm) |
+| ✅ 2 | `gacha-banner` | 16:7 ngang | 1280 × 560 | Poster ở sảnh, banner chưa có ảnh riêng ở Chợ |
+| ✅ 3 | `card-match` | 1:1 | 1200 × 1200 | Thẻ trận kế tiếp (xanh) |
+| ✅ 4 | `card-league` | 8:5 ngang | 1200 × 750 | Thẻ Đấu giải (tím) |
+| ✅ 5 | `card-tour` | 8:5 ngang | 1200 × 750 | Thẻ Du đấu (vàng cam) |
+| ✅ 6 | `card-story` | 2:1 ngang | 1200 × 600 | Thẻ Story (xanh đậm) |
 | 7 | `card-pvp` | 7:3 ngang | 1190 × 510 | Thẻ PvP (xanh đậm) |
 | 8 | `login-hero` | gần vuông, 8:7 | 1200 × 1050 | Nửa trên màn đăng nhập |
 | 9 | `gacha-stage` | 9:19,5 dọc | 1080 × 2340 | Nền lúc mở thẻ |

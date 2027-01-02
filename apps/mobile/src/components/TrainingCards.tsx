@@ -126,7 +126,7 @@ export function TrainingCardPanel({ card, onOpenShop }: { card: UserPlayerCard; 
 
   function openShop() {
     onOpenShop?.();
-    router.dismissTo({ pathname: '/market', params: { tab: 'shop' } });
+    router.push({ pathname: '/market', params: { tab: 'shop' } });
   }
 
   return (

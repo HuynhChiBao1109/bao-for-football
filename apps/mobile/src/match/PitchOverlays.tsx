@@ -5,7 +5,7 @@ import { useT } from '@/i18n';
 import { BRAND_MARK_SOURCE } from '@/lib/referenceImage';
 import { color, radius, space, type ColorName } from '@/theme';
 import type { MatchGoalReason } from '@/types';
-import { GameImage, hapticImpact, Icon, Slab, Txt } from '@/ui';
+import { Burst, GameImage, hapticImpact, Icon, Slab, Txt } from '@/ui';
 import { EASE_IN_OUT, EASE_OUT, NATIVE, turn, useLoop, useOnce, usePresence } from './motion';
 import type { NoticePlace } from './noticePlace';
 import { skillAnnounceTone, skillIcon } from './skills';
@@ -301,6 +301,14 @@ function GoalCard({ label, reason, scorer, width }: GoalWords & { width: number 
 
   return (
     <View style={styles.goalStack}>
+      <Animated.View
+        style={[
+          StyleSheet.absoluteFill,
+          { opacity: note, transform: [{ scale: slam.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] },
+        ]}
+      >
+        <Burst size={width * 1.5} tone="gold" />
+      </Animated.View>
       <Animated.View
         style={{
           opacity: slam.interpolate({ inputRange: [0, 0.3], outputRange: [0, 1], extrapolate: 'clamp' }),

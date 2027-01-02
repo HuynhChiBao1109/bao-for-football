@@ -44,6 +44,8 @@ export const color = {
   frost: '#C6D3F7',
   /** Money, rewards and rarity as a filled shape. Takes `deep` figures. */
   gold: '#FFCB3D',
+  /** The lowest of the three metals of a card. */
+  bronze: '#E39A5F',
   /** Gold as text or an icon. */
   goldInk: '#FFD768',
   /** Gains and success. */
@@ -79,6 +81,20 @@ export const cardTint = {
 } as const;
 
 export type CardTint = keyof typeof cardTint;
+
+/**
+ * The metal of a player card, by the grade of his overall (rankOf). `dark` lies under the figures,
+ * `edge` is the lit rim.
+ */
+export const gradeTint = {
+  gold: { dark: '#5E3A00', base: '#E0A21C', edge: '#FFE08A' },
+  violet: { dark: '#32128A', base: '#7A3FF0', edge: '#D3B8FF' },
+  blue: { dark: '#0B2C8F', base: '#2C78FF', edge: '#8FD0FF' },
+  green: { dark: '#06402E', base: '#1FA56B', edge: '#8FF5C4' },
+  steel: { dark: '#141F57', base: '#4A5FA8', edge: '#B4C3F0' },
+} as const;
+
+export type GradeTint = keyof typeof gradeTint;
 
 /** The light around a neon edge, as a `boxShadow`. For the one thing on the screen that should be seen first. */
 export const glow = {

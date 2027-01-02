@@ -15,7 +15,8 @@ export type UiArtSlot =
   | 'card-tour'
   | 'card-pvp'
   | 'gacha-banner'
-  | 'gacha-stage';
+  | 'gacha-stage'
+  | 'lineup-stadium';
 
 /** The picture of a slot, or null while it has not been made yet. */
 export function uiArt(slot: UiArtSlot): number | null {

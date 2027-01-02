@@ -26,6 +26,7 @@ import type { SpecialSkill, UserPlayerCard } from '@/types';
 import {
   Button,
   EmptyState,
+  Enter,
   GameImage,
   hapticTap,
   Icon,
@@ -37,6 +38,7 @@ import {
   Sheet,
   Slab,
   Txt,
+  useCountUp,
 } from '@/ui';
 import { AllocateSheet } from './AllocateSheet';
 import { LevelBar } from './LevelBar';
@@ -63,6 +65,7 @@ function Identity({ card }: { card: UserPlayerCard }) {
   const t = useT();
   // logic.md 5.8 G1: the same overall as on the lineup screen and in the players list.
   const total = Math.round(playerOverall(card));
+  const counted = Math.round(useCountUp(total, { fromZero: true }));
   const grade = rankOf(total);
   const positions = positionLabels(card);
   const primary = positions[0] ?? '—';
@@ -74,7 +77,7 @@ function Identity({ card }: { card: UserPlayerCard }) {
         <View style={styles.heroText}>
           <View style={styles.heroFigures}>
             <Txt variant="hero" tone="ink" accessibilityLabel={t('players.detail.overallA11y', { total })}>
-              {total}
+              {counted}
             </Txt>
             <Txt variant="h1" tone="ink" accessibilityLabel={t('players.detail.positionA11y', { position: primary })}>
               {primary}
@@ -91,13 +94,15 @@ function Identity({ card }: { card: UserPlayerCard }) {
             </Txt>
           ) : null}
         </View>
-        <GameImage
-          source={playerImage(card)}
-          fallback={DEFAULT_PLAYER_SOURCE}
-          size={108}
-          label={t('players.detail.portraitA11y', { name: card.name })}
-          style={styles.portrait}
-        />
+        <Enter from="right" delay={120}>
+          <GameImage
+            source={playerImage(card)}
+            fallback={DEFAULT_PLAYER_SOURCE}
+            size={108}
+            label={t('players.detail.portraitA11y', { name: card.name })}
+            style={styles.portrait}
+          />
+        </Enter>
       </Slab>
       <View style={styles.level}>
         <LevelBar card={card} />

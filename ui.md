@@ -196,8 +196,8 @@ Mỗi chỗ cần ảnh có một khe trong [src/lib/uiArt.ts](apps/mobile/src/l
 | Khe | Chỗ hiện | Hình tạm |
 |---|---|---|
 | `hub-hero` ✅ | Sảnh. Neo mép trên, máy thấp thì mất phần cỏ chứ không mất mặt | `<Ground>` |
-| `gacha-banner` | Poster ở sảnh, banner không có ảnh riêng | Mảnh sáng tím; logo |
-| `card-match`, `card-league`, `card-tour`, `card-story`, `card-pvp` | Thẻ chế độ | Mảnh sáng và icon |
+| `gacha-banner` ✅ | Poster ở sảnh, banner không có ảnh riêng | Mảnh sáng tím; logo |
+| `card-match` ✅, `card-league` ✅, `card-tour` ✅, `card-story` ✅, `card-pvp` | Thẻ chế độ | Mảnh sáng và icon |
 | `login-hero` | Đăng nhập | Vệt tốc độ |
 | `gacha-stage` | Nền mở thẻ | Nền `deep` |
 | `page-ground` | Nền chung | Đèn pha của `<Ground>` |
@@ -261,11 +261,11 @@ Logo: chữ trắng trên ô xanh, số 4 màu cyan ([assets/brand](apps/mobile/
 - Sảnh làm lại theo ảnh mẫu: ngôi sao giữa sân vận động, cột nút trái, poster gacha, sức mạnh đội, năm thẻ nghiêng. Ảnh mẫu có 5 tab dưới, app giữ 4 tab đang có.
 - Mở thẻ gacha có tia tập trung; thẻ đặc biệt màu vàng.
 - Thêm `TiltCard`, `Ground`, `Burst`; `Slab` có `glow`, `speed`, `art`.
-- Thêm 10 khe ảnh và file prompt. Đã có ảnh thật cho `hub-hero`.
+- Thêm 10 khe ảnh và file prompt. Đã có ảnh thật cho `hub-hero`, `gacha-banner`, `card-match`, `card-league`, `card-tour`, `card-story`.
 - Logo, icon app, màn chờ, logo đội mặc định đổi màu theo bảng mới.
 
 Còn để ngỏ:
 
-- Còn 9 ảnh chưa có, đang dùng hình tạm.
+- Còn 4 ảnh chưa có (`card-pvp`, `login-hero`, `gacha-stage`, `page-ground`), đang dùng hình tạm.
 - Mới xem trên bản web với dữ liệu mẫu, chưa xem trên điện thoại thật.
 - Hai nút nhỏ ở góc sảnh hơi thấp hơn 44 điểm.

@@ -1,12 +1,12 @@
 /**
- * The lineup board: a portrait pitch, attacking upward, own goalkeeper at the
- * bottom, with one token per slot. Read-only by default; with `onMove` a token
- * can be held and dragged to move its slot.
+ * A lineup to look at (pre-match, leaderboard): a portrait pitch, attacking upward, own
+ * goalkeeper at the bottom, with one token per slot. The lineup is set on the board with
+ * the player cards: features/squad/LineupBoard.
  *
  * Coordinates are the web's: x 0-100 across, y 0-100 goal to goal.
  */
-import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { PanResponder, Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Platform, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Rect } from 'react-native-svg';
 import { InstructionMark } from '@/components/instructions/InstructionMark';
 import {
@@ -24,12 +24,12 @@ import {
   type PlatePlace,
 } from '@/components/lineupPitchLayout';
 import { useT } from '@/i18n';
-import { LINEUP_ZONE_LABELS, LINEUP_ZONE_LINES } from '@/lib/formations';
 import { shirtNumberLabel } from '@/lib/kit';
 import type { InstructionMarks } from '@/lib/playerInstructions';
 import { color, font } from '@/theme';
 import { Tut } from '@/tutorial/targets';
-import { hapticImpact, hapticTap, Txt } from '@/ui';
+import { Txt } from '@/ui';
+import { useHoldDrag } from './useHoldDrag';
 
 export type PitchToken = {
   slotId: string;
@@ -60,13 +60,7 @@ type LineupPitchProps = {
   tokens: PitchToken[];
   height: number;
   selectedSlotId?: string | null;
-  /** The slot being dragged: drawn on top, with the zone map behind it. */
-  movingSlotId?: string | null;
   onPressToken?: (slotId: string) => void;
-  /** Hold-and-drag. x and y are raw pitch coordinates: the caller clamps them. */
-  onMoveStart?: (slotId: string) => void;
-  onMove?: (slotId: string, x: number, y: number) => void;
-  onMoveEnd?: (slotId: string) => void;
   /** Drawn over the grass, under the tokens (a status plate, for example). */
   children?: ReactNode;
 };
@@ -100,9 +94,6 @@ const MARK_INSET_X = DISC / 2 - DISC_EDGE - MARK_OFFSET_X - MARK_PAD / 2;
 const MARK_INSET_Y = MARK_OFFSET_Y - MARK_PAD / 2 - (DISC / 2 - DISC_EDGE - NUMBER_BAND);
 /** What a player without a number shows, as everywhere else. */
 const NO_NUMBER = shirtNumberLabel(null);
-
-const HOLD_MS = 190;
-const TAP_SLOP = 8;
 
 type Field = { left: number; top: number; width: number; height: number };
 
@@ -180,158 +171,24 @@ function PitchMarkings({ width, height, field }: { width: number; height: number
   );
 }
 
-/** Where each role lives, shown while a slot is being dragged. */
-function ZoneMap({ width, height, field }: { width: number; height: number; field: Field }) {
-  const px = (x: number) => field.left + (x / 100) * field.width;
-  const py = (y: number) => field.top + (y / 100) * field.height;
-  return (
-    <View style={styles.zoneMap}>
-      <Svg width={width} height={height}>
-        {LINEUP_ZONE_LINES.map((zone, index) => (
-          <Line
-            key={index}
-            x1={px(zone.x1)}
-            y1={py(zone.y1)}
-            x2={px(zone.x2)}
-            y2={py(zone.y2)}
-            stroke={color.white}
-            strokeOpacity={0.55}
-            strokeWidth={1}
-            strokeDasharray="5 5"
-          />
-        ))}
-      </Svg>
-      {LINEUP_ZONE_LABELS.map((zone) => (
-        <Txt
-          key={zone.label}
-          variant="micro"
-          tone="white"
-          center
-          numberOfLines={1}
-          style={[styles.zoneLabel, { left: px(zone.x) - 55, top: py(zone.y) - 7 }]}
-        >
-          {zone.label}
-        </Txt>
-      ))}
-    </View>
-  );
-}
-
 type TokenProps = {
   token: PitchToken;
   field: Field;
   /** Where the name plate goes, so that it meets no other token (lineupPitchLayout). */
   plate: PlatePlace;
   selected: boolean;
-  moving: boolean;
   onPress?: (slotId: string) => void;
-  onMoveStart?: (slotId: string) => void;
-  onMove?: (slotId: string, x: number, y: number) => void;
-  onMoveEnd?: (slotId: string) => void;
 };
 
 const Token = memo(function Token(props: TokenProps) {
   // Memoised: it reads the language itself, so a change of language draws it again.
   const t = useT();
-  const { token, field, plate, selected, moving } = props;
+  const { token, field, plate, selected } = props;
+  const interactive = Boolean(props.onPress);
   const latest = useRef(props);
   latest.current = props;
 
-  const gesture = useRef({
-    timer: null as ReturnType<typeof setTimeout> | null,
-    dragging: false,
-    cancelled: false,
-    dx: 0,
-    dy: 0,
-    baseDx: 0,
-    baseDy: 0,
-    originX: 0,
-    originY: 0,
-  }).current;
-
-  const responder = useMemo(() => {
-    function clearTimer() {
-      if (gesture.timer) clearTimeout(gesture.timer);
-      gesture.timer = null;
-    }
-
-    function startDrag() {
-      gesture.timer = null;
-      if (gesture.cancelled) return;
-      const now = latest.current;
-      gesture.dragging = true;
-      gesture.baseDx = gesture.dx;
-      gesture.baseDy = gesture.dy;
-      gesture.originX = now.token.x;
-      gesture.originY = now.token.y;
-      hapticImpact();
-      now.onMoveStart?.(now.token.slotId);
-    }
-
-    function endDrag() {
-      if (!gesture.dragging) return;
-      gesture.dragging = false;
-      latest.current.onMoveEnd?.(latest.current.token.slotId);
-    }
-
-    return PanResponder.create({
-      onStartShouldSetPanResponder: () => Boolean(latest.current.onPress || latest.current.onMove),
-      // Before the hold completes the page may still scroll under the finger.
-      onShouldBlockNativeResponder: () => false,
-      onPanResponderTerminationRequest: () => !gesture.dragging,
-      onPanResponderGrant: () => {
-        clearTimer();
-        gesture.dragging = false;
-        gesture.cancelled = false;
-        gesture.dx = 0;
-        gesture.dy = 0;
-        if (latest.current.onMove) gesture.timer = setTimeout(startDrag, HOLD_MS);
-      },
-      onPanResponderMove: (_event, state) => {
-        gesture.dx = state.dx;
-        gesture.dy = state.dy;
-        if (gesture.dragging) {
-          const now = latest.current;
-          if (now.field.width <= 0 || now.field.height <= 0) return;
-          now.onMove?.(
-            now.token.slotId,
-            gesture.originX + ((state.dx - gesture.baseDx) / now.field.width) * 100,
-            gesture.originY + ((state.dy - gesture.baseDy) / now.field.height) * 100,
-          );
-          return;
-        }
-        if (!gesture.cancelled && (Math.abs(state.dx) > TAP_SLOP || Math.abs(state.dy) > TAP_SLOP)) {
-          gesture.cancelled = true;
-          clearTimer();
-        }
-      },
-      onPanResponderRelease: () => {
-        clearTimer();
-        if (gesture.dragging) {
-          endDrag();
-          return;
-        }
-        if (gesture.cancelled) return;
-        const now = latest.current;
-        if (now.onPress) {
-          hapticTap();
-          now.onPress(now.token.slotId);
-        }
-      },
-      onPanResponderTerminate: () => {
-        clearTimer();
-        gesture.cancelled = true;
-        endDrag();
-      },
-    });
-  }, [gesture]);
-
-  useEffect(
-    () => () => {
-      if (gesture.timer) clearTimeout(gesture.timer);
-    },
-    [gesture],
-  );
+  const press = useHoldDrag({ onPress: () => latest.current.onPress?.(latest.current.token.slotId) }, interactive);
 
   const empty = token.name === null;
   // The dash for a player without a number; null where there is no player or no number is known.
@@ -340,7 +197,6 @@ const Token = memo(function Token(props: TokenProps) {
   const marks = empty ? null : (token.marks ?? null);
   // The band is there for the number, or for the marks of a player whose number is not known here.
   const banded = numberText !== null || marks !== null;
-  const interactive = Boolean(props.onPress || props.onMove);
   const disc = discCentre(token, field);
   // The disc stays on its slot: a plate that sits over it makes the token grow upward.
   const plateAbove = plate.side === 'above';
@@ -353,12 +209,12 @@ const Token = memo(function Token(props: TokenProps) {
         {
           left: disc.x - TOKEN_WIDTH / 2,
           top: disc.y - DISC / 2 - (plateAbove ? PLATE_HEIGHT + PLATE_GAP : 0),
-          zIndex: moving ? 30 : selected ? 20 : 1,
+          zIndex: selected ? 20 : 1,
         },
       ]}
     >
       <View
-        {...(interactive ? responder.panHandlers : null)}
+        {...(interactive ? press : null)}
         accessible
         accessibilityRole={interactive ? 'button' : 'text'}
         role={interactive ? 'button' : undefined}
@@ -376,11 +232,9 @@ const Token = memo(function Token(props: TokenProps) {
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'activate') props.onPress?.(token.slotId);
         }}
-        style={[styles.tokenBody, plateAbove ? styles.tokenBodyAbove : null, moving ? styles.tokenMoving : null]}
+        style={[styles.tokenBody, plateAbove ? styles.tokenBodyAbove : null]}
       >
         <View style={styles.discWrap}>
-          {/* At rest the ring is drawn by the pitch, under every token; a dragged token carries its own. */}
-          {selected && moving ? <View style={[styles.ring, styles.ringOwn]} /> : null}
           <View
             style={[
               styles.disc,
@@ -451,11 +305,7 @@ export function LineupPitch({
   tokens,
   height,
   selectedSlotId,
-  movingSlotId,
   onPressToken,
-  onMoveStart,
-  onMove,
-  onMoveEnd,
   children,
 }: LineupPitchProps) {
   const [width, setWidth] = useState(0);
@@ -477,16 +327,12 @@ export function LineupPitch({
 
   // Tokens nearer the own goal are drawn later, so they sit over the name plates behind them.
   const ordered = useMemo(() => [...tokens].sort((a, b) => a.y - b.y), [tokens]);
-  const showZones = Boolean(movingSlotId) && movingSlotId !== 'gk';
 
   const plates = useMemo(
     () => placeLineupPlates(tokens.map((token) => ({ slotId: token.slotId, ...discCentre(token, field) })), width),
     [field, tokens, width],
   );
-  // While a token is dragged no plate makes way for it: they settle when it is dropped.
-  const settledPlates = useRef(plates);
-  if (!movingSlotId) settledPlates.current = plates;
-  const ringed = movingSlotId ? undefined : tokens.find((token) => token.slotId === selectedSlotId);
+  const ringed = tokens.find((token) => token.slotId === selectedSlotId);
   const ringCentre = ringed ? discCentre(ringed, field) : null;
 
   return (
@@ -494,7 +340,6 @@ export function LineupPitch({
       {width > 0 ? (
         <>
           <PitchMarkings width={width} height={height} field={field} />
-          {showZones ? <ZoneMap width={width} height={height} field={field} /> : null}
           {children}
           {/* Under every token: the ring may pass behind a neighbour, it never covers his name or his number. */}
           {ringCentre ? (
@@ -511,13 +356,9 @@ export function LineupPitch({
               key={token.slotId}
               token={token}
               field={field}
-              plate={settledPlates.current[token.slotId] ?? plates[token.slotId]}
+              plate={plates[token.slotId]}
               selected={token.slotId === selectedSlotId}
-              moving={token.slotId === movingSlotId}
               onPress={onPressToken}
-              onMoveStart={onMoveStart}
-              onMove={onMove}
-              onMoveEnd={onMoveEnd}
             />
           ))}
         </>
@@ -529,13 +370,10 @@ export function LineupPitch({
 const styles = StyleSheet.create({
   pitch: { alignSelf: 'stretch', backgroundColor: color.grassDark },
   markings: { position: 'absolute', left: 0, top: 0 },
-  zoneMap: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, pointerEvents: 'none' },
-  zoneLabel: { position: 'absolute', width: 110 },
   token: { position: 'absolute', width: TOKEN_WIDTH, height: TOKEN_HEIGHT },
   tokenBody: { flex: 1, alignItems: 'center' },
   // The plate over the disc: the disc keeps its place at the foot of the token.
   tokenBodyAbove: { flexDirection: 'column-reverse' },
-  tokenMoving: { transform: [{ scale: 1.18 }] },
   discWrap: { width: DISC, height: DISC },
   ring: {
     position: 'absolute',
@@ -545,7 +383,6 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: color.white,
   },
-  ringOwn: { left: -RING_REACH, top: -RING_REACH },
   ringUnder: { pointerEvents: 'none' },
   disc: {
     width: DISC,

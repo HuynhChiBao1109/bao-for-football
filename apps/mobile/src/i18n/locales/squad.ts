@@ -60,9 +60,14 @@ export const squad = defineLocale({
   lineupSaved: { vi: 'Đã lưu đội hình chính.', en: 'Lineup saved.' },
   saveTactics: { vi: 'Lưu chiến thuật', en: 'Save tactics' },
   tacticsSaved: { vi: 'Đã lưu chiến thuật.', en: 'Tactics saved.' },
-  /** The plate over the pitch. */
-  startersCount: { vi: 'Đá chính {count}/11', en: 'Starters {count}/11' },
-  unsaved: { vi: 'Chưa lưu', en: 'Unsaved' },
+  backToLineup: { vi: 'Về đội hình', en: 'Back to the lineup' },
+  /** On the pitch: how well the eleven fit their positions. */
+  harmony: { vi: 'Độ hợp vị trí', en: 'Position fit' },
+  powerUnknown: { vi: 'chưa đủ 11 người', en: 'fewer than 11 players' },
+  cardLevel: { vi: 'Cấp {level}', en: 'Lv. {level}' },
+  /** The bench under the board: what a tap does. */
+  tapIntoSlot: { vi: 'Chạm để đưa vào ô {role}', en: 'Tap to put into {role}' },
+  benchCardA11y: { vi: '{name}, {position}, OVR {overall}', en: '{name}, {position}, OVR {overall}' },
   dragHint: { vi: 'Giữ rồi kéo để dời ô', en: 'Hold, then drag to move a slot' },
 
   // Refusals and failures of the editor (lineupRules, useLineupEditor).

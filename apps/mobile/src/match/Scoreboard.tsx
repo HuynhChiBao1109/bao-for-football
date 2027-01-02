@@ -1,4 +1,4 @@
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { KitShirt } from '@/components/KitShirt';
 import { useT } from '@/i18n';
@@ -8,7 +8,7 @@ import type { KitDesign, MatchSnapshot } from '@/types';
 import { Slab, Txt } from '@/ui';
 import { formatAddedClock, getBoardMinutes } from './addedTime';
 import { getMatchStatus, type MatchStatusCode } from './matchEvents';
-import { EASE_IN_OUT, useLoop } from './motion';
+import { EASE_IN_OUT, NATIVE, useLoop, useReducedMotion } from './motion';
 
 const FACE_HEIGHT = 56;
 /** The shirt each side wears on the pitch, next to its name. */
@@ -49,6 +49,31 @@ const TeamName = memo(function TeamName({ name, tone, right }: { name: string; t
   );
 });
 
+/** The figure jumps when a goal goes in. */
+function Score({ value, tone }: { value: number; tone: ColorName }) {
+  const still = useReducedMotion();
+  const jump = useRef(new Animated.Value(1)).current;
+  const shown = useRef(value);
+
+  useEffect(() => {
+    if (shown.current === value) return undefined;
+    shown.current = value;
+    if (still) return undefined;
+    jump.setValue(1.9);
+    const run = Animated.spring(jump, { toValue: 1, friction: 4, tension: 70, useNativeDriver: NATIVE });
+    run.start();
+    return () => run.stop();
+  }, [jump, still, value]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale: jump }] }}>
+      <Txt variant="h1" tone={tone} style={styles.score}>
+        {value}
+      </Txt>
+    </Animated.View>
+  );
+}
+
 /** Names and score. It only draws again when a goal goes in. */
 const ScoreFace = memo(function ScoreFace({
   homeTeamName,
@@ -77,14 +102,10 @@ const ScoreFace = memo(function ScoreFace({
           <KitShirt kit={homeKit} size={SHIRT_SIZE} label={t('match.scoreboard.kitA11y', { team: homeTeamName })} />
         ) : null}
         <TeamName name={homeTeamName} tone="ink" />
-        <Txt variant="h1" tone="ink" style={styles.score}>
-          {homeScore}
-        </Txt>
+        <Score value={homeScore} tone="ink" />
       </Slab>
       <Slab shape="leanLeft" fill={color.deep} style={[styles.side, styles.away]}>
-        <Txt variant="h1" tone="white" style={styles.score}>
-          {awayScore}
-        </Txt>
+        <Score value={awayScore} tone="white" />
         <TeamName name={awayTeamName} tone="white" right />
         {awayKit ? (
           <KitShirt
@@ -159,13 +180,13 @@ const Status = memo(function Status({
 });
 
 /**
- * The cyan plane of the match screen: the home side on cyan with ink figures,
- * the away side on ink with white figures, and the clock on the white strip under them.
+ * The top of the match screen: the home side on blue, the away side on the deep plane,
+ * and the clock on the strip under them.
  * Also used by the scripted opening, so it needs no live match.
  *
  * `homeKit` and `awayKit` (logic.md 6.6 KT8) are the shirts the two sides wear
  * on the pitch: drawn next to the names, so the colours on the grass can be
- * told apart. The planes themselves stay cyan and ink.
+ * told apart. The planes themselves stay blue and deep.
  */
 export function Scoreboard({
   snapshot,

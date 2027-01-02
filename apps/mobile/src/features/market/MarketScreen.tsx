@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTeam } from '@/hooks/useTeam';
 import { formatMoney, useT, type TKey } from '@/i18n';
-import { DOCK_HEIGHT, space } from '@/theme';
+import { space } from '@/theme';
 import { Screen, ScreenHeader, Segmented, Txt } from '@/ui';
 import { GachaReveal } from './GachaReveal';
 import { bannerNameOf, GachaRollBar, GachaView } from './GachaView';
@@ -27,7 +27,7 @@ const HINTS: Record<MarketTab, TKey> = {
 };
 
 /**
- * Gacha and Shop behind one dock tab. `requestedTab` is what the route asked
+ * Gacha and Shop, opened from the hub over the dock. `requestedTab` is what the route asked
  * for (`/market?tab=`); without one the screen stays where the manager left it.
  */
 export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null }) {
@@ -70,14 +70,12 @@ export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null 
 
   return (
     <Screen
-      dock
       bleed
       scroll={false}
       contentStyle={styles.flush}
       header={
         <View>
           <ScreenHeader
-            root
             title={t('market.title')}
             hint={t(HINTS[tab])}
             right={
@@ -108,7 +106,7 @@ export function MarketScreen({ requestedTab }: { requestedTab: MarketTab | null 
         style={styles.fill}
         contentContainerStyle={{
           paddingHorizontal: space.xl,
-          paddingBottom: rollBar ? space.xl : DOCK_HEIGHT + insets.bottom + space.xl,
+          paddingBottom: rollBar ? space.xl : insets.bottom + space.xl,
         }}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bannerIsOpen } from '@/features/market/marketFormat';
 import { useAuth } from '@/hooks/useAuth';
@@ -17,7 +17,8 @@ import { uiArt } from '@/lib/uiArt';
 import { color, DOCK_HEIGHT, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { useTutorialActive } from '@/tutorial/tutorialContext';
-import { Confirm, Icon, Meter, Screen, TiltCard, Txt } from '@/ui';
+import { Confirm, Enter, Icon, Meter, Screen, TiltCard, Txt, useLively, useLoop } from '@/ui';
+import { EASE_IN_OUT } from '@/ui/motion';
 import { DailyLoginSheet } from './DailyLoginSheet';
 import { BannerPoster, HubBackdrop, HubTopBar, ModeCard, RailButton, TeamPower } from './HubParts';
 import {
@@ -40,6 +41,7 @@ const MIN_PICTURE = 300;
 /** The card on the left: the match to play next, or where to go when there is none. */
 function NextMatchCard({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
   const t = useT();
+  const nudge = useLoop(useLively(), 620, { yoyo: true, easing: EASE_IN_OUT });
   const title = fixture ? fixture.title : loading ? t('hub.fixtureLoading') : t('hub.fixtureNoneTitle');
   // One sentence, whichever of the two facts is known.
   const facts =
@@ -56,6 +58,7 @@ function NextMatchCard({ fixture, loading, onPlay }: { fixture: NextFixture; loa
       tint="blue"
       art={uiArt('card-match')}
       icon="soccer"
+      shine
       onPress={onPlay}
       accessibilityLabel={[t('hub.nextMatch'), title, facts, fixture?.action].filter(Boolean).join('. ')}
       style={styles.match}
@@ -73,7 +76,11 @@ function NextMatchCard({ fixture, loading, onPlay }: { fixture: NextFixture; loa
           <Txt variant="h3" tone="white" style={styles.shade}>
             {fixture.action}
           </Txt>
-          <Icon name="chevron-double-right" size={26} tone="white" />
+          <Animated.View
+            style={{ transform: [{ translateX: nudge.interpolate({ inputRange: [0, 1], outputRange: [0, 7] }) }] }}
+          >
+            <Icon name="chevron-double-right" size={26} tone="white" />
+          </Animated.View>
         </View>
       ) : null}
     </TiltCard>
@@ -142,107 +149,138 @@ export function HubScreen() {
 
       <View style={[styles.picture, { height: picture }]}>
         <View style={styles.rail}>
-          <RailButton
-            icon="gift"
-            label={t('hub.railDaily')}
-            a11y={rewardWaiting ? t('hub.railWaiting', { name: t('hub.modeDaily') }) : t('hub.modeDaily')}
-            waiting={rewardWaiting}
-            onPress={() => setDailyOpen(true)}
-            tut="hub-card-daily-login"
-          />
+          <Enter from="left" delay={120}>
+            <RailButton
+              icon="gift"
+              label={t('hub.railDaily')}
+              a11y={rewardWaiting ? t('hub.railWaiting', { name: t('hub.modeDaily') }) : t('hub.modeDaily')}
+              waiting={rewardWaiting}
+              onPress={() => setDailyOpen(true)}
+              tut="hub-card-daily-login"
+            />
+          </Enter>
           {/* logic.md 1.10: the best starting lineups of all players. */}
-          <RailButton
-            icon="trophy"
-            label={t('hub.railLeaderboard')}
-            a11y={t('leaderboard.title')}
-            onPress={() => router.push('/leaderboard')}
-            tut="hub-card-leaderboard"
-          />
+          <Enter from="left" delay={190}>
+            <RailButton
+              icon="trophy"
+              label={t('hub.railLeaderboard')}
+              a11y={t('leaderboard.title')}
+              onPress={() => router.push('/leaderboard')}
+              tut="hub-card-leaderboard"
+            />
+          </Enter>
           {/* logic.md 6.6 UI1: the club's home and away shirts. */}
-          <RailButton
-            icon="tshirt-crew"
-            label={t('hub.railKit')}
-            a11y={t('hub.modeKit')}
-            onPress={() => router.push('/kit')}
-            tut="hub-card-kit"
-          />
-          <RailButton
-            icon="cart"
-            label={t('hub.railShop')}
-            a11y={t('hub.railShop')}
-            onPress={() => router.push('/market?tab=shop')}
-          />
+          <Enter from="left" delay={260}>
+            <RailButton
+              icon="hanger"
+              label={t('hub.railKit')}
+              a11y={t('hub.modeKit')}
+              onPress={() => router.push('/kit')}
+              tut="hub-card-kit"
+            />
+          </Enter>
+          <Enter from="left" delay={330}>
+            <RailButton
+              icon="cart"
+              label={t('hub.railShop')}
+              a11y={t('hub.railShop')}
+              onPress={() => router.push('/market?tab=shop')}
+              tut={banner ? 'hub-card-shop' : ['hub-card-shop', 'hub-card-gacha']}
+            />
+          </Enter>
         </View>
         <View style={styles.side}>
-          {banner ? <BannerPoster banner={banner} onPress={() => router.push('/market?tab=gacha')} /> : <View />}
-          {power !== null ? <TeamPower value={power} /> : null}
+          {banner ? (
+            <Enter from="right" delay={260}>
+              <Tut id="hub-card-gacha">
+                <BannerPoster banner={banner} onPress={() => router.push('/market?tab=gacha')} />
+              </Tut>
+            </Enter>
+          ) : (
+            <View />
+          )}
+          {power !== null ? (
+            <Enter from="pop" delay={420}>
+              <TeamPower value={power} />
+            </Enter>
+          ) : null}
         </View>
       </View>
 
       <View style={styles.cards}>
         <View style={styles.left}>
-          <NextMatchCard
-            fixture={fixture}
-            loading={fixtureLoading}
-            onPlay={() => router.push(fixture?.mode === 'tour' ? '/tour' : '/story')}
-          />
-          <Tut id="hub-card-story" style={styles.story}>
-            <TiltCard
-              tint="navy"
-              art={uiArt('card-story')}
-              icon="book-open-page-variant"
-              quiet
-              onPress={() => router.push('/story')}
-              accessibilityLabel={`Story. ${storyStatus}`}
-              style={styles.fill}
-            >
-              <Txt variant="h3" tone="white" numberOfLines={1}>
-                Story
-              </Txt>
-              <Txt variant="small" tone="white" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
-                {storyStatus}
-              </Txt>
-              {chapter && chapter.stages.length > 0 ? (
-                <View style={styles.meter}>
-                  <Meter value={chapter.clearedCount / chapter.stages.length} tone="gold" track="deepDown" height={5} />
-                </View>
-              ) : null}
-            </TiltCard>
-          </Tut>
+          <Enter delay={200} style={styles.match}>
+            <NextMatchCard
+              fixture={fixture}
+              loading={fixtureLoading}
+              onPlay={() => router.push(fixture?.mode === 'tour' ? '/tour' : '/story')}
+            />
+          </Enter>
+          <Enter delay={380} style={styles.story}>
+            <Tut id="hub-card-story" style={styles.fill}>
+              <TiltCard
+                tint="navy"
+                art={uiArt('card-story')}
+                icon="book-open-page-variant"
+                quiet
+                onPress={() => router.push('/story')}
+                accessibilityLabel={`Story. ${storyStatus}`}
+                style={styles.fill}
+              >
+                <Txt variant="h3" tone="white" numberOfLines={1}>
+                  Story
+                </Txt>
+                <Txt variant="small" tone="white" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                  {storyStatus}
+                </Txt>
+                {chapter && chapter.stages.length > 0 ? (
+                  <View style={styles.meter}>
+                    <Meter value={chapter.clearedCount / chapter.stages.length} tone="gold" track="deepDown" height={5} />
+                  </View>
+                ) : null}
+              </TiltCard>
+            </Tut>
+          </Enter>
         </View>
         <View style={styles.right}>
           {/* logic.md 1.11: the football league, seven divisions. */}
-          <Tut id="hub-card-league" style={styles.mode}>
-            <ModeCard
-              tint="violet"
-              slot="card-league"
-              icon="trophy"
-              name={t('league.title')}
-              status={leagueStatus}
-              onPress={() => router.push('/league')}
-            />
-          </Tut>
-          <Tut id="hub-card-campaign" style={styles.mode}>
-            <ModeCard
-              tint="amber"
-              slot="card-tour"
-              icon="earth"
-              name={t('hub.modeTour')}
-              status={tourStatus}
-              onPress={() => router.push('/tour')}
-            />
-          </Tut>
-          <Tut id="hub-card-pvp" style={styles.pvp}>
-            <ModeCard
-              tint="navy"
-              slot="card-pvp"
-              icon="sword-cross"
-              name="PvP"
-              status={t('hub.comingSoon')}
-              quiet
-              onPress={() => router.push('/pvp')}
-            />
-          </Tut>
+          <Enter delay={290} style={styles.mode}>
+            <Tut id="hub-card-league" style={styles.fill}>
+              <ModeCard
+                tint="violet"
+                slot="card-league"
+                icon="trophy"
+                name={t('league.title')}
+                status={leagueStatus}
+                onPress={() => router.push('/league')}
+              />
+            </Tut>
+          </Enter>
+          <Enter delay={380} style={styles.mode}>
+            <Tut id="hub-card-campaign" style={styles.fill}>
+              <ModeCard
+                tint="amber"
+                slot="card-tour"
+                icon="earth"
+                name={t('hub.modeTour')}
+                status={tourStatus}
+                onPress={() => router.push('/tour')}
+              />
+            </Tut>
+          </Enter>
+          <Enter delay={470} style={styles.pvp}>
+            <Tut id="hub-card-pvp" style={styles.fill}>
+              <ModeCard
+                tint="navy"
+                slot="card-pvp"
+                icon="sword-cross"
+                name="PvP"
+                status={t('hub.comingSoon')}
+                quiet
+                onPress={() => router.push('/pvp')}
+              />
+            </Tut>
+          </Enter>
         </View>
       </View>
 

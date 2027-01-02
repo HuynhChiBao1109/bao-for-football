@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { UseCardDialog } from '@/components/TrainingCards';
 import { newShopRequestId, useBuyShopItem, useShop } from '@/hooks/useShop';
 import { formatMoney, useT } from '@/i18n';
 import { color, radius, space } from '@/theme';
@@ -109,7 +108,7 @@ function CatalogueRow({ item, quantity, budget, locked, buying, error, bought, o
   );
 }
 
-/** logic.md 5.9 SH6: catalogue, buying, and the cards you own. */
+/** logic.md 5.9 SH6: catalogue and buying. The cards you own are in the bag (features/inventory). */
 export function ShopView() {
   const t = useT();
   const { data: shop, isLoading, error, refetch } = useShop();
@@ -117,13 +116,11 @@ export function ShopView() {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [bought, setBought] = useState<{ code: string; result: ShopPurchaseResult } | null>(null);
   const [buyError, setBuyError] = useState<{ code: string; text: string } | null>(null);
-  const [usingItem, setUsingItem] = useState<ShopItem | null>(null);
   // SH5: a retry of the same press (same item and quantity) sends the same id.
   const intentIds = useRef(new Map<string, string>());
 
   const budget = Number(shop?.budget ?? 0);
   const items = shop?.items ?? [];
-  const owned = items.filter((item) => item.owned > 0);
 
   function quantityOf(code: string) {
     return quantities[code] ?? 1;
@@ -195,40 +192,6 @@ export function ShopView() {
           </View>
         )}
       </View>
-
-      <View accessibilityLabel={t('market.inventoryA11y')} style={styles.section}>
-        <Txt variant="h2" accessibilityRole="header">
-          {t('market.inventoryTitle')}
-        </Txt>
-        {owned.length === 0 ? (
-          <Txt variant="small" tone="ash">
-            {t('market.inventoryEmpty')}
-          </Txt>
-        ) : (
-          <View>
-            {owned.map((item) => (
-              <View key={item.code} style={styles.owned}>
-                <View style={styles.ownedText}>
-                  <Txt variant="bodyStrong" numberOfLines={1}>
-                    {item.name}
-                  </Txt>
-                  <Txt variant="small" tone="ash">
-                    {t('market.ownedLine', { count: item.owned, exp: formatMoney(item.exp) })}
-                  </Txt>
-                </View>
-                <Button
-                  label={t('market.use')}
-                  variant="quiet"
-                  accessibilityLabel={t('market.useA11y', { name: item.name })}
-                  onPress={() => setUsingItem(item)}
-                />
-              </View>
-            ))}
-          </View>
-        )}
-      </View>
-
-      {usingItem ? <UseCardDialog item={usingItem} onClose={() => setUsingItem(null)} /> : null}
     </View>
   );
 }
@@ -245,13 +208,4 @@ const styles = StyleSheet.create({
   quantityValue: { width: 40 },
   stepper: { backgroundColor: color.fog, borderRadius: radius.sm },
   total: { flex: 1, textAlign: 'right' },
-  owned: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    minHeight: 64,
-    borderTopWidth: 1,
-    borderTopColor: color.line,
-  },
-  ownedText: { flex: 1, gap: 1 },
 });

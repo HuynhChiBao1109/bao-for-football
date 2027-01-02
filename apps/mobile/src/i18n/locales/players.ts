@@ -13,10 +13,6 @@ import { defineLocale } from '../define';
 export const players = defineLocale({
   // The roster (RosterScreen.tsx).
   'roster.title': { vi: 'Cầu thủ', en: 'Players' },
-  'roster.hint': {
-    vi: 'Chạm một cầu thủ để xem hồ sơ, chỉ số và dùng thẻ huấn luyện.',
-    en: 'Tap a player to see their profile and attributes, and to use training cards.',
-  },
   'roster.reload': { vi: 'Tải lại danh sách cầu thủ', en: 'Reload the player list' },
   'roster.loading': { vi: 'Đang tải danh sách cầu thủ…', en: 'Loading the player list…' },
   'roster.loadFailed': { vi: 'Chưa tải được danh sách cầu thủ', en: 'Could not load the player list' },
@@ -31,15 +27,30 @@ export const players = defineLocale({
     vi: '{message} Đang hiện danh sách cũ, bấm nút tải lại ở trên.',
     en: '{message} Showing the old list. Tap the reload button above.',
   },
-  'roster.count': { vi: '{count} cầu thủ', en: { one: '{count} player', other: '{count} players' } },
-  /** Head of the narrow column of overall figures. */
-  'roster.overallColumn': { vi: 'Tổng', en: 'OVR' },
-  /** Under the position code, in a column 46 points wide. */
-  'roster.rowLevel': { vi: 'Cấp {level}', en: 'Lv {level}' },
-  'roster.rowPoints': {
-    vi: '{count} điểm chưa cộng',
-    en: { one: '{count} point to add', other: '{count} points to add' },
+  /** In front of "14/50". */
+  'roster.owned': { vi: 'Cầu thủ', en: 'Players' },
+  /** The five views of the list: one word or two, 70 points wide. */
+  'roster.lineAll': { vi: 'Tất cả', en: 'All' },
+  'roster.lineFW': { vi: 'Tiền đạo', en: 'Forwards' },
+  'roster.lineMF': { vi: 'Tiền vệ', en: 'Midfield' },
+  'roster.lineDF': { vi: 'Hậu vệ', en: 'Defence' },
+  'roster.lineGK': { vi: 'Thủ môn', en: 'Keepers' },
+  'roster.lineEmpty': { vi: 'Chưa có ai ở tuyến này.', en: 'Nobody in this line yet.' },
+  /** On the big card, over the overall. */
+  'roster.overallColumn': { vi: 'OVR', en: 'OVR' },
+  'roster.levelOf': { vi: 'Cấp {level}/{max}', en: 'Lv {level}/{max}' },
+  'roster.openProfileA11y': {
+    vi: '{name}, tổng chỉ số {total}, hạng {grade}. Mở hồ sơ đầy đủ',
+    en: '{name}, overall {total}, grade {grade}. Open the full profile',
   },
+  'roster.noSkills': { vi: 'Cầu thủ này chưa có kỹ năng đặc biệt.', en: 'This player has no special skill yet.' },
+  /** Opens the profile, where points are added and training cards used. */
+  'roster.upgrade': { vi: 'Nâng cấp', en: 'Upgrade' },
+  'roster.upgradeA11y': { vi: 'Nâng cấp {name}: mở hồ sơ', en: 'Upgrade {name}: open the profile' },
+  /** Puts him into the lineup; nothing is saved until the lineup is. */
+  'roster.deploy': { vi: 'Ra sân', en: 'Field' },
+  'roster.deployA11y': { vi: 'Đưa {name} vào đội hình', en: 'Put {name} into the lineup' },
+  'roster.rowLevel': { vi: 'Cấp {level}', en: 'Lv {level}' },
   'roster.rowA11y': {
     vi: '{name}, {position}, tổng chỉ số {total}, cấp {level}',
     en: '{name}, {position}, overall {total}, level {level}',
@@ -72,7 +83,7 @@ export const players = defineLocale({
     vi: '{row}, {count} điểm chưa dùng',
     en: { one: '{row}, {count} unused point', other: '{row}, {count} unused points' },
   },
-  'roster.rowHintA11y': { vi: 'Mở hồ sơ cầu thủ', en: 'Opens the player profile' },
+  'roster.rowHintA11y': { vi: 'Xem thẻ bên cạnh', en: 'Shows the card beside the list' },
 
   // The player profile (PlayerDetailScreen.tsx).
   'detail.title': { vi: 'Hồ sơ cầu thủ', en: 'Player profile' },

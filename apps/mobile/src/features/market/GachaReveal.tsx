@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo,
   Animated,
   BackHandler,
   Easing,
-  Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
@@ -22,13 +21,30 @@ import { deriveIdentityKey } from '@/lib/squadIdentity';
 import { uiArt } from '@/lib/uiArt';
 import { color, glow, radius, space } from '@/theme';
 import type { GachaResult } from '@/types';
-import { Burst, Button, GameImage, hapticImpact, hapticSuccess, Notice, Portal, Txt } from '@/ui';
+import {
+  Burst,
+  Button,
+  GameImage,
+  hapticImpact,
+  hapticSuccess,
+  hapticTap,
+  Notice,
+  Portal,
+  Shine,
+  Sparks,
+  Txt,
+  useLoop,
+  useReducedMotion,
+} from '@/ui';
+import { EASE_IN_OUT, NATIVE, turn } from '@/ui/motion';
 import { GachaResultFacts } from './GachaResultFacts';
 
 const CARD_WIDTH = 176;
 const CARD_HEIGHT = 244;
 const BURST_SIZE = 620;
-const NATIVE = Platform.OS !== 'web';
+/** The card shakes harder and harder before it turns. */
+const SHAKE_AT = [0, 0.3, 0.42, 0.54, 0.64, 0.73, 0.81, 0.88, 0.94, 1];
+const SHAKE_TO = ['0deg', '1deg', '-2deg', '3deg', '-4deg', '5deg', '-6deg', '7deg', '-7deg', '0deg'];
 
 /** The back of the card is the mark: the name on a blue card. */
 function CardBack() {
@@ -76,8 +92,9 @@ type RevealProps = {
 };
 
 /**
- * The one staged moment of the market: the blue card comes up face down,
- * turns over, and the player it holds is named.
+ * The one staged moment of the market: the card flies up face down and shakes with what is
+ * inside (longer, in gold light, for a special player), turns over in a flash with sparks, and
+ * the player is named. A tap turns it at once; nobody has to sit through it twice.
  */
 function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose }: RevealProps) {
   const t = useT();
@@ -88,15 +105,31 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
   const fold = useRef(new Animated.Value(1)).current;
   const tilt = useRef(new Animated.Value(0)).current;
   const details = useRef(new Animated.Value(0)).current;
+  const charge = useRef(new Animated.Value(0)).current;
+  const flash = useRef(new Animated.Value(0)).current;
+  const sparks = useRef(new Animated.Value(0)).current;
+  const still = useReducedMotion();
+  const turnNow = useRef<() => void>(() => undefined);
+  // Afterwards the card hangs in the air and the rays go round it, slowly.
+  const float = useLoop(faceUp && still === false, 2200, { yoyo: true, easing: EASE_IN_OUT });
+  const spin = useLoop(faceUp && still === false, 60000);
   const special = result.isSpecial;
 
   useEffect(() => {
+    if (still === null) return undefined;
     let cancelled = false;
+    let turned = false;
     let running: Animated.CompositeAnimation | null = null;
     let afterglow: ReturnType<typeof setTimeout> | null = null;
 
     function turnOver() {
-      if (cancelled) return;
+      if (cancelled || turned) return;
+      turned = true;
+      running?.stop();
+      rise.setValue(1);
+      fold.setValue(0);
+      charge.setValue(0);
+      flash.setValue(1);
       setFaceUp(true);
       hapticImpact();
       if (special) afterglow = setTimeout(hapticSuccess, 240);
@@ -108,6 +141,8 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
           useNativeDriver: NATIVE,
         }),
         Animated.timing(tilt, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }),
+        Animated.timing(flash, { toValue: 0, duration: 420, easing: Easing.out(Easing.quad), useNativeDriver: NATIVE }),
+        Animated.timing(sparks, { toValue: 1, duration: 900, easing: Easing.out(Easing.cubic), useNativeDriver: NATIVE }),
         Animated.sequence([
           Animated.delay(160),
           Animated.timing(details, {
@@ -121,39 +156,40 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
       running.start();
     }
 
-    AccessibilityInfo.isReduceMotionEnabled()
-      .catch(() => false)
-      .then((reduceMotion) => {
-        if (cancelled) return;
-        if (reduceMotion) {
-          rise.setValue(1);
-          tilt.setValue(1);
-          details.setValue(1);
-          setFaceUp(true);
-          hapticImpact();
-          return;
-        }
-        running = Animated.sequence([
-          Animated.timing(rise, {
-            toValue: 1,
-            duration: 460,
-            easing: Easing.out(Easing.back(1.3)),
-            useNativeDriver: NATIVE,
-          }),
-          Animated.delay(280),
-          Animated.timing(fold, { toValue: 0, duration: 150, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
-        ]);
-        running.start(({ finished }) => {
-          if (finished) turnOver();
-        });
-      });
+    if (still) {
+      rise.setValue(1);
+      tilt.setValue(1);
+      details.setValue(1);
+      setFaceUp(true);
+      hapticImpact();
+      return undefined;
+    }
+    turnNow.current = turnOver;
+    running = Animated.sequence([
+      Animated.timing(rise, {
+        toValue: 1,
+        duration: 460,
+        easing: Easing.out(Easing.back(1.3)),
+        useNativeDriver: NATIVE,
+      }),
+      Animated.timing(charge, {
+        toValue: 1,
+        duration: special ? 1100 : 480,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: NATIVE,
+      }),
+      Animated.timing(fold, { toValue: 0, duration: 130, easing: Easing.in(Easing.quad), useNativeDriver: NATIVE }),
+    ]);
+    running.start(({ finished }) => {
+      if (finished) turnOver();
+    });
 
     return () => {
       cancelled = true;
       running?.stop();
       if (afterglow) clearTimeout(afterglow);
     };
-  }, [details, fold, rise, special, tilt]);
+  }, [charge, details, flash, fold, rise, sparks, special, still, tilt]);
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -173,20 +209,39 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
     >
       <View style={styles.column}>
         <View style={styles.stage}>
-          {/* The focus lines arrive with the face of the card, gold when it is special. */}
-          <Animated.View style={[StyleSheet.absoluteFill, { opacity: details }]}>
+          {/* The focus lines burst out with the face of the card, gold when it is special. */}
+          <Animated.View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                opacity: details,
+                transform: [
+                  { scale: details.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) },
+                  { rotate: turn(spin) },
+                ],
+              },
+            ]}
+          >
             <Burst size={BURST_SIZE} tone={special ? 'gold' : 'cyan'} />
           </Animated.View>
+          <Sparks value={sparks} radius={220} gold={special} />
           <Animated.View
             style={{
               transform: [
                 { translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [height * 0.6, 0] }) },
+                { translateY: float.interpolate({ inputRange: [0, 1], outputRange: [0, -7] }) },
                 { rotate: tilt.interpolate({ inputRange: [0, 1], outputRange: ['-9deg', '0deg'] }) },
+                { rotate: charge.interpolate({ inputRange: SHAKE_AT, outputRange: SHAKE_TO }) },
+                { scale: charge.interpolate({ inputRange: [0, 1], outputRange: [1, 1.1] }) },
                 { scaleX: fold },
               ],
             }}
           >
             {faceUp ? <CardFront result={result} /> : <CardBack />}
+            {/* Gold light leaks out of a special card before it turns. */}
+            {special && !faceUp ? <Animated.View style={[styles.leak, { opacity: charge }]} /> : null}
+            {special && faceUp ? <Shine every={3200} inset={2} /> : null}
+            <Animated.View style={[styles.flash, { opacity: flash }]} />
           </Animated.View>
         </View>
 
@@ -234,6 +289,17 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
           </View>
         </Animated.View>
       </View>
+      {faceUp ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('market.revealTurn')}
+          style={StyleSheet.absoluteFill}
+          onPress={() => {
+            hapticTap();
+            turnNow.current();
+          }}
+        />
+      )}
     </ScrollView>
   );
 }
@@ -311,6 +377,28 @@ const styles = StyleSheet.create({
   cardPlain: { backgroundColor: color.blue, borderColor: color.cyan, boxShadow: glow.cyan },
   cardSpecial: { backgroundColor: color.gold, borderColor: color.white, boxShadow: glow.gold },
   cardBack: { backgroundColor: color.blue, borderColor: color.cyan, boxShadow: glow.cyan, alignItems: 'center', justifyContent: 'center' },
+  leak: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: radius.md,
+    borderWidth: 3,
+    borderColor: color.gold,
+    boxShadow: glow.gold,
+    pointerEvents: 'none',
+  },
+  flash: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    borderRadius: radius.md,
+    backgroundColor: color.white,
+    pointerEvents: 'none',
+  },
   portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.deep },
   cardFoot: {
     flex: 1,

@@ -39,7 +39,8 @@ Vietnamese and "Coach {hlv}" in English.
 | Sảnh, sảnh CLB | Home, club home | the first dock tab |
 | Đội hình (tab) | Lineup | the second dock tab |
 | Cầu thủ (tab) | Players | the third dock tab |
-| Chợ | Market | the fourth dock tab |
+| Vật phẩm, túi đồ | Items | the fourth dock tab; "your items" in a sentence |
+| Chợ | Market | Gacha and Shop, opened from the club home |
 | Cài đặt | Settings | |
 | Ngôn ngữ | Language | |
 | Phiên bản | Version | of the app, and of a player card |

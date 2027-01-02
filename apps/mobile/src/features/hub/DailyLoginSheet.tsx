@@ -121,6 +121,7 @@ export function DailyLoginSheet({ visible, onClose, status, isLoading, error }: 
             icon="gift-outline"
             size="lg"
             full
+            shine
             disabled={!shown?.canClaim}
             loading={claim.isPending}
             onPress={() =>

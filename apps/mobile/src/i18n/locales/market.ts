@@ -15,8 +15,8 @@ export const market = defineLocale({
     en: 'Choose a banner, then spin to get a new player.',
   },
   hintShop: {
-    vi: 'Mua thẻ huấn luyện rồi dùng để cộng EXP cho cầu thủ.',
-    en: 'Buy training cards, then use them to add EXP to a player.',
+    vi: 'Mua thẻ huấn luyện. Thẻ đã mua nằm trong Vật phẩm.',
+    en: 'Buy training cards. The cards you buy go to Items.',
   },
   budget: { vi: 'Ngân sách', en: 'Budget' },
   budgetA11y: { vi: 'Ngân sách {amount}', en: 'Budget {amount}' },
@@ -92,6 +92,7 @@ export const market = defineLocale({
     vi: 'Cầu thủ đặc biệt đã vào đội của bạn.',
     en: 'A special player has joined your team.',
   },
+  revealTurn: { vi: 'Lật thẻ ngay', en: 'Turn the card now' },
   revealDone: { vi: 'Xong', en: 'Done' },
 
   // Gacha: the spins of this session.
@@ -170,17 +171,7 @@ export const market = defineLocale({
     en: 'This purchase was already processed: you have {owned} {name}.',
   },
 
-  // Shop: the cards you own.
-  inventoryA11y: { vi: 'Kho thẻ', en: 'Card inventory' },
-  inventoryTitle: { vi: 'Kho thẻ của bạn', en: 'Your card inventory' },
-  inventoryEmpty: {
-    vi: 'Chưa có thẻ nào. Mua thẻ ở danh mục bên trên.',
-    en: 'No cards yet. Buy cards from the catalogue above.',
-  },
-  ownedLine: {
-    vi: 'Có {count} thẻ, mỗi thẻ +{exp} EXP',
-    en: { one: '{count} card, +{exp} EXP each', other: '{count} cards, +{exp} EXP each' },
-  },
+  // Using a card: the bag (src/features/inventory).
   use: { vi: 'Dùng', en: 'Use' },
   useA11y: { vi: 'Dùng {name} cho một cầu thủ', en: 'Use {name} on a player' },
 });

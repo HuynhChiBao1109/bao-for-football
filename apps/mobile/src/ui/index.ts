@@ -6,6 +6,8 @@ export { hapticImpact, hapticSuccess, hapticTap, hapticWarning } from './haptics
 export { Ground } from './Ground';
 export { Icon, type IconName } from './Icon';
 export { Meter } from './Meter';
+export { Confetti, Enter, Shine, Sparks } from './Moving';
+export { useCountUp, useLively, useLoop, useReducedMotion } from './motion';
 export { EmptyState, Loading, Notice } from './Notice';
 export { Portal, PortalHost, PortalProvider } from './Portal';
 export { Screen, ScreenHeader } from './Screen';

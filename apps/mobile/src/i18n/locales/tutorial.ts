@@ -209,16 +209,16 @@ export const tutorial = defineLocale({
     en: 'Gacha: spin a banner to sign new players.',
   },
   'mobile.mode_gacha': {
-    vi: 'Chợ có Gacha: quay banner để chiêu mộ cầu thủ mới.',
-    en: 'The Market has Gacha: spin a banner to sign new players.',
+    vi: 'Bấm vào đây để tới Gacha: quay banner để chiêu mộ cầu thủ mới.',
+    en: 'Tap here for Gacha: spin a banner to sign new players.',
   },
   'step.mode_shop': {
     vi: 'Shop: thẻ huấn luyện cộng EXP cho cầu thủ.',
     en: 'Shop: training cards that give players EXP.',
   },
   'mobile.mode_shop': {
-    vi: 'Chợ cũng có Shop: thẻ huấn luyện cộng EXP cho cầu thủ.',
-    en: 'The Market also has the Shop: training cards that give players EXP.',
+    vi: 'Cửa hàng bán thẻ huấn luyện cộng EXP cho cầu thủ. Thẻ đã có nằm trong Vật phẩm ở thanh dưới.',
+    en: 'The Shop sells training cards that give players EXP. The cards you own are under Items on the bottom bar.',
   },
   'step.mode_pvp': {
     vi: 'PvP: đấu với HLV khác. Tính năng này sắp ra mắt.',
@@ -251,8 +251,8 @@ export const tutorial = defineLocale({
   },
   'upgrade.players': { vi: 'Bấm Cầu thủ ở thanh dưới.', en: 'Tap Players on the bottom bar.' },
   'upgrade.pick': {
-    vi: 'Cầu thủ có điểm được ghi "điểm chưa cộng". Bấm vào cầu thủ này.',
-    en: 'A player with points shows "points to add". Tap this player.',
+    vi: 'Cầu thủ có điểm chưa cộng mang dấu cộng ở góc thẻ. Bấm "Nâng cấp" để mở hồ sơ của cầu thủ này.',
+    en: 'A player with points to add has a plus on the corner of the card. Tap "Upgrade" to open this player\'s profile.',
   },
   'upgrade.open': {
     vi: 'Bấm nút này để mở bảng cộng điểm.',

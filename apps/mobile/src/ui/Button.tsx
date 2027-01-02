@@ -2,6 +2,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type Vi
 import { color, font, space, type ColorName } from '@/theme';
 import { hapticTap } from './haptics';
 import { Icon, type IconName } from './Icon';
+import { Shine } from './Moving';
 import { Slab } from './Slab';
 import { Txt } from './Txt';
 
@@ -16,6 +17,8 @@ type ButtonProps = {
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  /** A band of light crosses it now and then: only for the action the whole screen is about. */
+  shine?: boolean;
   /** Stretch to the width of the parent. */
   full?: boolean;
   style?: StyleProp<ViewStyle>;
@@ -47,6 +50,7 @@ export function Button({
   icon,
   disabled,
   loading,
+  shine,
   full,
   style,
   accessibilityLabel,
@@ -74,6 +78,7 @@ export function Button({
           fill={blocked ? color.fog : pressed ? palette.down : palette.rest}
           style={[styles.face, { height: HEIGHT[size] }, pressed ? styles.pressed : null]}
         >
+          {shine && !blocked ? <Shine inset={2} /> : null}
           {loading ? (
             <ActivityIndicator color={color.ash} />
           ) : (
@@ -127,7 +132,7 @@ const styles = StyleSheet.create({
   full: { alignSelf: 'stretch' },
   hug: { alignSelf: 'flex-start' },
   face: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
-  pressed: { transform: [{ translateY: 1 }] },
+  pressed: { transform: [{ scale: 0.97 }] },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   iconPressed: { opacity: 0.55 },

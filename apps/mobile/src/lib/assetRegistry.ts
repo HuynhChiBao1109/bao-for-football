@@ -361,6 +361,11 @@ export const PLAYER_IMAGES: Record<string, number> = {
 };
 
 export const UI_IMAGES: Record<string, number> = {
+  "card-league": require('../../assets/game/ui/card-league.webp'),
+  "card-match": require('../../assets/game/ui/card-match.webp'),
+  "card-story": require('../../assets/game/ui/card-story.webp'),
+  "card-tour": require('../../assets/game/ui/card-tour.webp'),
+  "gacha-banner": require('../../assets/game/ui/gacha-banner.webp'),
   "hub-hero": require('../../assets/game/ui/hub-hero.webp'),
 };
 

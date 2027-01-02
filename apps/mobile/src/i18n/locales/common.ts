@@ -30,7 +30,7 @@ export const common = defineLocale({
   tabHome: { vi: 'Sảnh', en: 'Home' },
   tabLineup: { vi: 'Đội hình', en: 'Lineup' },
   tabPlayers: { vi: 'Cầu thủ', en: 'Players' },
-  tabMarket: { vi: 'Chợ', en: 'Market' },
+  tabInventory: { vi: 'Vật phẩm', en: 'Items' },
 
   // The shell: while the session is checked, when it cannot be read, and the admin notice.
   bootLabel: { vi: 'Đang vào sân…', en: 'Heading to the pitch…' },

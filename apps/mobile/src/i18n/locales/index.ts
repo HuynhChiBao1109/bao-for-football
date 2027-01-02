@@ -13,6 +13,7 @@ import { instructions } from './instructions';
 import { kit } from './kit';
 import { leaderboard } from './leaderboard';
 import { league } from './league';
+import { inventory } from './inventory';
 import { market } from './market';
 import { match } from './match';
 import { modes } from './modes';
@@ -36,6 +37,7 @@ export const dictionaries = {
   kit,
   leaderboard,
   league,
+  inventory,
   market,
   match,
   modes,

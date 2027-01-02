@@ -2,6 +2,7 @@
  * How a player card is read on screen. Same numbers and groups as the web
  * player sheet (apps/web/src/pages/PlayerDetailPage.tsx).
  */
+import type { GradeTint } from '@/theme';
 import { lazyTexts, withTexts, type TKey } from '@/i18n';
 import type { StatKey } from '@/lib/constants';
 import { DEFAULT_PLAYER_SOURCE, resolveMedia, specialPlayerArt, type ImageSource } from '@/lib/referenceImage';
@@ -86,6 +87,20 @@ export function rankOf(value: number): string {
   if (value >= 50) return 'D';
   if (value >= 40) return 'E';
   return 'F';
+}
+
+const GRADE_LOOK: Record<string, { tint: GradeTint; stars: number }> = {
+  S: { tint: 'gold', stars: 5 },
+  A: { tint: 'gold', stars: 4 },
+  B: { tint: 'violet', stars: 3 },
+  C: { tint: 'blue', stars: 2 },
+  D: { tint: 'green', stars: 1 },
+};
+
+/** How a card looks for an overall: its letter, its metal and its stars. */
+export function gradeOf(overall: number): { rank: string; tint: GradeTint; stars: number } {
+  const rank = rankOf(overall);
+  return { rank, ...(GRADE_LOOK[rank] ?? { tint: 'steel', stars: 0 }) };
 }
 
 export type RadarAxis = { key: string; label: string; value: number; rank: string };

@@ -242,6 +242,7 @@ export function GachaRollBar({ session }: { session: GachaSession }) {
         label={t('market.spinOne')}
         size="lg"
         full
+        shine
         loading={session.rolling}
         onPress={() => void session.rollOnce()}
       />

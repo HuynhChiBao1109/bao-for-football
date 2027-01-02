@@ -432,6 +432,30 @@ export function useLineupEditor(teamId: string) {
     return true;
   }
 
+  /**
+   * From the players screen: a starter is only shown (his slot is selected); anyone else goes into
+   * the slot that suits him best, an empty one first, then the one with the weakest player in it.
+   */
+  function deployPlayer(playerId: number) {
+    const card = cardsById.get(playerId);
+    if (!card) return false;
+    const own = Object.keys(lineup).find((slotId) => lineup[slotId] === playerId);
+    if (own) {
+      setSelectedSlotId(own);
+      return true;
+    }
+    // His own footballer in another version can only be replaced where he stands (logic.md 6.5 S1).
+    const open = startingLineup.filter(
+      ({ slot }) => canPlaceCardInSlot(card, slot) && !findIdentityClash(card, lineup, cardsById, slot.slotId),
+    );
+    const worth = ({ slot, card: holder }: StartingSlot) =>
+      holder ? lineupPositionScore(holder, slot.role) * positionFit(holder, slot.role) : -1;
+    const [best] = open.sort(
+      (a, b) => positionFit(card, b.slot.role) - positionFit(card, a.slot.role) || worth(a) - worth(b),
+    );
+    return assignPlayer(playerId, best?.slot.slotId ?? selectedSlotId);
+  }
+
   /** Sends the slot's player back to the bench, or to the youth team when the bench is full. */
   function removePlayer(slotId: string) {
     const playerId = Number(lineup[slotId] ?? 0);
@@ -585,6 +609,7 @@ export function useLineupEditor(teamId: string) {
     updateSlotOverride,
     resetSlotPlacement,
     assignPlayer,
+    deployPlayer,
     removePlayer,
     movePlayer,
     autoFill,

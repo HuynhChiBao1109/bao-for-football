@@ -262,6 +262,7 @@ the owner of `common.ts` adds to it.
 | `tactics.ts` | `tactics` | `src/lib/tactics.ts`, `src/components/TacticsControls.tsx` |
 | `styles.ts` | `styles` | `src/lib/playerStyle.ts` |
 | `instructions.ts` | `instructions` | `src/lib/playerInstructions.ts`, `src/components/instructions`, `src/features/squad` (the row of the slot sheet, `MarkingPairs.tsx`), `src/match/MatchInstructions.tsx` |
+| `inventory.ts` | `inventory` | `src/features/inventory` |
 | `market.ts` | `market` | `src/features/market`, `src/enums/player.ts` |
 | `modes.ts` | `modes` | `src/features/modes`, `src/hooks/useGameModes.ts`, `src/components/StoryDialogue.tsx`, `src/lib/story.ts` |
 | `match.ts` | `match` | `src/match` |
