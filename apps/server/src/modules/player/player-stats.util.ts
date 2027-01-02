@@ -89,6 +89,103 @@ export function resolveDefenseAwareness(
   return player.defenseAwareness ?? deriveDefenseAwareness(player);
 }
 
+// ─── Taking part in defending, set pieces (logic.md 5.0, 25.66, 25.67) ───────
+
+export type DefendingSource = DefenseAwarenessSource & {
+  stamina: number;
+  defenseAwareness?: number | null;
+};
+
+type DefendingLine = "GK" | "CB" | "FB" | "DM" | "CM" | "AM" | "W" | "ST";
+
+/**
+ * Forwards leave the defending to others, an attacking midfielder does some of
+ * it: share of what his other stats would give.
+ */
+export const DEFENDING_BY_LINE: Readonly<
+  Record<DefendingLine, { engagement: number; aggression: number }>
+> = Object.freeze({
+  GK: { engagement: 0.8, aggression: 0.8 },
+  CB: { engagement: 1.1, aggression: 1.1 },
+  FB: { engagement: 1.05, aggression: 1.03 },
+  DM: { engagement: 1.12, aggression: 1.12 },
+  CM: { engagement: 1, aggression: 1 },
+  AM: { engagement: 0.85, aggression: 0.85 },
+  W: { engagement: 0.68, aggression: 0.72 },
+  ST: { engagement: 0.58, aggression: 0.65 },
+});
+
+function toDefendingLine(position: string | null | undefined): DefendingLine {
+  const code = String(position ?? "").trim().toUpperCase();
+  if (code === "GK") return "GK";
+  if (/^[LR]?CB\d?$/.test(code)) return "CB";
+  if (/^([LR]W?B|FB|WB)$/.test(code)) return "FB";
+  if (/^([LRC]?DM|DMF)$/.test(code)) return "DM";
+  if (/^([LRC]?AM|AMF)$/.test(code)) return "AM";
+  if (/^([LR]?CM|CMF)$/.test(code)) return "CM";
+  if (/^([LR](W|M|MF|F)|W)$/.test(code)) return "W";
+  return /^([LR]?ST\d?|CF|SS|FW)$/.test(code) ? "ST" : "CM";
+}
+
+export function deriveDefensiveEngagement(
+  source: DefendingSource,
+  position: string | null | undefined,
+): number {
+  return toStat(
+    (Number(source.tackle) * 0.45 +
+      resolveDefenseAwareness(source) * 0.25 +
+      Number(source.stamina) * 0.3) *
+      DEFENDING_BY_LINE[toDefendingLine(position)].engagement,
+  );
+}
+
+export function deriveAggression(
+  source: DefendingSource,
+  position: string | null | undefined,
+): number {
+  return toStat(
+    (Number(source.tackle) * 0.5 + Number(source.balance) * 0.3 + Number(source.stamina) * 0.2) *
+      DEFENDING_BY_LINE[toDefendingLine(position)].aggression,
+  );
+}
+
+export type SetPieceSource = {
+  loftedPass: number;
+  finish: number;
+  vision: number;
+  balance: number;
+  kickingPower?: number | null;
+};
+
+export function deriveSetPieceTaking(source: SetPieceSource): number {
+  return toStat(
+    Number(source.loftedPass) * 0.35 +
+      Number(source.finish) * 0.25 +
+      Number(source.vision) * 0.2 +
+      resolveKickingPower(source) * 0.2,
+  );
+}
+
+export function resolveDefensiveEngagement(
+  player: DefendingSource & { defensiveEngagement?: number | null },
+  position: string | null | undefined,
+): number {
+  return player.defensiveEngagement ?? deriveDefensiveEngagement(player, position);
+}
+
+export function resolveAggression(
+  player: DefendingSource & { aggression?: number | null },
+  position: string | null | undefined,
+): number {
+  return player.aggression ?? deriveAggression(player, position);
+}
+
+export function resolveSetPieceTaking(
+  player: SetPieceSource & { setPieceTaking?: number | null },
+): number {
+  return player.setPieceTaking ?? deriveSetPieceTaking(player);
+}
+
 // ─── Feet and age (logic.md 5.0, 25.38) ─────────────────────────────────────
 
 export type PreferredFoot = "left" | "right";

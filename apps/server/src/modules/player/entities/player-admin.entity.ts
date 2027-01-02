@@ -98,6 +98,17 @@ export class PlayerEntity extends AbstractEntity {
   @Column({ name: "defense_awareness", type: "int", nullable: true })
   defenseAwareness: number | null;
 
+  // logic.md 5.0 / 25.66 / 25.67. NULL = derived from the position and the other stats:
+  // resolveDefensiveEngagement / resolveAggression / resolveSetPieceTaking.
+  @Column({ name: "defensive_engagement", type: "int", nullable: true })
+  defensiveEngagement: number | null;
+
+  @Column({ name: "aggression", type: "int", nullable: true })
+  aggression: number | null;
+
+  @Column({ name: "set_piece_taking", type: "int", nullable: true })
+  setPieceTaking: number | null;
+
   /** logic.md 25.38: "left" | "right"; NULL = derived (resolvePreferredFoot). VARCHAR, not ENUM. */
   @Column({ name: "preferred_foot", type: "varchar", length: 5, nullable: true })
   preferredFoot: string | null;

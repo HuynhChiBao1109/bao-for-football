@@ -407,6 +407,10 @@ export type SimulationRosterPlayer = {
      */
     attackAwareness?: number;
     defenseAwareness?: number;
+    /** logic.md 25.66, 25.67. Optional: derived by role when missing (match-engagement.util.ts). */
+    defensiveEngagement?: number;
+    aggression?: number;
+    setPieceTaking?: number;
     tackle: number;
     balance: number;
     dribbling: number;

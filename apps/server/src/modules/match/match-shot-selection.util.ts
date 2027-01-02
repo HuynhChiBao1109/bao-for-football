@@ -21,8 +21,8 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
     [0.008, 0.09],
     // logic.md 25.61 SB9: fewer balls lost, more of the attacks end in a shot (was 0.24, 0.34, 0.46).
     // logic.md 25.64: and again with the turns back (was 0.44, 0.56, 0.62, 0.66, 0.86).
-    [0.025, 0.5],
-    [0.05, 0.66],
+    [0.025, 0.62],
+    [0.05, 0.72],
     // logic.md 25.58 AF11: and so is a good one (0.1 was 0.36, 0.2 was 0.55, 0.35 was 0.82).
     [0.1, 0.72],
     // logic.md 25.42 CC4: a clear chance is hit at once far more often (was 0.38 / 0.4).
@@ -72,11 +72,11 @@ export const FREE_LONG_SHOT_BALANCE = Object.freeze({
   tightMeters: 2.5,
   freeMeters: 7,
   /** AF9: share of the chance to have a go that a man without room loses... */
-  haveAGoShare: 0.3,
+  haveAGoShare: 0.15,
   /** ...less for a striker of the ball from range (× 1 − this × long-shot quality). */
   qualityShare: 0.4,
   /** AF9: points the shot loses in the comparison with the other options. */
-  points: 3,
+  points: 1.5,
 });
 
 /** AF9: 0–1, how much a shot from here is one he should not hurry. */

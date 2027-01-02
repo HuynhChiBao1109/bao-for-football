@@ -2,6 +2,11 @@
  * Player projection: where every player moves each frame (movement intents, urgency, involved pace).
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import {
+  ENGAGEMENT_BALANCE,
+  getPlayerEngagementShare,
+  scaleByEngagement,
+} from "./match-engagement.util";
 import { toMatchRole } from "./match-roles.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
@@ -748,7 +753,11 @@ export function projectPlayers(input: {
       target = getRestPressTarget({
         target,
         opponent: restPressOpponent,
-        share: getRestPressShare({
+        // logic.md 25.66 DE3.
+        share: scaleByEngagement(
+          ENGAGEMENT_BALANCE.restShare,
+          getPlayerEngagementShare(player),
+        ) * getRestPressShare({
           counterPress: player.defensiveTactics?.counterPress ?? 0.5,
           awareness: (resolveDefenseAwareness(player.raw.stats) - 40) / 60,
           work: (getClampedPlayerAiTendency(player, "defensiveWorkRate", 1, 0.45, 1.8) - 0.45) / 1.35,

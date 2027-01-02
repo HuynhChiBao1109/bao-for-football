@@ -4,6 +4,11 @@
  * what a challenge leads to (won, loose ball, foul, beaten) stays with the
  * tackle model (logic.md 25.22).
  */
+import {
+  applyAggressionRisk,
+  getPlayerAggression,
+  getPlayerEngagementShare,
+} from "./match-engagement.util";
 import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
 import type { TrajectoryPoint } from "./match-skills.util";
 import type { InternalLineupPlayer, PositionState } from "./match-types";
@@ -161,6 +166,8 @@ export type ChallengeDefenderStats = {
   acceleration: number;
   stamina: number;
   defenseAwareness: number;
+  /** logic.md 25.66 DE4: share of the challenges he goes into; missing = all. */
+  engagement?: number;
 };
 
 export type ChallengeCarrierStats = {
@@ -304,7 +311,7 @@ export function getStepInChance(input: {
     balance.stepInMinChance,
     balance.stepInMaxChance,
   );
-  return arrival * willing * (input.inOwnBox ? balance.stepInOwnBoxFactor : 1);
+  return arrival * willing * (input.defender.engagement ?? 1) * (input.inOwnBox ? balance.stepInOwnBoxFactor : 1);
 }
 
 /** BL2: how quickly a passer gets the ball away under a challenge (0–1). */
@@ -319,7 +326,7 @@ export function getReleaseQuality(passer: { lowPass: number; dribbling: number; 
  */
 export function getReleaseChallengeChance(input: {
   distanceMeters: number;
-  defender: Pick<ChallengeDefenderStats, "tackle" | "defenseAwareness">;
+  defender: Pick<ChallengeDefenderStats, "tackle" | "defenseAwareness" | "engagement">;
   passer: { lowPass: number; dribbling: number; balance: number };
   /** TF12: the ball is in the defender's own penalty area. */
   inOwnBox?: boolean;
@@ -342,7 +349,9 @@ export function getReleaseChallengeChance(input: {
         balance.releasePasserQuality * (getReleaseQuality(input.passer) - 0.6),
       balance.releaseMinChance,
       balance.releaseMaxChance,
-    ) * (input.inOwnBox ? balance.releaseOwnBoxFactor : 1)
+    ) *
+    (input.defender.engagement ?? 1) *
+    (input.inOwnBox ? balance.releaseOwnBoxFactor : 1)
   );
 }
 
@@ -397,7 +406,7 @@ export function getFirstTouchQuality(receiver: {
 export function getReceptionChallengeChance(input: {
   distanceMeters: number;
   riskTaking: number;
-  defender: Pick<ChallengeDefenderStats, "tackle" | "defenseAwareness">;
+  defender: Pick<ChallengeDefenderStats, "tackle" | "defenseAwareness" | "engagement">;
   receiver: { dribbling: number; balance: number; lowPass: number };
   /** TF12: the ball arrives in the defender's own penalty area. */
   inOwnBox?: boolean;
@@ -421,7 +430,9 @@ export function getReceptionChallengeChance(input: {
         balance.receptionReceiverQuality * (getFirstTouchQuality(input.receiver) - 0.6),
       balance.receptionMinChance,
       balance.receptionMaxChance,
-    ) * (input.inOwnBox ? balance.receptionOwnBoxFactor : 1)
+    ) *
+    (input.defender.engagement ?? 1) *
+    (input.inOwnBox ? balance.receptionOwnBoxFactor : 1)
   );
 }
 
@@ -496,6 +507,7 @@ function toDefenderStats(player: InternalLineupPlayer): ChallengeDefenderStats {
     acceleration: player.raw.stats.acceleration,
     stamina: player.raw.stats.stamina,
     defenseAwareness: resolveDefenseAwareness(player.raw.stats),
+    engagement: getPlayerEngagementShare(player),
   };
 }
 
@@ -649,7 +661,10 @@ export function findReceptionChallenger(input: {
       : false;
   const riskTaking = applyInstructionTackleRisk(
     defender.instructions,
-    getClampedPlayerAiTendency(defender, "riskTaking", 0.5, 0, 1),
+    applyAggressionRisk(
+      getClampedPlayerAiTendency(defender, "riskTaking", 0.5, 0, 1),
+      getPlayerAggression(defender),
+    ),
   );
   const inOwnBox = isInOwnPenaltyArea(defender.side, input.landing);
   const stats = toDefenderStats(defender);

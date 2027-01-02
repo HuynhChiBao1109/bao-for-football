@@ -166,9 +166,9 @@ const ROLE_STAT_BIAS: Record<SimRoleBucket, Partial<Record<StatKey, number>>> = 
   FB: { speed: 6, acceleration: 6, stamina: 6, tackle: 4, heading: -2, finish: -8, loftedPass: 2 },
   DM: { tackle: 7, lowPass: 5, loftedPass: 4, stamina: 6, heading: 2, jumping: 2, kickingPower: 3, finish: -6 },
   CM: { lowPass: 7, vision: 7, loftedPass: 5, stamina: 4, kickingPower: 3 },
-  AM: { vision: 7, finish: 6, dribbling: 6, lowPass: 5, kickingPower: 4, heading: -4, tackle: -8 },
-  W: { speed: 8, acceleration: 8, dribbling: 8, finish: 2, heading: -6, jumping: -4, loftedPass: 3, tackle: -10 },
-  ST: { finish: 12, heading: 6, jumping: 4, kickingPower: 6, dribbling: 4, balance: 4, tackle: -14, loftedPass: -4 },
+  AM: { vision: 7, finish: 6, dribbling: 6, lowPass: 5, kickingPower: 4, heading: -4, tackle: -18 },
+  W: { speed: 8, acceleration: 8, dribbling: 8, finish: 2, heading: -6, jumping: -4, loftedPass: 3, tackle: -25 },
+  ST: { finish: 12, heading: 6, jumping: 4, kickingPower: 6, dribbling: 4, balance: 4, tackle: -30, loftedPass: -4 },
 };
 
 /**

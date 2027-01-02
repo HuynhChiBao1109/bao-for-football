@@ -2,6 +2,7 @@
  * Set-piece actions: penalties, free kicks, corner deliveries and out-of-play restarts.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getPlayerSetPieceTaking } from "./match-engagement.util";
 import { getJumpReach } from "./match-jump-reach.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
@@ -131,6 +132,11 @@ export function choosePenaltyTaker(lineup: InternalLineupPlayer[]) {
   );
 }
 
+/** logic.md 25.67 FK3: how well he strikes a direct free kick (0–100). */
+export function getFreeKickShotQuality(taker: InternalLineupPlayer) {
+  return getPlayerSetPieceTaking(taker) * 0.65 + taker.raw.stats.finish * 0.35;
+}
+
 export function chooseFreeKickTaker(
   lineup: InternalLineupPlayer[],
   spot: TrajectoryPoint,
@@ -145,13 +151,15 @@ export function chooseFreeKickTaker(
       .map((player) => {
         const playerPosition = getPlayerPosition(positionState, player);
         const technique = shootingRange
-          ? player.raw.stats.finish * 0.52 +
-            player.raw.stats.vision * 0.2 +
-            player.raw.stats.balance * 0.14 +
-            player.raw.stats.dribbling * 0.14
-          : player.raw.stats.loftedPass * 0.42 +
-            player.raw.stats.lowPass * 0.34 +
-            player.raw.stats.vision * 0.24;
+          ? // logic.md 25.67 FK2: the set-piece man first.
+            getPlayerSetPieceTaking(player) * 0.6 +
+            player.raw.stats.finish * 0.22 +
+            player.raw.stats.vision * 0.1 +
+            player.raw.stats.balance * 0.08
+          : getPlayerSetPieceTaking(player) * 0.6 +
+            player.raw.stats.loftedPass * 0.2 +
+            player.raw.stats.lowPass * 0.1 +
+            player.raw.stats.vision * 0.1;
         // Technique dominates: the specialist walks over even from 25 m away.
         const proximity = clamp(18 - pitchDistanceMeters(playerPosition, spot), -10, 18);
 
@@ -468,7 +476,8 @@ export function resolveFreeKickAction(input: {
     const goalChance = clamp(
       balance.goalAt18m -
         Math.max(0, distanceToGoal - 18) * balance.goalDropPerMeter +
-        (input.taker.raw.stats.finish - 75) / 600 +
+        // logic.md 25.67 FK3.
+        (getFreeKickShotQuality(input.taker) - 75) / 600 +
         (shouldCurveFreeKick ? 0.01 : 0) -
         wall.wallPlayerIds.length * 0.004,
       0.02,
@@ -650,7 +659,11 @@ export function resolveFreeKickAction(input: {
         }))
         .sort((left, right) => right.score - left.score)[0]?.player ?? keeper;
     const deliveryQuality =
-      (input.taker.raw.stats.loftedPass * 0.6 + input.taker.raw.stats.vision * 0.4) / 100;
+      // logic.md 25.67 FK4.
+      (getPlayerSetPieceTaking(input.taker) * 0.55 +
+        input.taker.raw.stats.loftedPass * 0.25 +
+        input.taker.raw.stats.vision * 0.2) /
+      100;
     const winChance = clamp(
       FREE_KICK_BALANCE.deliveryWinBase +
         (getCornerAerialRating(header) - getCornerDefensiveAerialRating(clearer)) / 160 +
@@ -848,11 +861,13 @@ function chooseFreeKickOption(input: {
   const band = balance.choiceBands.find((item) => input.distanceToGoal <= item.maxMeters);
   if (!band || input.kind === "indirect_free_kick") return "short";
   const stats = input.taker.raw.stats;
+  const shotQuality = getFreeKickShotQuality(input.taker);
+  const delivery = (getPlayerSetPieceTaking(input.taker) + stats.loftedPass) / 2;
   const isWide = Math.abs(input.ball.x - 50) * 0.68 > balance.wideOffsetMeters;
   const goalChance =
     balance.goalAt18m -
     Math.max(0, input.distanceToGoal - 18) * balance.goalDropPerMeter +
-    (stats.finish - 75) / 600 -
+    (shotQuality - 75) / 600 -
     input.wallCount * 0.004;
   const shotSkill = (input.taker.raw.skills ?? []).some(
     (skill) => skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT,
@@ -877,13 +892,13 @@ function chooseFreeKickOption(input: {
     input.canShoot && goalChance >= balance.minimumShotGoalChance
       ? band.shoot *
         (isWide ? 0.15 : 1) *
-        (stats.finish >= 85 ? 1.6 : stats.finish < 65 ? 0.4 : 1) *
+        (shotQuality >= 85 ? 1.6 : shotQuality < 65 ? 0.4 : 1) *
         (shotSkill ? 1.3 : 1)
       : 0;
   let cross =
     band.cross *
     (isWide ? 1.4 : 1) *
-    (stats.loftedPass >= 80 ? 1.2 : stats.loftedPass < 60 ? 0.7 : 1) *
+    (delivery >= 80 ? 1.2 : delivery < 60 ? 0.7 : 1) *
     (bestHeader - bestClearer >= 8 ? 1.3 : bestHeader - bestClearer <= -8 ? 0.7 : 1) *
     (commitment >= 0.7 ? 1.3 : commitment <= 0.3 ? 0.7 : 1);
   let short = band.short * (commitment >= 0.7 ? 0.8 : commitment <= 0.3 ? 1.3 : 1);

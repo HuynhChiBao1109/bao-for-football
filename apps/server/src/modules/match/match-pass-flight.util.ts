@@ -64,6 +64,7 @@ import type {
   PositionState,
 } from "./match-types";
 import { FRAMES_PER_ACTION } from "./match-constants";
+import { getPlayerEngagementShare } from "./match-engagement.util";
 import { createDeterministicSkillRandom } from "./match-random.util";
 import {
   getPlayerPosition,
@@ -357,6 +358,8 @@ export function resolveDebugPassInterception(input: {
         height: player.raw.stats.height,
         heading: player.raw.stats.heading,
         balance: player.raw.stats.balance,
+        // logic.md 25.66 DE2.
+        engagement: getPlayerEngagementShare(player),
       };
     });
   const random = createDeterministicSkillRandom(

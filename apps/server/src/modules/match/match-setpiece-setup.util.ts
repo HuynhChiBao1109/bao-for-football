@@ -2,6 +2,7 @@
  * Set-piece and restart shapes: free-kick walls, corner roles, restart targets and durations.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getPlayerSetPieceTaking } from "./match-engagement.util";
 import { getJumpReach } from "./match-jump-reach.util";
 import { toMatchRole } from "./match-roles.util";
 import { EMatchEvent } from "./enums";
@@ -885,7 +886,11 @@ export function planCornerRoutineFor(input: {
     side: input.possession,
     ball: { x: input.ball.x, y: input.ball.y },
     taker: {
-      delivery: taker.raw.stats.loftedPass * 0.7 + taker.raw.stats.vision * 0.3,
+      // logic.md 25.67 FK4.
+      delivery:
+        getPlayerSetPieceTaking(taker) * 0.55 +
+        taker.raw.stats.loftedPass * 0.3 +
+        taker.raw.stats.vision * 0.15,
       vision: taker.raw.stats.vision,
     },
     box: roles.attackers

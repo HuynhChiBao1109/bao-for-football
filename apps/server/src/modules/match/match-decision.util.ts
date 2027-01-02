@@ -2,6 +2,7 @@
  * Utility-AI glue: attacking / defensive decisions, possession tempo, run and combination targets.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getPlayerAggression, getPlayerEngagementShare } from "./match-engagement.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import {
   resolveAttackAwareness,
@@ -252,6 +253,7 @@ export function resolveAttackingUtilityDecision(input: {
           player.raw.stats.finish * 0.24,
         // logic.md 25.27 AA1: run timing and run quality come mostly from attackAwareness.
         attackAwareness: resolveAttackAwareness(player.raw.stats),
+        engagement: getPlayerEngagementShare(player),
         anticipation:
           resolveAttackAwareness(player.raw.stats) * 0.6 +
           player.raw.stats.vision * 0.2 +
@@ -458,8 +460,9 @@ export function resolveDefensiveUtilityPlan(input: {
           defenseAwareness * 0.5 + tackle * 0.2 + stamina * 0.12 + workRate * 0.18,
         marking: tackle * 0.42 + defenseAwareness * 0.3 + balance * 0.16 + workRate * 0.12,
         tackling: tackle,
+        // logic.md 25.66 DE5: his own stat now (was tackle).
         aggression:
-          tackle * 0.48 +
+          getPlayerAggression(player) * 0.48 +
           workRate * 0.32 +
           getClampedPlayerAiTendency(player, "riskTaking", 0.5, 0, 1) * 20 +
           // logic.md 7.8 IT: `hard` + 8, `careful` − 8 (+ 0 without the instruction).
@@ -468,6 +471,8 @@ export function resolveDefensiveUtilityPlan(input: {
         teamwork: vision * 0.34 + player.raw.stats.lowPass * 0.24 + stamina * 0.2 + workRate * 0.22,
         speed: player.raw.stats.speed,
         acceleration: player.raw.stats.acceleration,
+        // DE3.
+        engagement: getPlayerEngagementShare(player),
       },
     };
   };

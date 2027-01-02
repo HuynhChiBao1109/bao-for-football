@@ -120,6 +120,7 @@ import {
   getShutWayPassShift,
   getShutWaySeenChance,
   getTurnScore,
+  isForwardAngle,
   keepInsideGoalLines,
   type ShutWay,
   TURN_BACK_BALANCE,
@@ -230,6 +231,8 @@ export type AttackingPlayerStats = {
   offTheBall?: number;
   /** logic.md 25.27: reading the game off the ball when his team has it. */
   attackAwareness?: number;
+  /** logic.md 25.66 DE2: share of the balls within reach he goes for. */
+  engagement?: number;
   longShots?: number;
   shotPower?: number;
 };
@@ -1148,7 +1151,21 @@ function applyBylineAttack(situation: AttackingSituation, scored: AttackingOptio
 function applyTurnBack(situation: AttackingSituation, scored: AttackingOption[]): void {
   const carry = scored.find((option) => option.kind === "carry_ball" && option.carry);
   const goesOn = !carry?.carry?.isTurn && (getBoxDrive(situation).target || getBylineDrive(situation));
-  if (goesOn || !getSeenShutWay(situation)) return;
+  const way = goesOn ? null : getSeenShutWay(situation);
+  if (!way) return;
+  // QD3: two men in front but a free man beyond them: he plays it there.
+  const hasAngle = scored.some(
+    (option) =>
+      option.kind === "pass" &&
+      option.pass != null &&
+      option.rejectedReason == null &&
+      isForwardAngle({
+        progression: option.pass.progression,
+        deliveryChance: option.pass.deliveryChance ?? option.pass.completionProbability,
+        receiverGap: option.pass.receiverGap ?? 99,
+      }),
+  );
+  if (way === "wall" && hasAngle) return;
   scored.forEach((option) => {
     let shift = 0;
     if (option === carry && option.carry?.isTurn) {
@@ -3698,6 +3715,7 @@ function createPassOption(
       height: opponent.stats.height,
       heading: opponent.stats.heading,
       balance: opponent.stats.balance,
+      engagement: opponent.stats.engagement,
     }));
   const aimedTarget = getPassTarget(situation, receiver, style, {
     travelSeconds,

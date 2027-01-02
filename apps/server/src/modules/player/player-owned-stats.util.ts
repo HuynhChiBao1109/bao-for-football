@@ -1,11 +1,14 @@
 import type { PlayerEntity } from "./entities/player-admin.entity";
 import type { UserPlayerEntity } from "./entities/player-user.entity";
 import {
+  resolveAggression,
   resolveAttackAwareness,
   resolveDefenseAwareness,
+  resolveDefensiveEngagement,
   resolveHeading,
   resolveJumping,
   resolveKickingPower,
+  resolveSetPieceTaking,
 } from "./player-stats.util";
 import {
   applyGrowth,
@@ -36,6 +39,7 @@ export function getOwnedBaseStats(
   const agility = Number(owned.bonusAgility ?? 0);
   const pass = Number(owned.bonusPass ?? 0);
   const keeping = Number(owned.bonusGoalkeeping ?? 0);
+  const position = player.positions?.[0]?.position;
   return {
     lowPass: player.lowPass + pass,
     loftedPass: player.loftedPass + pass,
@@ -45,6 +49,9 @@ export function getOwnedBaseStats(
     kickingPower: resolveKickingPower(player) + attack,
     attackAwareness: resolveAttackAwareness(player) + attack,
     defenseAwareness: resolveDefenseAwareness(player) + defense,
+    defensiveEngagement: resolveDefensiveEngagement(player, position) + defense,
+    aggression: resolveAggression(player, position) + defense,
+    setPieceTaking: resolveSetPieceTaking(player) + pass,
     jumping: resolveJumping(player) + agility,
     tackle: player.tackle + defense,
     balance: player.balance + agility,

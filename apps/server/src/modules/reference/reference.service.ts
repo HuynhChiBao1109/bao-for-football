@@ -7,7 +7,10 @@ import { CountryEntity } from "./entities/country.entity";
 import { PlayerEntity } from "../player/entities/player-admin.entity";
 import {
   resolveAttackAwareness,
+  resolveAggression,
   resolveDefenseAwareness,
+  resolveDefensiveEngagement,
+  resolveSetPieceTaking,
   resolveHeading,
   resolveJumping,
   resolveAge,
@@ -56,6 +59,11 @@ export class ReferenceService implements IReferenceService {
       player.kickingPower = resolveKickingPower(player);
       player.attackAwareness = resolveAttackAwareness(player);
       player.defenseAwareness = resolveDefenseAwareness(player);
+      // logic.md 25.66, 25.67.
+      const position = player.positions?.[0]?.position;
+      player.defensiveEngagement = resolveDefensiveEngagement(player, position);
+      player.aggression = resolveAggression(player, position);
+      player.setPieceTaking = resolveSetPieceTaking(player);
       // logic.md 25.38 feet and the display-only age (5.0).
       player.preferredFoot = resolvePreferredFoot(player);
       player.weakFoot = resolveWeakFoot(player);

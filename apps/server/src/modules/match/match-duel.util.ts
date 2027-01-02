@@ -2,6 +2,11 @@
  * Tackles, dribbles and take-ons.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import {
+  applyAggressionRisk,
+  getPlayerAggression,
+  getPlayerEngagementShare,
+} from "./match-engagement.util";
 import { toMatchRole } from "./match-roles.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { resolveDefenseAwareness } from "src/modules/player/player-stats.util";
@@ -131,7 +136,11 @@ export function resolveDebugDefensiveAction(input: {
   // logic.md 7.8 IT: `hard` / `careful` change the risk of the tackle only (unchanged without).
   const riskTaking = applyInstructionTackleRisk(
     input.defender.instructions,
-    getClampedPlayerAiTendency(input.defender, "riskTaking", 0.5, 0, 1),
+    // logic.md 25.66 DE5.
+    applyAggressionRisk(
+      getClampedPlayerAiTendency(input.defender, "riskTaking", 0.5, 0, 1),
+      getPlayerAggression(input.defender),
+    ),
   );
   const evaluation = evaluateTackleDecision({
     tick: input.nextTick,
@@ -151,6 +160,7 @@ export function resolveDebugDefensiveAction(input: {
       acceleration: input.defender.raw.stats.acceleration,
       stamina: input.defender.raw.stats.stamina,
       defenseAwareness: getTackleDefenseAwareness(input.defender),
+      engagement: getPlayerEngagementShare(input.defender),
     },
     carrierStats: {
       dribbling: input.actor.raw.stats.dribbling,

@@ -23,6 +23,8 @@ export type RacePlayer = {
   speed: number;
   stamina: number;
   tackle: number;
+  /** logic.md 25.66 DE6; missing = his tackling. */
+  aggression?: number;
   balance: number;
   /** Seconds before he can set off (on the ground, off balance…). */
   delay?: number;
@@ -225,7 +227,13 @@ export type RaceOutcome =
   | { kind: "spill"; winner: null; loser: null; contesters: [RacePlayer, RacePlayer] };
 
 function duelStrength(player: RacePlayer) {
-  return player.tackle * 0.4 + player.balance * 0.4 + player.stamina * 0.2;
+  // logic.md 25.66 DE6: and by how much he wants it.
+  return (
+    player.tackle * 0.2 +
+    (player.aggression ?? player.tackle) * 0.2 +
+    player.balance * 0.4 +
+    player.stamina * 0.2
+  );
 }
 
 /**

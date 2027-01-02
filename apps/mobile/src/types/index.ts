@@ -63,6 +63,10 @@ export type ClubPlayerPreview = {
   /** logic.md 25.27: reading the game with / without the ball. */
   attackAwareness?: number;
   defenseAwareness?: number;
+  /** logic.md 25.66, 25.67. */
+  defensiveEngagement?: number;
+  aggression?: number;
+  setPieceTaking?: number;
   tackle?: number;
   balance?: number;
   dribbling?: number;

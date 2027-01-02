@@ -23,6 +23,9 @@ export const STAT_LABELS: Readonly<Record<StatKey, string>> = lazyTexts({
   vision: 'stats.attr.vision',
   attackingAwareness: 'stats.attr.attackingAwareness',
   defensiveAwareness: 'stats.attr.defensiveAwareness',
+  defensiveEngagement: 'stats.attr.defensiveEngagement',
+  aggression: 'stats.attr.aggression',
+  setPieceTaking: 'stats.attr.setPieceTaking',
   duels: 'stats.attr.duels',
   pace: 'stats.attr.pace',
   stamina: 'stats.attr.stamina',
@@ -50,9 +53,9 @@ function radarAxis(key: string, label: TKey, items: StatKey[]): { key: string; l
 
 /** The reading groups of the profile. A stat can sit in more than one. */
 export const STAT_GROUPS: { title: string; items: StatKey[] }[] = [
-  statGroup('stats.group.shootingPassing', ['finish', 'heading', 'kickingPower', 'curve', 'lowPass', 'loftedPass', 'vision']),
+  statGroup('stats.group.shootingPassing', ['finish', 'heading', 'kickingPower', 'curve', 'lowPass', 'loftedPass', 'vision', 'setPieceTaking']),
   statGroup('stats.group.physical', ['stamina', 'pace', 'balance', 'strength', 'jumping', 'duels', 'determination']),
-  statGroup('stats.group.mentality', ['attackingAwareness', 'defensiveAwareness', 'vision', 'determination', 'technique']),
+  statGroup('stats.group.mentality', ['attackingAwareness', 'defensiveAwareness', 'defensiveEngagement', 'aggression', 'vision', 'determination', 'technique']),
   statGroup('stats.group.technique', ['dribbling', 'technique', 'standingTackle', 'slidingTackle', 'lowPass', 'curve']),
   statGroup('stats.group.goalkeeping', ['gkParrying', 'gkReflex', 'gkReach']),
 ];

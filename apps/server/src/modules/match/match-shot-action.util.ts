@@ -694,7 +694,7 @@ export function resolveDebugShotAction(
       ? clamp(
           // Divide by this shot's own on-target probability (angle, distance,
           // pressure) so that, over many shots, P(goal) matches xG.
-          (input.forcedExpectedGoal /
+          ((input.forcedExpectedGoal * SHOT_CONVERSION_BALANCE.goalsPerXg) /
             (Math.max(
               SHOT_CONVERSION_BALANCE.minOnTargetShare,
               targetSelection.metadata.onTargetProbability ??

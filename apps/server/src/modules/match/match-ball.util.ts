@@ -2,6 +2,7 @@
  * Ball paths, loose-ball rolling, carry position, display speed and the ball race.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getPlayerAggression } from "./match-engagement.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import {
   BALL_FLIGHT_BALANCE,
@@ -317,6 +318,7 @@ export function toRacePlayers(
           : player.raw.stats.speed,
       stamina: player.stamina,
       tackle: player.raw.stats.tackle,
+      aggression: getPlayerAggression(player),
       balance: player.raw.stats.balance,
       delay:
         state?.aiState === "KEEPER_DIVE"

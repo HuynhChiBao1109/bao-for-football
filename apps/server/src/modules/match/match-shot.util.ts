@@ -36,6 +36,11 @@ import {
 export const SHOT_CONVERSION_BALANCE = Object.freeze({
   /** Expected share of non-blocked shots on target; P(goal | on target) = xG / share. */
   expectedOnTargetShare: 0.47,
+  /**
+   * logic.md 25.64 QD5: goals per xG of a shot the AI chose. With the ball kept
+   * and played back there are fewer, longer attacks (2.04 goals a match at 1).
+   */
+  goalsPerXg: 1.2,
   /** Floor for the on-target probability used to scale the goal chance. */
   minOnTargetShare: 0.15,
   /** Block chance when a defender stands in the shooting lane, rising as he gets tighter. */
@@ -46,7 +51,7 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   openGoalExponent: 0.6,
   /** D12: chance of hitting a defender per unit of goal he covers. */
   // logic.md 25.61 SB9: was 1.4; fewer balls change hands, so fewer attacks.
-  blockPerCoverage: 1.1,
+  blockPerCoverage: 1,
   /** Shooter-vs-keeper rating gap (points) that moves the chance by 100 %. */
   qualityScale: 120,
   /** logic.md 25.20 C5: sum of the shooter-quality weights (finish, dribbling, vision). */
@@ -70,7 +75,7 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
    * was the value kept until 25.61.
    */
   // logic.md 25.61 SB9: was 4.2 (cap 5.5): with the ball kept better 46 % were on target.
-  heightErrorShare: 5.5,
+  heightErrorShare: 5.2,
   heightErrorFullMeters: 20,
   /** SB9: above 1 the extra error is for shots from range; close in it stays as it was. */
   heightErrorCurve: 1.25,

@@ -1,3 +1,8 @@
+import {
+  ENGAGEMENT_BALANCE,
+  getEngagementPressCost,
+  scaleByEngagement,
+} from "./match-engagement.util";
 import { ownGoalCenter } from "./match-pitch.util";
 import {
   applyInstructionBlockSlots,
@@ -77,6 +82,8 @@ export type DefensiveAttributes = {
   teamwork: number;
   speed: number;
   acceleration: number;
+  /** logic.md 25.66 DE3: share of the chances to win the ball he goes for; missing = all. */
+  engagement?: number;
 };
 
 export type DefensiveAiPlayer = {
@@ -748,6 +755,7 @@ export function scoreDefensiveActions(input: {
   // the choice to go in; whether it wins is still his stats (match-tackle).
   const tackleProbability = clamp01(
     estimateTackleProbability(situation, defender) *
+      scaleByEngagement(0.4, defender.stats.engagement ?? 1) *
       (1 + (midfieldRole ? MIDFIELD_ROLE_DEFENDING.tackleCommit[midfieldRole] : 0)),
   );
   const movingBall = magnitude(situation.ball.velocity) > 2.4 || situation.ball.isLoose;
@@ -1045,7 +1053,9 @@ function choosePrimaryPresser(situation: DefensiveSituation, defenders: Defensiv
         distance(player.position, situation.predictedCarrier) +
         roleCost * placeShare +
         getMidfieldPressCost(situation, player, counterPressing) +
-        displaced -
+        displaced +
+        // logic.md 25.66 DE3: somebody who defends goes, if he is near enough.
+        getEngagementPressCost(player.stats.engagement ?? 1) -
         (goalSide ? 0.4 : 0) -
         workRate * 0.25;
       // logic.md 5.10 PB3: a Destroyer is sent sooner (≈ 2.4 units closer at full
@@ -1092,11 +1102,16 @@ function chooseSecondaryPresser(
           DEFENSIVE_ZONE_BALANCE.secondPresserDistance +
             (counterPressing && role ? MIDFIELD_ROLE_DEFENDING.counterPressReach[role] : 0),
           player.stamina,
-        );
+        ) *
+          scaleByEngagement(
+            ENGAGEMENT_BALANCE.secondReachShare,
+            player.stats.engagement ?? 1,
+          );
         // logic.md 7.8 MM9: leaving the man he marks by order costs 2 units (+ 0 without one).
         const cost =
           gap +
           getMidfieldPressCost(situation, player, counterPressing) +
+          getEngagementPressCost(player.stats.engagement ?? 1) +
           getInstructionSecondPressCost(player, situation);
         return { player, gap, reach, cost };
       })
@@ -1221,7 +1236,7 @@ function getPairWindow(situation: DefensiveSituation) {
 function getPairQuality(player: DefensiveAiPlayer) {
   return {
     awareness: normalizeStat(player.stats.awareness),
-    work: normalizeStat(player.stats.aggression),
+    work: normalizeStat(player.stats.aggression) * scaleByEngagement(0.4, player.stats.engagement ?? 1),
     stamina: normalizeStat(player.stamina),
   };
 }

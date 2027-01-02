@@ -36,6 +36,8 @@ export type InterceptionDefender = {
   height?: number;
   heading?: number;
   balance?: number;
+  /** logic.md 25.66 DE2: share of the passes within reach he goes for; missing = all. */
+  engagement?: number;
 };
 
 export type PassInterceptionStyle =
@@ -177,7 +179,9 @@ function reactedPosition(defender: InterceptionDefender): InterceptionPoint {
 
 /** Scales a chance by defender reading of the game vs passer accuracy. */
 function qualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
-  return clamp(1 + (defender.tackle - passerAccuracy) / 160, 0.7, 1.3);
+  // logic.md 25.66 DE2: a poor tackler reads few of them (was / 160, never below 0.7).
+  const gap = defender.tackle - passerAccuracy;
+  return clamp(1 + gap / (gap < 0 ? 100 : 160), 0.5, 1.3) * (defender.engagement ?? 1);
 }
 
 /** In the air the defender's jump and heading count as much as his tackling. */
@@ -346,7 +350,11 @@ export function resolvePassBlock(
     )
     .sort((left, right) => left.ahead - right.ahead)[0];
   if (!blocker) return null;
-  const chance = balance.blockChance * (1 - blocker.ahead / (balance.blockDistance * 1.6));
+  const chance =
+    balance.blockChance *
+    (1 - blocker.ahead / (balance.blockDistance * 1.6)) *
+    // DE2: whoever stands there may be hit, but few forwards stick out a leg.
+    (0.4 + 0.6 * (blocker.defender.engagement ?? 1));
   if (input.random() >= chance) return null;
   return {
     defenderId: blocker.defender.id,

@@ -44,6 +44,10 @@ export const TURN_BACK_BALANCE = Object.freeze({
   /** QD3: a pass this sure to a man with this much room (units) is safe. */
   resetDelivery: 0.8,
   resetGapUnits: 6,
+  /** QD3: a pass forward (share of 38 units) this sure, to a man with this much room (units), is a way on. */
+  forwardProgress: 0.1,
+  angleDelivery: 0.75,
+  angleGapUnits: 4,
   /** QD4: no carry or take-on ends nearer to the goal line than this (units). */
   lineMargin: 2.5,
 });
@@ -138,6 +142,20 @@ export function findTurnLane(input: {
 /** QD2: what turning is worth. */
 export function getTurnScore(room: number): number {
   return TURN_BACK_BALANCE.turnPoints + TURN_BACK_BALANCE.turnRoomPoints * room;
+}
+
+/** QD3: is this pass a way forward past the men in front of him? */
+export function isForwardAngle(pass: {
+  progression: number;
+  deliveryChance: number;
+  receiverGap: number;
+}): boolean {
+  const balance = TURN_BACK_BALANCE;
+  return (
+    pass.progression > balance.forwardProgress &&
+    pass.deliveryChance >= balance.angleDelivery &&
+    pass.receiverGap >= balance.angleGapUnits
+  );
 }
 
 /** QD3: points a pass gains or loses when there is no way forward. */

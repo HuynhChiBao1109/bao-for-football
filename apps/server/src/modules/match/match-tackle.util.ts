@@ -83,6 +83,8 @@ export type TackleEvaluationInput = {
     stamina: number;
     /** logic.md 25.22 TF9: reading the play, 0–100 (70 when unknown). */
     defenseAwareness?: number;
+    /** logic.md 25.66 DE4: share of the tackles he goes into; missing = all. */
+    engagement?: number;
   };
   carrierStats: {
     dribbling: number;
@@ -460,6 +462,7 @@ export function evaluateTackleDecision(input: TackleEvaluationInput): TackleEval
       // logic.md 8.5 TT1: with Tank Tackle charged he steps in more readily.
       (input.hasTankTackle ? TANK_TACKLE_GO_IN_BONUS : 0)) *
       (1 + (input.roleCommitShare ?? 0)) *
+      (input.defenderStats.engagement ?? 1) *
       (inOwnBox && fromBehind ? TACKLE_BALANCE.boxGoInBehindFactor : 1) *
       (1 - restraint * (fromBehind ? DOGSO_BALANCE.lessGoInBehind : DOGSO_BALANCE.lessGoInFront)),
     0.05,
