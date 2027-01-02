@@ -553,6 +553,9 @@ ball = {
 | `kickingPower` | Lực chân | (trước đây suy ra trong shotPower, longShots) | Lực và tầm cú sút (sút xa, sút căng, tầm sút tối đa), tầm chuyền bổng chính xác, độ xa của phá bóng và phát bóng, sút phạt từ xa |
 | `attackAwareness` | Nhận thức tấn công (2026-12-17) | (thẻ trước đây hiện TB(finish, vision)) | Chạy chỗ không bóng: thời điểm chạy, đọc tuyến việt vị, chọn khoảng trống, chạy chỗ sau khi chuyền (25.26, 25.27) |
 | `defenseAwareness` | Nhận thức phòng ngự (2026-12-17) | (thẻ trước đây hiện tackle) | Kèm ai, bám người chạy, bọc lót, cắt bóng, quyết định tắc / xoạc / lùi (25.22, 25.27) |
+| `defensiveEngagement` | Tham gia phòng ngự (2027-01-02) | (mới) | Có đi giành bóng hay không: cắt đường chuyền, áp sát, vào bóng, đua bóng đối phương chuyền (25.66) |
+| `aggression` | Quyết liệt (2027-01-02) | (trước đây suy ra từ tackle) | Mức liều khi vào bóng, tranh 50/50, kèm theo nguy cơ phạm lỗi (25.66) |
+| `setPieceTaking` | Đá phạt (2027-01-02) | (mới) | Ai đá và đá tốt thế nào: đá phạt trực tiếp, treo bóng, phạt góc. **Không** dùng cho penalty (25.67) |
 | `preferredFoot` | Chân thuận: `left` / `right` (2026-12-21) | (trước đây đoán theo vị trí trong engine) | Chân dùng để sút / chuyền; chọn phía dẫn bóng, cắt vào trong (25.38) |
 | `weakFoot` | Chân không thuận, 5 cấp (2026-12-21): 1 Một chân · 2 Yếu · 3 Trung bình · 4 Khá · 5 Hai chân | (mới) | Sai số và lực của cú sút / đường chuyền bằng chân không thuận (25.38) |
 | `age` | Tuổi (2026-12-21) | (mới) | **Chỉ để hiển thị trên UI.** Không dùng trong engine, AI, OVR, EXP hay bất kỳ công thức nào |
@@ -572,13 +575,17 @@ ball = {
 - `kickingPower` = finish·0.45 + loftedPass·0.35 + balance·0.2
 - `attackAwareness` = vision·0.45 + finish·0.25 + dribbling·0.15 + acceleration·0.15
 - `defenseAwareness` = tackle·0.55 + vision·0.25 + balance·0.2
+- `defensiveEngagement` = (tackle·0.45 + defenseAwareness·0.25 + stamina·0.3) × hệ số vị trí
+- `aggression` = (tackle·0.5 + balance·0.3 + stamina·0.2) × hệ số vị trí
+- Hệ số vị trí (tham gia / quyết liệt): tiền đạo 0,58 / 0,65; cánh 0,68 / 0,72; tiền vệ tấn công 0,85 / 0,85; tiền vệ trung tâm 1 / 1; hậu vệ biên 1,05 / 1,03; trung vệ 1,1 / 1,1; tiền vệ phòng ngự 1,12 / 1,12; thủ môn 0,8 / 0,8
+- `setPieceTaking` = loftedPass·0.35 + finish·0.25 + vision·0.2 + kickingPower·0.2
 - `preferredFoot`: vị trí chính bắt đầu bằng L (LB, LCB, LWB, LW, LM…) → trái, bằng R → phải, còn lại theo id (chẵn → trái, lẻ → phải) — giống cách engine vẫn đoán
 - `weakFoot`: điểm = TB(dribbling, lowPass) + nhiễu cố định theo id (−12…+12); < 58 → 1, < 68 → 2, < 80 → 3, < 90 → 4, còn lại 5
 - `age`: 18 + (id × 7919 mod 16), tức 18–33
 
 Từ nay `height` có ảnh hưởng: cầu thủ cao đánh đầu và bật nhảy tốt hơn.
 
-**Bonus của user:** `bonusPass` cộng vào lowPass, loftedPass, vision; `bonusAttack` cộng vào finish, heading, kickingPower, attackAwareness; `bonusDefense` cộng vào defenseAwareness; `bonusAgility` cộng thêm vào jumping.
+**Bonus của user:** `bonusPass` cộng vào lowPass, loftedPass, vision; `bonusAttack` cộng vào finish, heading, kickingPower, attackAwareness; `bonusDefense` cộng vào defenseAwareness, defensiveEngagement, aggression; `bonusPass` cũng cộng vào setPieceTaking; `bonusAgility` cộng thêm vào jumping.
 
 **DB:** để server tự `synchronize` khi khởi động mà không mất dữ liệu, tên cột giữ nguyên ở bước này: `shoot` → thuộc tính `finish`, `pass` → `lowPass`, `long_pass` → `loftedPass`; thêm cột mới `heading`, `jumping`, `kicking_power` (cho phép trống). Đổi tên cột trong DB là bước riêng (migration, chạy khi tắt server).
 
@@ -644,7 +651,7 @@ Nhân thêm hệ số hợp vị trí: đúng vị trí → `max(0.55, effect)`;
 - awareness = vis·0.42 + tackle·0.34 + bal·0.12 + work·0.12
 - positioning = tackle·0.42 + vis·0.27 + stamina·0.16 + work·0.15
 - marking = tackle·0.58 + bal·0.18 + vis·0.12 + work·0.12
-- aggression = tackle·0.48 + work·0.32 + riskTaking·20
+- aggression = `aggression`·0.48 (trước 2027-01-02 là tackle) + work·0.32 + riskTaking·20
 - teamwork = vis·0.34 + pass·0.24 + stamina·0.2 + work·0.22
 
 ### 5.5 Chỉ số nào ảnh hưởng gì
@@ -5654,10 +5661,11 @@ Ghi chú E21: `shotDistanceByRole` đo tới mép toạ độ 0 / 100, tức 4,2
 
 | Mã | Luật | Số |
 |---|---|---|
-| QD1 | **Nhận ra hết đường lên:** (a) sát vạch cuối và lệch khỏi khung thành, hoặc (b) từ hai người trừ thủ môn đứng chắn trước mặt. (a) luôn thấy; (b) theo tầm nhìn và thăng bằng. Đã quay về thì không quay lên lại ngay | (a) ≤ 10 đv, lệch ≥ 9 đv, giữ tới 20 đv; (b) trong 10 m, giữ tới 14 m; thấy 0,6 ± 0,008 mỗi điểm trên / dưới 50, tối đa 0,96 |
+| QD1 | **Nhận ra hết đường lên:** (a) sát vạch cuối và lệch khỏi khung thành, hoặc (b) từ hai người trừ thủ môn đứng chắn trước mặt **và không có góc chuyền lên** cho người trống. Trong vòng cấm đối phương không tính (b). (a) luôn thấy; (b) theo tầm nhìn và thăng bằng. Đã quay về thì không quay lên lại ngay | (a) ≤ 10 đv, lệch ≥ 9 đv, giữ tới 20 đv; (b) trong 10 m, giữ tới 14 m; thấy 0,6 ± 0,008 mỗi điểm trên / dưới 50, tối đa 0,96 |
 | QD2 | **Quay về khoảng trống:** về sau, chéo vào trong, chéo ra ngoài hoặc ngang vào trong, chọn hướng thoáng nhất. Quay lưng với hậu vệ thì không bị ép vào pha tranh chấp trực diện. Bị vây kín thì không quay | 7 đv; cần ít nhất 3 m trống; 50–68 điểm |
 | QD3 | Lúc đó chuyền về hoặc ngang chắc chắn cho người trống được cộng; rê qua người và chuyền ép lên trên bị trừ. Tạt, căng ngược và đường tạo cơ hội thật không bị trừ. Không bị khoá vào pha đang dẫn | +14; −20; −12 |
 | QD4 | Không pha dẫn hay rê nào có đích vượt vạch cuối sân | Cách vạch ít nhất 2,5 đv |
+| QD5 | Bù cú sút và bàn thắng vì đội giữ bóng lâu hơn: sút thử nhiều hơn khi cơ hội từ 0,025 xG, ít bị chắn hơn, mỗi xG thành nhiều bàn hơn | `haveAGoCurve`; `blockPerCoverage` 1; `goalsPerXg` 1,2 |
 
 - Không áp dụng khi đang có đường vào vòng cấm (25.54) hoặc đường xuống biên còn trống (25.58 AF6).
 - File: `match-turn-back.util.ts` (`TURN_BACK_BALANCE`), `match-attacking-ai.util.ts` (`findBestCarryLane`, `applyTurnBack`), `match-tick-action.ts`. Test: `match-turn-back.test.js`.
@@ -5675,6 +5683,37 @@ Ghi chú E21: `shotDistanceByRole` đo tới mép toạ độ 0 / 100, tức 4,2
 - Lao ra trước mặt tiền đạo (G6) và đổ người cản cú sút giữ luật riêng.
 
 Số đo trước và sau của 25.60–25.65: plan.md, "Nhật ký test và số đo".
+
+### 25.66 Tham gia phòng ngự và quyết liệt (2027-01-02)
+
+> Yêu cầu: thêm chỉ số defensive engagement, tackling (đã có: `tackle`), aggression; thấp ở tiền đạo, trung bình ở tiền vệ tấn công, vì tiền đạo cắt và cướp bóng quá nhiều ở 1/3 sân đối phương. Gốc của lỗi: khả năng cắt đường chuyền chỉ dao động 0,7–1,3, nên người có `tackle` 30 vẫn được 72 % của một trung vệ.
+
+| Mã | Luật | Số |
+|---|---|---|
+| DE1 | **Phần tham gia** tính từ `defensiveEngagement`: số cơ hội giành bóng mà cầu thủ thật sự đi giành | ≤ 20 → 0,12; 65 → 1; tối đa 1,1 |
+| DE2 | Cắt đường chuyền nhân với phần tham gia, và `tackle` thấp bị trừ nặng hơn. Chặn bóng ngay chân người chuyền giảm ít hơn. Người chuyền tính rủi ro theo đúng mô hình đó | Hệ số `tackle` 0,5–1,3 (trước 0,7–1,3) |
+| DE3 | Chọn người áp sát: người ít tham gia bị coi là đứng xa hơn; tầm ra hỗ trợ và quãng dời về đối phương (25.59) cũng ngắn lại | Tới +5 đv; còn ít nhất 55 % / 45 % |
+| DE4 | Tắc bóng, vào bóng lúc đối phương nhận hoặc nhả bóng, bước lên chặn người dẫn: nhân với phần tham gia | – |
+| DE5 | `aggression` đổi mức liều khi vào bóng, kéo theo nguy cơ phạm lỗi và thẻ | ±0,5 mỗi 100 điểm, giữa là 60 |
+| DE6 | Đua tới đường chuyền của đối phương: người ít tham gia xuất phát muộn hơn. Tranh 50/50 tính thêm `aggression`. Bóng bật ra từ cú sút của đội mình không bị ảnh hưởng | Muộn tới 0,6 s × phần thiếu |
+
+- Mọi luật đều là tỉ lệ: tiền đạo vẫn có lúc cướp được bóng. Cầu thủ không có giá trị lưu sẵn thì suy theo vị trí (5.0).
+- File: `match-engagement.util.ts` (`ENGAGEMENT_BALANCE`), `player-stats.util.ts` (`DEFENDING_BY_LINE`). Test: `match-engagement.test.js`.
+
+### 25.67 Chỉ số đá phạt (2027-01-02)
+
+> Yêu cầu: thêm set piece taking, dùng cho mọi tình huống cố định trừ penalty.
+
+| Mã | Luật | Số |
+|---|---|---|
+| FK2 | **Ai đá phạt:** chỉ số này nặng nhất, cho cả đá thẳng và treo bóng | 60 %, còn lại là dứt điểm hoặc chuyền |
+| FK3 | **Đá thẳng khung thành:** khả năng vào và việc có chọn sút hay không | 65 % đá phạt + 35 % dứt điểm |
+| FK4 | **Treo bóng đá phạt và phạt góc:** độ chính xác | 55 % đá phạt, còn lại chuyền bổng và tầm nhìn |
+| FK5 | **Ai đá phạt góc:** người đá giỏi nhất, không phải người đứng gần nhất. Người có Arc Cross vẫn được ưu tiên (8.2 AC6). Trung vệ ở lại đánh đầu, tiền đạo cắm cũng thường ở trong vòng cấm | Trừ 25 / 10 điểm |
+| FK6 | **Quả phạt góc tốt giúp người đánh đầu** | ±0,12 điểm tranh chấp mỗi điểm, giữa là 65 |
+
+- Penalty giữ nguyên: chọn người và tỉ lệ vào theo dứt điểm.
+- File: `match-setpiece.util.ts`, `match-setpiece-setup.util.ts`. Test: `match-engagement.test.js`.
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

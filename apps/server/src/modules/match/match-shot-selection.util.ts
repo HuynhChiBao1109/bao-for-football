@@ -22,11 +22,11 @@ export const SHOT_SELECTION_BALANCE = Object.freeze({
     // logic.md 25.61 SB9: fewer balls lost, more of the attacks end in a shot (was 0.24, 0.34, 0.46).
     // logic.md 25.64: and again with the turns back (was 0.44, 0.56, 0.62, 0.66, 0.86).
     [0.025, 0.62],
-    [0.05, 0.72],
+    [0.05, 0.69],
     // logic.md 25.58 AF11: and so is a good one (0.1 was 0.36, 0.2 was 0.55, 0.35 was 0.82).
-    [0.1, 0.72],
+    [0.1, 0.74],
     // logic.md 25.42 CC4: a clear chance is hit at once far more often (was 0.38 / 0.4).
-    [0.2, 0.78],
+    [0.2, 0.79],
     [0.35, 0.9],
   ] as ReadonlyArray<readonly [number, number]>,
   /** Per unit of the player's shootBias above 1 (a shooter has a go more often). */

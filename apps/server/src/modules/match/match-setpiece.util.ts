@@ -169,6 +169,38 @@ export function chooseFreeKickTaker(
   );
 }
 
+/** logic.md 25.67 FK5: the best deliverer, not a man who is needed in the box. */
+export function chooseCornerTaker(lineup: InternalLineupPlayer[]): InternalLineupPlayer | null {
+  const balance = CORNER_TAKER_BALANCE;
+  return (
+    lineup
+      .filter((player) => normalizeRole(player.role) !== "GK")
+      .map((player) => {
+        const role = normalizeRole(player.role);
+        return {
+          player,
+          score:
+            getPlayerSetPieceTaking(player) * 0.65 +
+            player.raw.stats.loftedPass * 0.35 -
+            (role === "CB" ? balance.centreBack : role === "ST" ? balance.striker : 0),
+        };
+      })
+      .sort(
+        (left, right) =>
+          right.score - left.score || left.player.userPlayerId - right.player.userPlayerId,
+      )[0]?.player ?? null
+  );
+}
+
+export const CORNER_TAKER_BALANCE = Object.freeze({
+  /** FK5: points a man who should be heading the ball loses. */
+  centreBack: 25,
+  striker: 10,
+  /** FK6: duel points of the header per point of set piece taking from the middle. */
+  duelPerPoint: 0.12,
+  middle: 65,
+});
+
 export function findNearestOutfieldPlayer(
   lineup: InternalLineupPlayer[],
   spot: TrajectoryPoint,
@@ -1001,12 +1033,7 @@ export function resolveOutOfPlayEvent(input: {
         (allLineups[restartSide].find(
           (player) => player.role !== "GK" && player.raw.skills.includes(EPlayerSkill.ARC_CROSS),
         ) ??
-        findNearestPlayer(
-          allLineups[restartSide],
-          spot,
-          (player) => player.role !== "GK",
-          input.positionState,
-        ) ??
+        chooseCornerTaker(allLineups[restartSide]) ??
         allLineups[restartSide][0])
       : (allLineups[restartSide].find((player) => player.role === "GK") ??
         allLineups[restartSide][0]);
@@ -1331,9 +1358,17 @@ export function resolveCornerDeliveryResult(input: {
     distance(getPlayerPosition(input.previousPositionState, attacker), deliveryPoint);
   const isInTheAir = (player: InternalLineupPlayer) =>
     getJumpGap(input.latestTick, player.userPlayerId) != null;
+  // logic.md 25.67 FK6: a better ball is easier to meet.
+  const cornerTaker = [...input.homeLineup, ...input.awayLineup].find(
+    (player) => player.userPlayerId === input.latestTick.highlight?.actorPlayerId,
+  );
   const attackerScore =
     getCornerAerialRating(attacker) -
     attackerGap * 5.5 +
+    (cornerTaker
+      ? (getPlayerSetPieceTaking(cornerTaker) - CORNER_TAKER_BALANCE.middle) *
+        CORNER_TAKER_BALANCE.duelPerPoint
+      : 0) +
     (intendedReceiver?.userPlayerId === attacker.userPlayerId ? 12 : 0) +
     // logic.md 8.2 AC6: an Arc Cross corner is whipped onto the runner.
     (input.latestTick.highlight?.skill === EPlayerSkill.ARC_CROSS

@@ -17,6 +17,7 @@ const {
   metersBetween,
   planTouchAtBall,
 } = require("../src/modules/match/match-ball-flight.util.ts");
+const { TANK_CHARGE_BALANCE } = require("../src/modules/match/match-tank-charge.util.ts");
 const { createBatchMatchup } = require("../src/modules/match/simulation-lab/sim-batch.ts");
 const { createSimReplay, replayMatch } = require("../src/modules/match/simulation-lab/sim-runner.ts");
 
@@ -114,14 +115,22 @@ test("CB6–CB8: whoever meets the ball gets there at a running pace and is at t
     assert.ok(from && to, "the man who meets it is the actor of the frame");
     const body = frame.highlight.outcome === "A6" ? 1 : 0.5;
     const run = Math.max(0, metersBetween(from, contact) - body);
+    // logic.md 8.5 TT3: a Tank Tackle comes in faster than anybody else.
+    const limit = /Tank Tackle/.test(frame.highlight.label)
+      ? TANK_CHARGE_BALANCE.maxPace
+      : BALL_TOUCH_BALANCE.maxRunSpeed;
     assert.ok(
-      run / Math.max(0.05, contact.atMs / 1000) <= BALL_TOUCH_BALANCE.maxRunSpeed + 0.1,
+      run / Math.max(0.05, contact.atMs / 1000) <= limit + 0.1,
       `${frame.highlight.label}: ${run} m in ${contact.atMs} ms`,
     );
     if (frame.ball.ownerPlayerId != null) {
       cuts += 1;
       assert.equal(frame.ball.ownerPlayerId, actorPlayerId);
-      assert.ok(metersBetween(contact, frame.ball) <= 2.6);
+      // TT3: the tank runs on through the man, with the ball a stride ahead of him.
+      const carry = /Tank Tackle/.test(frame.highlight.label)
+        ? TANK_CHARGE_BALANCE.throughMeters + 0.7
+        : 2.6;
+      assert.ok(metersBetween(contact, frame.ball) <= carry, frame.highlight.label);
       assert.ok(frame.durationMs - contact.atMs >= 380, "a beat to take it on");
     } else {
       rebounds += 1;

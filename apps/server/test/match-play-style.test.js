@@ -177,7 +177,8 @@ test("PS7 Long Ball: long balls to a strong header earn LB1, short build-up at t
       player(5, "LW", 18, 48),
     ],
     opponents: [
-      player(20, "CB", 44, 34, { teamId: 2 }),
+      // logic.md 25.63 AD19: with a marker on him the passer would not try it at all.
+      player(20, "CB", 40, 26, { teamId: 2 }),
       player(21, "CM", 56, 62, { teamId: 2 }),
       player(22, "GK", 50, 5, { teamId: 2 }),
     ],

@@ -2,7 +2,7 @@ import {
   resolveAggression,
   resolveDefensiveEngagement,
   resolveSetPieceTaking,
-} from "src/modules/player/player-stats.util";
+} from "../player/player-stats.util";
 import { type InternalLineupPlayer } from "./match-types";
 
 /**
