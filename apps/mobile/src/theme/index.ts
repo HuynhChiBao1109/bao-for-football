@@ -1,58 +1,90 @@
 /**
  * B4F mobile design tokens.
  *
- * The idea: the home shirt. White is the ground, cyan is the shirt and the
- * figures on it are ink. Emphasis is one solid cyan plane with ink type on it,
- * cut at the lean of the letters in the mark. Everything that is not emphasis
- * stays white, flat and quiet.
+ * The idea: the night match. The ground is a saturated cobalt sky, a plane that
+ * matters is electric blue with white figures, and its edge is lit by a cyan
+ * tube. Light is a signal: only the thing to look at glows. Gold is for what is rare.
  */
 import type { TextStyle } from 'react-native';
 
 export const color = {
-  /** App background. True white: the chalk of the touchline. */
-  paper: '#FFFFFF',
+  /** App background: the sky over the stadium. Blue, never black. */
+  paper: '#08123F',
   /** Resting surface one step above the background. */
-  mist: '#EEF5F8',
-  /** Raised surface: pressed rows, inputs, chips. */
-  fog: '#DDE9EE',
+  mist: '#0F1D5E',
+  /** Raised surface: pressed rows, inputs, chips, quiet buttons. */
+  fog: '#1A2C80',
   /** Hairlines and inactive tracks. */
-  line: '#C8D7DE',
-  /** The home shirt: a filled plane. Takes ink figures, never white text. */
-  cyan: '#10C4EE',
-  /** Cyan while pressed. */
-  cyanDown: '#0BA6CC',
-  /** Cyan-tinted light plane, behind cyan content. */
-  cyanWash: '#D7F4FC',
-  /** Cyan that stays readable as small text, icons and thin lines on white. */
-  cyanInk: '#007A99',
-  /** Primary text, the figures on a cyan plane, and the dark plane. */
-  ink: '#0A2533',
-  /** Ink while pressed. */
-  inkDown: '#1C3D4D',
-  /** Secondary text. */
-  ash: '#4C6370',
+  line: '#2C42A8',
+  /** The filled plane. Takes light figures (`ink`, `white`). */
+  blue: '#1F5BFF',
+  /** Blue while pressed. */
+  blueDown: '#1748D6',
+  /** Blue-tinted plane, behind content that belongs to a blue thing. */
+  blueWash: '#14308F',
+  /** The neon tube: glows, edges, markers, meters and skill effects. Figures on it are `deep`. */
+  cyan: '#35DCFF',
+  /** Neon that is switched low: a skill that is still charging. */
+  cyanDown: '#1C93C9',
+  /** Neon as small text and icons. */
+  cyanInk: '#6BE6FF',
+  /** Primary text, on the ground and on a blue plane. */
+  ink: '#F0F5FF',
+  /** The deepest plane: stages, wells behind artwork, the away side. Also figures on cyan, gold and white. */
+  deep: '#040925',
+  /** Deep while pressed, and tracks on it. */
+  deepDown: '#1B2A66',
+  /** Secondary text. Not on a blue plane. */
+  ash: '#B4C3F0',
   /** Tertiary text and disabled. */
-  smoke: '#667B86',
-  /** Figures on an ink plane, on the pitch or over artwork. Also the pitch lines. */
+  smoke: '#98A7DC',
+  /** Figures on a deep plane, on the pitch or over artwork. Also the pitch lines. */
   white: '#FFFFFF',
-  /** Secondary text on an ink plane. */
-  frost: '#B9CDD6',
-  /** Money, rewards and rarity as a filled shape. Takes ink figures. */
-  gold: '#FFC83D',
-  /** Gold as text or an icon on white. */
-  goldInk: '#8F5F00',
+  /** Secondary text on a deep plane. */
+  frost: '#C6D3F7',
+  /** Money, rewards and rarity as a filled shape. Takes `deep` figures. */
+  gold: '#FFCB3D',
+  /** Gold as text or an icon. */
+  goldInk: '#FFD768',
   /** Gains and success. */
-  ok: '#0B8043',
-  /** Errors, losses and the referee's red card. */
-  danger: '#D92D3A',
+  ok: '#4BE8A4',
+  /** Errors and losses as text or a line. */
+  danger: '#FF8095',
+  /** The referee's red card, a filled shape. */
+  red: '#E5263F',
   /** The pitch, nowhere else. */
   grass: '#1F8049',
   grassDark: '#1A7341',
+  /** Small panels that lie on the picture: counters, side buttons. */
+  panel: 'rgba(8,18,63,0.84)',
+  /** The dock: lists run under it, so almost nothing shows through. */
+  dock: 'rgba(8,18,63,0.97)',
+  /** Something is waiting: the mark on a button. */
+  alert: '#E5263F',
   /** Scrims over content. */
-  scrim: 'rgba(10,37,51,0.6)',
+  scrim: 'rgba(4,9,37,0.72)',
 } as const;
 
 export type ColorName = keyof typeof color;
+
+/**
+ * One tint for each door of the hub, so a mode is known by its colour before its name is read.
+ * `dark` is the side the words lie on, `edge` the lit rim.
+ */
+export const cardTint = {
+  blue: { dark: '#0B2C8F', base: '#1F5BFF', bright: '#4FB4FF', edge: '#BFE6FF' },
+  violet: { dark: '#32128A', base: '#6530E0', bright: '#A46BFF', edge: '#DCC8FF' },
+  amber: { dark: '#7A3A02', base: '#C46A08', bright: '#FFC04A', edge: '#FFE3A3' },
+  navy: { dark: '#060E36', base: '#10205F', bright: '#24409C', edge: '#8FB4FF' },
+} as const;
+
+export type CardTint = keyof typeof cardTint;
+
+/** The light around a neon edge, as a `boxShadow`. For the one thing on the screen that should be seen first. */
+export const glow = {
+  cyan: '0px 0px 14px rgba(53,220,255,0.55)',
+  gold: '0px 0px 22px rgba(255,203,61,0.65)',
+} as const;
 
 export const font = {
   /** Scores, screen titles, big numbers. */

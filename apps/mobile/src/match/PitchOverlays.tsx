@@ -310,7 +310,7 @@ function GoalCard({ label, reason, scorer, width }: GoalWords & { width: number 
           ],
         }}
       >
-        <Slab shape="skew" fill={color.cyan} style={styles.goalSlab}>
+        <Slab shape="skew" fill={color.blue} style={styles.goalSlab}>
           <Txt variant={variant} tone="ink">
             {t('match.goalBanner')}
           </Txt>
@@ -616,7 +616,7 @@ const styles = StyleSheet.create({
   skillIcon: { borderRadius: radius.sm },
 
   goal: { zIndex: 10, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  goalShade: { backgroundColor: color.ink, opacity: 0.5 },
+  goalShade: { backgroundColor: color.deep, opacity: 0.5 },
   goalStack: { alignItems: 'center', gap: space.md, maxWidth: '92%' },
   goalSlab: { paddingLeft: space.xl, paddingRight: space.xl + 4, paddingTop: 6, paddingBottom: 2 },
   goalNote: {
@@ -624,12 +624,12 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
     paddingHorizontal: space.md,
     borderRadius: radius.sm,
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
   },
   paper: { position: 'absolute', top: 0, width: 7, height: 16, borderRadius: 1 },
 
   kickoff: { zIndex: 12, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  kickoffDisc: { backgroundColor: color.ink, opacity: 0.55 },
+  kickoffDisc: { backgroundColor: color.deep, opacity: 0.55 },
   whistleRing: { width: RING, height: RING, borderRadius: RING / 2, borderWidth: 1, borderColor: color.white },
 
   stoppage: { zIndex: 12 },

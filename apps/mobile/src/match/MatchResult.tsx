@@ -120,7 +120,7 @@ export function MatchResultOverlay({
         >
           <View style={styles.heading}>
             {won ? (
-              <Slab shape="skew" fill={color.cyan} style={styles.titleSlab}>
+              <Slab shape="skew" fill={color.blue} style={styles.titleSlab}>
                 <Txt variant="h1" tone="ink" accessibilityRole="header">
                   {title}
                 </Txt>

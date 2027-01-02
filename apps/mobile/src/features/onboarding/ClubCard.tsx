@@ -121,7 +121,7 @@ export function ClubCard({
 
   return (
     <Animated.View style={landingStyle}>
-      <Slab shape="drop" drop={DROP} fill={color.cyan} style={styles.card}>
+      <Slab shape="drop" drop={DROP} speed fill={color.blue} style={styles.card}>
         <View
           accessible
           accessibilityLabel={t('onboarding.cardA11y', {

@@ -1,21 +1,27 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bannerIsOpen } from '@/features/market/marketFormat';
 import { useAuth } from '@/hooks/useAuth';
 import { useDailyLoginStatus } from '@/hooks/useDailyLogin';
 import { useStory, useTour } from '@/hooks/useGameModes';
+import { useGachaBanners } from '@/hooks/useGacha';
+import { useLeaderboard } from '@/hooks/useLeaderboard';
 import { useLeague } from '@/hooks/useLeague';
 import { useTeam } from '@/hooks/useTeam';
-import { formatMoney, useT } from '@/i18n';
+import { useT } from '@/i18n';
 import { BRAND_NAME } from '@/lib/brand';
-import { DEFAULT_CLUB_SOURCE, resolveMedia } from '@/lib/referenceImage';
-import { color, space } from '@/theme';
+import { uiArt } from '@/lib/uiArt';
+import { color, DOCK_HEIGHT, space } from '@/theme';
 import { Tut } from '@/tutorial/targets';
 import { useTutorialActive } from '@/tutorial/tutorialContext';
-import { Button, Confirm, GameImage, hapticTap, Icon, IconButton, Screen, Slab, Txt } from '@/ui';
+import { Confirm, Icon, Meter, Screen, TiltCard, Txt } from '@/ui';
 import { DailyLoginSheet } from './DailyLoginSheet';
+import { BannerPoster, HubBackdrop, HubTopBar, ModeCard, RailButton, TeamPower } from './HubParts';
 import {
+  currentChapter,
   leagueProgressLabel,
   nextStoryFixture,
   nextTourFixture,
@@ -24,91 +30,53 @@ import {
   type NextFixture,
 } from './nextFixture';
 
-type ModeRowProps = {
-  name: string;
-  status: string;
-  statusTone?: 'ash' | 'goldInk' | 'smoke';
-  onPress: () => void;
-  tut: string;
-};
+/** The heights the picture has to leave room for (points). */
+const TOP_BAR = 92;
+const CARDS = 284;
+const GAP = 8;
+/** The side buttons need this much, also on a short phone: the page scrolls then. */
+const MIN_PICTURE = 300;
 
-function ModeRow({ name, status, statusTone = 'ash', onPress, tut }: ModeRowProps) {
-  return (
-    <Tut id={tut}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${name}. ${status}`}
-        onPress={() => {
-          hapticTap();
-          onPress();
-        }}
-        style={({ pressed }) => [styles.modeRow, pressed ? styles.modeRowPressed : null]}
-      >
-        <Txt variant="h2" numberOfLines={1}>
-          {name}
-        </Txt>
-        <View style={styles.modeStatus}>
-          <Txt variant="small" tone={statusTone} numberOfLines={1} style={styles.modeStatusText}>
-            {status}
-          </Txt>
-          <Icon name="chevron-right" size={22} tone="smoke" />
-        </View>
-      </Pressable>
-    </Tut>
-  );
-}
-
-function FixturePanel({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
+/** The card on the left: the match to play next, or where to go when there is none. */
+function NextMatchCard({ fixture, loading, onPlay }: { fixture: NextFixture; loading: boolean; onPlay: () => void }) {
   const t = useT();
-
-  if (loading && !fixture) {
-    return (
-      <Slab shape="drop" fill={color.cyanWash} style={styles.fixture}>
-        <Txt variant="h3" tone="ash">
-          {t('hub.fixtureLoading')}
-        </Txt>
-      </Slab>
-    );
-  }
-
-  if (!fixture) {
-    return (
-      <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
-        <Txt variant="h1" tone="ink">
-          {t('hub.fixtureNoneTitle')}
-        </Txt>
-        <Txt variant="bodyStrong" tone="ink">
-          {t('hub.fixtureNoneBody')}
-        </Txt>
-      </Slab>
-    );
-  }
-
+  const title = fixture ? fixture.title : loading ? t('hub.fixtureLoading') : t('hub.fixtureNoneTitle');
   // One sentence, whichever of the two facts is known.
   const facts =
-    fixture.opponent && fixture.strength !== null
+    fixture?.opponent && fixture.strength !== null
       ? t('hub.fixtureAgainstStrength', { team: fixture.opponent, strength: fixture.strength })
-      : fixture.opponent
+      : fixture?.opponent
         ? t('hub.fixtureAgainst', { team: fixture.opponent })
-        : fixture.strength !== null
+        : fixture && fixture.strength !== null
           ? t('hub.fixtureStrength', { strength: fixture.strength })
           : null;
 
   return (
-    <Slab shape="drop" fill={color.cyan} style={styles.fixture}>
-      <Txt variant="bodyStrong" tone="ink">
-        {fixture.context}
-      </Txt>
-      <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7}>
-        {fixture.title}
+    <TiltCard
+      tint="blue"
+      art={uiArt('card-match')}
+      icon="soccer"
+      onPress={onPlay}
+      accessibilityLabel={[t('hub.nextMatch'), title, facts, fixture?.action].filter(Boolean).join('. ')}
+      style={styles.match}
+    >
+      <Txt variant="h2" tone="white" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} style={styles.shade}>
+        {title}
       </Txt>
       {facts ? (
-        <Txt variant="body" tone="ink">
+        <Txt variant="small" tone="white" numberOfLines={2}>
           {facts}
         </Txt>
       ) : null}
-      <Button label={fixture.action} variant="dark" size="lg" icon="soccer" onPress={onPlay} style={styles.fixtureAction} />
-    </Slab>
+      {fixture ? (
+        <View style={styles.play}>
+          <Txt variant="h3" tone="white" style={styles.shade}>
+            {fixture.action}
+          </Txt>
+          <Icon name="chevron-double-right" size={26} tone="white" />
+        </View>
+      ) : null}
+    </TiltCard>
   );
 }
 
@@ -127,6 +95,10 @@ export function HubScreen() {
   const [confirmLogout, setConfirmLogout] = useState(false);
   const dailyAutoOpened = useRef(false);
   const firstFocus = useRef(true);
+  const leaderboard = useLeaderboard();
+  const banners = useGachaBanners();
+  const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
 
   // Money, rank and progress change in matches: refresh when coming back.
   useFocusEffect(
@@ -139,6 +111,7 @@ export function HubScreen() {
       void queryClient.invalidateQueries({ queryKey: ['gameModes'] });
       void queryClient.invalidateQueries({ queryKey: ['playerCards'] });
       void queryClient.invalidateQueries({ queryKey: ['daily-login'] });
+      void queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
     }, [queryClient]),
   );
 
@@ -151,114 +124,126 @@ export function HubScreen() {
 
   const fixture = nextStoryFixture(story.data) ?? nextTourFixture(tour.data?.countries);
   const fixtureLoading = story.isPending || tour.isPending;
-  const daily = dailyLogin.data;
-  const dailyStatus = !daily
-    ? dailyLogin.isError
-      ? t('common.loadFailed')
-      : t('common.loading')
-    : daily.completed
-      ? t('hub.dailyAllClaimed')
-      : daily.canClaim
-        ? t('hub.dailyRewardWaiting', { day: daily.nextDay ?? '' })
-        : t('hub.dailyClaimedDays', { claimed: daily.claimedDays });
+  const rewardWaiting = Boolean(dailyLogin.data?.canClaim);
+  const banner = banners.data?.find(bannerIsOpen);
+  const power = leaderboard.data?.me?.overall ?? null;
+  const chapter = currentChapter(story.data);
+  const storyStatus = story.isError ? t('common.loadFailed') : storyProgressLabel(story.data) || t('common.loading');
+  const tourStatus = tour.isError
+    ? t('common.loadFailed')
+    : tourProgressLabel(tour.data?.countries) || t('common.loading');
+  const leagueStatus = league.isError ? t('common.loadFailed') : leagueProgressLabel(league.data) || t('common.loading');
+  // What is left between the top bar and the cards belongs to the picture.
+  const picture = Math.max(MIN_PICTURE, height - insets.top - insets.bottom - DOCK_HEIGHT - TOP_BAR - CARDS - space.xl - GAP);
 
   return (
-    <Screen dock bleed>
-      <Tut id="hub-status" style={styles.status}>
-        <View style={styles.identity}>
-          <GameImage
-            source={resolveMedia(team.imgUrl)}
-            fallback={DEFAULT_CLUB_SOURCE}
-            size={56}
-            label={t('hub.crestA11y', { team: team.teamName })}
+    <Screen dock bleed backdrop={<HubBackdrop />}>
+      <HubTopBar team={team} onSignOut={() => setConfirmLogout(true)} />
+
+      <View style={[styles.picture, { height: picture }]}>
+        <View style={styles.rail}>
+          <RailButton
+            icon="gift"
+            label={t('hub.railDaily')}
+            a11y={rewardWaiting ? t('hub.railWaiting', { name: t('hub.modeDaily') }) : t('hub.modeDaily')}
+            waiting={rewardWaiting}
+            onPress={() => setDailyOpen(true)}
+            tut="hub-card-daily-login"
           />
-          <View style={styles.identityText}>
-            <Txt variant="h2" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} accessibilityRole="header">
-              {team.teamName}
-            </Txt>
-            {/* logic.md 1.9 OB7: the coach's own name; an account with no name at all gets the plain word alone. */}
-            <Txt variant="small" tone="ash" numberOfLines={1}>
-              {team.hasManagerName ? t('hub.coachLine', { name: team.managerName }) : team.managerName}
-            </Txt>
-          </View>
-          {/* logic.md 29.3 SE1: the way into Settings. */}
-          <IconButton icon="cog-outline" label={t('hub.openSettings')} tone="ash" size={22} onPress={() => router.push('/settings')} />
-          <IconButton icon="logout" label={t('common.signOut')} tone="ash" size={22} onPress={() => setConfirmLogout(true)} />
+          {/* logic.md 1.10: the best starting lineups of all players. */}
+          <RailButton
+            icon="trophy"
+            label={t('hub.railLeaderboard')}
+            a11y={t('leaderboard.title')}
+            onPress={() => router.push('/leaderboard')}
+            tut="hub-card-leaderboard"
+          />
+          {/* logic.md 6.6 UI1: the club's home and away shirts. */}
+          <RailButton
+            icon="tshirt-crew"
+            label={t('hub.railKit')}
+            a11y={t('hub.modeKit')}
+            onPress={() => router.push('/kit')}
+            tut="hub-card-kit"
+          />
+          <RailButton
+            icon="cart"
+            label={t('hub.railShop')}
+            a11y={t('hub.railShop')}
+            onPress={() => router.push('/market?tab=shop')}
+          />
         </View>
-        <View style={styles.figures}>
-          <View style={styles.figure}>
-            <Txt variant="small" tone="ash">
-              {t('hub.budget')}
-            </Txt>
-            <Txt variant="figure" tone="goldInk" numberOfLines={1} adjustsFontSizeToFit>
-              {formatMoney(team.budget)}
-            </Txt>
-          </View>
-          <View style={[styles.figure, styles.figureRight]}>
-            <Txt variant="small" tone="ash">
-              {t('hub.rankPoints')}
-            </Txt>
-            <Txt variant="figure" numberOfLines={1}>
-              {formatMoney(team.rankPoint)}
-            </Txt>
-          </View>
+        <View style={styles.side}>
+          {banner ? <BannerPoster banner={banner} onPress={() => router.push('/market?tab=gacha')} /> : <View />}
+          {power !== null ? <TeamPower value={power} /> : null}
         </View>
-      </Tut>
+      </View>
 
-      <FixturePanel
-        fixture={fixture}
-        loading={fixtureLoading}
-        onPlay={() => router.push(fixture?.mode === 'tour' ? '/tour' : '/story')}
-      />
-
-      <View style={styles.modes}>
-        <ModeRow
-          name={t('hub.modeDaily')}
-          status={dailyStatus}
-          statusTone={daily?.canClaim ? 'goldInk' : 'ash'}
-          onPress={() => setDailyOpen(true)}
-          tut="hub-card-daily-login"
-        />
-        <ModeRow
-          name="Story"
-          status={story.isError ? t('common.loadFailed') : storyProgressLabel(story.data) || t('common.loading')}
-          onPress={() => router.push('/story')}
-          tut="hub-card-story"
-        />
-        <ModeRow
-          name={t('hub.modeTour')}
-          status={tour.isError ? t('common.loadFailed') : tourProgressLabel(tour.data?.countries) || t('common.loading')}
-          onPress={() => router.push('/tour')}
-          tut="hub-card-campaign"
-        />
-        {/* logic.md 1.11: the football league, seven divisions. */}
-        <ModeRow
-          name={t('league.title')}
-          status={league.isError ? t('common.loadFailed') : leagueProgressLabel(league.data) || t('common.loading')}
-          onPress={() => router.push('/league')}
-          tut="hub-card-league"
-        />
-        <ModeRow
-          name="PvP"
-          status={t('hub.comingSoon')}
-          statusTone="smoke"
-          onPress={() => router.push('/pvp')}
-          tut="hub-card-pvp"
-        />
-        {/* logic.md 1.10: the best starting lineups of all players. */}
-        <ModeRow
-          name={t('leaderboard.title')}
-          status={t('hub.modeLeaderboardStatus')}
-          onPress={() => router.push('/leaderboard')}
-          tut="hub-card-leaderboard"
-        />
-        {/* logic.md 6.6 UI1: the club's home and away shirts. */}
-        <ModeRow
-          name={t('hub.modeKit')}
-          status={t('hub.modeKitStatus')}
-          onPress={() => router.push('/kit')}
-          tut="hub-card-kit"
-        />
+      <View style={styles.cards}>
+        <View style={styles.left}>
+          <NextMatchCard
+            fixture={fixture}
+            loading={fixtureLoading}
+            onPlay={() => router.push(fixture?.mode === 'tour' ? '/tour' : '/story')}
+          />
+          <Tut id="hub-card-story" style={styles.story}>
+            <TiltCard
+              tint="navy"
+              art={uiArt('card-story')}
+              icon="book-open-page-variant"
+              quiet
+              onPress={() => router.push('/story')}
+              accessibilityLabel={`Story. ${storyStatus}`}
+              style={styles.fill}
+            >
+              <Txt variant="h3" tone="white" numberOfLines={1}>
+                Story
+              </Txt>
+              <Txt variant="small" tone="white" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                {storyStatus}
+              </Txt>
+              {chapter && chapter.stages.length > 0 ? (
+                <View style={styles.meter}>
+                  <Meter value={chapter.clearedCount / chapter.stages.length} tone="gold" track="deepDown" height={5} />
+                </View>
+              ) : null}
+            </TiltCard>
+          </Tut>
+        </View>
+        <View style={styles.right}>
+          {/* logic.md 1.11: the football league, seven divisions. */}
+          <Tut id="hub-card-league" style={styles.mode}>
+            <ModeCard
+              tint="violet"
+              slot="card-league"
+              icon="trophy"
+              name={t('league.title')}
+              status={leagueStatus}
+              onPress={() => router.push('/league')}
+            />
+          </Tut>
+          <Tut id="hub-card-campaign" style={styles.mode}>
+            <ModeCard
+              tint="amber"
+              slot="card-tour"
+              icon="earth"
+              name={t('hub.modeTour')}
+              status={tourStatus}
+              onPress={() => router.push('/tour')}
+            />
+          </Tut>
+          <Tut id="hub-card-pvp" style={styles.pvp}>
+            <ModeCard
+              tint="navy"
+              slot="card-pvp"
+              icon="sword-cross"
+              name="PvP"
+              status={t('hub.comingSoon')}
+              quiet
+              onPress={() => router.push('/pvp')}
+            />
+          </Tut>
+        </View>
       </View>
 
       <DailyLoginSheet
@@ -285,25 +270,19 @@ export function HubScreen() {
 }
 
 const styles = StyleSheet.create({
-  status: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.lg, gap: space.lg },
-  identity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  identityText: { flex: 1 },
-  figures: { flexDirection: 'row', borderTopWidth: 1, borderTopColor: color.line, paddingTop: space.md },
-  figure: { flex: 1, gap: 2 },
-  figureRight: { borderLeftWidth: 1, borderLeftColor: color.line, paddingLeft: space.lg },
-  fixture: { paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: 54, gap: space.xs },
-  fixtureAction: { marginTop: space.md },
-  modes: { paddingHorizontal: space.xl, paddingTop: space.sm },
-  modeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    minHeight: 68,
-    gap: space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: color.line,
-  },
-  modeRowPressed: { backgroundColor: color.mist },
-  modeStatus: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
-  modeStatusText: { flexShrink: 1, textAlign: 'right' },
+  picture: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: space.md },
+  rail: { gap: GAP },
+  side: { flex: 1, justifyContent: 'space-between', alignItems: 'flex-end', paddingBottom: space.md },
+  cards: { flexDirection: 'row', gap: GAP, paddingHorizontal: space.md, height: CARDS },
+  left: { flex: 1.1, gap: GAP },
+  right: { flex: 1, gap: GAP },
+  match: { flex: 1 },
+  story: { height: 92 },
+  mode: { flex: 1 },
+  pvp: { height: 68 },
+  fill: { flex: 1 },
+  play: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: space.xs },
+  // Figures on a picture keep their edge.
+  shade: { textShadowColor: color.deep, textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 4 },
+  meter: { marginTop: 5, marginRight: space.xl },
 });

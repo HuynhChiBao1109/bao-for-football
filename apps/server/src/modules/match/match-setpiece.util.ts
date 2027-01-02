@@ -509,7 +509,7 @@ export function resolveFreeKickAction(input: {
       balance.goalAt18m -
         Math.max(0, distanceToGoal - 18) * balance.goalDropPerMeter +
         // logic.md 25.67 FK3.
-        (getFreeKickShotQuality(input.taker) - 75) / 600 +
+        (getFreeKickShotQuality(input.taker) - balance.shotQualityMiddle) / 600 +
         (shouldCurveFreeKick ? 0.01 : 0) -
         wall.wallPlayerIds.length * 0.004,
       0.02,
@@ -899,7 +899,7 @@ function chooseFreeKickOption(input: {
   const goalChance =
     balance.goalAt18m -
     Math.max(0, input.distanceToGoal - 18) * balance.goalDropPerMeter +
-    (shotQuality - 75) / 600 -
+    (shotQuality - balance.shotQualityMiddle) / 600 -
     input.wallCount * 0.004;
   const shotSkill = (input.taker.raw.skills ?? []).some(
     (skill) => skill === EPlayerSkill.SHOOT_THUNDER || skill === EPlayerSkill.KAISER_SHOT,
@@ -924,7 +924,11 @@ function chooseFreeKickOption(input: {
     input.canShoot && goalChance >= balance.minimumShotGoalChance
       ? band.shoot *
         (isWide ? 0.15 : 1) *
-        (shotQuality >= 85 ? 1.6 : shotQuality < 65 ? 0.4 : 1) *
+        (shotQuality >= balance.shotQualityGood
+          ? 1.6
+          : shotQuality < balance.shotQualityPoor
+            ? 0.4
+            : 1) *
         (shotSkill ? 1.3 : 1)
       : 0;
   let cross =

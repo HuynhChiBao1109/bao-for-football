@@ -138,7 +138,7 @@ export function Ticket({ number, title, facts, children, action, detailLabel, on
     <Slab
       shape="drop"
       drop={TICKET_DROP}
-      fill={color.cyan}
+      fill={color.blue}
       style={[styles.ticket, onDetail ? styles.ticketLinked : styles.ticketPlain]}
     >
       <View style={styles.ticketHead}>

@@ -15,9 +15,9 @@ type WordmarkProps = {
 
 /**
  * The name as the logo draws it: B and F in one colour, the 4 in another.
- * The defaults are for a cyan plane. On white, use <BrandMark>, which brings its own plane.
+ * The defaults are for a blue plane. On the ground, use <BrandMark>, which brings its own plane.
  */
-export function Wordmark({ size = 56, letters = 'ink', four = 'white', style }: WordmarkProps) {
+export function Wordmark({ size = 56, letters = 'ink', four = 'cyan', style }: WordmarkProps) {
   return (
     <Text
       accessibilityLabel={`${BRAND_NAME}, ${BRAND_FULL_NAME}`}
@@ -39,12 +39,12 @@ export function Wordmark({ size = 56, letters = 'ink', four = 'white', style }: 
   );
 }
 
-/** The mark: the name on one cyan plane that leans with the letters. */
+/** The mark: the name on one blue plane that leans with the letters. */
 export function BrandMark({ height = 64, style }: { height?: number; style?: StyleProp<ViewStyle> }) {
   return (
     <Slab
       shape="skew"
-      fill={color.cyan}
+      fill={color.blue}
       style={[
         { height, paddingHorizontal: Math.round(height * 0.36), justifyContent: 'center', alignSelf: 'flex-start' },
         style,

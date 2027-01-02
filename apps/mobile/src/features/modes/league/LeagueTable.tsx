@@ -262,7 +262,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  rowOwn: { backgroundColor: color.cyanWash },
+  rowOwn: { backgroundColor: color.blueWash },
   rowPressed: { backgroundColor: color.fog },
   place: { width: 4, alignSelf: 'stretch' },
   placeTop: { backgroundColor: color.ok },

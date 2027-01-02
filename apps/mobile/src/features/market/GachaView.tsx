@@ -3,7 +3,8 @@ import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { formatMoney, useT } from '@/i18n';
 import { BRAND_MARK_SOURCE, DEFAULT_PLAYER_SOURCE, resolveMedia, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
 import { deriveIdentityKey } from '@/lib/squadIdentity';
-import { color, radius, space } from '@/theme';
+import { uiArt } from '@/lib/uiArt';
+import { color, glow, radius, space } from '@/theme';
 import type { GachaBanner, GachaResult } from '@/types';
 import { Button, EmptyState, GameImage, hapticTap, Loading, Notice, Txt } from '@/ui';
 import { GachaResultFacts } from './GachaResultFacts';
@@ -46,7 +47,8 @@ function BannerTile({ banner, selected, onePlayer, onSelect }: BannerTileProps) 
     >
       <GameImage
         source={resolveMedia(banner.bannerImageUrl)}
-        fallback={BRAND_MARK_SOURCE}
+        fallback={uiArt('gacha-banner') ?? BRAND_MARK_SOURCE}
+        fit={banner.bannerImageUrl || uiArt('gacha-banner') ? 'cover' : 'contain'}
         size={132}
         style={styles.bannerArt}
       />
@@ -257,17 +259,17 @@ export function GachaRollBar({ session }: { session: GachaSession }) {
 const styles = StyleSheet.create({
   page: { gap: space.xl, paddingTop: space.lg },
   banners: { gap: space.md },
-  // The spine is ink like the well of the artwork, so an unchosen poster keeps both its round corners.
+  // The chosen poster is the one that is lit.
   banner: {
     backgroundColor: color.mist,
     borderRadius: radius.md,
     borderLeftWidth: 4,
-    borderLeftColor: color.ink,
+    borderLeftColor: color.line,
     overflow: 'hidden',
   },
-  bannerSelected: { borderLeftColor: color.cyan },
+  bannerSelected: { borderLeftColor: color.cyan, boxShadow: glow.cyan },
   bannerPressed: { backgroundColor: color.fog },
-  bannerArt: { width: '100%', backgroundColor: color.ink },
+  bannerArt: { width: '100%', backgroundColor: color.deep },
   bannerText: { paddingHorizontal: space.lg, paddingVertical: space.md, gap: 2 },
   bannerState: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingTop: 2 },
   progress: { gap: space.sm },

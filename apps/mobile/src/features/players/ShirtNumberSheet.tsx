@@ -163,6 +163,6 @@ const styles = StyleSheet.create({
   },
   cellTaken: { backgroundColor: color.fog, borderColor: color.fog },
   // His own number is the cyan plane of this sheet.
-  cellMine: { backgroundColor: color.cyan, borderColor: color.cyan },
+  cellMine: { backgroundColor: color.blue, borderColor: color.blue },
   cellPicked: { borderColor: color.ink },
 });

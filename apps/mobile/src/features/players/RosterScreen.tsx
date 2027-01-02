@@ -247,7 +247,7 @@ export function RosterScreen() {
                 <Notice tone="error">{t('players.roster.stale', { message: error.message })}</Notice>
               </View>
             ) : null}
-            <Slab shape="leanRight" fill={color.cyan} style={styles.head}>
+            <Slab shape="leanRight" fill={color.blue} style={styles.head}>
               <Txt variant="h3" tone="ink" numberOfLines={1} style={styles.headCount}>
                 {t('players.roster.count', { count: cards.length })}
               </Txt>

@@ -64,5 +64,5 @@ const styles = StyleSheet.create({
   label: { flex: 1 },
   trace: { paddingTop: space.sm, borderTopWidth: 1, borderTopColor: color.line },
   // A hairline on ink: as quiet there as `line` is on white.
-  ruleOnInk: { borderTopColor: color.inkDown },
+  ruleOnInk: { borderTopColor: color.line },
 });

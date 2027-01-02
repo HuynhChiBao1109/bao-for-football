@@ -105,7 +105,7 @@ function StarCard({
         transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
       }}
     >
-      <Slab shape="drop" drop={CARD_DROP} fill={color.ink} style={styles.card}>
+      <Slab shape="drop" drop={CARD_DROP} fill={color.deep} style={styles.card}>
         <View style={styles.head}>
           <View style={styles.fill}>
             <Txt variant="h1" tone="white" accessibilityRole="header">

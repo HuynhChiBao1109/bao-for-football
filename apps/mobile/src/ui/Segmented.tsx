@@ -6,7 +6,7 @@ import { Txt } from './Txt';
 
 type Option<T extends string> = { value: T; label: string };
 
-/** Two to four views of the same place. The chosen one is the cyan plane. */
+/** Two to four views of the same place. The chosen one is the blue plane. */
 export function Segmented<T extends string>({
   options,
   value,
@@ -36,7 +36,7 @@ export function Segmented<T extends string>({
           >
             <Slab
               shape="skew"
-              fill={selected ? color.cyan : color.mist}
+              fill={selected ? color.blue : color.mist}
               style={[styles.face, options.length > 3 ? styles.faceTight : null]}
             >
               <Txt tone={selected ? 'ink' : 'ash'} numberOfLines={1} style={styles.label}>

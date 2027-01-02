@@ -32,7 +32,7 @@ export const SpeedToggle = memo(function SpeedToggle({
       }}
       style={({ pressed }) => [
         styles.toggle,
-        { backgroundColor: speed === 2 ? color.ink : pressed ? color.line : color.fog },
+        { backgroundColor: speed === 2 ? color.blue : pressed ? color.line : color.fog },
       ]}
     >
       <Txt variant="figureSm" tone={speed === 2 ? 'white' : 'ink'}>

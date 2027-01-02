@@ -6,6 +6,7 @@ import { useT } from '@/i18n';
 import { color, DOCK_HEIGHT, MAX_WIDTH, space } from '@/theme';
 import { Tut, TutFocusContext, TutScrollContext } from '@/tutorial/targets';
 import { IconButton } from './Button';
+import { Ground } from './Ground';
 import { Txt } from './Txt';
 
 type ScreenProps = {
@@ -21,10 +22,12 @@ type ScreenProps = {
   bleed?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   background?: string;
+  /** A picture behind the whole page, instead of the night ground. It does not scroll. */
+  backdrop?: ReactNode;
 };
 
-/** White page, safe-area aware, never wider than a phone. */
-export function Screen({ children, header, footer, scroll = true, dock, bleed, contentStyle, background }: ScreenProps) {
+/** The night ground, safe-area aware, never wider than a phone. */
+export function Screen({ children, header, footer, scroll = true, dock, bleed, contentStyle, background, backdrop }: ScreenProps) {
   const insets = useSafeAreaInsets();
   const focused = useIsFocused();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -34,6 +37,7 @@ export function Screen({ children, header, footer, scroll = true, dock, bleed, c
   return (
     <TutFocusContext.Provider value={focused}>
       <View style={[styles.page, { backgroundColor: background ?? color.paper, paddingTop: insets.top }]}>
+        {backdrop ?? (background ? null : <Ground />)}
         <View style={styles.column}>
           {header}
           {scroll ? (

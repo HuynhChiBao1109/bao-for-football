@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },
-  playStyleActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
+  playStyleActive: { backgroundColor: color.blueWash, borderLeftColor: color.cyan },
   playStyleMark: { width: 34, alignItems: 'center', paddingTop: 1 },
   playStyleText: { flex: 1, gap: space.xs },
   playStyleName: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: space.sm },
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  chipActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
+  chipActive: { backgroundColor: color.blueWash, borderBottomColor: color.cyanInk },
 
   levelHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.md },
   levelLabel: { flex: 1 },
@@ -459,5 +459,5 @@ const styles = StyleSheet.create({
   track: { flex: 1, flexDirection: 'row', height: 44, gap: 3, marginHorizontal: space.xs },
   trackStep: { flex: 1, justifyContent: 'center' },
   trackBar: { height: 12, backgroundColor: color.line },
-  trackBarOn: { backgroundColor: color.ink },
+  trackBarOn: { backgroundColor: color.cyan },
 });

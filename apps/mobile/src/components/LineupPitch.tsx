@@ -433,7 +433,7 @@ const Token = memo(function Token(props: TokenProps) {
           <View style={[styles.plate, selected ? styles.plateSelected : null]}>
             <Txt
               variant="micro"
-              tone={selected ? 'ink' : empty ? 'frost' : 'white'}
+              tone={selected ? 'deep' : empty ? 'frost' : 'white'}
               numberOfLines={1}
               style={styles.plateText}
             >
@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Cyan sits close to the grass: a thin ink edge keeps the disc crisp.
-  discFilled: { backgroundColor: color.cyan, borderWidth: DISC_EDGE, borderColor: color.ink },
+  discFilled: { backgroundColor: color.blue, borderWidth: DISC_EDGE, borderColor: color.deep },
   discEmpty: {
     backgroundColor: color.scrim,
     borderWidth: 1.5,
@@ -574,7 +574,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     height: NUMBER_BAND,
     alignItems: 'center',
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
   },
   // The figures of the match pitch at its size on a phone (12 points), white on ink. Lifted so
   // the widest pair (44) stays inside the curve of the rim.

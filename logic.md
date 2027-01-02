@@ -5707,7 +5707,7 @@ Số đo trước và sau của 25.60–25.65: plan.md, "Nhật ký test và s�
 | Mã | Luật | Số |
 |---|---|---|
 | FK2 | **Ai đá phạt:** chỉ số này nặng nhất, cho cả đá thẳng và treo bóng | 60 %, còn lại là dứt điểm hoặc chuyền |
-| FK3 | **Đá thẳng khung thành:** khả năng vào và việc có chọn sút hay không | 65 % đá phạt + 35 % dứt điểm |
+| FK3 | **Đá thẳng khung thành:** khả năng vào và việc có chọn sút hay không | 65 % đá phạt + 35 % dứt điểm; giỏi từ 79, trung bình 69, kém dưới 59 |
 | FK4 | **Treo bóng đá phạt và phạt góc:** độ chính xác | 55 % đá phạt, còn lại chuyền bổng và tầm nhìn |
 | FK5 | **Ai đá phạt góc:** người đá giỏi nhất, không phải người đứng gần nhất. Người có Arc Cross vẫn được ưu tiên (8.2 AC6). Trung vệ ở lại đánh đầu, tiền đạo cắm cũng thường ở trong vòng cấm | Trừ 25 / 10 điểm |
 | FK6 | **Quả phạt góc tốt giúp người đánh đầu** | ±0,12 điểm tranh chấp mỗi điểm, giữa là 65 |

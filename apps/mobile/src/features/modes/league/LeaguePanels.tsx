@@ -34,7 +34,7 @@ function WithError({ error, children }: { error: string; children: ReactNode }) 
 function Panel({ title, error, children }: { title: string; error: string; children: ReactNode }) {
   return (
     <WithError error={error}>
-      <Slab shape="drop" drop={PANEL_DROP} fill={color.cyan} style={styles.panel}>
+      <Slab shape="drop" drop={PANEL_DROP} speed fill={color.blue} style={styles.panel}>
         <Txt variant="h1" tone="ink" accessibilityRole="header">
           {title}
         </Txt>

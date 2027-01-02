@@ -72,7 +72,7 @@ function MarkShape({ kind, size, tint }: { kind: InstructionMarkKind; size: numb
 const styles = StyleSheet.create({
   box: { alignItems: 'center', justifyContent: 'center' },
   boxTop: { justifyContent: 'flex-start' },
-  pad: { backgroundColor: color.ink },
+  pad: { backgroundColor: color.deep },
   triangle: {
     width: 0,
     height: 0,

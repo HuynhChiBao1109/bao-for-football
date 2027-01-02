@@ -1798,6 +1798,49 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | 72.2 | Chỉ ra đón quả bóng kịp tới; không kịp thì ở lại | TM1 | ✅ |
 | 72.3 | Chạy ra 4,3–5,6 m/s theo chỉ số tốc độ, kể cả với bóng lăn chậm | TM2 | ✅ |
 
+## Phase 73 – Chỉ số phòng ngự theo vị trí (2027-01-02)
+
+> Nguồn: yêu cầu người dùng "thêm defensive engagement / tackling / aggression, giảm mạnh ở tiền đạo". Luật: logic.md 25.66 (DE1–DE6). `tackling` đã có sẵn (`tackle`) nên giữ nguyên.
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 73.1 | Hai chỉ số mới `defensiveEngagement`, `aggression`; để trống trong DB thì tính từ chỉ số có sẵn và vị trí (ST thấp nhất, W, rồi AM, cao nhất DM và CB) | 5.0, DE1 | ✅ |
+| 73.2 | Cắt đường chuyền, áp sát, vào bóng, đua bóng lỏng đều nhân theo mức tham gia phòng ngự | DE2–DE4 | ✅ |
+| 73.3 | Quyết liệt: mức liều khi vào bóng, tranh 50/50, kèm nguy cơ phạm lỗi | DE5 | ✅ |
+| 73.4 | Bóng đối phương chuyền: người ít tham gia phòng ngự xuất phát chậm hơn | DE6 | ✅ |
+| 73.5 | Thẻ cầu thủ, nâng chỉ số và màn chi tiết trên app | – | ✅ code, chưa xem trên máy |
+
+## Phase 74 – Chỉ số đá phạt (2027-01-02)
+
+> Nguồn: yêu cầu người dùng "set piece taking, ngoại trừ penalty". Luật: logic.md 25.67 (FK2–FK6).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 74.1 | Chỉ số `setPieceTaking`; trống thì tính từ chuyền bổng, dứt điểm, nhãn quan, lực sút | FK2 | ✅ |
+| 74.2 | Chọn người đá phạt và chất lượng cú đá phạt trực tiếp | FK2, FK3 | ✅ |
+| 74.3 | Chất lượng bóng treo từ đá phạt và phạt góc | FK4 | ✅ |
+| 74.4 | Người đá phạt góc là người đá tốt nhất, không còn là người gần cột cờ nhất; trung vệ và tiền đạo ưu tiên ở lại đánh đầu | FK5 | ✅ |
+| 74.5 | Quả phạt góc tốt giúp người đánh đầu thắng tranh chấp: ±0,12 điểm mỗi điểm chỉ số quanh mốc 65 | FK6 | ✅ |
+
+Penalty không dùng chỉ số này.
+
+## Phase 75 – Giao diện Anime Football RPG (2027-01-02)
+
+> Nguồn: yêu cầu người dùng "Anime Football RPG, xanh dương chủ đạo, hiệu ứng neon và giao diện Gacha RPG" kèm ảnh mẫu. Mô tả đầy đủ: [ui.md](ui.md). Chỉ đổi giao diện trong `apps/mobile`, không đổi API, hook hay luật chơi.
+
+| Bước | Nội dung | Trạng thái |
+|---|---|---|
+| 75.1 | Bảng màu mới (xanh đêm, xanh điện, neon cyan, vàng), viền sáng, màu thẻ chế độ | ✅ |
+| 75.2 | `TiltCard`, `Ground`, `Burst`; `Slab` có `glow`, `speed`, `art` | ✅ |
+| 75.3 | Sảnh làm lại theo ảnh mẫu, thanh dưới có tab phát sáng | ✅ |
+| 75.4 | Chợ, mở thẻ, đăng nhập, hồ sơ cầu thủ, Story, Đấu giải, xếp hạng, áo đấu, trận đấu theo bảng màu mới | ✅ |
+| 75.5 | Logo, icon app, màn chờ, logo đội mặc định đổi màu | ✅ |
+| 75.6 | 10 khe ảnh (`src/lib/uiArt.ts`) và file prompt `story/art/prompts/ui.md` | ✅ |
+| 75.7 | Viết lại `ui.md`, phần thiết kế trong `apps/mobile/AGENTS.md` | ✅ |
+| 75.8 | Thay hình tạm bằng 10 ảnh thật. Đã có: `hub-hero` (sân vận động và chân dung tạm đã gỡ) | ⏳ 1/10 |
+
+Đã kiểm tra: `tsc`, `eslint`, `check-i18n` sạch. Xem trên bản web với dữ liệu mẫu, cỡ 390 × 844: sảnh, chợ, mở thẻ, đội hình, cầu thủ, hồ sơ, Story, thoại, Đấu giải, Du đấu, xếp hạng, áo đấu, cài đặt, điểm danh, trước trận, trận đấu, kết quả, đăng nhập; cỡ 360 × 640: sảnh, chợ, trận đấu. Đã thử đủ 10 khe bằng ảnh giả rồi gỡ ra. Chưa xem trên điện thoại thật.
+
 ## Nhật ký test và số đo
 
 > Xem bảng này **trước khi chạy lại**. Mỗi dòng ghi mã engine (`npm run sim:hash` trong `apps/server`). Mã hiện tại trùng với mã trong dòng thì kết quả còn đúng, không cần chạy lại để xác nhận.
@@ -1811,6 +1854,19 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | (giữa Phase 68) | SB1–SB9 | 2,21 / 2,34 | 5,36 / 5,59 | 0,447 / 0,435 | 0,857 / 0,858 | 4,61 / 4,73 | 1,24 / 1,32 | 0,11 / 0,115 | 0,74 / 0,59 | 0,275 / 0,25 |
 | (sau Phase 70) | chắn sút 1,25, lệch cao 5 | 2,24 / 2,10 | 5,45 / 5,54 | 0,453 / 0,435 | 0,855 / 0,855 | 2,80 / 2,96 | 0,83 / 0,91 | 0,155 / 0,085 | 0,76 / 0,59 | 0,27 / 0,30 |
 | 8862bb302705 | Phase 70, chắn sút 1,1, lệch cao 5,5 | 2,15 / 2,22 | 5,38 / 5,51 | 0,435 / 0,445 | 0,857 / 0,854 | 2,69 / 3,00 | 0,81 / 0,91 | 0,115 / 0,11 | 0,83 / 0,59 | 0,27 / 0,255 |
+| 9e75d72e93d5 | Phase 71 + 72, bản đầu | 2,035 / 2,01 | 5,16 / 5,29 | 0,458 / 0,425 | 0,866 / 0,865 | 2,72 / 2,51 | 0,87 / 0,80 | 0,075 / 0,125 | 0,63 / 0,66 | 0,325 / 0,29 |
+| 28bb1680010d | không quay người trong vòng cấm | 2,045 / 2,01 | 5,30 / 5,40 | 0,451 / 0,421 | 0,865 (chung) | 2,70 / 2,56 | 0,875 / 0,785 | 0,08 / 0,115 | 0,58 / 0,67 | 0,31 / 0,275 |
+| 3cc9274f227c | chỉ quay khi không có góc chuyền lên | 2,015 / 2,16 | 5,28 / 5,43 | 0,432 / 0,439 | 0,863 / 0,862 | 2,54 / 2,71 | 0,835 / 0,86 | 0,10 / 0,11 | 0,67 / 0,655 | 0,355 / 0,245 |
+| d3a3997843aa | chắn sút 1,0, sút thử nhiều hơn | 1,97 / 2,10 | 5,44 / 5,57 | 0,424 / 0,425 | 0,863 / 0,861 | 2,45 / 2,72 | 0,80 / 0,845 | 0,105 / 0,125 | 0,705 / 0,655 | 0,35 / 0,25 |
+| 43075a8e7202 | bản chỉnh tiếp | 1,975 / 2,12 | 5,50 / 5,54 | 0,425 / 0,432 | – | 2,53 / 2,67 | 0,86 / 0,845 | 0,11 / 0,115 | 0,68 / 0,665 | 0,32 / 0,245 |
+| f0cc42c4bf98 | Phase 71 + 72 xong, `goalsPerXg` 1,12 | 2,055 / 2,255 | 5,48 / 5,54 | 0,429 / 0,435 | 0,863 (chung) | 2,49 / 2,71 | 0,865 / 0,84 | 0,105 / 0,115 | 0,64 / 0,705 | 0,32 / 0,24 |
+| d528ff2bd87d | Phase 73 + 74, bản đầu | 2,20 / 2,085 | 5,49 / 5,59 | 0,455 / 0,426 | 0,861 / 0,859 | 2,76 / 2,80 | 0,88 / 0,84 | 0,085 / 0,13 | 0,63 / 0,82 | 0,30 / 0,30 |
+| cfe6e7f64b60 | mức thấp nhất 0,12, `goalsPerXg` 1,2 | 2,185 / 2,385 | 5,43 / 5,52 | 0,427 / 0,446 | 0,865 / 0,863 | 2,92 / 2,84 | 1,045 / 0,915 | 0,12 / 0,12 | 0,66 / 0,655 | 0,335 / 0,24 |
+| 38a249adcf4a | thêm DE6 | 2,345 / 2,285 | 5,53 / 5,48 | 0,436 / 0,442 | 0,867 / 0,865 | 2,87 / 2,64 | 0,94 / 0,815 | 0,145 / 0,085 | 0,63 / 0,695 | 0,26 / 0,23 |
+| 15cc7e08990a | thêm FK5, FK6, đường cong sút theo AF11 | 2,34 / 2,23 | 5,47 / 5,58 | 0,456 / 0,436 | 0,868 / 0,866 | 2,92 / 2,71 | 1,025 / 0,91 | 0,145 / 0,115 | 0,615 / 0,65 | 0,235 / 0,275 |
+| **0be549c99788** | **bản cuối: ngưỡng đá phạt trực tiếp thấp hơn 6 điểm (FK3)** | 2,30 / 2,20 | 5,48 / 5,58 | 0,452 / 0,435 | 0,868 / 0,866 | 2,97 / 2,68 | 1,045 / 0,91 | 0,15 / 0,115 | 0,615 / 0,645 | 0,235 / 0,28 |
+
+Bản cuối: trung bình hai seed nằm trong mọi mốc (bàn 2,25, sút 5,53 mỗi đội, trúng đích 44,4 %). Riêng seed 20261216 lệch nhẹ hai mốc: sút 5,48 (mốc từ 5,5), trúng đích 45,2 % (mốc tới 45 %). Lượt seed 20261216 này đã lưu thành mốc so sánh chính thức `apps/server/test/fixtures/sim-baseline.json` (thay bản 2026-12-30). Hai mốc này đang sát biên, thay đổi sau nên để ý.
 
 **Đo riêng từng phần:**
 
@@ -1828,17 +1884,43 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | KF: lỗi xoạc từ sau lưng nhận thẻ vàng / đỏ | 60 | 25 / 25 % | 63 / 25 % (mẫu nhỏ) |
 | AD18: bóng lên trước, tiền đạo thắng trên không | 54 | 50 % | 33 % |
 | AD19: số pha tranh bóng bổng mỗi trận | 54 | 6,8 | 3,7 |
-| QD: sát biên cuối (1 lần mỗi trận), mất bóng trong 3 khung | 48 | 33 % | 15 % (mẫu nhỏ) |
-| QD: có từ 2 người chặn trước mặt (36–39 lần mỗi trận), mất bóng trong 3 khung | 48 | 19 % | 15 % |
-| QD: … dẫn bóng về hoặc ngang | 48 | 0 % | 17 % (mất 9 %) |
+| QD: sát biên cuối (1 lần mỗi trận), mất bóng trong 3 khung | 48 | 33 % | 22 % (mẫu nhỏ) |
+| QD: có từ 2 người chặn trước mặt (36–39 lần mỗi trận), mất bóng trong 3 khung | 48 | 19 % | 16 % |
+| QD: … dẫn bóng về hoặc ngang | 48 | 0 % | 14 % (mất 9 %) |
 | QD: … dẫn bóng thẳng lên | 48 | 2 % (mất 56 %) | 1 % (mất 33 %) |
 | TM: thủ môn ra bắt bóng bổng (G4), tốc độ trung vị / cao nhất 10 % | 54 | 5,4 / 8,9 m/s | 3,9 / 6,2 m/s |
 | TM: … số lần mỗi trận chạy trên 2,5 m để bắt | 54 | 0,26 | 0,07 |
 | TM: ra ôm bóng lăn (G5), trong lúc bóng chỉ 0–4 m/s | 54 | 5,9 m/s | 4,1 m/s |
 | TM: ra ôm đường chuyền sệt (G5) | 54 | 10,7 m/s (1 lần) | không còn lần nào |
 | TM: đấm bóng (A6), chạy tới điểm chạm | 54 | 7,7–8,1 m/s | 5,7 m/s (1 lần) |
+| DE: tiền đạo + cầu thủ cánh giành bóng ở 1/3 sân đối phương, mỗi trận | 54 | 1,30 | 0,65 |
+| DE: … chỉ tính cắt và cướp trực tiếp | 54 | 0,87 | 0,35 |
+| DE: tiền đạo + cầu thủ cánh giành bóng ở giữa sân | 54 | 3,69 | 2,22 |
+| DE: tiền vệ tấn công giành bóng, cả sân | 54 | 0,70 | 0,43 |
+| DE: hậu vệ + tiền vệ trung tâm và phòng ngự giành bóng, cả sân | 54 | 15,54 | 17,15 |
+| FK: đá phạt trong 32 m được sút thẳng, trước khi có chỉ số đá phạt → có chỉ số, chưa sửa ngưỡng | 90 | 15 / 39 quả | 11 / 45 quả |
+| FK: … sau khi hạ ngưỡng (0be549c99788) | 90 | 11 / 45 quả | 12 / 46 quả |
 
-QD đo ở mã ce03e9b7263d, TM đo ở mã 9e75d72e93d5; "trước" của cả hai là 8862bb302705.
+QD đo ở mã 3cc9274f227c, TM đo ở mã 9e75d72e93d5; "trước" của cả hai là 8862bb302705. DE đo từ f0cc42c4bf98 sang 38a249adcf4a. Ba phần này chưa đo lại ở bản cuối 0be549c99788; từ 38a249adcf4a tới đó chỉ đổi phạt góc, ngưỡng đá phạt và đường cong chọn sút.
+
+**Chỉ số E1–E31 (suggest.md) đo ở 15cc7e08990a, sau đó chỉ đổi ngưỡng đá phạt** (in sẵn trong file kết quả của `sim-batch`, mục `attack` và `defenceReport`; so với lúc xong Phase 63 / 64):
+
+| Mục | Phase 63 / 64 | Bản cuối | Mốc |
+|---|---|---|---|
+| E1 quyết định mỗi lượt cầm bóng | 4,56 / 4,58 | 5,39 / 5,41 | 5–6 ✅ |
+| E2 lượt cầm bóng vào vòng cấm | 16,3 / 16,2 % | 15,0 / 15,0 % | tăng, **giảm lại** |
+| E3 lượt từ sân nhà tới 1/3 cuối | 33,3 / 33,5 % | 36,6 / 36,3 % | tăng ✅ |
+| E7 tiền vệ trung tâm trong 15 m | 38,9 / 39,5 % | 30,7 / 32,4 % | 50 %, **giảm lại** |
+| E8 cột gần có người khi tạt | 39,8 / 39,4 % | 21,7 / 22,8 % | tăng, **giảm lại** |
+| E8 từ ba chỗ trở lên | 21,6 / 19,8 % | 8,2 / 9,2 % | tăng, **giảm lại** |
+| E14 trả ngược mỗi trận | 1,04 / 0,92 | 0,88 / 0,76 | ~1, gần đạt |
+| E15 một chạm mỗi trận | 5,63 / 5,25 | 5,09 / 5,17 | 4–6 ✅ |
+| E21 tiền đạo sút từ (vạch khung thành thật) | 17,4 / 17,7 m | 18,6 / 18,7 m | 17–19 m ✅ |
+| E29 có người áp sát trong 5 m sau khi mất bóng | 59,2 / 57,9 % | 53,0 / 54,2 % | 60 %, **giảm lại** |
+| E30 vây hai người ở biên | 13,7 / 12,9 % | 12,3 / 12,1 % | 15 % |
+| E31 che đường chuyền | 34,7 / 34,4 % | 32,8 / 33,1 % | 35 % |
+
+Chưa tách riêng từng nguyên nhân. Nghi ngờ chính: giới hạn nhịp chạy không bóng (Phase 67) với E7, E8; tiền đạo ít tham gia phòng ngự hơn (Phase 73) với E29–E31.
 
 Bốn dòng SB đo ở bản SB1–SB7, trước SB8, SB9 và các phase sau. "Trước" là bản trước Phase 67, nên dòng AD19 gồm cả tác dụng của NP1–NP3 và SB.
 
@@ -1846,6 +1928,8 @@ Bốn dòng SB đo ở bản SB1–SB7, trước SB8, SB9 và các phase sau. "T
 
 - Vùng cẩn thận chỉ tới 0,55 sân thay vì 2/3: mất bóng ở giữa sân tăng 13,8 → 15,1, cú sút không tăng (60 và 200 trận).
 - Cơ hội sút thử xG 0,008 nâng từ 0,09 lên 0,17: trái luật BL11 (cú sút vô vọng gần như không được chọn).
+- Quay người mỗi khi có 2 người chặn trước mặt, kể cả khi còn góc chuyền lên: bàn xuống khoảng 2,0. Giữ bản chỉ quay khi không còn góc chuyền lên.
+- Đổi `expectedOnTargetShare`: không có tác dụng (chỉ dùng khi thiếu xG), đã trả về 0,47 và thêm `goalsPerXg`.
 - Tắt giới hạn nhịp chạy để lấy lại cú sút: không đổi (10,74 so với 10,76 cú, 200 trận). Giữ bóng chắc hơn mới là lý do cú sút giảm.
 
 **Bộ test server** (4 phần song song, `TS_NODE_TRANSPILE_ONLY=true node --test --test-concurrency=1 --test-shard=i/4 test/*.test.js`, khoảng 8 phút):
@@ -1854,6 +1938,8 @@ Bốn dòng SB đo ở bản SB1–SB7, trước SB8, SB9 và các phase sau. "T
 |---|---|---|
 | 2027-01-02 | trước Phase 67 | 1207 test, 1206 đạt |
 | 2027-01-02 | sau SB1–SB9, trước Phase 69 | 1167 test, 11 lỗi: 1 lỗi cũ, 3 file không nạp được vì vòng import `match-movement` ↔ `match-constants` (đã sửa), 7 ca còn lại ở Phase 67–68 |
+| 2027-01-02 | 15cc7e08990a | 5 lỗi: lỗi cũ, GK1, GK5, OF4, OF6. Bốn lỗi sau đã sửa (ngưỡng FK3 và hai ca test đặt sai tình huống) |
+| 2027-01-02 | **0be549c99788, bản cuối** | 1250 test, 1248 đạt. Lỗi: lỗi cũ, và TC3 tính cả khung hết hiệp (đã sửa ca test, chạy lại file: 15 / 15 đạt) |
 
 - Lỗi cũ đã biết, không do các phase này: `snapshot, event and completed socket packets carry the snapshot simulation run` (`campaignCompletion` của null ở `match.service.ts`).
 

@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  stepActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
+  stepActive: { backgroundColor: color.blueWash, borderBottomColor: color.cyanInk },
   // The default is a choice too, but not an instruction: it stays grey.
   stepDefault: { borderBottomColor: color.ink },
 
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  opponentActive: { backgroundColor: color.cyanWash },
+  opponentActive: { backgroundColor: color.blueWash },
   opponentCode: { width: 44 },
   opponentName: { flex: 1 },
 
@@ -606,7 +606,7 @@ const styles = StyleSheet.create({
     height: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
     borderRadius: radius.sm,
   },
 });

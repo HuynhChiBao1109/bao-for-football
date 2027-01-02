@@ -70,7 +70,7 @@ function Identity({ card }: { card: UserPlayerCard }) {
 
   return (
     <Tut id="player-detail-id">
-      <Slab shape="drop" drop={28} fill={color.cyan} style={styles.hero}>
+      <Slab shape="drop" drop={28} speed fill={color.blue} style={styles.hero}>
         <View style={styles.heroText}>
           <View style={styles.heroFigures}>
             <Txt variant="hero" tone="ink" accessibilityLabel={t('players.detail.overallA11y', { total })}>
@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
   },
   heroText: { flex: 1, gap: 2 },
   heroFigures: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  portrait: { borderRadius: radius.sm, backgroundColor: color.ink },
+  portrait: { borderRadius: radius.sm, backgroundColor: color.deep },
   level: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.lg, gap: space.md },
   actions: { paddingHorizontal: space.xl },
   action: {
@@ -587,5 +587,5 @@ const styles = StyleSheet.create({
   factText: { flexShrink: 1 },
   pips: { flexDirection: 'row', gap: 3 },
   pip: { width: 8, height: 8, backgroundColor: color.line },
-  pipOn: { backgroundColor: color.ink },
+  pipOn: { backgroundColor: color.cyan },
 });

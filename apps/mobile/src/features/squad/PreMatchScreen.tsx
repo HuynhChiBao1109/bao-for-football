@@ -222,7 +222,7 @@ export function PreMatchScreen({
     <Screen bleed header={header} footer={footer}>
       <PreMatchTutMarks />
 
-      <Slab shape="drop" drop={20} fill={color.cyan} style={styles.matchup}>
+      <Slab shape="drop" drop={20} speed fill={color.blue} style={styles.matchup}>
         <Txt variant="h1" tone="ink" numberOfLines={2} adjustsFontSizeToFit>
           {opponent ? t('squad.against', { team: opponent.name }) : t('squad.readyTitle')}
         </Txt>

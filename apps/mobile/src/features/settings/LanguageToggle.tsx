@@ -44,5 +44,5 @@ const styles = StyleSheet.create({
   choice: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.55 },
   mark: { alignSelf: 'stretch', height: 2, marginTop: 2 },
-  markOn: { backgroundColor: color.ink },
+  markOn: { backgroundColor: color.cyan },
 });

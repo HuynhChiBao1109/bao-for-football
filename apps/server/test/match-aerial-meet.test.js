@@ -179,14 +179,17 @@ test("TC7: a corner drops loose only in a close duel", () => {
 
 test("TC3: in a match whoever jumps is in the duel of the next frame", () => {
   const met = getFrames().filter(
-    ({ previous }) => previous.highlight.aerial?.playerIds.length >= 2,
+    // A half that ends with the ball in the air has no duel.
+    ({ frame, previous }) =>
+      previous.highlight.aerial?.playerIds.length >= 2 &&
+      !/^Tick \d+: (Het gio|Ket thuc hiep)|^(Het gio|Ket thuc hiep)/.test(frame.highlight.label),
   );
   assert.ok(met.length >= 30, `${met.length} jumps`);
   const inDuel = met.filter(({ frame, previous }) => {
     if (isCorner(previous)) return true;
     return /tranh chap|pham loi|day nguoi/i.test(frame.highlight.label);
   });
-  // The rest: the keeper comes for it, or the half ends.
+  // The rest: the keeper comes for it.
   assert.ok(inDuel.length / met.length > 0.93, `${inDuel.length} of ${met.length}`);
   for (const { previous } of met) {
     const { playerIds } = previous.highlight.aerial;

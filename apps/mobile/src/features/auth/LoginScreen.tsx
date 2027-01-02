@@ -9,6 +9,7 @@ import { useLoginMutation, useRegisterMutation } from '@/hooks/useAuthMutations'
 import { useLanguage, useT } from '@/i18n';
 import { BRAND_FULL_NAME } from '@/lib/brand';
 import { DEFAULT_API_BASE_URL, getApiBaseUrl, getServerOverride, setServerOverride } from '@/lib/config';
+import { uiArt } from '@/lib/uiArt';
 import { color, MAX_WIDTH, space } from '@/theme';
 import { Button, Field, hapticSuccess, Notice, Segmented, Sheet, Slab, Txt } from '@/ui';
 
@@ -114,7 +115,7 @@ export function LoginScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.column}>
-          <Slab shape="drop" drop={44} fill={color.cyan} style={[styles.hero, { paddingTop: insets.top + space.xl }]}>
+          <Slab shape="drop" drop={44} speed art={uiArt('login-hero')} fill={color.blue} style={[styles.hero, { paddingTop: insets.top + space.xl }]}>
             <Wordmark size={132} />
             <Txt variant="h3" accessibilityRole="header">
               {BRAND_FULL_NAME}

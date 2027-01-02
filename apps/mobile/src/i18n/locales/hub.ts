@@ -23,13 +23,20 @@ export const hub = defineLocale({
   },
   signOutStay: { vi: 'Ở lại', en: 'Stay' },
 
-  // The next match: the cyan panel (HubScreen.tsx, nextFixture.ts).
+  // The home picture: side buttons, the gacha poster and the strength of the starting XI.
+  railDaily: { vi: 'Quà', en: 'Gifts' },
+  railLeaderboard: { vi: 'Xếp hạng', en: 'Ranking' },
+  railKit: { vi: 'Áo đấu', en: 'Kit' },
+  railShop: { vi: 'Cửa hàng', en: 'Shop' },
+  railWaiting: { vi: '{name}. Có quà đang chờ', en: '{name}. A reward is waiting' },
+  bannerA11y: { vi: 'Quay thẻ: {name}. {expiry}', en: 'Gacha: {name}. {expiry}' },
+  bannerUntil: { vi: 'Tới {date}', en: 'Until {date}' },
+  teamPower: { vi: 'Sức mạnh đội', en: 'Team strength' },
+  nextMatch: { vi: 'Trận kế tiếp', en: 'Next match' },
+
+  // The next match: the blue card (HubScreen.tsx, nextFixture.ts).
   fixtureLoading: { vi: 'Đang xem lịch thi đấu…', en: 'Checking the fixtures…' },
   fixtureNoneTitle: { vi: 'Hết trận chờ', en: 'No match waiting' },
-  fixtureNoneBody: {
-    vi: 'Bạn đã qua mọi màn đang mở. Chỉnh đội hình hoặc chiêu mộ thêm cầu thủ trong lúc chờ nội dung mới.',
-    en: 'You have cleared every open stage. Adjust your lineup or sign more players while you wait for new content.',
-  },
   /** The line above the title: where the match belongs. `Retry`: the stage or team has to be played again. */
   'fixture.storyChapter': { vi: 'Story, chương {chapter}', en: 'Story, chapter {chapter}' },
   'fixture.storyStage': {
@@ -62,11 +69,9 @@ export const hub = defineLocale({
   modeDaily: { vi: 'Điểm danh', en: 'Daily login' },
   modeTour: { vi: 'Du đấu', en: 'Tour' },
   modeKit: { vi: 'Áo đấu', en: 'Kit' },
-  modeKitStatus: { vi: 'Sân nhà và sân khách', en: 'Home and away' },
   comingSoon: { vi: 'Sắp ra mắt', en: 'Coming soon' },
   storyNoChapters: { vi: 'Chưa có chương nào', en: 'No chapters yet' },
   storyAllCleared: { vi: 'Đã qua hết các chương', en: 'All chapters cleared' },
-  modeLeaderboardStatus: { vi: 'Top 10 đội hình', en: 'Top 10 lineups' },
   storyChapterProgress: {
     vi: 'Chương {chapter}, {cleared}/{total} màn',
     en: 'Chapter {chapter}, {cleared}/{total} stages',
@@ -81,8 +86,6 @@ export const hub = defineLocale({
   leagueRound: { vi: '{division}, vòng {round}/{rounds}', en: '{division}, round {round}/{rounds}' },
   leagueSeasonOver: { vi: '{division}, xong mùa {number}', en: '{division}, season {number} over' },
   dailyAllClaimed: { vi: 'Đã nhận đủ 7 ngày', en: 'All 7 days claimed' },
-  dailyRewardWaiting: { vi: 'Có quà ngày {day}', en: 'Day {day} reward is waiting' },
-  dailyClaimedDays: { vi: 'Đã nhận {claimed}/7 ngày', en: '{claimed}/7 days claimed' },
 
   // The daily login sheet (DailyLoginSheet.tsx).
   dailyTitle: { vi: 'Điểm danh 7 ngày', en: 'Daily login, 7 days' },

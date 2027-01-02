@@ -23,15 +23,15 @@ type ButtonProps = {
 };
 
 /**
- * primary  the cyan plane: the one main action of a screen
- * dark     an ink plane: the main action when it sits on cyan, or a second strong action on white
- * light    a white plane: only on a cyan or ink plane, it disappears on white
- * quiet    a grey plane: everything else
+ * primary  the blue plane with a lit edge: the one main action of a screen
+ * dark     a deep plane with a lit edge: the main action when it sits on a blue plane
+ * light    a white plane: only on a blue or deep plane, or on the pitch
+ * quiet    a raised plane without light: everything else
  */
-const FILL: Record<ButtonVariant, { rest: string; down: string; ink: 'ink' | 'white' }> = {
-  primary: { rest: color.cyan, down: color.cyanDown, ink: 'ink' },
-  light: { rest: color.white, down: color.fog, ink: 'ink' },
-  dark: { rest: color.ink, down: color.inkDown, ink: 'white' },
+const FILL: Record<ButtonVariant, { rest: string; down: string; ink: 'ink' | 'white' | 'deep'; glow?: boolean }> = {
+  primary: { rest: color.blue, down: color.blueDown, ink: 'white', glow: true },
+  light: { rest: color.white, down: color.frost, ink: 'deep' },
+  dark: { rest: color.deep, down: color.deepDown, ink: 'white', glow: true },
   quiet: { rest: color.fog, down: color.line, ink: 'ink' },
 };
 
@@ -70,6 +70,7 @@ export function Button({
       {({ pressed }) => (
         <Slab
           shape="skew"
+          glow={palette.glow && !blocked}
           fill={blocked ? color.fog : pressed ? palette.down : palette.rest}
           style={[styles.face, { height: HEIGHT[size] }, pressed ? styles.pressed : null]}
         >

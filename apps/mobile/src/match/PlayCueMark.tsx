@@ -51,6 +51,6 @@ export function PlayCueMark({ cue, size, mirrorY }: { cue: PlayerCue; size: numb
 
 const styles = StyleSheet.create({
   part: { position: 'absolute', pointerEvents: 'none' },
-  leg: { backgroundColor: color.white, borderWidth: 1, borderColor: color.ink },
+  leg: { backgroundColor: color.white, borderWidth: 1, borderColor: color.deep },
   look: { borderLeftColor: color.white, borderTopColor: 'transparent', borderBottomColor: 'transparent' },
 });

@@ -96,7 +96,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 3,
     borderLeftColor: 'transparent',
   },
-  rowActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
+  rowActive: { backgroundColor: color.blueWash, borderLeftColor: color.cyan },
   rowPressed: { opacity: 0.6 },
   text: { flex: 1 },
 });

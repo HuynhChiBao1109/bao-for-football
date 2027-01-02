@@ -68,9 +68,9 @@ const BallSphere = memo(function BallSphere({ size, spinMs }: { size: number; sp
             {SEAMS.map((seam, index) => (
               <Line key={index} {...seam} stroke={color.smoke} strokeWidth={0.55} />
             ))}
-            <Polygon points={CENTRE_PATCH} fill={color.ink} />
+            <Polygon points={CENTRE_PATCH} fill={color.deep} />
             {EDGE_PATCHES.map((points, index) => (
-              <Polygon key={index} points={points} fill={color.ink} />
+              <Polygon key={index} points={points} fill={color.deep} />
             ))}
           </G>
         </Svg>
@@ -88,12 +88,12 @@ const BallSphere = memo(function BallSphere({ size, spinMs }: { size: number; sp
             cy={7.2}
             r={13.2}
             fill="none"
-            stroke={color.ink}
+            stroke={color.deep}
             strokeOpacity={0.26}
             strokeWidth={6}
             clipPath="url(#shade)"
           />
-          <Circle cx={10} cy={10} r={9.3} fill="none" stroke={color.ink} strokeOpacity={0.5} strokeWidth={0.8} />
+          <Circle cx={10} cy={10} r={9.3} fill="none" stroke={color.deep} strokeOpacity={0.5} strokeWidth={0.8} />
         </Svg>
       </View>
     </View>
@@ -412,7 +412,7 @@ export function Ball({
 const styles = StyleSheet.create({
   ball: { position: 'absolute', left: 0, top: 0, pointerEvents: 'none' },
   cover: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
-  shadow: { position: 'absolute', backgroundColor: color.ink },
+  shadow: { position: 'absolute', backgroundColor: color.deep },
   decal: { position: 'absolute', pointerEvents: 'none' },
   sight: { borderWidth: 1, borderColor: color.white, transform: [{ scale: 0.8 }] },
   halo: { position: 'absolute', left: -2.5, top: -2.5, borderWidth: 1.5 },

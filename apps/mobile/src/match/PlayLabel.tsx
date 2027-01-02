@@ -85,7 +85,7 @@ const LabelFace = memo(function LabelFace({ kind }: { kind: PlayLabelKind }) {
   const text = t(`match.playLabel.${kind}`);
   return (
     <Animated.View style={[styles.face, { width: playLabelWidth(text), opacity: value }]}>
-      <Txt variant="smallStrong" tone="ink" numberOfLines={1}>
+      <Txt variant="smallStrong" tone="deep" numberOfLines={1}>
         {text}
       </Txt>
     </Animated.View>

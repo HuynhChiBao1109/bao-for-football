@@ -14,6 +14,8 @@ Thứ tự nên làm: Thu Hà, HLV, thầy Cường, Lực, ông Đạt (xuất 
 
 Isagi Yoichi không có prompt vì đó là nhân vật của một bộ truyện khác.
 
+Ảnh của giao diện app (sảnh, thẻ chế độ, gacha, đăng nhập) có prompt riêng ở [ui.md](ui.md), file đó viết tay.
+
 | Nhân vật | Loại | Thư mục ảnh |
 |---|---|---|
 | [{hlv}](hlv.md) | Nhân vật | `story/art/characters/hlv/` |

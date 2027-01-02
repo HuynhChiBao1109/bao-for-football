@@ -50,7 +50,7 @@ export function CrestGrid({
                 style={({ pressed }) => [styles.cell, pressed && !selected ? styles.pressed : null]}
               >
                 <Slab shape="skew" fill={selected ? color.cyanInk : color.paper} style={styles.face}>
-                  <Slab shape="skew" fill={selected ? color.cyanWash : color.paper} style={styles.ground} />
+                  <Slab shape="skew" fill={selected ? color.blueWash : color.paper} style={styles.ground} />
                   <GameImage
                     source={crestSource(item.slug)}
                     fallback={DEFAULT_CLUB_SOURCE}

@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  playerActive: { backgroundColor: color.cyanWash, borderLeftColor: color.cyan },
+  playerActive: { backgroundColor: color.blueWash, borderLeftColor: color.cyan },
   playerPressed: { backgroundColor: color.fog },
   playerMax: { opacity: 0.45 },
   playerLine: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },

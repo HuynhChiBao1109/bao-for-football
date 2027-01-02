@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  rowOwn: { backgroundColor: color.cyanWash },
+  rowOwn: { backgroundColor: color.blueWash },
   rank: { width: 26 },
   who: { flex: 1, gap: 2 },
 });

@@ -69,8 +69,7 @@ the root, so install and run commands inside each folder.
 | `apps/mobile` | Expo SDK 58, React Native, expo-router, TanStack Query |
 
 The earlier web client (`apps/web`) is no longer in the repository. Its types, hooks and API calls
-live on in `apps/mobile/src`, which is why [logic.md](logic.md) and [ui.md](ui.md) still mention
-`apps/web` paths.
+live on in `apps/mobile/src`, which is why [logic.md](logic.md) still mentions `apps/web` paths.
 
 ## Running locally
 
@@ -161,7 +160,7 @@ All of these are in Vietnamese except `apps/mobile/AGENTS.md`.
 | [logic.md](logic.md) | What the code does today: game modes, pitch, ball, players, tactics, skills, movement AI, server, rendering. Includes a "known issues" section |
 | [plan.md](plan.md) | The engine development plan, phase by phase |
 | [scenarios.md](scenarios.md) | A catalogue of on-pitch situations and the expected decisions, used as the brief for tests |
-| [ui.md](ui.md) | The interface system of the old web client (red and black), kept for reference |
+| [ui.md](ui.md) | The interface of the app: anime football RPG style, colours, shapes, every screen, art slots |
 | [issue.md](issue.md) | Notes on problems found while play-testing |
 | [story/README.md](story/README.md) | How to write chapters, stages and dialogue, and how to add Story artwork |
 | [apps/mobile/README.md](apps/mobile/README.md) | How to run the mobile app |

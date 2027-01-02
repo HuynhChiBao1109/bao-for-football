@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useT } from '@/i18n';
-import { color, MAX_WIDTH, radius, space } from '@/theme';
+import { color, glow, MAX_WIDTH, radius, space } from '@/theme';
 import { Tut, useTutMark } from '@/tutorial/targets';
 import { Button, IconButton } from './Button';
 import { Portal } from './Portal';
@@ -208,11 +208,12 @@ const styles = StyleSheet.create({
   panel: {
     width: '100%',
     maxWidth: MAX_WIDTH,
-    backgroundColor: color.paper,
+    backgroundColor: color.mist,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     borderTopWidth: 3,
     borderTopColor: color.cyan,
+    boxShadow: glow.cyan,
   },
   header: {
     flexDirection: 'row',
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 420,
-    backgroundColor: color.paper,
+    backgroundColor: color.mist,
     borderRadius: radius.md,
     borderLeftWidth: 4,
     borderLeftColor: color.cyan,

@@ -72,7 +72,7 @@ const ScoreFace = memo(function ScoreFace({
       accessibilityLabel={`${homeTeamName} ${homeScore}, ${awayTeamName} ${awayScore}`}
       style={styles.face}
     >
-      <Slab shape="leanRight" fill={color.cyan} style={[styles.side, styles.home]}>
+      <Slab shape="leanRight" fill={color.blue} style={[styles.side, styles.home]}>
         {homeKit ? (
           <KitShirt kit={homeKit} size={SHIRT_SIZE} label={t('match.scoreboard.kitA11y', { team: homeTeamName })} />
         ) : null}
@@ -81,7 +81,7 @@ const ScoreFace = memo(function ScoreFace({
           {homeScore}
         </Txt>
       </Slab>
-      <Slab shape="leanLeft" fill={color.ink} style={[styles.side, styles.away]}>
+      <Slab shape="leanLeft" fill={color.deep} style={[styles.side, styles.away]}>
         <Txt variant="h1" tone="white" style={styles.score}>
           {awayScore}
         </Txt>
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   },
   clockRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   clock: { minWidth: 56, fontVariant: ['tabular-nums'] },
-  added: { paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: color.ink },
+  added: { paddingHorizontal: space.sm, borderRadius: radius.sm, backgroundColor: color.deep },
   addedClock: { fontVariant: ['tabular-nums'] },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   dot: { width: 7, height: 7, borderRadius: 3.5 },

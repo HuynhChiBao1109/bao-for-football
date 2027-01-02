@@ -724,13 +724,14 @@ test("GK5 / GK7: penalty goals: wrong guess is wrong_way at mid height, right gu
 // ---------------------------------------------------- GK5: direct free kick
 
 const isFreeKickShot = (kick) => /sut phat/.test(kick.highlight.label);
-/** A free kick of this kind from a spot where he mostly shoots, whatever the seed: enough shots to look at. */
+/** A free kick from a spot where he mostly shoots, whatever the seed, with enough shots of this kind to look at. */
 function findShootingFreeKick(hint, pattern) {
   for (let index = 0; index < 80; index += 1) {
-    const setup = findKickInput(index === 0 ? hint : index - 1, EMatchEvent.FREE_KICK, (kick) =>
-      pattern.test(kick.highlight.label),
-    );
-    if (setup && kicksAfter(setup, 60).filter(isFreeKickShot).length >= 20) return setup;
+    const setup = findKickInput(index === 0 ? hint : index - 1, EMatchEvent.FREE_KICK, isFreeKickShot);
+    if (!setup) continue;
+    const shots = kicksAfter(setup, 60).filter(isFreeKickShot);
+    const ofThisKind = shots.filter((kick) => pattern.test(kick.highlight.label));
+    if (shots.length >= 20 && ofThisKind.length >= 3) return setup;
   }
   return null;
 }

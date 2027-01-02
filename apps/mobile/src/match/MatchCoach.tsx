@@ -307,7 +307,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: color.fog,
   },
-  active: { backgroundColor: color.cyanWash },
+  active: { backgroundColor: color.blueWash },
   shout: {
     flex: 1,
     minHeight: 44,
@@ -346,5 +346,5 @@ const styles = StyleSheet.create({
     borderColor: color.fog,
     backgroundColor: color.fog,
   },
-  formationOn: { borderColor: color.cyanInk, backgroundColor: color.cyanWash },
+  formationOn: { borderColor: color.cyanInk, backgroundColor: color.blueWash },
 });

@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Wordmark } from '@/components/Brand';
@@ -17,16 +19,18 @@ import { PlayerStyleBadge } from '@/components/PlayerStyleBadge';
 import { useT } from '@/i18n';
 import { DEFAULT_PLAYER_SOURCE, resolvePlayerImage, specialPlayerArt } from '@/lib/referenceImage';
 import { deriveIdentityKey } from '@/lib/squadIdentity';
-import { color, radius, space } from '@/theme';
+import { uiArt } from '@/lib/uiArt';
+import { color, glow, radius, space } from '@/theme';
 import type { GachaResult } from '@/types';
-import { Button, GameImage, hapticImpact, hapticSuccess, Notice, Portal, Txt } from '@/ui';
+import { Burst, Button, GameImage, hapticImpact, hapticSuccess, Notice, Portal, Txt } from '@/ui';
 import { GachaResultFacts } from './GachaResultFacts';
 
 const CARD_WIDTH = 176;
 const CARD_HEIGHT = 244;
+const BURST_SIZE = 620;
 const NATIVE = Platform.OS !== 'web';
 
-/** The back of the card is the mark: the name on a cyan card. */
+/** The back of the card is the mark: the name on a blue card. */
 function CardBack() {
   return (
     <View style={[styles.card, styles.cardBack]}>
@@ -38,20 +42,20 @@ function CardBack() {
 function CardFront({ result }: { result: GachaResult }) {
   const t = useT();
   return (
-    <View style={[styles.card, { backgroundColor: result.isSpecial ? color.gold : color.cyan }]}>
+    <View style={[styles.card, result.isSpecial ? styles.cardSpecial : styles.cardPlain]}>
       <GameImage
         source={specialPlayerArt(deriveIdentityKey(result.playerName)) ?? resolvePlayerImage(result.playerImageUrl)}
         fallback={DEFAULT_PLAYER_SOURCE}
-        size={CARD_WIDTH - 24}
+        size={CARD_WIDTH - 28}
         label={t('market.playerImageA11y', { name: result.playerName })}
         style={styles.portrait}
       />
       <View style={styles.cardFoot}>
-        <Txt variant="h1" tone="ink" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.rarity}>
+        <Txt variant="h1" tone={result.isSpecial ? 'deep' : 'ink'} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} style={styles.rarity}>
           {result.rarity}
         </Txt>
         {result.isSpecial ? (
-          <Txt variant="smallStrong" tone="ink" numberOfLines={1}>
+          <Txt variant="smallStrong" tone="deep" numberOfLines={1}>
             {t('market.special')}
           </Txt>
         ) : null}
@@ -72,7 +76,7 @@ type RevealProps = {
 };
 
 /**
- * The one staged moment of the market: the cyan card comes up face down,
+ * The one staged moment of the market: the blue card comes up face down,
  * turns over, and the player it holds is named.
  */
 function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose }: RevealProps) {
@@ -169,6 +173,10 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
     >
       <View style={styles.column}>
         <View style={styles.stage}>
+          {/* The focus lines arrive with the face of the card, gold when it is special. */}
+          <Animated.View style={[StyleSheet.absoluteFill, { opacity: details }]}>
+            <Burst size={BURST_SIZE} tone={special ? 'gold' : 'cyan'} />
+          </Animated.View>
           <Animated.View
             style={{
               transform: [
@@ -230,9 +238,26 @@ function RevealStage({ result, bannerName, error, rolling, onRollAgain, onClose 
   );
 }
 
-/** The ink stage stays up between rolls; only the card and its facts start over. */
+/** The picture stays clear around the card and goes dark under the facts. */
+function StageVeil() {
+  return (
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
+      <Defs>
+        <LinearGradient id="stageVeil" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0.3" stopColor={color.deep} stopOpacity={0} />
+          <Stop offset="0.45" stopColor={color.deep} stopOpacity={0.86} />
+          <Stop offset="1" stopColor={color.deep} stopOpacity={0.94} />
+        </LinearGradient>
+      </Defs>
+      <Rect width="100%" height="100%" fill="url(#stageVeil)" />
+    </Svg>
+  );
+}
+
+/** The deep stage stays up between rolls; only the card and its facts start over. */
 function RevealShell({ result, ...rest }: RevealProps) {
   const backdrop = useRef(new Animated.Value(0)).current;
+  const stage = uiArt('gacha-stage');
 
   useEffect(() => {
     const fade = Animated.timing(backdrop, { toValue: 1, duration: 180, useNativeDriver: NATIVE });
@@ -244,7 +269,14 @@ function RevealShell({ result, ...rest }: RevealProps) {
     <View accessibilityViewIsModal style={StyleSheet.absoluteFill}>
       {/* The clock and battery turn white while the ink stage is under them. */}
       <StatusBar style="light" />
-      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]} />
+      <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
+        {stage ? (
+          <>
+            <Image source={stage} contentFit="cover" contentPosition="top" style={StyleSheet.absoluteFill} />
+            <StageVeil />
+          </>
+        ) : null}
+      </Animated.View>
       <RevealStage key={`${result.bannerCode}:${result.totalRolls}`} result={result} {...rest} />
     </View>
   );
@@ -265,7 +297,7 @@ export function GachaReveal({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { backgroundColor: color.ink },
+  backdrop: { backgroundColor: color.deep },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.xl },
   column: { width: '100%', maxWidth: 420, gap: space.lg },
   stage: { height: CARD_HEIGHT + space.xl, alignItems: 'center', justifyContent: 'center' },
@@ -273,10 +305,13 @@ const styles = StyleSheet.create({
     width: CARD_WIDTH,
     height: CARD_HEIGHT,
     borderRadius: radius.md,
+    borderWidth: 2,
     overflow: 'hidden',
   },
-  cardBack: { backgroundColor: color.cyan, alignItems: 'center', justifyContent: 'center' },
-  portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.ink },
+  cardPlain: { backgroundColor: color.blue, borderColor: color.cyan, boxShadow: glow.cyan },
+  cardSpecial: { backgroundColor: color.gold, borderColor: color.white, boxShadow: glow.gold },
+  cardBack: { backgroundColor: color.blue, borderColor: color.cyan, boxShadow: glow.cyan, alignItems: 'center', justifyContent: 'center' },
+  portrait: { margin: 12, borderRadius: radius.sm, backgroundColor: color.deep },
   cardFoot: {
     flex: 1,
     flexDirection: 'row',

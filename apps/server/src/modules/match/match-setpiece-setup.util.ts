@@ -80,6 +80,14 @@ export const FREE_KICK_BALANCE = Object.freeze({
   wideOffsetMeters: 15,
   /** "Is a shot reasonable": below this estimated goal chance nobody shoots. */
   minimumShotGoalChance: 0.035,
+  /**
+   * logic.md 25.67 FK3: shot quality of an ordinary, a good and a poor taker.
+   * 6 below the marks for finishing alone (75, 85, 65): the best taker of a
+   * side has 81.5 on average, the best finisher had 87.4 (200 sides).
+   */
+  shotQualityMiddle: 69,
+  shotQualityGood: 79,
+  shotQualityPoor: 59,
   /** Cross accuracy drops beyond this distance, per metre. */
   crossAccurateMeters: 35,
   crossAccuracyDropPerMeter: 0.01,

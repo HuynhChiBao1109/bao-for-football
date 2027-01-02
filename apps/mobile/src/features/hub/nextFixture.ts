@@ -90,10 +90,17 @@ export function nextTourFixture(countries: TourCountryView[] | undefined): NextF
   };
 }
 
+/** The chapter being played: the first open one, else the last. */
+export function currentChapter(story: StoryView | undefined) {
+  if (!story) return undefined;
+  const chapters = [...story.chapters].sort((a, b) => a.index - b.index);
+  return chapters.find((item) => item.unlocked && !item.finished) ?? chapters[chapters.length - 1];
+}
+
 export function storyProgressLabel(story: StoryView | undefined) {
   if (!story) return '';
-  const chapters = [...story.chapters].sort((a, b) => a.index - b.index);
-  const current = chapters.find((item) => item.unlocked && !item.finished) ?? chapters[chapters.length - 1];
+  const { chapters } = story;
+  const current = currentChapter(story);
   if (!current) return t('hub.storyNoChapters');
   if (chapters.every((item) => item.finished)) return t('hub.storyAllCleared');
   const total = current.stages.length;

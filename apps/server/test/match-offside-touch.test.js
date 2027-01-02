@@ -279,6 +279,12 @@ test("OF6: a misplaced pass he gets to is an offside too, with no completion to 
   const offenderId = pendingOf(snapshot).playerId;
   const offender = playerOf(snapshot, offenderId);
   Object.assign(offender, { x: snapshot.ball.x, y: snapshot.ball.y, vx: 0, vy: 0 });
+  // Nobody else is near enough to win it before he touches it.
+  for (const player of everybody(snapshot)) {
+    if (player.side !== offender.side && metres(player, snapshot.ball) < 15) {
+      player.x = snapshot.ball.x > 50 ? 15 : 85;
+    }
+  }
   const result = step(groundPass, { snapshot });
   assert.equal(result.snapshot.highlight.event, EMatchEvent.OFFSIDE);
   const side = offender.side;
@@ -288,6 +294,7 @@ test("OF6: a misplaced pass he gets to is an offside too, with no completion to 
 });
 
 test("OF4: an indirect free kick for the defending side where he touched the ball, off the lines", () => {
+  let restarts = 0;
   for (const { pass, frames } of called) {
     const offside = frames.at(-1);
     // logic.md 25.52: play is called back for an earlier foul instead.
@@ -295,6 +302,9 @@ test("OF4: an indirect free kick for the defending side where he touched the bal
     let state = pass;
     for (const frame of frames) state = advance(state, frame);
     const restart = step(state).snapshot;
+    // The whistle for half-time or full time came first: no free kick is taken.
+    if ([EMatchEvent.FIRST_HALF_END, EMatchEvent.MATCH_END].includes(restart.highlight.event)) continue;
+    restarts += 1;
     const spot = {
       x: Math.min(94, Math.max(6, offside.snapshot.ball.x)),
       y: Math.min(94, Math.max(6, offside.snapshot.ball.y)),
@@ -306,6 +316,7 @@ test("OF4: an indirect free kick for the defending side where he touched the bal
     assert.equal(restart.possession, offside.snapshot.possession);
     assert.ok(metres(restart.restart.spot, offside.snapshot.ball) <= 3, "the touch spot, moved in from a line at most");
   }
+  assert.ok(restarts >= 1, "at least one free kick was seen");
   // OF4: a touch right on a line is taken 6 units in.
   const snapshot = clone(groundPass.snapshot);
   const offender = playerOf(snapshot, pendingOf(snapshot).playerId);

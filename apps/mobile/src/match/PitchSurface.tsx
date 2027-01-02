@@ -47,7 +47,7 @@ function Goal({ width, height, top }: { width: number; height: number; top: bool
         y={netTop}
         width={right - left}
         height={depth}
-        fill={color.ink}
+        fill={color.deep}
         fillOpacity={0.38}
         stroke={color.white}
         strokeOpacity={0.55}
@@ -201,7 +201,7 @@ export const Tunnel = memo(function Tunnel({
       <View
         style={[
           styles.tunnel,
-          { top, width: mouthWidth, height: mouthHeight, borderColor: active ? color.white : color.inkDown },
+          { top, width: mouthWidth, height: mouthHeight, borderColor: active ? color.white : color.deepDown },
         ]}
       />
     </>
@@ -213,7 +213,7 @@ const styles = StyleSheet.create({
   tunnel: {
     position: 'absolute',
     right: 0,
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
     borderWidth: 1,
     borderRightWidth: 0,
     borderTopLeftRadius: 2,

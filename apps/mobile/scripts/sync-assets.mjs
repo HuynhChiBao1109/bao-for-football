@@ -23,6 +23,8 @@ const GROUPS = [
   ['crests', 'CREST_IMAGES', ['.svg', '.png']],
   ['skills', 'SKILL_ICON_IMAGES', ['.svg', '.png']],
   ['player', 'PLAYER_IMAGES', ['.svg', '.png']],
+  // The artwork of the interface (src/lib/uiArt.ts): made from the prompts in story/art/prompts/ui.md.
+  ['ui', 'UI_IMAGES', ['.webp', '.png', '.jpg', '.svg']],
 ];
 
 /** The square B4F tile, shown where an image is missing. */

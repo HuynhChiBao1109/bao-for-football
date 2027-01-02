@@ -64,7 +64,7 @@ function DayRow({ reward }: { reward: DailyLoginReward }) {
     <Tut id={reward.day === 1 ? 'daily-day1' : undefined}>
       <View accessible accessibilityLabel={t(`hub.dailyDayA11y.${reward.state}`, { day: reward.day, reward: name })}>
         {today ? (
-          <Slab shape="leanRight" fill={color.cyan}>
+          <Slab shape="leanRight" fill={color.blue}>
             {body}
           </Slab>
         ) : (

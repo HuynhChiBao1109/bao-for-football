@@ -100,7 +100,7 @@ function StepTrack({ index }: { index: number }) {
     >
       {STEPS.map((item, at) => (
         <View key={item} style={styles.trackItem}>
-          <View style={[styles.trackBar, { backgroundColor: at <= index ? color.ink : color.line }]} />
+          <View style={[styles.trackBar, { backgroundColor: at <= index ? color.cyan : color.line }]} />
           <View style={styles.trackLabel}>
             <Txt variant="figureSm" tone={at === index ? 'ink' : 'smoke'}>
               {at + 1}

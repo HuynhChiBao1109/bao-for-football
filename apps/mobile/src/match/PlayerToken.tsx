@@ -166,12 +166,12 @@ export type TokenShirt = {
  * and a keeper wears white ringed in his team's colour.
  */
 export function plainShirt(away: boolean, keeper: boolean): TokenShirt {
-  const team = away ? color.ink : color.cyan;
+  const team = away ? color.deep : color.cyan;
   if (keeper) {
-    return { pattern: 'solid', fill: color.white, trim: team, figure: away ? color.ink : color.cyanInk, outline: team };
+    return { pattern: 'solid', fill: color.white, trim: team, figure: away ? color.deep : color.cyanInk, outline: team };
   }
   // Cyan sits close to the grass and ink sinks into it: each shirt is outlined in the colour of its figures.
-  const figure = away ? color.white : color.ink;
+  const figure = away ? color.white : color.deep;
   return { pattern: 'solid', fill: team, trim: figure, figure, outline: figure };
 }
 
@@ -639,7 +639,7 @@ const TokenBody = memo(function TokenBody({
           accessibilityLabel={skillName(activeSkill) ?? t('match.skill')}
           style={[styles.skillBadge, { right: -size * 0.3, top: -size * 0.24, minWidth: size * 0.66, height: size * 0.5 }]}
         >
-          <Txt variant="micro" tone="ink" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
+          <Txt variant="micro" tone="deep" style={{ fontSize: size * 0.36, lineHeight: size * 0.46 }}>
             {skillCode(activeSkill)}
           </Txt>
         </View>
@@ -654,9 +654,9 @@ const TokenBody = memo(function TokenBody({
               top: -size * 0.16,
               width: size * 0.3,
               height: size * 0.44,
-              backgroundColor: card === 'red' ? color.danger : color.gold,
+              backgroundColor: card === 'red' ? color.red : color.gold,
               // The red card is as light as the grass, so its edge is white; the yellow one takes ink.
-              borderColor: card === 'red' ? color.white : color.ink,
+              borderColor: card === 'red' ? color.white : color.deep,
             },
           ]}
         />
@@ -712,7 +712,7 @@ const TokenBody = memo(function TokenBody({
           ]}
         >
           <View style={[styles.nameTag, hasBall ? styles.nameTagBall : null]}>
-            <Txt variant="micro" tone={hasBall ? 'ink' : 'white'} numberOfLines={1}>
+            <Txt variant="micro" tone={hasBall ? 'deep' : 'white'} numberOfLines={1}>
               {getPlayerDisplayName(fullName)}
             </Txt>
           </View>
@@ -953,7 +953,7 @@ const styles = StyleSheet.create({
   ring: { position: 'absolute', pointerEvents: 'none' },
   ringQuiet: { opacity: 0.7 },
   /** His shadow stays on the grass while he is in the air. */
-  jumpShadow: { position: 'absolute', backgroundColor: color.ink, opacity: 0.32, pointerEvents: 'none' },
+  jumpShadow: { position: 'absolute', backgroundColor: color.deep, opacity: 0.32, pointerEvents: 'none' },
   dust: { position: 'absolute', backgroundColor: color.white, pointerEvents: 'none' },
   // The pattern is cut by the round shirt.
   shirt: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
@@ -966,12 +966,12 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: color.cyan,
     borderWidth: 1,
-    borderColor: color.ink,
+    borderColor: color.deep,
   },
   card: { position: 'absolute', borderRadius: 1, borderWidth: 1 },
   // A dark gauge with light fills: green and grey fills would sink into the grass.
-  bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.ink },
-  barTrack: { backgroundColor: color.inkDown, overflow: 'hidden' },
+  bars: { position: 'absolute', padding: 1, gap: 1, backgroundColor: color.deep },
+  barTrack: { backgroundColor: color.deepDown, overflow: 'hidden' },
   caret: {
     position: 'absolute',
     width: 0,
@@ -983,6 +983,6 @@ const styles = StyleSheet.create({
     borderRightColor: 'transparent',
   },
   nameRow: { position: 'absolute', width: NAME_WIDTH, alignItems: 'center', pointerEvents: 'none' },
-  nameTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 2, backgroundColor: color.ink },
+  nameTag: { paddingHorizontal: 5, paddingVertical: 1, borderRadius: 2, backgroundColor: color.deep },
   nameTagBall: { backgroundColor: color.white },
 });

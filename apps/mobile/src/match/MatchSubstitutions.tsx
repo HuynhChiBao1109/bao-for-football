@@ -417,7 +417,7 @@ export function useMatchSubstitutions({
 export type MatchSubstitutionsState = ReturnType<typeof useMatchSubstitutions>;
 
 function Card({ card }: { card: 'yellow' | 'red' }) {
-  return <View style={[styles.card, { backgroundColor: card === 'red' ? color.danger : color.gold }]} />;
+  return <View style={[styles.card, { backgroundColor: card === 'red' ? color.red : color.gold }]} />;
 }
 
 function PickMark({ picked, blocked }: { picked: boolean; blocked?: boolean }) {
@@ -1031,7 +1031,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-start',
   },
-  trackOn: { backgroundColor: color.ink },
+  trackOn: { backgroundColor: color.blue },
   trackEnd: { justifyContent: 'flex-end' },
   thumb: { width: 20, height: 20, borderRadius: 2, backgroundColor: color.white },
   footer: { gap: space.sm },

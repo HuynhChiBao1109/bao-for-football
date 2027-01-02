@@ -29,9 +29,9 @@ function DockItem({ icon, label, tut, isFocused, onPress, ...rest }: DockItemPro
       style={styles.item}
     >
       <Tut id={tut} style={styles.itemInner}>
-        {isFocused ? <Slab shape="skew" fill={color.cyan} style={styles.marker} /> : <View style={styles.marker} />}
-        <Icon name={icon} size={24} tone={isFocused ? 'ink' : 'smoke'} />
-        <Txt tone={isFocused ? 'ink' : 'smoke'} style={styles.label} numberOfLines={1}>
+        {isFocused ? <Slab shape="skew" glow fill={color.blue} style={styles.tile} /> : null}
+        <Icon name={icon} size={26} tone={isFocused ? 'white' : 'ash'} />
+        <Txt tone={isFocused ? 'white' : 'ash'} style={styles.label} numberOfLines={1}>
           {label}
         </Txt>
       </Tut>
@@ -84,14 +84,15 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: color.paper,
+    backgroundColor: color.dock,
     borderTopWidth: 1,
     borderTopColor: color.line,
     alignItems: 'center',
   },
   dockRow: { flexDirection: 'row', width: '100%', maxWidth: MAX_WIDTH, height: DOCK_HEIGHT },
   item: { flex: 1 },
-  itemInner: { flex: 1, alignItems: 'center', gap: 3 },
-  marker: { width: 34, height: 5, marginBottom: 5 },
-  label: { fontFamily: font.bodySemi, fontSize: 11, lineHeight: 14 },
+  itemInner: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  // The chosen tab stands a little above the dock.
+  tile: { position: 'absolute', left: 6, right: 6, top: -6, bottom: 5 },
+  label: { fontFamily: font.bodySemi, fontSize: 12, lineHeight: 16 },
 });

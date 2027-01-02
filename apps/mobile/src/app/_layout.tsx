@@ -88,7 +88,7 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <AuthProvider>
           <SocketProvider>
-            <StatusBar style="dark" />
+            <StatusBar style="light" />
             <Shell />
           </SocketProvider>
         </AuthProvider>

@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: color.line,
   },
-  fixtureOwn: { backgroundColor: color.cyanWash },
+  fixtureOwn: { backgroundColor: color.blueWash },
   side: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 24 },
   marker: { width: 10, height: 10 },
   markerHome: { backgroundColor: color.cyan },
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: color.line,
   },
-  ownRowShown: { backgroundColor: color.cyanWash },
+  ownRowShown: { backgroundColor: color.blueWash },
   ownRowPressed: { backgroundColor: color.fog },
   ownRound: { width: 30, textAlign: 'right' },
 });

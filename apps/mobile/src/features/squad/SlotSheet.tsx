@@ -245,7 +245,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
     borderBottomColor: 'transparent',
   },
-  chipActive: { backgroundColor: color.cyanWash, borderBottomColor: color.cyanInk },
+  chipActive: { backgroundColor: color.blueWash, borderBottomColor: color.cyanInk },
   pressed: { opacity: 0.6 },
   instructions: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 56 },
   instructionsText: { flex: 1, gap: 2 },

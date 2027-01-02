@@ -81,51 +81,62 @@ Leaving a match: `router.dismissTo('/story')`, `router.dismissTo('/tour')`, `rou
 `router.dismissTo('/home')`. A league match left before its end also goes to `/league`, where it is resumed.
 Starting one from pre-match: `router.replace('/match/<id>')`.
 
-## Design: the home shirt
+## Design: the anime night match
 
-White, cyan and ink. White is the ground, cyan is the shirt, and the figures on it are ink.
-Emphasis is one solid cyan plane with ink type on it, cut at the lean of the letters in the mark
-(`<Slab>`, `<Button>`). Everything else is white, flat and quiet. One cyan plane per screen is the
-target; two is the limit.
+An anime football RPG: electric blue, neon cyan, gold for what is rare. The hub is a poster in
+daylight (stadium, stars, tilted mode cards); every other screen is the night match: a cobalt
+ground, quiet rows and one blue plane. The whole system, screen by screen, is in
+[ui.md](../../ui.md) at the root of the repo. Update it when you change the look.
 
-- Colours only from `color` in `@/theme`. Pick by what the thing is, not by how it looks:
+- Colours only from `color`, `cardTint` and `glow` in `@/theme`. Pick by what the thing is, not by how it looks:
 
   | Token | Use it for |
   | --- | --- |
-  | `paper` | the page, sheets, the dock |
-  | `mist`, `fog` | a resting surface; a raised one (inputs, chips, pressed rows, quiet buttons) |
+  | `paper` | the page |
+  | `mist`, `fog` | a surface one step up (sheets, panels); a raised one (inputs, chips, pressed rows, quiet buttons) |
   | `line` | hairlines and empty tracks |
-  | `cyan`, `cyanDown` | a filled plane and its pressed state. Figures on it are `ink`, never white |
-  | `cyanWash` | a pale cyan plane behind content that belongs to a cyan thing |
-  | `cyanInk` | cyan as small text, an icon or a line of 2 points or less on white |
-  | `ink`, `inkDown` | primary text; figures on cyan, gold or white; the dark plane and its pressed state |
-  | `ash`, `smoke` | secondary text; tertiary text and disabled |
-  | `white`, `frost` | primary and secondary figures on an ink plane, on the pitch or over artwork |
-  | `gold`, `goldInk` | money, rewards and rarity only: `gold` as a filled shape (ink figures on it) or on a dark plane, `goldInk` as text or an icon on white |
-  | `ok`, `danger` | gains and success; errors, losses and the referee's red card |
+  | `blue`, `blueDown` | a filled plane and its pressed state. Figures on it are `white` or `ink`, never `ash` or `smoke` |
+  | `blueWash` | a dim blue plane behind content that belongs to a blue thing |
+  | `cyan`, `cyanDown` | neon: lit edges, markers, meters, skill effects; the same switched low. Figures on it are `deep` |
+  | `cyanInk` | neon as small text or an icon |
+  | `ink`, `ash`, `smoke` | primary, secondary, tertiary and disabled text |
+  | `deep`, `deepDown` | the darkest plane (reveal stage, wells behind artwork, the away side) and its pressed state; figures on cyan, gold and white |
+  | `white`, `frost` | primary and secondary figures on a deep plane, on the pitch or over artwork |
+  | `gold`, `goldInk` | money, rewards and rarity only: `gold` as a filled shape (deep figures on it), `goldInk` as text or an icon |
+  | `ok`, `danger` | gains and success; errors and losses, as text or a line |
+  | `red`, `alert` | the referee's red card; the mark on a button where something is waiting |
   | `grass`, `grassDark` | the pitch, nowhere else |
-  | `scrim` | the veil behind a sheet or over artwork |
+  | `panel`, `dock`, `scrim` | small panels on the hub picture; the dock; the veil behind a sheet |
 
+- Light is a signal. `glow` goes on the one main action, the chosen tab or banner, and the doors of
+  the hub. Gold light only on a special card or a reward. At most two lit things per screen, the
+  dock not counted; the hub is the exception.
+- Shapes: `<Slab>` for an emphasis plane (`glow`, `speed` for speed lines, `art` for a picture),
+  `<TiltCard>` for a door to a game mode (hub only), `<Burst>` for the moment a card turns,
+  `<Ground>` is the page background and comes with `<Screen>`. Nothing is a pill.
+- Artwork of the interface has slots in `src/lib/uiArt.ts`. A slot without a picture shows a
+  drawing, so never assume the picture is there, and always put a veil between a picture and text.
+  The prompts are in `story/art/prompts/ui.md`.
 - Type only through `<Txt variant>`: `hero`, `h1`, `h2`, `h3` (Barlow Condensed italic, for names,
   scores and titles), `figure`, `figureSm` (upright condensed numbers), `title`, `body`,
   `bodyStrong`, `small`, `smallStrong`, `micro` (Be Vietnam Pro). The default tone is `ink`.
-- The name is drawn by `<Wordmark>` (on a cyan or ink plane) and `<BrandMark>` (on white) from
-  `@/components/Brand`; as text it is `BRAND_NAME` and `BRAND_FULL_NAME` from `@/lib/brand`.
-  The logo files are in `assets/brand` (SVG) and `assets/images` (the PNG exports of them).
+- The name is drawn by `<Wordmark>` and `<BrandMark>` from `@/components/Brand`; as text it is
+  `BRAND_NAME` and `BRAND_FULL_NAME` from `@/lib/brand`. The logo files are in `assets/brand` (SVG)
+  and `assets/images` (the PNG exports of them).
 - Sentence case everywhere. No all-caps labels, no small label above a heading, no middle dots
-  between facts, no arrows on buttons, no emoji, no gradients, no drop shadows, no glass.
+  between facts, no emoji, no grey drop shadows, no glass, no blur.
 - Left aligned. Lists are rows divided by a hairline (`color.line`), not a grid of rounded cards.
-  Corner radius is `radius.sm` or `radius.md`; nothing is a pill.
-- Home side is cyan with ink figures, away side is ink with white figures.
-- The one exception to both rules above is a shirt: on the pitch and wherever a kit is shown
+  Corner radius is `radius.sm` or `radius.md`.
+- Home side is blue, away side is deep, both with white figures.
+- A shirt is the exception: on the pitch and wherever a kit is shown
   (`<KitShirt>`, the kit editor, the scoreboard's two small shirts) a team wears its own kit
   colours (logic.md 6.6). Kit colours are team data, like a crest: they come from the server or
   from the palette in `@/lib/kit`, and they never colour anything but a shirt.
-- Buttons: `primary` (cyan) is the one main action; `dark` (ink) is the main action when it sits
-  on a cyan plane, or a second strong action on white; `light` (white) only on a cyan or ink plane;
-  `quiet` (grey) is everything else.
-- Text needs a contrast of 4.5 to 1 with what is under it. That is why cyan and gold are never text
-  on white (`cyanInk`, `goldInk`) and white is never text on cyan.
+- Buttons: `primary` (lit blue) is the one main action; `dark` (lit, deep) is the main action when
+  it sits on a blue plane; `light` (white) only on a blue or deep plane or on the pitch; `quiet` is
+  everything else.
+- Text needs a contrast of 4.5 to 1 with what is under it: no white on cyan or gold, no `ash` or
+  `smoke` on blue.
 - Motion: one moment per screen at most, and only where it means something (a goal, a gacha
   reveal, a sheet opening). Use React Native `Animated` (not reanimated), `useNativeDriver` off on
   web. Haptics through `hapticTap`, `hapticImpact`, `hapticSuccess`, `hapticWarning`.

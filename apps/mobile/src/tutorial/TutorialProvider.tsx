@@ -365,7 +365,7 @@ function TutorialOverlay({
         style={[styles.bubble, placeBubble(hole, width, height, insets.top, insets.bottom)]}
       >
         <View style={styles.head}>
-          <Slab shape="skew" fill={color.cyan} style={styles.badge}>
+          <Slab shape="skew" fill={color.blue} style={styles.badge}>
             <Txt variant="figureSm" tone="ink">
               {TUTORIAL_GUIDE.initials}
             </Txt>
@@ -459,7 +459,7 @@ const styles = StyleSheet.create({
   // An ink plane: it reads over the white page, over the veil and over the pitch alike.
   bubble: {
     position: 'absolute',
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
     borderRadius: radius.md,
     borderLeftWidth: 4,
     borderLeftColor: color.cyan,

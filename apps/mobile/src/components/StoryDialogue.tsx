@@ -54,12 +54,12 @@ type StoryDialogueProps = {
  * colours only: the badge reads like a shirt, not like a coloured avatar.
  */
 const BADGE_TONES: { fill: string; edge: string; ink: ColorName }[] = [
-  { fill: color.cyan, edge: color.cyanInk, ink: 'ink' },
-  { fill: color.ink, edge: color.ink, ink: 'white' },
-  { fill: color.cyanWash, edge: color.cyanInk, ink: 'ink' },
+  { fill: color.blue, edge: color.cyanInk, ink: 'ink' },
+  { fill: color.deep, edge: color.line, ink: 'white' },
+  { fill: color.blueWash, edge: color.cyanInk, ink: 'ink' },
   { fill: color.fog, edge: color.smoke, ink: 'ink' },
   { fill: color.paper, edge: color.ink, ink: 'ink' },
-  { fill: color.ash, edge: color.ash, ink: 'white' },
+  { fill: color.line, edge: color.smoke, ink: 'white' },
 ];
 
 function SpeakerBadge({
@@ -369,7 +369,7 @@ function DialogueLayer({
           {step.kind === 'scene' ? (
             <View style={[styles.sceneStage, styles.through, { paddingBottom: insets.bottom + space.lg }]}>
               <View aria-hidden style={styles.untouched}>
-                <Slab shape="drop" drop={SCENE_DROP} fill={color.cyan} style={styles.sceneCard}>
+                <Slab shape="drop" drop={SCENE_DROP} fill={color.blue} style={styles.sceneCard}>
                   <Txt variant={chars.length > LONG_SCENE ? 'h2' : 'h1'} tone="ink">
                     {step.text}
                   </Txt>
@@ -562,7 +562,7 @@ const styles = StyleSheet.create({
     marginTop: -space.xl,
     paddingHorizontal: space.xl,
     paddingVertical: space.sm,
-    backgroundColor: color.ink,
+    backgroundColor: color.deep,
   },
   marker: { width: 34, height: 5 },
   // S14: the portraits are thigh-up; the panel covers them from about the hips down, so hands at the waist still show.

@@ -6,8 +6,8 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "b4f",
-    "userInterfaceStyle": "light",
-    "backgroundColor": "#FFFFFF",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#08123F",
     "ios": {
       "bundleIdentifier": "site.b4f.football",
       "supportsTablet": false,
@@ -20,7 +20,7 @@
     "android": {
       "package": "site.b4f.football",
       "adaptiveIcon": {
-        "backgroundColor": "#10C4EE",
+        "backgroundColor": "#1F5BFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -35,7 +35,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
+          "backgroundColor": "#08123F",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 200
         }

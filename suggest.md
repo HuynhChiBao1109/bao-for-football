@@ -112,6 +112,20 @@ Giữ phong cách hiện tại: nền trắng, mảng xanh, chữ mực, không 
 
 **Gốc của nhiều vấn đề:** theo lần đo 2026-12-23, mỗi lượt cầm bóng chỉ có khoảng 4 quyết định rồi mất bóng. Đồng đội chưa kịp chạy tới thì pha bóng đã hết, nên biên, vòng cấm và tuyến giữa đều hụt mốc. Vì vậy E1 nên làm đầu tiên.
 
+### Tình trạng (2027-01-02)
+
+Đã làm các bước 1–4 của "Thứ tự nên làm trong phần này" (plan.md Phase 63–74). Số đo ở mã engine 15cc7e08990a, 2 × 200 trận (sau đó chỉ hạ ngưỡng đá phạt, mã cuối 0be549c99788); số trong từng mục bên dưới là số **trước khi làm**.
+
+| Tình trạng | Mục |
+|---|---|
+| Đạt mốc | E1 (5,4 quyết định mỗi lượt), E15 (5,1 lần mỗi trận), E21 (18,7 m tính từ vạch khung thành thật) |
+| Gần mốc | E14 (0,8 lần mỗi trận, mốc 1), E31 (33 %, mốc 35 %) |
+| Có làm, chưa đạt | E2 (15 % lượt vào vòng cấm), E7 (31 %, mốc 50 %), E8 (cột gần 22 %), E29 (54 %, mốc 60 %), E30 (12 %, mốc 15 %). E2, E7, E8, E29 đã thấp lại so với lúc vừa làm xong |
+| Làm một phần | E3 (36 % lượt từ sân nhà tới 1/3 cuối, trước 30 %), E13 (đã dùng chiều cao, chưa dùng thể hình), E44 (chưa có bước chạy đà) |
+| Xong phần code | E33, E34, E41, E42, E43, E45. Chưa xem trên điện thoại thật |
+| Chưa nghe thử | E51 |
+| Chưa làm | Các mục còn lại |
+
 ### Phễu tấn công
 
 - **E1. ★ Giữ bóng lâu hơn khi chưa có khoảng trống (Lớn).** Nâng lên 5–6 quyết định mỗi lượt bằng cách che bóng, chuyền ra và xoay hướng. Cắt bóng hiện khoảng 25 lần mỗi trận.

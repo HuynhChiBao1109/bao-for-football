@@ -100,7 +100,7 @@ export function LeaderboardScreen() {
 
   return (
     <Screen bleed header={header}>
-      <Slab shape="drop" drop={20} fill={color.cyan} style={styles.mine}>
+      <Slab shape="drop" drop={20} speed fill={color.blue} style={styles.mine}>
         <Txt variant="h2" tone="ink">
           {me ? t('leaderboard.myRank', { rank: me.rank, total }) : t('leaderboard.noRank')}
         </Txt>

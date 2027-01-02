@@ -1,258 +1,271 @@
-# REDLOCK – Ghi chú UI
+# B4F – Giao diện Anime Football RPG
 
-> Phạm vi: `apps/web`. Tài liệu này mô tả hệ thống giao diện hiện hành. Đọc nó trước khi thêm màn hình, component hoặc asset mới.
-> Cập nhật: 2026-12-16
-
----
-
-## 1. Ý tưởng: "Đêm thẻ đỏ"
-
-RedLock là game quản lý bóng đá dạng "học viện sinh tồn". Giao diện lấy hình ảnh **một trận đấu dưới đèn pha lúc đêm**: khán đài và đường hầm chìm trong bóng tối, chỉ có ánh đèn pha trắng và **chiếc thẻ đỏ của trọng tài**.
-
-Nguyên tắc dùng màu đỏ giống cách trọng tài dùng thẻ: **ít, dứt khoát, cho đúng thứ quan trọng nhất trên màn hình**.
-
-- Mỗi màn hình chỉ có **một** hành động chính màu đỏ đặc. Các nút còn lại dùng nền tối và viền.
-- Đỏ dùng cho: nút chính, trạng thái đang chọn (active), trạng thái live, tỉ số, cảnh báo nguy hiểm.
-- Không dùng màu đỏ làm nền trang trí hoặc glow lan tràn.
-
-Logo là một **thẻ đỏ nghiêng có lỗ khoá**: thẻ đỏ (bóng đá) + ổ khoá (lock). Đây là chi tiết nhận diện duy nhất được phép "phô trương".
+> Phạm vi: `apps/mobile`. Tài liệu này mô tả giao diện đang chạy. Đọc trước khi thêm màn hình, thành phần hoặc ảnh mới.
+> Cập nhật: 2027-01-02. Bản cũ (web đỏ đen "Đêm thẻ đỏ") đã bỏ, xem lại trong lịch sử git nếu cần.
+>
+> Luật viết code của app: [apps/mobile/AGENTS.md](apps/mobile/AGENTS.md). Prompt vẽ ảnh: [story/art/prompts/ui.md](story/art/prompts/ui.md).
 
 ---
 
-## 2. Bảng màu (token)
+## 1. Ý tưởng
 
-Khai báo ở `apps/web/src/index.css`, khối `:root`. Luôn dùng biến, không viết mã màu trực tiếp trong CSS mới.
+B4F là một bộ anime bóng đá mà người chơi là huấn luyện viên. Giao diện có hai cảnh:
+
+- **Sảnh là ban ngày**: trời xanh, sân vận động đầy khán giả, các ngôi sao của đội đứng giữa màn hình. Đây là tấm poster của bộ phim, và là chỗ duy nhất được phép ồn ào.
+- **Các màn còn lại là ban đêm**: nền xanh coban dưới đèn pha, nội dung rõ và yên. Người chơi vào đây để đọc số và quyết định.
+
+Ba nguyên tắc:
+
+1. **Xanh dương là nền, neon cyan là ánh sáng, vàng là hiếm.** Mỗi màu một nghĩa, không đổi chỗ cho nhau.
+2. **Sáng viền là tín hiệu.** Chỉ thứ cần nhìn trước mới phát sáng: nút chính, tab đang chọn, banner đang chọn, thẻ chế độ. Mọi thứ đều sáng thì không còn gì sáng.
+3. **Nghiêng theo chữ.** Mép nút, bảng, thẻ nghiêng đúng góc chữ nghiêng của logo (7 độ). Không dùng hình viên thuốc, không bo tròn lớn.
+
+---
+
+## 2. Màu
+
+Khai báo ở [src/theme/index.ts](apps/mobile/src/theme/index.ts). Không viết mã màu trong file `.tsx`.
+
+### Nền và mặt phẳng
 
 | Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--rl-black` | `#000000` | Nền trang. Đen tuyền, không dùng `#0b0b0b` hay `#111` thay thế. |
-| `--rl-tunnel` | `#120a0b` | Bề mặt nổi cấp 1: panel, modal, thanh trên cùng. |
-| `--rl-locker` | `#1e1214` | Bề mặt nổi cấp 2: input, ô trong panel, trạng thái hover. |
-| `--rl-locker-2` | `#2a191c` | Bề mặt nổi cấp 3: ô được nhấn, track của thanh chỉ số. |
-| `--rl-red` | `#e10a23` | Thẻ đỏ. Nền nút chính, active, live, tỉ số. Chữ trắng trên nền này đạt 4.9:1. |
-| `--rl-red-ink` | `#ff3b4e` | Chữ màu đỏ trên nền tối (đạt 5.8:1 trên đen). Không dùng `--rl-red` cho chữ nhỏ. |
-| `--rl-red-hover` | `#f01a33` | Nền nút đỏ khi hover. |
-| `--rl-on-red` | `#ffffff` | Chữ/icon đặt trên nền đỏ. |
-| `--rl-red-wash` | `rgb(225 10 35 / 9%)` | Nền mờ của hàng/thẻ đang chọn (đi kèm vạch đỏ mép trái). |
-| `--rl-blood` | `#7a0012` | Đỏ sẫm: trạng thái nhấn của nút đỏ, nền đỏ trầm, viền active mờ. |
-| `--rl-floodlight` | `#f4f4f2` | Chữ chính, đội khách (áo trắng). |
-| `--rl-chalk` | `#a3999a` | Chữ phụ, nhãn, mô tả (7.5:1 trên đen). |
-| `--rl-dim` | `#6f6466` | Chữ bị vô hiệu hoá, placeholder. Không dùng cho nội dung cần đọc. |
-| `--rl-line` | `rgb(255 255 255 / 8%)` | Đường kẻ mảnh, viền panel. |
-| `--rl-line-strong` | `rgb(255 255 255 / 16%)` | Viền input, viền khi hover. |
-| `--rl-line-red` | `rgb(225 10 35 / 55%)` | Viền của phần tử đang active. |
+| `paper` | `#08123F` | Nền trang. Xanh đêm, không phải đen |
+| `mist` | `#0F1D5E` | Mặt cao hơn nền một bậc: bảng, sheet, thẻ banner |
+| `fog` | `#1A2C80` | Mặt nổi: ô nhập, nút phụ, hàng đang nhấn |
+| `line` | `#2C42A8` | Đường kẻ mảnh, nền thanh đo trống |
+| `deep` | `#040925` | Mặt tối nhất: sân khấu mở thẻ, ô chứa ảnh, đội khách. Cũng là màu chữ trên cyan, vàng, trắng |
+| `deepDown` | `#1B2A66` | `deep` khi nhấn |
+| `panel` | xanh đêm 84 % | Bảng nhỏ nằm trên ảnh ở sảnh |
+| `dock` | xanh đêm 97 % | Thanh dưới |
+| `scrim` | 72 % | Lớp che sau sheet |
 
-Màu ngữ nghĩa, chỉ dùng đúng nghĩa của nó:
+### Màu nhấn
 
-| Token | Giá trị | Chỉ dùng cho |
+| Token | Giá trị | Dùng cho |
 |---|---|---|
-| `--rl-gold` | `#e8b04b` | Tiền, phần thưởng, cầu thủ huyền thoại. |
-| `--rl-ok` | `#34c77b` | Thành công, đã nhận, đã hoàn thành. |
-| `--rl-ok-wash` | `rgb(52 199 123 / 9%)` | Nền mờ của thông báo thành công. |
-| `--rl-card-yellow` | `#f5c518` | Thẻ vàng trên sân. Chỉ dùng cho thẻ phạt, không dùng làm màu nhấn. |
-| `--rl-pitch` / `--rl-pitch-2` | `#0d3a22` / `#0a2f1b` | Mặt sân (hai sọc cắt cỏ). Mặt sân là chỗ duy nhất có màu xanh lá. |
-| `--rl-home` | `= --rl-red` | Đội nhà / đội của người chơi trên sân. |
-| `--rl-away` | `= --rl-floodlight` | Đội khách (áo trắng). |
+| `blue` / `blueDown` | `#1F5BFF` / `#1748D6` | Mặt phẳng nhấn: nút chính, tab chọn, bảng đầu màn. Chữ trên đó màu trắng |
+| `blueWash` | `#14308F` | Nền xanh nhạt hơn, sau nội dung thuộc về một thứ màu xanh |
+| `cyan` | `#35DCFF` | Ánh neon: viền sáng, vạch đánh dấu, thanh đo, hiệu ứng kỹ năng |
+| `cyanInk` | `#6BE6FF` | Chữ nhỏ và icon màu neon |
+| `cyanDown` | `#1C93C9` | Neon yếu: kỹ năng đang nạp |
+| `gold` | `#FFCB3D` | Tiền, phần thưởng, độ hiếm: hình đặc, chữ trên đó màu `deep` |
+| `goldInk` | `#FFD768` | Vàng dưới dạng chữ, icon |
 
-Bảng `slate` của Tailwind đã được đổi sang tông xám ấm trong `@theme` (xem `index.css`), nên các class `text-slate-*` có sẵn trong TSX tự khớp bảng màu, không cần sửa từng file.
+### Chữ và trạng thái
 
-Không dùng nữa: xanh cyan `#49d3ff`, `#7eeeff`, xanh tím `#5c7cff`, hồng đỏ `#ff2e4a`, cam `#ff7a45`. Nếu gặp trong code cũ thì thay bằng token ở trên.
+| Token | Giá trị | Dùng cho |
+|---|---|---|
+| `ink` | `#F0F5FF` | Chữ chính |
+| `ash` | `#B4C3F0` | Chữ phụ. Không đặt trên nền `blue` |
+| `smoke` | `#98A7DC` | Chữ ít quan trọng, trạng thái tắt |
+| `white`, `frost` | `#FFFFFF`, `#C6D3F7` | Chữ chính và phụ trên ảnh, trên sân, trên nền `deep` |
+| `ok` | `#4BE8A4` | Tăng, thành công |
+| `danger` | `#FF8095` | Lỗi, thua: chữ và đường kẻ |
+| `red`, `alert` | `#E5263F` | Thẻ đỏ; dấu chấm than "có thứ đang chờ" |
+| `grass`, `grassDark` | `#1F8049`, `#1A7341` | Mặt sân, không dùng ở đâu khác |
+
+### Bốn màu thẻ chế độ (`cardTint`)
+
+Mỗi chế độ có một màu, để nhận ra trước khi đọc tên. Chữ luôn nằm ở phía tối của thẻ.
+
+| Màu | Chế độ |
+|---|---|
+| `blue` | Trận kế tiếp |
+| `violet` | Đấu giải, poster gacha |
+| `amber` | Du đấu |
+| `navy` | Story, PvP (không có viền sáng) |
+
+Màu áo đấu là dữ liệu của đội (logic.md 6.6), không thuộc bảng này và không tô cho thứ gì ngoài chiếc áo.
 
 ---
 
 ## 3. Chữ
 
-| Vai trò | Font | Ghi chú |
+| Kiểu (`<Txt variant>`) | Font | Cỡ | Dùng cho |
+|---|---|---|---|
+| `hero` | Barlow Condensed 800 nghiêng | 56 | Tỉ số, khoảnh khắc lớn |
+| `h1` | 〃 | 40 | Tên màn |
+| `h2` | 〃 | 30 | Tên thẻ, tên bảng |
+| `h3` | Barlow Condensed 700 nghiêng | 22 | Nút, mục |
+| `figure`, `figureSm` | Barlow Condensed 600 đứng | 20, 15 | Chỉ số, tiền, đồng hồ, số áo |
+| `title`, `body`, `bodyStrong` | Be Vietnam Pro | 16, 15, 15 | Nội dung |
+| `small`, `smallStrong`, `micro` | Be Vietnam Pro | 13, 13, 11 | Chú thích |
+
+- Chữ nghiêng đậm là "tiếng hô" của bộ phim: tên, tỉ số, nút. Câu cần đọc thì dùng Be Vietnam Pro.
+- Viết hoa đầu câu, không viết hoa cả dòng. Dấu tiếng Việt xếp chồng nên chiều cao dòng của chữ lớn khoảng 1,25.
+- Chữ trên ảnh có bóng chữ `deep` lệch xuống 2 điểm.
+
+---
+
+## 4. Hình khối
+
+| Thành phần | Hình | Dùng khi |
 |---|---|---|
-| Tiêu đề, tỉ số, con số lớn | **Big Shoulders Display** 800–900 | Condensed kiểu bảng tỉ số sân vận động. Có đủ dấu tiếng Việt. |
-| Nội dung, nhãn, nút | **Be Vietnam Pro** 400–700 | Thiết kế riêng cho tiếng Việt, dấu rõ ở cỡ nhỏ. |
+| `<Slab>` | Mặt phẳng cắt nghiêng. `drop`: mép dưới chéo lên | Bảng đầu màn, nút, nhãn. `glow` thêm viền sáng, `speed` thêm vệt tốc độ kiểu manga, `art` thay bằng ảnh |
+| `<TiltCard>` | Poster treo nghiêng, viền sáng, chữ nghiêng theo mép trên | Cửa vào một chế độ. Chỉ dùng ở sảnh. `quiet` bỏ ánh sáng |
+| `<Ground>` | Hai luồng đèn pha trên nền đêm | Tự có trong mọi `<Screen>` |
+| `<Burst>` | Tia tập trung quanh một điểm, cyan hoặc vàng | Khoảnh khắc lật thẻ |
+| `<Sheet>` | Bảng trượt từ dưới lên, mép trên là một vạch neon | Chọn, xác nhận, chi tiết |
 
-Biến: `--font-display`, `--font-body`.
+Nút (`<Button>`):
 
-**Lý do đổi font:** trước đây tiêu đề dùng Bebas Neue, font này **không có dấu tiếng Việt**, nên nhiều tiêu đề phải viết không dấu ("CHON DOI KHOI DAU"). Với font mới, mọi chữ tiếng Việt phải viết **có dấu đầy đủ**.
-
-Thang cỡ chữ (tỉ lệ ~1.25, gốc 15px):
-
-| Token | Cỡ | Dùng cho |
+| Loại | Hình | Dùng khi |
 |---|---|---|
-| `--fs-hero` | `clamp(3rem, 7vw, 6rem)` | Tên CLB ở sảnh, tỉ số trận đấu |
-| `--fs-h1` | `clamp(2rem, 3.6vw, 2.75rem)` | Tiêu đề trang |
-| `--fs-h2` | `1.75rem` | Tiêu đề panel/modal |
-| `--fs-h3` | `1.25rem` | Tiêu đề thẻ |
-| `--fs-body` | `0.9375rem` (15px) | Nội dung |
-| `--fs-small` | `0.8125rem` (13px) | Mô tả phụ |
-| `--fs-micro` | `0.71875rem` (11.5px) | Nhãn nhỏ |
+| `primary` | Xanh, viền neon | Việc chính của màn. Mỗi màn một nút |
+| `dark` | Tối, viền neon | Việc chính khi nằm trên bảng xanh |
+| `light` | Trắng, chữ tối | Trên nền xanh, nền tối hoặc trên sân |
+| `quiet` | Xanh xám, không sáng | Mọi nút còn lại |
 
-Quy tắc:
-
-- **Không** dùng chữ in hoa có giãn chữ (tracking) cho nhãn. Nhãn viết dạng câu, đậm 600, màu `--rl-chalk` hoặc `--rl-red-ink`.
-- Ngoại lệ được in hoa: mã vị trí (GK, CB, ST), tỉ số, và tiêu đề hiển thị bằng Big Shoulders khi cần đúng chất "bảng tỉ số".
-- Mọi con số trong bảng, chỉ số, tiền dùng `font-variant-numeric: tabular-nums` để các cột thẳng hàng.
-- Dòng nội dung không quá ~75 ký tự.
+Bo góc 4 cho điều khiển, 8 cho bảng, 18 cho mép trên của sheet. Danh sách là các hàng cách nhau bằng đường kẻ, không phải lưới thẻ bo góc.
 
 ---
 
-## 4. Hình khối, viền, bóng
+## 5. Ánh sáng
 
-Bo góc theo **cấp bậc**, không dùng một bán kính cho mọi thứ:
+- Viền sáng vẽ bằng nhiều nét SVG mờ chồng lên nhau, không dùng blur, để chạy mượt trên máy yếu.
+- `glow.cyan`: thứ đang chọn hoặc việc chính. `glow.gold`: chỉ thẻ đặc biệt và phần thưởng.
+- Một màn có tối đa hai chỗ sáng, không tính thanh dưới. Sảnh là ngoại lệ.
+- Vệt tốc độ (`speed`): mỗi màn một bảng.
+- Không dùng kính mờ, không đổ bóng xám.
 
-| Token | Giá trị | Dùng cho |
+---
+
+## 6. Từng màn
+
+### Sảnh (`/home`)
+
+```text
+┌──────────────────────────────┐
+│ (logo) Tên đội     ◉ tiền  ⚙ │  thanh trên, nền tối mờ
+│        HLV         ◉ hạng  ⇥ │
+│ [Quà]           ╱ poster  ╱  │  poster gacha đang mở
+│ [Xếp hạng]                   │
+│ [Áo đấu]    NGÔI SAO         │  ảnh: trời, khán đài, cầu thủ
+│ [Cửa hàng]      [⚡ Sức mạnh] │
+│ ╱ Trận     ╱  ╱ Đấu giải  ╱  │
+│ ╱ kế tiếp  ╱  ╱ Du đấu    ╱  │
+│ ╱ Story ▬▬ ╱  ╱ PvP       ╱  │
+│ [Sảnh]  Đội hình Cầu thủ Chợ │  tab chọn là ô xanh nghiêng
+└──────────────────────────────┘
+```
+
+- Thẻ trận kế tiếp lớn nhất: một chạm là vào đúng nơi đang chơi dở.
+- Nút Quà chuyển vàng và có dấu chấm than khi có quà chờ. Không dùng dấu này cho quảng cáo.
+- "Sức mạnh đội" là OVR trung bình của đội hình chính, cùng con số với bảng xếp hạng. Chưa có đội hình thì ẩn.
+- Máy thấp (360 × 640): phần ảnh giữ tối thiểu 300 điểm, các thẻ cuộn được.
+
+### Chợ (`/market`)
+
+- **Gacha**: banner đang chọn có viền neon. Nút quay cố định ở dưới, kèm giá vàng.
+- **Mở thẻ**: nền `deep`, thẻ úp bay lên rồi lật, tia sáng toả ra. Thẻ thường xanh với tia cyan, thẻ đặc biệt vàng với tia vàng. Số liệu lượt quay nằm bên dưới.
+- **Shop**: thẻ huấn luyện và kho thẻ, dạng hàng.
+
+### Đội hình (`/squad`), Trước trận (`/pre-match`)
+
+- Sân là nhân vật chính, không trang trí thêm. Cầu thủ là hình tròn nửa xanh (vị trí) nửa tối (số áo). Ô trống viền đứt.
+- Nút Lưu chỉ sáng khi có thay đổi và đủ 11 người.
+
+### Cầu thủ (`/players`, `/player/[id]`)
+
+- Danh sách: vị trí, ảnh, tên, nhãn style, OVR. Điểm chưa cộng ghi bằng chữ xanh lá.
+- Hồ sơ: bảng xanh có vệt tốc độ với OVR cỡ `hero`, sau đó là EXP, thành tích, chỉ số, radar.
+
+### Story, Du đấu, Đấu giải
+
+- Story là đường chạy dọc: màn đang mở là bảng xanh lớn với nút tối sáng viền, màn đã qua và màn khoá là hàng mảnh.
+- Thoại: câu dẫn cảnh là bảng xanh chữ lớn, lời nhân vật có ảnh và tên, lời kể là chữ thường. Chạm để qua câu.
+- Đấu giải: bảng xanh cho trận kế tiếp, dưới là bảng điểm, lịch, cầu thủ. Hàng của đội mình đánh dấu neon.
+
+### Trận đấu (`/match/[id]`)
+
+- Bảng tỉ số: đội nhà xanh, đội khách tối, mép chung nghiêng.
+- Trên sân mỗi đội mặc màu áo thật của mình. Thông báo hiện dưới sân, không che bóng.
+- Hiệu ứng kỹ năng dùng cyan. Vàng chỉ cho bàn thắng và phần thưởng.
+
+### Các màn khác
+
+Bảng xếp hạng, Áo đấu, Cài đặt, PvP, Đăng nhập, Lập đội: đầu màn `h1`, nhiều nhất một bảng xanh, còn lại là hàng. Điểm danh 7 ngày là một sheet.
+
+---
+
+## 7. Ảnh
+
+Mỗi chỗ cần ảnh có một khe trong [src/lib/uiArt.ts](apps/mobile/src/lib/uiArt.ts). Khe chưa có ảnh thì app dùng hình vẽ tạm, nên app luôn chạy được.
+
+| Khe | Chỗ hiện | Hình tạm |
 |---|---|---|
-| `--r-chip` | `3px` | Nhãn vị trí, tag nhỏ. Góc giống góc thẻ trọng tài. |
-| `--r-control` | `6px` | Nút, input, select, ô chọn. |
-| `--r-panel` | `12px` | Panel, modal, khung lớn. |
-| `--r-pill` | `999px` | Badge trạng thái, chấm live. |
+| `hub-hero` ✅ | Sảnh. Neo mép trên, máy thấp thì mất phần cỏ chứ không mất mặt | `<Ground>` |
+| `gacha-banner` | Poster ở sảnh, banner không có ảnh riêng | Mảnh sáng tím; logo |
+| `card-match`, `card-league`, `card-tour`, `card-story`, `card-pvp` | Thẻ chế độ | Mảnh sáng và icon |
+| `login-hero` | Đăng nhập | Vệt tốc độ |
+| `gacha-stage` | Nền mở thẻ | Nền `deep` |
+| `page-ground` | Nền chung | Đèn pha của `<Ground>` |
 
-- Panel: nền `--rl-tunnel`, viền `--rl-line`, một vệt sáng mảnh ở mép trên (`inset 0 1px 0 rgb(255 255 255 / 4%)`). **Không** có glow đỏ quanh panel.
-- Modal: thêm bóng đổ sâu `--shadow-lift` để tách khỏi nền.
-- Trạng thái active của thẻ/hàng: viền `--rl-line-red` + **vạch đỏ 3px ở mép trái** (như thẻ cắm vào khe), không dùng glow.
-- Glow đỏ chỉ được dùng cho **chấm live** và **tỉ số khi có bàn thắng**.
+Thêm ảnh: lưu vào `apps/mobile/assets/game/ui/<khe>.webp`, chạy `npm run sync-assets`. Kích thước, vùng bị che và prompt ở [story/art/prompts/ui.md](story/art/prompts/ui.md).
 
----
+Luật cho ảnh:
 
-## 5. Chuyển động
+- Không có chữ, số, logo trong ảnh. Chữ do app viết vì có hai ngôn ngữ.
+- Chỉ dùng ngôi sao của game, không dùng nhân vật, huy hiệu hay nhãn hàng có thật.
+- Khe có chữ đè lên luôn có lớp che tối do app vẽ. Thêm khe mới thì phải thêm lớp che.
 
-Token: `--ease-out: cubic-bezier(.2,.7,.2,1)`, `--ease-card: cubic-bezier(.3,1.35,.5,1)`, `--dur-fast: 120ms`, `--dur-base: 200ms`, `--dur-slow: 520ms`.
-
-1. **Một khoảnh khắc chủ đạo duy nhất: "rút thẻ".** Logo thẻ đỏ nâng lên và nghiêng vào vị trí khi mở màn đăng nhập và khi vào sảnh CLB. Không thêm hiệu ứng vào trang nào khác.
-2. **Chuyển động phản hồi thao tác** thì được dùng: mở modal (mờ dần + phóng 0.98 → 1 trong 200ms), đổi tab, nhấn nút (lún 1px), hover (đổi màu/viền trong 120ms).
-3. **Không có vòng lặp trang trí.** Đã bỏ: lưới nền chạy, vạch quét (scan line), chữ glitch, quầng sáng nhấp nháy, thẻ trôi lơ lửng. Vòng lặp chỉ dùng khi báo **trạng thái thật**: chấm live trong trận, vòng tải dữ liệu.
-4. Chỉ animate `transform` và `opacity` (không animate `width`, `top`, `box-shadow`, `filter` trên phần tử lớn) để mượt trên điện thoại.
-   - Animation vào của panel/modal dùng `animation-fill-mode: backwards`, **không** dùng `both`/`forwards`. Một `transform` còn giữ lại sau khi animation xong sẽ biến phần tử thành khung chứa cho mọi con `position: fixed`, làm popup lồng bên trong bị cắt (lỗi đã gặp ở popup đội hình và chi tiết cầu thủ).
-   - `.app-shell__inner` cố ý không có `z-index`, để modal của trang luôn nằm trên thanh trên cùng.
-5. Khi người dùng bật `prefers-reduced-motion`, mọi animation và transition bị tắt (khối cuối `index.css`).
-6. Không dùng hiệu ứng "mỗi thẻ hiện ra lần lượt" (stagger fade-up) cho danh sách.
+Logo: chữ trắng trên ô xanh, số 4 màu cyan ([assets/brand](apps/mobile/assets/brand)). Icon app, màn chờ và favicon xuất từ các file SVG đó.
 
 ---
 
-## 6. Nền, logo, avatar, icon
+## 8. Chuyển động
 
-| Asset | Đường dẫn | Ghi chú |
-|---|---|---|
-| Logo thẻ đỏ | `public/app/redlock-mark.svg` | Dùng trong `BrandLogo`, popup sự kiện, ảnh fallback của skill. |
-| Favicon | `public/favicon.svg` | Thẻ đỏ có lỗ khoá. |
-| Nền sân | `public/app/redlock-stadium.svg` | Sân đêm tĩnh: mái khán đài, quầng đèn pha đỏ rất nhẹ, sọc cỏ mờ dần. Không chuyển động. |
-| Avatar cầu thủ mặc định | `public/player/default-avatar.svg` | Bóng người mặc áo đấu đỏ, cổ áo trắng. |
-| Logo CLB mặc định | `public/clubs/default-club.svg` | Khiên đen viền đỏ, có thẻ đỏ ở giữa. |
-| Cờ mặc định | `public/countries/default-country.svg` | Lá cờ trung tính. |
-| Biểu tượng skill | `public/skills/icons/*.svg` | 6 emblem riêng cho từng skill (thay ảnh bóng dùng chung có logo thương hiệu bên thứ ba). |
-
-`public/app/logo.png` và `public/app/background.png` (ảnh neon tím/xanh "SHOWDOWN") **không còn được dùng**, giữ lại trong repo để tham khảo; có thể xoá khi chắc chắn không cần.
-
-**Icon:** dùng bộ icon chung tại `src/components/icons/index.tsx`.
-
-- Lưới 24px, nét 1.75px, đầu nét tròn, màu `currentColor`.
-- Không dùng emoji làm icon (emoji hiển thị khác nhau trên mỗi máy và lệch tông màu).
-- Icon đi kèm chữ thì `aria-hidden`; nút chỉ có icon thì phải có `aria-label`.
-
-**Ảnh bị lỗi:** mọi `<img>` hiển thị logo CLB, avatar, banner phải có ảnh fallback (`DEFAULT_CLUB_IMAGE`, `DEFAULT_PLAYER_AVATAR`) để không lộ chữ `alt` to trên giao diện.
+- Mỗi màn nhiều nhất một khoảnh khắc, và phải có lý do: bàn thắng, lật thẻ, mở sheet.
+- Nhấn thẻ thì thẻ thu còn 97 %, nhấn nút thì nút đổi sang màu `...Down`, kèm rung nhẹ.
+- Nền, vệt tốc độ, viền sáng đứng yên. Không có gì nhấp nháy liên tục.
+- Máy bật giảm chuyển động thì thẻ gacha hiện thẳng mặt trước.
+- Dùng `Animated` của React Native.
 
 ---
 
-## 7. Component dùng chung (class CSS)
+## 9. Câu chữ
 
-Các class dưới đây nằm trong `index.css` và dùng được ở mọi trang.
-
-| Class | Mô tả |
-|---|---|
-| `.game-panel`, `--accent`, `--soft` | Panel chuẩn. `--accent` có vạch đỏ ở mép trên, dùng cho panel chính của trang. |
-| `.game-header-kicker` | Nhãn nhỏ phía trên tiêu đề. Viết dạng câu, màu `--rl-red-ink`. Chỉ thêm khi nó mang thông tin (ví dụ "Bước 1"). |
-| `.game-header-title`, `.game-title` | Tiêu đề Big Shoulders. |
-| `.game-button-primary` | Nút đỏ đặc. Mỗi màn hình một nút. |
-| `.game-button-secondary` | Nút tối có viền. |
-| `.game-button-ghost` | Nút trong suốt. |
-| `.game-input`, `.game-select` | Ô nhập. Focus: viền đỏ + vòng `--focus-ring`. |
-| `.game-chip`, `.redlock-badge--*` | Nhãn trạng thái. |
-| `.game-table` | Bảng; hàng đang chọn có vạch đỏ bên trái. |
-| `.game-notice--info/success/error/muted` | Thông báo. Câu thông báo lỗi nói rõ chuyện gì xảy ra và cách xử lý. |
-| `.game-modal-backdrop`, `.game-modal-card` | Modal. |
-
-Focus bàn phím: mọi phần tử tương tác có `:focus-visible` là vòng 2px `--rl-red-ink` cách 2px. Không xoá outline mà không thay thế.
+- Hai ngôn ngữ, mọi câu nằm trong `src/i18n/locales/`. Quy ước từ ở [GLOSSARY](apps/mobile/src/i18n/GLOSSARY.md).
+- Nút nói đúng việc sẽ xảy ra và giữ nguyên từ đó tới thông báo kết quả: "Lưu đội hình" rồi "Đã lưu đội hình chính".
+- Lỗi nói điều gì hỏng và làm gì tiếp. Không xin lỗi.
+- Phong cách anime nằm ở hình và chữ nghiêng, không nằm ở câu cảm thán hay emoji.
 
 ---
 
-## 8. Màn hình trận đấu
+## 10. Dễ đọc, dễ bấm
 
-- Nền trận là `--rl-black`, không phải xanh navy.
-- Đội nhà (người chơi) màu đỏ `--rl-home`, đội khách màu trắng `--rl-away`, giống quy ước áo sân nhà / sân khách.
-- Mặt sân: hai sọc cỏ `--rl-pitch` / `--rl-pitch-2`, vạch vôi trắng 70% độ mờ.
-- Khung thành nhìn từ trên xuống: xà ngang mảnh trên vạch vôi (có bóng đổ xuống cỏ), hai đầu cột tròn, lưới mắt cáo mịn sâu 2,4% nằm hẳn sau vạch vôi. Miệng khung thành phải khớp hai cột của engine (x 41,5–58,5, vạch vôi ở 4%/96%), nên không thu nhỏ về đúng tỉ lệ thật, nếu không bóng ghi bàn sẽ trông như đi ra ngoài cột.
-- Bảng tỉ số: Big Shoulders 900, số dạng tabular. Khi có bàn thắng, tỉ số được phép có glow đỏ ngắn.
-- Nút điều khiển trận: "Chiến thuật" là nút phụ; "Dừng trận" dùng viền đỏ; không dùng xanh teal / vàng cho nút.
-
-**Quả bóng** (`components/match/BallSphere.tsx`, dùng chung cho trận và phòng tập):
-- Bóng thật đen–trắng vẽ bằng SVG; lớp đổ bóng cầu đứng yên, chỉ các mảng ngũ giác xoay khi bóng di chuyển → nhìn như khối cầu. **Không có vệt sáng** phía sau bóng.
-- Bóng đổ (shadow) luôn nằm trên mặt cỏ. Khi bóng bổng, thân bóng nâng lên và to ra theo `--ball-height` (mét), bóng đổ nhỏ và mờ đi.
-- Độ cao do client tự tính trong `hooks/useMatchMotion.ts` (`getBallFlightPeak`), vì engine không có trục cao: chuyền `long`/`lob`/`cross`/`switch`, phá bóng (mã `C*`), phạt góc, phát bóng, đá phạt xa, ném biên, và cú sút (vòng cung thấp). Quỹ đạo là parabol.
-- Khi cầu thủ dẫn bóng, client giữ bóng trước chân theo hướng chạy (~0.95 m) và xoay mượt quanh người khi đổi hướng (`keepBallAtCarrierFeet`). Trước đây bóng đi theo hướng mặt do server tính từng tick nên quét qua lại thân người, nhìn như cầu thủ bị rung.
-- Hiệu ứng skill nằm **trên quả bóng** (viền sáng màu skill) và **trên mặt sân** dưới bóng (vòng/dấu riêng cho từng skill), cùng lớp phủ sân `SkillOverlay`. Không còn hiệu ứng nháy ở chân cầu thủ; cầu thủ dùng skill chỉ có vòng tĩnh quanh token.
-- Không dùng animation `steps()` làm bóng/cầu thủ giật.
-
-**Skill: tụ lực rồi thực thi** (`hooks/useMatchMotion.ts` + `components/match/SkillCast.tsx`, chỉ trận live, bật bằng `skillCharge: true`):
-- **Tụ lực (charge):** khi một tick mở đầu skill tới, client giữ nguyên khung hình cuối trong 950 ms (sút sấm sét, Kaiser), 850 ms (Mắt diều hâu) hoặc 600 ms (rê bóng ma thuật, rê bóng tia chớp, xe tăng). Cả sân phủ lớp `.skill-freeze` (ngả xám, tối đi); chỉ cầu thủ dùng skill (`.player-node--casting`) và quả bóng còn sáng. Quanh người và bóng là hào quang riêng của skill (`.skill-aura`): sét bọc người cho sút sấm sét, vòng năng lượng dồn vào cho Kaiser, tia lấp lánh xoay quanh cho rê bóng ma thuật, tia điện ở chân cho rê bóng tia chớp, khiên lục giác và vết nứt cho xe tăng. Mắt diều hâu thả **ống nhắm** (`.skill-reticle`) xuống điểm bóng sẽ rơi, xoay vào rồi khoá đỏ.
-- **Thực thi (release):** lớp phủ mờ đi trong 260 ms, mọi người chạy tiếp, tick skill chạy như thường. Sút sấm sét kéo theo **luồng sét** gấp khúc, Kaiser kéo một dải đỏ đặc, rê bóng tia chớp kéo vệt điện mảnh (`.skill-trail`, SVG vẽ cho cả sân ngang lẫn sân dọc). Ống nhắm ở lại đến khi bóng rơi.
-- Đây chỉ là trình diễn: engine không đổi. Thời gian tụ lực khiến client chậm hơn server, nên các tick thường sau đó được phát nhanh hơn tối đa 18% cho tới khi bù xong (`chargeDebtRef`).
-- Skill kéo dài nhiều tick bởi cùng một cầu thủ chỉ tụ lực ở tick đầu.
-
-**Thanh thể lực và nộ** (trên đầu token, `.player-status`):
-- Thanh trên cùng là thể lực (`stamina` 0–100 từ snapshot, đúng giá trị engine): xanh `--rl-ok`, dưới 60 chuyển vàng `--rl-gold`, dưới 40 chuyển cam. Bên dưới, mỗi skill có một thanh nộ đỏ. Các thanh co giãn bằng `scaleX` nên chạy mượt.
-- Nộ đầy: thanh sáng lên và có vệt sáng chạy qua; quanh cầu thủ có **vòng hào quang xoay** (`.player-ready-aura`), đỏ cho skill sức mạnh (1, 3, 5) và trắng cho skill kỹ thuật (2, 4, 6). Vòng tắt khi cầu thủ dùng skill.
-
-**Mobile (≤640px):** bỏ dải khán đài, khu kỹ thuật và đường hầm; sân chiếm hết chiều ngang, token cầu thủ `100cqw / 14.5`. Vì `.match-pitch` là size container (không góp chiều cao cho hàng lưới), `.match-pitch-shell` giữ chỗ bằng `--phone-pitch-width × 1.6`.
+- Chữ đạt tương phản 4,5 : 1 với nền. Đã đo: `ink` trên `paper` 16,4; `ink` trên `blue` 4,8; `smoke` trên `fog` 5,2; `deep` trên `gold` 12,9.
+- Không đặt `ash`, `smoke` lên nền `blue`. Không đặt chữ trắng lên `cyan` hoặc `gold`.
+- Vùng bấm từ 44 điểm. Riêng hai nút Cài đặt và Đăng xuất ở sảnh xếp chồng nên hình chỉ cao 35 điểm, vùng chạm nới thêm 6 điểm mỗi phía.
+- Màu không đứng một mình: trạng thái luôn có thêm chữ hoặc icon.
+- Nút chỉ có icon phải có `accessibilityLabel`.
 
 ---
 
-## 9. Chữ trên giao diện (copy)
+## 11. Khi sửa giao diện
 
-- Ngôn ngữ chính: **tiếng Việt có dấu**. Thuật ngữ game quen thuộc giữ tiếng Anh (Campaign, PvP, Gacha, Pity, OVR).
-- Nút nói đúng việc sẽ xảy ra: "Bắt đầu trận", "Lưu đội hình", "Nhận quà ngày 1". Cùng một hành động giữ cùng một tên trong toàn bộ luồng.
-- Thông báo lỗi không xin lỗi, nói rõ nguyên nhân và cách sửa.
-- Màn hình trống là lời mời hành động ("Chọn giải đấu ở bên trái để xem các đội").
-- Hạn chế nhãn trang trí không mang thông tin (kiểu "PROTOCOL ONLINE").
-
----
-
-## 10. Responsive và khả năng truy cập
-
-- Kiểm tra ở 3 cỡ: 390px (điện thoại), 1024px, 1440px.
-- Vùng bấm tối thiểu 40×40px trên điện thoại.
-- Tương phản chữ tối thiểu 4.5:1 (chữ thường) và 3:1 (chữ lớn ≥ 24px).
-- `<html lang="vi">` để trình duyệt chọn đúng glyph và trình đọc màn hình đọc đúng.
+1. Cần màu hoặc cỡ chữ mới thì thêm vào theme trước, rồi thêm vào bảng ở mục 2 hoặc 3.
+2. Giữ các tên `<Tut id>`: hướng dẫn người mới tìm phần tử theo tên.
+3. Trong `apps/mobile` chạy `npx tsc --noEmit`, `npx eslint src`, `npm run check-i18n`.
+4. Xem lại ở 390 × 844 và 360 × 640.
+5. Ghi vào [plan.md](plan.md) và nhật ký bên dưới.
 
 ---
 
-## 11. Quy trình khi sửa UI
+## 12. Nhật ký
 
-1. Chỉ đổi giao diện: CSS, class, markup trang trí, icon, asset, câu chữ. **Không** đổi hook, state, API, điều kiện, tính toán.
-2. Dùng token, không viết màu mới. Cần màu mới thì thêm token vào bảng ở mục 2 trước.
-3. Không chạy prettier trên toàn bộ file cũ (tạo diff lớn không liên quan).
-4. Chạy `npm run build` trong `apps/web` (có `tsc -b`) trước khi commit.
-5. Chụp màn hình ở 390px và 1440px để soát lại.
+### 2027-01-02 – Anime Football RPG
 
----
-
-## 12. Nhật ký thay đổi
-
-### 2026-12-16 – Đợt làm lại giao diện "Đêm thẻ đỏ"
-- Gộp hai lớp CSS chồng nhau (theme xanh cũ + lớp RedLock đè lên) thành một hệ token duy nhất.
-- Đổi font: Bebas Neue + Barlow → Big Shoulders Display + Be Vietnam Pro; khôi phục dấu tiếng Việt cho tiêu đề.
-- Thay logo "SHOWDOWN" neon tím bằng logo thẻ đỏ SVG; thêm favicon (trước đó `index.html` trỏ tới `/logo.png` không tồn tại).
-- Vẽ lại nền sân, avatar cầu thủ, logo CLB, cờ mặc định; thêm 6 emblem skill.
-- Bỏ các vòng lặp animation trang trí; thêm `prefers-reduced-motion`.
-- Màn trận: nền đen, đội nhà đỏ / đội khách trắng, nút điều khiển theo bảng màu chung; bỏ `backdrop-filter`, `mix-blend-mode` và `filter` động trên các node cầu thủ để mượt hơn trên điện thoại.
-- `ClubPage.css` (3.4k dòng) và `MatchView.css` (5k dòng) được viết lại thành một lớp duy nhất dùng token, thay cho nhiều lớp override chồng nhau.
-- Chữ trên giao diện chuyển sang tiếng Việt có dấu ở các màn người chơi dùng.
-
-Lỗi giao diện đã sửa trong đợt này:
-- Số chỉ số trên biểu đồ radar (chi tiết cầu thủ) là chữ trắng trên ô trắng, không đọc được.
-- Thanh trên cùng đè lên modal của trang (do `.app-shell__inner` có `z-index`).
-- Popup đội hình trước trận và popup chi tiết cầu thủ bị cắt bên trong modal của sảnh CLB (do animation `fill-mode: both`).
-- Favicon trỏ tới `/logo.png` không tồn tại.
-- Màn trận trên điện thoại: các bảng thống kê bị ép vào phần còn lại dưới sân; tên cầu thủ chỉ ~6px.
-- Vạch giữa sân ở popup đội hình vẽ dọc trong khi sân đặt dọc (đúng ra phải là vạch ngang).
+- Đổi toàn bộ từ nền trắng, cyan, phẳng sang xanh đêm, xanh điện, viền neon, vàng cho đồ hiếm.
+- Sảnh làm lại theo ảnh mẫu: ngôi sao giữa sân vận động, cột nút trái, poster gacha, sức mạnh đội, năm thẻ nghiêng. Ảnh mẫu có 5 tab dưới, app giữ 4 tab đang có.
+- Mở thẻ gacha có tia tập trung; thẻ đặc biệt màu vàng.
+- Thêm `TiltCard`, `Ground`, `Burst`; `Slab` có `glow`, `speed`, `art`.
+- Thêm 10 khe ảnh và file prompt. Đã có ảnh thật cho `hub-hero`.
+- Logo, icon app, màn chờ, logo đội mặc định đổi màu theo bảng mới.
 
 Còn để ngỏ:
-- Chấm live trên bảng tỉ số luôn hiển thị, kể cả lúc hết trận (bị bảng kết quả che).
-- Tên skill trong `SKILL_META` vẫn là tiếng Anh (giữ như tên riêng).
-- Trang Admin chỉ được chỉnh màu/bo góc; chữ chưa Việt hoá.
-- Định dạng tiền chưa thống nhất: Campaign hiện `1,000,000`, sảnh hiện `361.000.000`.
+
+- Còn 9 ảnh chưa có, đang dùng hình tạm.
+- Mới xem trên bản web với dữ liệu mẫu, chưa xem trên điện thoại thật.
+- Hai nút nhỏ ở góc sảnh hơi thấp hơn 44 điểm.
