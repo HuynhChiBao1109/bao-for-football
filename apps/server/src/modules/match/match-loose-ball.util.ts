@@ -634,8 +634,13 @@ export function resolveLooseBallContest(input: {
   const allPlayers = [...input.homeLineup, ...input.awayLineup];
   const findPlayer = (id: number) =>
     allPlayers.find((player) => player.userPlayerId === id) ?? null;
-  const racers = toRacePlayers([input.homeLineup, input.awayLineup], input.previousPositionState);
   const loose = getLooseBallState(latestTick);
+  const racers = toRacePlayers(
+    [input.homeLineup, input.awayLineup],
+    input.previousPositionState,
+    // logic.md 25.66 DE6.
+    loose.source === "pass" ? loose.side : null,
+  );
   const lastTouchSide = latestTick.ball.lastTouchSide ?? loose.side;
   const random = createDeterministicSkillRandom(
     input.nextTick * 37 + 11,

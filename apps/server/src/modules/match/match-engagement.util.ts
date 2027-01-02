@@ -28,6 +28,8 @@ export const ENGAGEMENT_BALANCE = Object.freeze({
   secondReachShare: 0.55,
   /** DE3: share of the way to the man he looks after that he still makes. */
   restShare: 0.45,
+  /** DE6: a pass of the other side: he sets off for it this much later without any engagement (s). */
+  passRaceDelay: 0.6,
   /** DE5: aggression moves the risk he takes in a challenge by this much per 100 points from the middle. */
   aggressionMiddle: 60,
   aggressionRisk: 0.5,
@@ -74,6 +76,11 @@ export function getEngagementPressCost(share: number): number {
 /** DE3: how much of a reach or a shift is left to him. */
 export function scaleByEngagement(floor: number, share: number): number {
   return floor + (1 - floor) * clamp(share, 0, 1);
+}
+
+/** DE6: how much later he sets off for a pass that was not meant for his side (s). */
+export function getPassRaceDelay(share: number): number {
+  return ENGAGEMENT_BALANCE.passRaceDelay * clamp(1 - share, 0, 1);
 }
 
 /** DE5: the risk he takes in a challenge (0–1), with his aggression. */

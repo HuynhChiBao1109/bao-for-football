@@ -2,7 +2,11 @@
  * Ball paths, loose-ball rolling, carry position, display speed and the ball race.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
-import { getPlayerAggression } from "./match-engagement.util";
+import {
+  getPassRaceDelay,
+  getPlayerAggression,
+  getPlayerEngagementShare,
+} from "./match-engagement.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import {
   BALL_FLIGHT_BALANCE,
@@ -301,6 +305,8 @@ export const RACE_CHASE_BALANCE = Object.freeze({
 export function toRacePlayers(
   lineups: InternalLineupPlayer[][],
   positionState: PositionState,
+  /** logic.md 25.66 DE6: the side whose pass this is. */
+  passSide: InternalLineupPlayer["side"] | null = null,
 ): RacePlayer[] {
   return lineups.flat().map((player) => {
     const state = positionState.players.get(player.userPlayerId);
@@ -321,11 +327,14 @@ export function toRacePlayers(
       aggression: getPlayerAggression(player),
       balance: player.raw.stats.balance,
       delay:
-        state?.aiState === "KEEPER_DIVE"
+        (state?.aiState === "KEEPER_DIVE"
           ? 0.55
           : player.tackleState?.phase === "recovery"
             ? 0.5
-            : 0,
+            : 0) +
+        (passSide != null && player.side !== passSide && normalizeRole(player.role) !== "GK"
+          ? getPassRaceDelay(getPlayerEngagementShare(player))
+          : 0),
     };
   });
 }
@@ -363,7 +372,12 @@ export function planSnapshotBallRace(input: {
   if (isOutOfPlayBall(input.ball)) return orders;
 
   const balance = RACE_CHASE_BALANCE;
-  const players = toRacePlayers(input.lineups, input.positionState);
+  const passSide =
+    input.event === EMatchEvent.PASS && input.intendedReceiverId != null
+      ? (input.lineups.flat().find((player) => player.userPlayerId === input.intendedReceiverId)
+          ?.side ?? null)
+      : null;
+  const players = toRacePlayers(input.lineups, input.positionState, passSide);
   const excludeIds = new Set(input.committedIds);
   if (input.keeperActionId != null) excludeIds.add(input.keeperActionId);
   const plan = planBallRace({ players, point: input.ball, excludeIds });
