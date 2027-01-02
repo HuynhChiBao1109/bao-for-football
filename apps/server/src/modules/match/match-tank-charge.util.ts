@@ -44,7 +44,7 @@ export const TANK_CHARGE_BALANCE = Object.freeze({
   throughMeters: 2,
   throughLooseMeters: 1.1,
   /** The frame after the hit (ms). */
-  afterMs: 340,
+  afterMs: 380,
   /** The man he hits is pushed back this far, and this far out of his way (m). */
   pushMeters: 1,
   pushAsideMeters: 1.3,

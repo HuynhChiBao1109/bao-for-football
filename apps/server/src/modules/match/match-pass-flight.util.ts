@@ -347,6 +347,7 @@ export function resolveDebugPassInterception(input: {
         acceleration: player.raw.stats.acceleration,
         tackle: player.raw.stats.tackle,
         jumping: player.raw.stats.jumping,
+        height: player.raw.stats.height,
         heading: player.raw.stats.heading,
         balance: player.raw.stats.balance,
       };
@@ -568,6 +569,7 @@ function resolveLoftedPassLanding(input: {
     acceleration: stats.acceleration,
     heading: stats.heading,
     jumping: stats.jumping,
+    height: stats.height,
     balance: stats.balance,
     technique: stats.dribbling * 0.6 + stats.lowPass * 0.4,
   };

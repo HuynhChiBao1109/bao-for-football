@@ -7,6 +7,7 @@
  * passing AI prices the same model as an expected loss (AD9).
  */
 
+import { getJumpReach } from "./match-jump-reach.util";
 import { getLoftedFlightSeconds } from "./match-ball-flight.util";
 import { FOUL_RATE, OWN_BOX_DUEL_EDGE } from "./match-constants";
 import { isInPenaltyArea } from "./match-pitch.util";
@@ -22,6 +23,8 @@ export type AerialDuelPlayer = {
   acceleration: number;
   heading?: number;
   jumping?: number;
+  /** logic.md 25.63 JR1: centimetres. */
+  height?: number;
   balance?: number;
   /** Ball control for a clean first touch (attacker only). */
   technique?: number;
@@ -99,6 +102,18 @@ export const AERIAL_DUEL_MODEL = Object.freeze({
   maxRunUpTerm: 0.5,
   attackRunOnBonus: 0.15,
   defenceFacingBias: -0.05,
+  /**
+   * logic.md 25.63 AD18: a ball played forward comes at the attacker from
+   * behind his back and straight at the defender, who sees it all the way and
+   * jumps into it: off the attacker's odds (logit) for a ball straight forward,
+   * nothing for one from the side (a cross) or back.
+   */
+  backToBall: 0.75,
+  /** AD18: a defender under a ball dropping this far behind him (units) has his back to it too. */
+  overHeadUnits: 7,
+  /** …and one running this fast toward his own goal (units / s) mostly has. */
+  runningBackSpeed: 7,
+  runningBackShare: 0.6,
   /** AD6: foul share of contested duels, rising with the rating gap. */
   foulBase: 0.06,
   foulByGap: 0.03,
@@ -135,10 +150,10 @@ function runSpeed(player: AerialDuelPlayer) {
   );
 }
 
-/** Heading·0.4 + jumping·0.35 + balance·0.25 (AD3). */
+/** Heading·0.4 + jump with the height (25.63 JR1)·0.35 + balance·0.25 (AD3). */
 export function getAerialDuelRating(player: AerialDuelPlayer) {
   const heading = player.heading ?? 60;
-  const jumping = player.jumping ?? heading;
+  const jumping = getJumpReach({ jumping: player.jumping ?? heading, height: player.height });
   const balance = player.balance ?? 60;
   return heading * 0.4 + jumping * 0.35 + balance * 0.25;
 }
@@ -340,6 +355,34 @@ function rankContesters(input: AerialDuelInput): Contesters {
   };
 }
 
+/**
+ * AD18: 0–1: how much better the defender sees the ball than the attacker: full
+ * for a ball straight forward onto a defender who is behind it.
+ */
+export function getFacingEdge(input: {
+  from?: AerialDuelPoint;
+  landing: AerialDuelPoint;
+  defender: Pick<AerialDuelPlayer, "position" | "velocity">;
+  attackDirection: -1 | 1;
+}) {
+  if (!input.from) return 0;
+  const model = AERIAL_DUEL_MODEL;
+  const length = metres(input.from, input.landing);
+  if (length < 1) return 0;
+  const forward = clamp(
+    ((input.landing.y - input.from.y) * 1.05 * input.attackDirection) / length,
+    0,
+    1,
+  );
+  const behindHim = (input.landing.y - input.defender.position.y) * input.attackDirection;
+  const runningBack = input.defender.velocity.y * input.attackDirection;
+  const turned = Math.max(
+    clamp(behindHim / model.overHeadUnits, 0, 1),
+    clamp(runningBack / model.runningBackSpeed, 0, 1) * model.runningBackShare,
+  );
+  return forward * (1 - turned);
+}
+
 /** AD3: chance the attacker wins the duel against this defender. */
 export function getAttackWinChance(input: {
   receiver: AerialDuelPlayer;
@@ -347,6 +390,8 @@ export function getAttackWinChance(input: {
   receiverSpare: number;
   defenderSpare: number;
   landing: AerialDuelPoint;
+  /** AD18: where the ball comes from; unknown: nobody has an edge. */
+  from?: AerialDuelPoint;
   attackDirection: -1 | 1;
   /** logic.md 8.5 AC4: logit bonus (Arc Cross). */
   bonus?: number;
@@ -366,15 +411,17 @@ export function getAttackWinChance(input: {
     -model.maxRunUpTerm,
     model.maxRunUpTerm,
   );
-  // The defender usually faces the ball; an attacker running on to it is not
-  // caught with his back to the play.
+  const facingEdge = getFacingEdge(input);
+  // An attacker running on to a ball from the side is not caught flat-footed;
+  // a ball from behind him he has to look for over his shoulder (AD18).
   const runOn = clamp((input.receiver.velocity.y * input.attackDirection) / 6, 0, 1);
   const chance = logistic(
     ratingTerm +
       spareTerm +
       runUpTerm +
-      runOn * model.attackRunOnBonus +
-      model.defenceFacingBias +
+      runOn * model.attackRunOnBonus * (1 - facingEdge) +
+      model.defenceFacingBias -
+      model.backToBall * facingEdge +
       (input.bonus ?? 0),
   );
   // logic.md 25.54 VC4: the box he attacks belongs to its defenders.
@@ -547,6 +594,7 @@ function settleAerialDuel(
     receiverSpare,
     defenderSpare,
     landing: input.landing,
+    from: input.from,
     attackDirection: input.attackDirection,
     bonus: input.attackBonus,
   });
@@ -618,6 +666,7 @@ export function estimateAerialDuel(input: AerialDuelInput): AerialDuelEstimate {
     receiverSpare: contesters.receiverSpare,
     defenderSpare: spare(first.gap),
     landing: input.landing,
+    from: input.from,
     attackDirection: input.attackDirection,
     bonus: input.attackBonus,
   });
@@ -646,4 +695,37 @@ export function estimateAerialDuel(input: AerialDuelInput): AerialDuelEstimate {
     lossChance: clamp(contesters.contestChance * lossInDuel, 0, 1),
     defenderId: first.defender.id,
   };
+}
+
+/** AD19: what the passer makes of a high ball forward that will be fought for. */
+export const AERIAL_SENSE_BALANCE = Object.freeze({
+  /** A chance of losing it in the air up to this is part of the game. */
+  freeLoss: 0.3,
+  /** Points a ball he is sure to lose costs a passer who sees it all. */
+  points: 30,
+  /** Share of it a passer without vision sees; the rest comes with vision. */
+  blindShare: 0.35,
+  /** A side told to play direct still tries it: this share off at full directness. */
+  directShare: 0.45,
+});
+
+/** AD19: chance that a defender goes up for it and wins it. */
+export function getAerialLossChance(input: AerialDuelInput): number {
+  const estimate = estimateAerialDuel(input);
+  return estimate.contestChance * (1 - estimate.attackWinChance);
+}
+
+/** AD19: points the passer takes off that ball. */
+export function getAerialSensePenalty(input: {
+  aerialLoss: number;
+  /** 0–100. */
+  vision: number;
+  /** 0–1: the team's directness. */
+  directness: number;
+}): number {
+  const balance = AERIAL_SENSE_BALANCE;
+  const risk = clamp((input.aerialLoss - balance.freeLoss) / (1 - balance.freeLoss), 0, 1);
+  const seen =
+    balance.blindShare + (1 - balance.blindShare) * clamp((input.vision - 40) / 50, 0, 1);
+  return balance.points * risk * seen * (1 - balance.directShare * clamp(input.directness, 0, 1));
 }

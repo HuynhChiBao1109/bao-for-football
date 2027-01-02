@@ -178,6 +178,7 @@ function resolveAerialDropContest(input: {
       acceleration: stats.acceleration,
       heading: stats.heading,
       jumping: stats.jumping,
+      height: stats.height,
       balance: stats.balance,
       technique: stats.dribbling * 0.6 + stats.lowPass * 0.4,
     };

@@ -3,6 +3,7 @@
  * out how long it takes, how fast it goes, how it rolls on and who meets it
  * where, for open play, duels in the air, corners and free kicks.
  */
+import { getJumpReach } from "./match-jump-reach.util";
 import {
   BALL_TOUCH_BALANCE,
   getClearanceBounceKeep,
@@ -36,7 +37,7 @@ export type AwayFlight = { durationMs: number; rollSpeed: number; ballTouch: Bal
 export function getAerialQuality(player: InternalLineupPlayer) {
   const stats = player.raw.stats;
   return clamp(
-    (Number(stats.heading ?? stats.finish) * 0.6 + Number(stats.jumping ?? stats.balance) * 0.4) /
+    (Number(stats.heading ?? stats.finish) * 0.6 + getJumpReach({ jumping: Number(stats.jumping ?? stats.balance), height: stats.height }) * 0.4) /
       100,
     0,
     1,

@@ -226,7 +226,11 @@ test("off-ball communication creates distinct overlap, third-man and support tar
     ],
   });
   const options = scoreAttackingOptions(context, generateAttackingOptions(context));
-  const selected = selectAttackingAction(options, () => 0.5);
+  // The third man is somebody else than the receiver: a ball to the midfielder, not to the only striker.
+  const selected = selectAttackingAction(
+    options.filter((option) => option.receiverId === 3),
+    () => 0.5,
+  );
   const intentions = createAttackingIntentions(context, selected);
   const runTypes = new Set(intentions.map((intent) => intent.runType));
 

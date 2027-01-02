@@ -211,12 +211,26 @@ function buildFeet(stats: { dribbling: number; lowPass: number }, id: number, ro
   return { preferredFoot: derivePreferredFoot(source), weakFoot: deriveWeakFoot(source) };
 }
 
+/** logic.md 25.63 JR1: average height by line (cm); not drawn either, so the rosters stay the same. */
+const ROLE_HEIGHT: Record<SimRoleBucket, number> = {
+  GK: 189,
+  CB: 187,
+  FB: 178,
+  DM: 182,
+  CM: 180,
+  AM: 177,
+  W: 176,
+  ST: 184,
+};
+
 function buildStats(random: SimRandom, level: number, bucket: SimRoleBucket) {
   const stats = buildBaseStats(random, level, bucket);
   const awareness = ROLE_AWARENESS_BIAS[bucket];
   const toStat = (value: number) => Math.round(Math.max(30, Math.min(97, value)));
   return {
     ...stats,
+    height:
+      ROLE_HEIGHT[bucket] + ((stats.heading * 7 + stats.jumping * 13 + stats.speed * 5) % 13) - 6,
     attackAwareness: toStat(deriveAttackAwareness(stats) + awareness.attack),
     defenseAwareness: toStat(deriveDefenseAwareness(stats) + awareness.defense),
   };

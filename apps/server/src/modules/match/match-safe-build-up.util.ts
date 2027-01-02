@@ -2,7 +2,7 @@ import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { type PitchPoint, type PitchSide } from "./match-pitch.util";
 
 /**
- * Looking after the ball outside the final third (logic.md 25.61 SB1–SB7).
+ * Looking after the ball outside the final third (logic.md 25.61 SB1–SB8).
  *
  * Measured before (30 matches): 17.5 balls a match were lost in the middle
  * third, 7 of them in a tackle, and 5.4 in the own third. A carry with nobody
@@ -13,9 +13,13 @@ import { type PitchPoint, type PitchSide } from "./match-pitch.util";
  * Pure rules: no state, no Math.random.
  */
 export const SAFE_BUILD_UP_BALANCE = Object.freeze({
-  /** Share of the pitch from the own goal line: the own third, and where the final third begins. */
+  /**
+   * Share of the pitch from the own goal line: the own third, and how far the
+   * care goes. Ending it at 0.55 cost 1.3 balls a match more in the middle and
+   * gave no more shots (60 and 200 matches).
+   */
   ownThird: 1 / 3,
-  finalThird: 2 / 3,
+  careUntil: 2 / 3,
   /** SB1: chance that the carrier sees the man coming in, at the average and its span. */
   seeBase: 0.62,
   seeSkill: 0.5,
@@ -43,6 +47,11 @@ export const SAFE_BUILD_UP_BALANCE = Object.freeze({
   /** SB7: points a pass to a marked man loses in the own third: full on him, none with this much room (units). */
   markedReceiverPoints: 24,
   markedReceiverUnits: 9,
+  /**
+   * SB8: keeping it is to get up the pitch: how much more the safe ground pass
+   * forward to a free man is worth (25.58 AF1).
+   */
+  forwardScale: Object.freeze({ own: 1.8, middle: 2 }),
   /** SB5: a team-mate this sure to get the ball lets him play it early... */
   earlyReleaseOutlet: 0.75,
   /** ...and this share of the chance to be robbed on the release is left. */
@@ -68,7 +77,7 @@ export type BuildUpThird = "own" | "middle" | "final";
 export function getBuildUpThird(side: PitchSide, ball: PitchPoint): BuildUpThird {
   const depth = (side === "home" ? 96 - ball.y : ball.y - 4) / 92;
   if (depth < SAFE_BUILD_UP_BALANCE.ownThird) return "own";
-  return depth < SAFE_BUILD_UP_BALANCE.finalThird ? "middle" : "final";
+  return depth < SAFE_BUILD_UP_BALANCE.careUntil ? "middle" : "final";
 }
 
 /** SB1: chance (0–1) that the carrier sees the defender who is coming to meet him. */

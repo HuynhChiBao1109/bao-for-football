@@ -92,7 +92,8 @@ export const CHALLENGE_BALANCE = Object.freeze({
    * of them fouls the other, at average ratings when they arrive apart by the
    * whole duel window.
    */
-  looseBallFoulBase: 0.1,
+  // logic.md 25.62 KF1: was 0.1.
+  looseBallFoulBase: 0.05,
   /** BL5: added when they arrive at the same instant. */
   looseBallFoulTogether: 0.07,
   /** BL5: per (70 − tackle) / 100 and per (70 − balance) / 100 of the offender (a clumsy one fouls more). */
@@ -128,14 +129,15 @@ export const CHALLENGE_BALANCE = Object.freeze({
   receptionMaxChance: 0.75,
   receptionOwnBoxFactor: 0.5,
   /** BL4: such a challenge catches the man this often (average ratings, from the side). */
-  receptionFoulBase: 0.2,
+  // logic.md 25.62 KF1: was 0.2.
+  receptionFoulBase: 0.1,
   /** BL4: more through the receiver's back. */
   receptionFoulFromBehind: 0.12,
   /** BL4: per (70 − tackle) / 100, per (70 − defenseAwareness) / 100, per unit of risk taking above 0.5. */
   receptionFoulTackle: 0.2,
   receptionFoulAwareness: 0.1,
   receptionFoulRisk: 0.12,
-  receptionFoulMin: 0.05,
+  receptionFoulMin: 0.02,
   receptionFoulMax: 0.5,
   receptionYellow: 0.14,
   receptionYellowFromBehind: 0.1,

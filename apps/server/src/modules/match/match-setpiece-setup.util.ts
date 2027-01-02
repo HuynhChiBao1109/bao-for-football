@@ -2,6 +2,7 @@
  * Set-piece and restart shapes: free-kick walls, corner roles, restart targets and durations.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getJumpReach } from "./match-jump-reach.util";
 import { toMatchRole } from "./match-roles.util";
 import { EMatchEvent } from "./enums";
 import { TrajectoryPoint } from "./match-skills.util";
@@ -522,7 +523,7 @@ export function getCornerAerialRating(player: InternalLineupPlayer) {
   const role = normalizeRole(player.role);
   return (
     player.raw.stats.heading * 0.32 +
-    player.raw.stats.jumping * 0.26 +
+    getJumpReach(player.raw.stats) * 0.26 +
     player.raw.stats.balance * 0.16 +
     player.raw.stats.speed * 0.08 +
     player.raw.stats.acceleration * 0.08 +
@@ -535,7 +536,7 @@ export function getCornerDefensiveAerialRating(player: InternalLineupPlayer) {
   const role = normalizeRole(player.role);
   return (
     player.raw.stats.heading * 0.24 +
-    player.raw.stats.jumping * 0.22 +
+    getJumpReach(player.raw.stats) * 0.22 +
     player.raw.stats.tackle * 0.16 +
     player.raw.stats.balance * 0.12 +
     player.raw.stats.speed * 0.08 +

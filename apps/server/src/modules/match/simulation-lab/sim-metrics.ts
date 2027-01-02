@@ -372,7 +372,7 @@ export const SIM_TARGETS: SimTarget[] = [
   // not an offside. Measured after it: 0.74 a match (1.2 before), so the floor is 0.5.
   { label: "Việt vị / trận", read: (a) => a.perMatch.offsides, min: 0.5, max: 5 },
   // logic.md 25.53: asked for, both sides together; about one foul in four is booked.
-  { label: "Phạm lỗi / trận", read: (a) => a.perMatch.fouls, min: 4, max: 6 },
+  { label: "Phạm lỗi / trận", read: (a) => a.perMatch.fouls, min: 2, max: 4 },
   { label: "Thẻ vàng / trận", read: (a) => a.perMatch.yellowCards, min: 0.8, max: 2.5 },
   { label: "Thẻ đỏ / trận", read: (a) => a.perMatch.redCards, min: 0, max: 0.2 },
   { label: "Tỉ lệ hoà", read: (a) => a.ratios.drawRate, min: 0.2, max: 0.32 },

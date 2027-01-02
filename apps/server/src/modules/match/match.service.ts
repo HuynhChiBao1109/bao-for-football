@@ -2598,14 +2598,17 @@ export class MatchService implements IMatchService {
         skillSlugs: (player.skills ?? []).map(
           (item) => item.slug ?? getPlayerSkillSlug(item.skill) ?? `skill-${item.skill}`,
         ),
-        stats: getOwnedStats(player, {
-          bonusAttack: 0,
-          bonusDefense: 0,
-          bonusAgility: 0,
-          bonusPass: 0,
-          bonusGoalkeeping: 0,
-          statGrowth: null,
-        }),
+        stats: {
+          ...getOwnedStats(player, {
+            bonusAttack: 0,
+            bonusDefense: 0,
+            bonusAgility: 0,
+            bonusPass: 0,
+            bonusGoalkeeping: 0,
+            statGrowth: null,
+          }),
+          height: player.height,
+        },
       } as SimulationRosterPlayer;
     });
     return result;
@@ -2704,7 +2707,7 @@ export class MatchService implements IMatchService {
             return playerSkill?.slug ?? getPlayerSkillSlug(skill.skill) ?? `skill-${skill.skill}`;
           }),
           // Template + group bonuses + level growth (logic.md 5.2, 5.8).
-          stats: getOwnedStats(player, item),
+          stats: { ...getOwnedStats(player, item), height: player.height },
           // logic.md 25.38: the template's feet. Age is display only: not sent.
           feet: {
             preferredFoot: resolvePreferredFoot(player),

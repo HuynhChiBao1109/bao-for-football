@@ -397,6 +397,8 @@ export type SimulationRosterPlayer = {
     heading: number;
     /** Jump: who gets to a high ball first. */
     jumping: number;
+    /** logic.md 25.63 JR1: centimetres; adds to the jump (getJumpReach). Unknown counts as 180. */
+    height?: number;
     /** Power: how hard and how far the ball is struck. */
     kickingPower: number;
     /**

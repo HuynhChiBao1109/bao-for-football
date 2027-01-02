@@ -8,6 +8,7 @@ const {
   createCommittedTackleState,
   createIdleTackleState,
   evaluateTackleDecision,
+  TACKLE_BALANCE,
   resolveTackleOutcome,
 } = require("../src/modules/match/match-tackle.util.ts");
 
@@ -73,17 +74,53 @@ test("close front challenge uses a standing tackle", () => {
   assert.equal(result.style, "standing");
 });
 
-test("extended challenge range uses a sliding tackle when he chooses to go in", () => {
-  const result = evaluateTackleDecision(
-    createEvaluationInput({
-      defenderPosition: { x: 50, y: 46.6 },
-      defenderVelocity: { x: 0, y: 4 },
-      styleRoll: 0,
-    }),
-  );
+test("logic.md 25.62 KF2: out of reach in harmless play he never slides, whatever the roll; he stays on his feet", () => {
+  for (const defenderPosition of [{ x: 50, y: 46.6 }, { x: 50, y: 48.2 }]) {
+    const result = evaluateTackleDecision(
+      createEvaluationInput({ defenderPosition, defenderVelocity: { x: 0, y: 4 }, styleRoll: 0 }),
+    );
+    assert.ok(result.danger < TACKLE_BALANCE.slideFromDanger);
+    assert.notEqual(result.style, "sliding");
+  }
+});
 
-  assert.equal(result.action, "commit");
-  assert.equal(result.style, "sliding");
+test("KF3: a slide from behind is the worst foul: nearly always a card", () => {
+  const cards = (style, fromBehind) => {
+    const evaluation = {
+      ...evaluateTackleDecision(
+        createEvaluationInput({ defenderPosition: { x: 50, y: 48.7 }, defenderVelocity: { x: 0, y: 3 } }),
+      ),
+      style,
+      fromBehind,
+    };
+    let booked = 0;
+    let sentOff = 0;
+    for (let index = 0; index < 200; index += 1) {
+      const result = resolveTackleOutcome({
+        evaluation,
+        ballPosition: { x: 50, y: 50 },
+        ballTarget: { x: 50, y: 45 },
+        defenderPosition: { x: 50, y: 48.7 },
+        defenderTackle: 70,
+        riskTaking: 0.5,
+        foulRoll: 0,
+        cardRoll: (index + 0.5) / 200,
+        successRoll: 0.5,
+        controlRoll: 0.5,
+        currentCard: null,
+      });
+      assert.equal(result.outcome, "foul");
+      if (result.card) booked += 1;
+      if (result.card === "red") sentOff += 1;
+    }
+    return { booked: booked / 200, sentOff: sentOff / 200 };
+  };
+  const rearSlide = cards("sliding", true);
+  assert.ok(rearSlide.booked >= 0.75, JSON.stringify(rearSlide));
+  assert.ok(rearSlide.sentOff > 0.05 && rearSlide.sentOff < 0.4, JSON.stringify(rearSlide));
+  for (const other of [cards("sliding", false), cards("standing", true), cards("standing", false)]) {
+    assert.ok(other.booked < rearSlide.booked && other.sentOff < rearSlide.sentOff);
+  }
 });
 
 // logic.md 25.22 TF4: a slide is a last resort, common only when it is dangerous.

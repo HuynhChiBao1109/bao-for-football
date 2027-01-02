@@ -6,6 +6,8 @@
  * the match engine remains responsible for executing the selected action.
  */
 
+import { getAerialLossChance, getAerialSensePenalty } from "./match-aerial-duel.util";
+import { getJumpReach } from "./match-jump-reach.util";
 import { toAttackingAiRole } from "./match-roles.util";
 import { attackingGoalCenter, isInPenaltyArea, metersBetween, PITCH } from "./match-pitch.util";
 import {
@@ -199,6 +201,8 @@ export type AttackingPlayerStats = {
   finish: number;
   /** logic.md 5.0: jump and striking power. */
   jumping?: number;
+  /** logic.md 25.63 JR1: centimetres. */
+  height?: number;
   kickingPower?: number;
   balance: number;
   dribbling: number;
@@ -496,6 +500,8 @@ export type PassOptionMetrics = {
   interceptionChance?: number;
   /** Real chance that it arrives: not cut out and not misplaced. */
   deliveryChance?: number;
+  /** logic.md 25.63 AD19: chance that a defender goes up for this lofted ball and wins it. */
+  aerialLoss?: number;
   /** Units between the target and the nearest opponent. */
   receiverGap?: number;
   receiverDuty?: MidfieldDuty | null;
@@ -989,7 +995,7 @@ function applyTeamMemory(situation: AttackingSituation, scored: AttackingOption[
 function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption[]): void {
   const carrier = situation.carrier;
   if (normalizeRole(carrier.role) === "GK" || situation.teamIdea?.kind === "counter") return;
-  // logic.md 25.61 SB2–SB7: a ball lost here is the dearest one.
+  // logic.md 25.61 SB2–SB8: a ball lost here is the dearest one.
   const third = getBuildUpThird(situation.side, carrier.position);
   const reads =
     createDeterministicSkillRandom(situation.tick * 53 + 31, carrier.id)() <
@@ -1012,11 +1018,16 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
     if (option.kind === "pass" && option.pass) {
       if (option.passStyle === "cross" || option.passStyle === "cut_back") return;
       const deliveryChance = option.pass.deliveryChance ?? option.pass.completionProbability;
-      shift = getSafeForwardBonus({
-        deliveryChance,
-        receiverGap: option.pass.receiverGap ?? 99,
-        progression: option.pass.progression,
-      });
+      shift =
+        // Along the ground only: building up is not hitting it long.
+        (third === "final" || isLoftedPassStyle(option.passStyle ?? "short")
+          ? 1
+          : SAFE_BUILD_UP_BALANCE.forwardScale[third]) *
+        getSafeForwardBonus({
+          deliveryChance,
+          receiverGap: option.pass.receiverGap ?? 99,
+          progression: option.pass.progression,
+        });
       shift -=
         (third === "final" ? 1 : SAFE_BUILD_UP_BALANCE.riskScale[third]) *
         getRiskyPassPenalty({
@@ -1058,6 +1069,27 @@ function applyBallKeeping(situation: AttackingSituation, scored: AttackingOption
       });
     }
     option.baseScore = Math.max(0, option.baseScore + shift);
+  });
+}
+
+/**
+ * logic.md 25.63 AD19: before he hits it high he asks who will win it: a ball
+ * up to a man with his back to it, against a taller or better jumper, loses
+ * points. A passer with vision sees it, a poor one hits it all the same.
+ */
+function applyAerialSense(situation: AttackingSituation, scored: AttackingOption[]): void {
+  scored.forEach((option) => {
+    const aerialLoss = option.pass?.aerialLoss ?? 0;
+    if (aerialLoss <= 0) return;
+    option.baseScore = Math.max(
+      0,
+      option.baseScore -
+        getAerialSensePenalty({
+          aerialLoss,
+          vision: situation.carrier.stats.vision,
+          directness: situation.tactics.directness,
+        }),
+    );
   });
 }
 
@@ -1607,6 +1639,7 @@ export function scoreAttackingOptions(
   applyTeamMemory(situation, scored);
   // logic.md 25.58 AF1–AF2.
   applyBallKeeping(situation, scored);
+  applyAerialSense(situation, scored);
   // logic.md 25.58 AF4.
   applyOneTouchPass(situation, scored);
   // logic.md 25.58 AF6–AF7.
@@ -2259,7 +2292,11 @@ function scorePlayStyleRules(
       ) {
         const aerial = styleQuality(
           getHeading(receiver) * 0.45 +
-            (receiver.stats.jumping ?? getHeading(receiver)) * 0.35 +
+            getJumpReach({
+              jumping: receiver.stats.jumping ?? getHeading(receiver),
+              height: receiver.stats.height,
+            }) *
+              0.35 +
             receiver.stats.balance * 0.2,
         );
         const points = (balance.longBallBase + balance.longBallAerial * aerial) *
@@ -3608,6 +3645,7 @@ function createPassOption(
       acceleration: opponent.stats.acceleration,
       tackle: opponent.stats.tackle ?? 65,
       jumping: opponent.stats.jumping,
+      height: opponent.stats.height,
       heading: opponent.stats.heading,
       balance: opponent.stats.balance,
     }));
@@ -3669,6 +3707,18 @@ function createPassOption(
     (style === "through" || style === "lob") && runTiming
       ? (runTiming.timingQuality - 0.5) * 0.12 - runTiming.predictedOffsideRisk * 0.1
       : 0;
+  const duelReceiver = {
+    id: receiver.id,
+    position: receiver.position,
+    velocity: receiver.velocity,
+    speed: receiver.stats.speed,
+    acceleration: receiver.stats.acceleration,
+    heading: receiver.stats.heading,
+    jumping: receiver.stats.jumping,
+    height: receiver.stats.height,
+    balance: receiver.stats.balance,
+    technique: receiver.stats.dribbling * 0.6 + receiver.stats.lowPass * 0.4,
+  };
   // The same models that resolve the pass (logic.md 25.4), so the carrier sees
   // the defender who would cut it out.
   const interceptionChance = estimatePassInterceptionChance({
@@ -3679,19 +3729,21 @@ function createPassOption(
     passerAccuracy,
     defenders,
     // logic.md 25.21 AD9: a lofted ball is priced as the aerial duel it lands in.
-    receiver: {
-      id: receiver.id,
-      position: receiver.position,
-      velocity: receiver.velocity,
-      speed: receiver.stats.speed,
-      acceleration: receiver.stats.acceleration,
-      heading: receiver.stats.heading,
-      jumping: receiver.stats.jumping,
-      balance: receiver.stats.balance,
-      technique: receiver.stats.dribbling * 0.6 + receiver.stats.lowPass * 0.4,
-    },
+    receiver: duelReceiver,
     attackDirection: situation.direction,
   });
+  // logic.md 25.63 AD19: a high ball up to a man who has his back to it.
+  const aerialLoss =
+    isLoftedPassStyle(style) && style !== "cross" && progression > 0
+      ? getAerialLossChance({
+          from: situation.ball,
+          landing: target,
+          passStyle: style,
+          receiver: duelReceiver,
+          defenders,
+          attackDirection: situation.direction,
+        })
+      : 0;
   // K9: nobody under the flight of a cross can cut it out, and a ball into the
   // space behind the line is judged by the race for it.
   const lane =
@@ -3915,6 +3967,7 @@ function createPassOption(
       interceptionRisk: lane.risk,
       interceptionChance,
       deliveryChance,
+      aerialLoss,
       receiverGap: markerGap,
       receiverDuty:
         situation.attackingStructure.assignments.find(
@@ -4471,7 +4524,11 @@ export function getPlayerStyleOptionTerm(situation: AttackingSituation, option: 
       ) {
         const aerial = playerStyleQuality(
           Number(receiver.stats.heading ?? 70) * 0.5 +
-            Number(receiver.stats.jumping ?? 70) * 0.3 +
+            getJumpReach({
+              jumping: Number(receiver.stats.jumping ?? 70),
+              height: receiver.stats.height,
+            }) *
+              0.3 +
             receiver.stats.balance * 0.2,
         );
         term += balance.targetManAerial * strength * aerial;

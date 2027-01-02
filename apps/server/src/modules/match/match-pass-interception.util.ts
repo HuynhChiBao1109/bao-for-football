@@ -17,6 +17,7 @@
  *   won around the landing point.
  */
 
+import { getJumpReach } from "./match-jump-reach.util";
 import { estimateAerialDuel, type AerialDuelPlayer } from "./match-aerial-duel.util";
 
 export type InterceptionPoint = { x: number; y: number };
@@ -31,6 +32,8 @@ export type InterceptionDefender = {
   tackle: number;
   /** logic.md 5.0: the aerial contest uses jump and heading when known. */
   jumping?: number;
+  /** logic.md 25.63 JR1: centimetres. */
+  height?: number;
   heading?: number;
   balance?: number;
 };
@@ -181,7 +184,7 @@ function qualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
 function aerialQualityFactor(defender: InterceptionDefender, passerAccuracy: number) {
   const aerial =
     defender.jumping != null && defender.heading != null
-      ? defender.tackle * 0.3 + defender.jumping * 0.4 + defender.heading * 0.3
+      ? defender.tackle * 0.3 + getJumpReach({ jumping: defender.jumping, height: defender.height }) * 0.4 + defender.heading * 0.3
       : defender.tackle;
   return clamp(1 + (aerial - passerAccuracy) / 160, 0.7, 1.3);
 }

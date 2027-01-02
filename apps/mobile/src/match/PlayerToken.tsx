@@ -525,11 +525,12 @@ const TokenBody = memo(function TokenBody({
               { rotate: foulDrive.interpolate({ inputRange: [0, 1], outputRange: ['0deg', x < 0 ? '-20deg' : '20deg'] }) },
             ];
           }
-          const stretch = part === 'slide' ? 15 : 12;
+          // logic.md 25.62 KF4: on his feet he leans into the man; only a slide goes to ground.
+          const stretch = part === 'slide' ? 15 : 5;
           return [
             { translateX: between(x * stretch) },
             { translateY: between(y * stretch) },
-            { scale: foulDrive.interpolate({ inputRange: [0, 1], outputRange: [1, part === 'slide' ? 0.9 : 1.14] }) },
+            { scale: foulDrive.interpolate({ inputRange: [0, 1], outputRange: [1, part === 'slide' ? 0.9 : 1.04] }) },
           ];
         }
         return casting ? [{ scale: 1.12 }] : undefined;

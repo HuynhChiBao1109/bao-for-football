@@ -64,7 +64,7 @@ export function buildStarterClubRoster(input: {
           })),
           skills,
           skillSlugs: skills.map((skill) => getPlayerSkillSlug(skill) ?? `skill-${skill}`),
-          stats: getOwnedStats(player, NO_BONUS),
+          stats: { ...getOwnedStats(player, NO_BONUS), height: player.height },
           feet: { preferredFoot: resolvePreferredFoot(player), weakFoot: resolveWeakFoot(player) },
           playStyle: resolveTemplatePlayStyle(player),
         } satisfies SimulationRosterPlayer,

@@ -27,6 +27,7 @@ test("the thirds are seen from the side that has the ball", () => {
   assert.equal(getBuildUpThird("home", { x: 50, y: 80 }), "own");
   assert.equal(getBuildUpThird("away", { x: 50, y: 80 }), "final");
   assert.equal(getBuildUpThird("home", { x: 50, y: 50 }), "middle");
+  assert.equal(getBuildUpThird("home", { x: 50, y: 30 }), "final");
   assert.equal(getBuildUpThird("away", { x: 50, y: 20 }), "own");
 });
 

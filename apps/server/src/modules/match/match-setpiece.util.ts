@@ -2,6 +2,7 @@
  * Set-piece actions: penalties, free kicks, corner deliveries and out-of-play restarts.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
+import { getJumpReach } from "./match-jump-reach.util";
 import { EPlayerSkill } from "src/modules/player/enum/player-skill.enum";
 import { EMatchEvent } from "./enums";
 import { ARC_CROSS_BALANCE, TrajectoryPoint } from "./match-skills.util";
@@ -1531,7 +1532,7 @@ export function resolveCornerDeliveryResult(input: {
   });
   const attackerQuality =
     attacker.raw.stats.heading * 0.28 +
-    attacker.raw.stats.jumping * 0.14 +
+    getJumpReach(attacker.raw.stats) * 0.14 +
     attacker.raw.stats.balance * 0.28 +
     attacker.raw.stats.speed * 0.12 +
     attacker.raw.stats.acceleration * 0.08 +

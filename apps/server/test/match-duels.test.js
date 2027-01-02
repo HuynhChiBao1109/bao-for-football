@@ -134,7 +134,8 @@ test("logic.md 25.22 TF5: a clean duel from the front is rarely a foul and most 
   // The tackle's own foul (TF5); the foul after being beaten is BL4, below.
   const tackleFoul = even.foul - even.foul_after_beaten;
   const tackleYellow = even.yellow - even.yellow_after_beaten;
-  assert.ok(tackleFoul > 0.03 * FOUL_RATE && tackleFoul < 0.12 * FOUL_RATE, `foul ${tackleFoul}`);
+  // logic.md 25.62 KF1: a duel he does not win is a duel.
+  assert.ok(tackleFoul > 0 && tackleFoul < 0.06 * FOUL_RATE, `foul ${tackleFoul}`);
   assert.ok(tackleYellow / tackleFoul < 0.3, `yellow share ${tackleYellow / tackleFoul}`);
   // logic.md 30 BL4: beaten, he sometimes still catches the man; most fouls stay unbooked.
   assert.ok(

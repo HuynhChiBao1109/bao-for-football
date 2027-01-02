@@ -87,10 +87,14 @@ test("AD2: a ball nobody can reach is easy, a marker under it makes a duel likel
   assert.ok(marked.contested < 1);
 });
 
-test("AD3: equal players arriving together: the attacker wins a bit under half", () => {
+test("AD3 / AD18: equal players arriving together: the attacker, his back to the ball, wins about one in three", () => {
   const duel = sample(longBall());
   const share = duel.attackWins / (duel.attackWins + duel.defenceWins);
-  assert.ok(share > 0.36 && share < 0.54, `attack share ${share}`);
+  assert.ok(share > 0.24 && share < 0.4, `attack share ${share}`);
+  // A ball from the side is seen by both: close to even, as before.
+  const side = sample(longBall({ from: { x: 5, y: 36 } }));
+  const sideShare = side.attackWins / (side.attackWins + side.defenceWins);
+  assert.ok(sideShare > 0.38 && sideShare < 0.56, `from the side ${sideShare}`);
 });
 
 test("AD3: heading, jumping and balance shift the odds, never to a sure win", () => {
@@ -234,7 +238,7 @@ test("AD16: who is really at the drop decides the duel", () => {
   assert.ok(nobody.none / 4000 > 0.97, "nobody near: no duel");
   const both = drop(0.5, 0.5);
   const attackShare = both.attack / (both.attack + both.defence);
-  assert.ok(attackShare > 0.36 && attackShare < 0.56, `even ${attackShare}`);
+  assert.ok(attackShare > 0.22 && attackShare < 0.42, `even ${attackShare}`);
   const receiverLate = drop(5, 0.5);
   assert.ok(receiverLate.defence / 4000 > 0.85, "defender alone at the ball wins it");
   const closer = drop(0.3, 1.8);
@@ -448,4 +452,75 @@ test("AD17: the receiver reads his own pass: easy when it drops on him, awarenes
   const offDull = lateShare(player(9, 30, 35), 30);
   assert.ok(offDull > offSharp + 0.15, `dull ${offDull} sharp ${offSharp}`);
   assert.ok(offSharp > 0, "never certain");
+});
+
+// --- logic.md 25.63: height, who faces the ball, and the passer's judgement ---
+
+const {
+  AERIAL_SENSE_BALANCE,
+  getAerialDuelRating,
+  getAerialLossChance,
+  getAerialSensePenalty,
+  getFacingEdge,
+} = require("../src/modules/match/match-aerial-duel.util.ts");
+const { getJumpReach, JUMP_REACH_BALANCE } = require("../src/modules/match/match-jump-reach.util.ts");
+
+test("JR1: height adds to the jump; unknown is the reference", () => {
+  assert.equal(getJumpReach({ jumping: 70 }), 70);
+  assert.equal(getJumpReach({ jumping: 70, height: null }), 70);
+  assert.equal(getJumpReach({ jumping: 70, height: 190 }), 70 + 10 * JUMP_REACH_BALANCE.pointsPerCm);
+  assert.ok(getJumpReach({ jumping: 70, height: 170 }) < 70);
+  // A good leap can beat height.
+  assert.ok(getJumpReach({ jumping: 90, height: 175 }) > getJumpReach({ jumping: 65, height: 190 }));
+  const at = (height) => getAerialDuelRating(player(1, 50, 50, { height }));
+  assert.ok(at(195) > at(185) && at(185) > at(172));
+});
+
+test("JR1: the taller man wins more of them, never all", () => {
+  const share = (receiver, defender) => {
+    const duel = sample(
+      longBall({ receiver: player(9, 50, 37, receiver), defenders: [player(4, 51, 35, defender)] }),
+    );
+    return duel.attackWins / (duel.attackWins + duel.defenceWins);
+  };
+  const even = share({ height: 183 }, { height: 183 });
+  const tower = share({ height: 197 }, { height: 176 });
+  const small = share({ height: 168 }, { height: 192 });
+  assert.ok(tower > even && even > small, `${small} < ${even} < ${tower}`);
+  assert.ok(small > 0.05 && tower < 0.8);
+});
+
+test("AD18: the defender's edge is for a ball forward, not one from the side, back or over his head", () => {
+  const edge = (overrides = {}) =>
+    getFacingEdge({
+      from: { x: 50, y: 70 },
+      landing: { x: 50, y: 36 },
+      defender: player(4, 50, 35),
+      attackDirection: -1,
+      ...overrides,
+    });
+  assert.ok(edge() > 0.95);
+  assert.ok(edge({ from: { x: 5, y: 36 } }) < 0.05, "a cross");
+  assert.equal(edge({ from: { x: 50, y: 10 } }), 0, "a ball back");
+  assert.equal(edge({ defender: player(4, 50, 46) }), 0, "it drops behind him");
+  const back = edge({ defender: player(4, 50, 35, { velocity: { x: 0, y: -7 } }) });
+  assert.ok(back > 0 && back < 0.6, `running back ${back}`);
+  // The other way round for the away side.
+  assert.ok(
+    edge({ from: { x: 50, y: 30 }, landing: { x: 50, y: 64 }, defender: player(4, 50, 65), attackDirection: 1 }) > 0.95,
+  );
+});
+
+test("AD19: a passer who sees the game leaves the ball he would lose in the air", () => {
+  const cost = (aerialLoss, vision = 80, directness = 0.5) =>
+    getAerialSensePenalty({ aerialLoss, vision, directness });
+  assert.equal(cost(AERIAL_SENSE_BALANCE.freeLoss), 0);
+  assert.ok(cost(0.7) > cost(0.5));
+  assert.ok(cost(0.7, 90) > cost(0.7, 50));
+  assert.ok(cost(0.7, 20) > 0);
+  assert.ok(cost(0.7, 80, 1) < cost(0.7, 80, 0));
+  const against = (defender) =>
+    getAerialLossChance(longBall({ defenders: [player(4, 51, 35, defender)] }));
+  assert.ok(against({ height: 196 }) > against({ height: 172 }));
+  assert.ok(getAerialLossChance(longBall({ defenders: [player(4, 5, 90)] })) < 0.05, "nobody near");
 });

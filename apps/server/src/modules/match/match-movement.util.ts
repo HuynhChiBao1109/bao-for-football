@@ -1,4 +1,3 @@
-import { PITCH_LENGTH_METERS, PITCH_WIDTH_METERS } from "./match-constants";
 import { PITCH } from "./match-pitch.util";
 import { toCoreMatchRole } from "./match-roles.util";
 import { type PlayerAiProfile, type PlayerAiTendencies } from "src/modules/player/player-ai.types";
@@ -238,8 +237,8 @@ export function updatePlayerMovement(player: Player, deltaTime: number, speedMul
     player.paceLimitMps != null
       ? player.paceLimitMps /
           Math.hypot(
-            (direction.x * PITCH_WIDTH_METERS) / 100,
-            (direction.y * PITCH_LENGTH_METERS) / 100,
+            (direction.x * PITCH.widthMeters) / 100,
+            (direction.y * PITCH.lengthMeters) / 100,
           )
       : Infinity,
   );

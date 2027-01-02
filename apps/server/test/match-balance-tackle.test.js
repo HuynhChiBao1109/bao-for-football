@@ -164,7 +164,8 @@ function beatenFoulShare(evaluationOverrides = {}, resolveOverrides = {}) {
 
 test("BL4: beaten in the challenge, he sometimes catches the man as he goes past: never always, never never", () => {
   const base = beatenFoulShare();
-  assert.ok(base > 0.1 * FOUL_RATE && base < 0.3 * FOUL_RATE, `average defender in midfield: ${base}`);
+  // logic.md 25.62 KF1: was 0.1–0.3.
+  assert.ok(base > 0.02 * FOUL_RATE && base < 0.14 * FOUL_RATE, `average defender in midfield: ${base}`);
   // Clumsy and rash defenders do it more; a good tackler who reads the game less.
   assert.ok(beatenFoulShare({}, { defenderTackle: 45 }) > base);
   assert.ok(beatenFoulShare({}, { defenderTackle: 92 }) < base);
