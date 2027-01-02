@@ -2387,6 +2387,8 @@ Mục tiêu: thủ môn đá chính kích hoạt ~0,5–1 lần/trận; khi skil
 
 **Tank Tackle cho trung vệ / hậu vệ biên (TT1)**: dùng được ở CB, LB, RB, DM. Sau 25.22 hậu vệ ít khi lao vào nên skill gần như không nổ (Dario đá LB: 0,69 pha vào bóng/trận, skill 0,25/trận). Khi đủ charge, người có Tank **sẵn sàng bước lên hơn**: cơ hội lao vào của TF2 được cộng 0,25 (trước là 0,05), tầm vào bóng dài thêm 1,6 m (trước 0,45 m) và người áp sát được coi là đủ gần để tranh chấp xa thêm 2,5 đơn vị. Tank nạp thụ động 1.2/s (trước 0.8/s) + 25 mỗi pha vào bóng. Vẫn là xác suất và vẫn tính đủ nguy cơ phạm lỗi, góc vào bóng như mọi pha tắc.
 
+**TT3 – Tank tự lao vào lấy bóng (2027-01-02):** người có bóng giữ bóng tại chỗ, Tank chạy tới, húc qua và ra cùng bóng (hoặc hất bóng lên trước). Chỉ lao vào người đang dẫn trong 8 m, người đang nhận trong 9 m; xa hơn là pha tắc thường và skill còn nguyên. Chạy bằng 108 % nước rút, tối đa 9 m/s; chạm không sớm hơn 260 ms. File `match-tank-charge.util.ts`, test `match-tank-charge.test.js`.
+
 **TT2 – Tank khi đối thủ nhận bóng:** đo đội người dùng, Dario chỉ lao vào ~0,5 pha/trận (đội áp đảo, ít phải phòng ngự) nhưng là người áp sát gần nhất ở ~7 lần đối thủ nhận bóng/trận. Khi Tank đầy và anh ta tới được chỗ bóng trong ≤ 0,8 s lúc đối thủ nhận bóng (không phải thủ môn):
 - có 55 % là anh ta lao vào (không thì giữ skill);
 - lao vào thì cướp gọn với xác suất 0,45 + (tackle − (rê bóng + thăng bằng)/2 của người nhận)/120, giới hạn 0,25–0,75; còn lại bóng bị húc bật ra (tranh chấp, ai cũng có thể lấy);
@@ -5332,6 +5334,8 @@ Một chỗ duy nhất chia vai cho cả hàng thủ: ai áp sát, ai vây thêm
 
 ### 25.53 Mỗi trận chỉ 4–6 lỗi (2026-12-29)
 
+> Từ 2027-01-02 khoảng này là **2–4** lỗi mỗi trận: xem 25.62.
+
 > Yêu cầu: "lỗi chỉ nên 4-6 1 trận, hiện tại hơi nhiều". Đây là quyết định cho câu còn mở ở 30.6 (khoảng lỗi 10–25 so với 25.22): lấy 4–6.
 
 | Mã | Luật | Số |
@@ -5586,6 +5590,91 @@ Ghi chú E21: `shotDistanceByRole` đo tới mép toạ độ 0 / 100, tức 4,2
 | `RACE_CHASE_BALANCE.closeDownGap` / `closeDownScale` | 1,5 / 0,95 | Người ra đón người nhận; trả về 2,6 / 0,82 là tắt RP5 |
 | `DEFENSIVE_PAIR_BALANCE.flankCoverDistance` | 3,3 | **Giảm** thì vây ở biên nhiều hơn nhưng bọc lót mỏng hơn. Trả về 7,5 là tắt RP6 |
 | `FOUL_RATE` | 0,46 | Số lỗi, gần như tỉ lệ thuận; không đụng E29–E31 |
+
+### 25.60 Nhịp chạy khi không có bóng (2027-01-02)
+
+> Yêu cầu: mục 30-12-2026 của issue.md: lúc bóng chọc khe bổng đang bay thì cả đội chạy quá nhanh. Trước khi sửa, 32 % cầu thủ chạy từ 5,5 m/s trong các khung đó, người nhanh nhất 11 m/s.
+
+| Mã | Luật | Số |
+|---|---|---|
+| NP1 | Không ai chạy nhanh hơn nước rút của chính mình, tính bằng mét trên giây của khung hình người xem thấy | 5,5 + 0,03 × tốc độ (m/s) |
+| NP2 | Chạy chỗ có lý do thì gần hết nước rút; không có lý do thì chạy bộ | 84 % nước rút; tối đa 4,8 m/s |
+| NP3 | Bóng bổng đang bay: mỗi đội chỉ vài người chạy tới điểm rơi (người nhận, người tranh bóng, người áp sát, người gần nhất); còn lại giữ đội hình | 2 người, trong 22 m |
+
+- File: `match-off-ball-pace.util.ts` (`OFF_BALL_PACE_BALANCE`), móc vào `projectPlayers`. Test: `match-off-ball-pace.test.js`.
+- Đánh đổi: tiền vệ trung tâm đứng trong 15 m quanh người có bóng ở biên giảm từ 0,40 xuống 0,32.
+
+### 25.61 Giữ bóng từ sân nhà lên giữa sân (2027-01-02)
+
+> Yêu cầu: bớt mất bóng ở 1/3 sân nhà, kiểm soát bóng tốt hơn từ 1/3 tới 2/3 sân. Người dẫn bóng trước đây không thấy hậu vệ chạy tới chặn mình.
+
+| Mã | Luật | Số (1/3 sân nhà / giữa sân) |
+|---|---|---|
+| SB1 | Thấy người chạy tới chặn thì dừng bóng trước chỗ hai người gặp nhau. Khả năng thấy theo tầm nhìn, thăng bằng, rê bóng | Cơ bản 0,62, sân nhà +0,18, tối đa 0,92; dừng trước 3,2 m |
+| SB2 | Đang có đường chuyền an toàn: rê qua người bị trừ điểm; dẫn vào người và dẫn khi bị áp sát nặng hơn | Rê −26 / −14; dẫn khi bị áp sát −34 / −10 |
+| SB3 | Đường chuyền mạo hiểm bị trừ nặng hơn, và dễ nhận ra là "chưa có gì" hơn | × 1,5 / 1,1 |
+| SB4 | Bật tường và chọc khe khi có đường an toàn bị trừ điểm, trừ khi tạo cơ hội từ 0,1 xG | −16 / −9 tới −10 |
+| SB5 | Có đồng đội chắc chắn nhận được thì nhả bóng sớm, ít bị cướp lúc chuyền | Còn 35 % / 60 % khả năng bị cướp |
+| SB6 | Không bị "khoá" vào pha dẫn bóng đang làm: có đường chuyền tốt hơn hẳn thì chuyền | Hơn 8 / 14 điểm |
+| SB7 | Chuyền cho người đang bị kèm sát ở sân nhà bị trừ điểm | Tới −24, trong 9 đv |
+| SB8 | Chuyền sệt an toàn **lên trên** cho người trống được cộng nhiều hơn | × 1,8 / 2 |
+| SB9 | Bù cú sút do giữ bóng lâu hơn: đường cong "sút thử", ít bị chắn hơn, lệch cao ít hơn | `blockPerCoverage` 1,1; `heightErrorShare` 5,5 |
+
+- Chỉ áp dụng tới 2/3 sân; 1/3 cuối chơi như cũ. Đưa mốc về 0,55 đã thử và bỏ (plan.md, nhật ký).
+- File: `match-safe-build-up.util.ts` (`SAFE_BUILD_UP_BALANCE`), `match-attacking-ai.util.ts` (`applyBallKeeping`, `selectAttackingAction`), `match-tick-action.ts`, `match-shot.util.ts`, `match-shot-selection.util.ts`. Test: `match-safe-build-up.test.js`.
+
+### 25.62 Bớt phạm lỗi, chỉ xoạc khi nguy hiểm (2027-01-02)
+
+> Yêu cầu: tranh chấp 1 đối 1 không lấy được bóng là chuyện thường, không phải lỗi; xoạc chỉ cho tình huống nguy hiểm; xoạc sau lưng lỗi nặng hơn. **Mục tiêu số lỗi đổi từ 4–6 (25.53) xuống 2–4 mỗi trận.**
+
+| Mã | Luật | Số |
+|---|---|---|
+| KF1 | Tắc đứng hụt thì đối phương đi qua, hiếm khi thành lỗi; tranh 50/50, lúc đón bóng, và người đã bị qua cũng vậy | Cơ bản: đứng 0,07 → 0,02; 50/50 0,1 → 0,05; đón bóng 0,2 → 0,1; bị qua 0,2 → 0,05 |
+| KF2 | Không xoạc khi mức nguy hiểm dưới ngưỡng | 0,6 |
+| KF3 | Xoạc từ sau lưng: dễ thành lỗi hơn, nặng hơn, gần như luôn có thẻ | Thêm 0,3 → 0,45 khả năng lỗi; nặng thêm 0,2; thẻ vàng ít nhất 0,8 |
+| KF4 | App vẽ lỗi đứng là tì người, không phải lao người | `PlayerToken.tsx` |
+
+- File: `match-tackle.util.ts`, `match-challenge.util.ts`, `simulation-lab/sim-metrics.ts` (khoảng 2–4). Test: `match-tackle.test.js`, `match-balance-tackle.test.js`.
+
+### 25.63 Chiều cao và bóng bổng lên phía trước (2027-01-02)
+
+> Yêu cầu: chiều cao cộng vào sức bật; bóng bổng lên trên thì tiền đạo quay lưng với bóng còn hậu vệ nhìn thẳng, nên hậu vệ có lợi thế; người chuyền phải tính điều đó.
+
+| Mã | Luật | Số |
+|---|---|---|
+| JR1 | **Tầm bật = bật nhảy + (chiều cao − 180 cm).** Dùng ở mọi pha trên không: tranh chấp, cắt bóng bổng, phá bóng, phạt góc, đá phạt | 1 điểm mỗi cm; tối đa 125 |
+| AD18 | Bóng bay từ sau lưng tiền đạo tới thì hậu vệ đứng phía sau có lợi thế. Tạt từ biên và bóng trả về không tính. Hậu vệ bị bóng bay qua đầu hoặc đang chạy về khung thành mình thì mất lợi thế đó | Logit −0,75 cho tiền đạo; qua đầu 7 đv; chạy về từ 7 đv/s |
+| AD19 | Người chuyền ước lượng khả năng thua trên không và trừ điểm đường bổng đó; tầm nhìn cao thì tính đúng hơn. Lối chơi bóng dài trừ ít hơn | Bỏ qua tới 0,3; tối đa −30; tầm nhìn từ 40 trở xuống chỉ thấy 35 % |
+
+- File: `match-jump-reach.util.ts`, `match-aerial-duel.util.ts` (`getFacingEdge`, `AERIAL_SENSE_BALANCE`), `match-attacking-ai.util.ts` (`applyAerialSense`). Chiều cao lấy từ bảng `players`. Test: `match-aerial-duel.test.js`.
+
+### 25.64 Biết quay đầu (2027-01-02)
+
+> Yêu cầu: người có bóng chỉ biết đi lên. Sát biên cuối không chuyền, không sút được thì vẫn đi tới hết sân; có 2–3 người trước mặt vẫn dẫn thẳng rồi mất bóng. Trước khi sửa, mọi hướng dẫn bóng đều là hướng lên, và dẫn thẳng vào từ hai người mất bóng 56 %.
+
+| Mã | Luật | Số |
+|---|---|---|
+| QD1 | **Nhận ra hết đường lên:** (a) sát vạch cuối và lệch khỏi khung thành, hoặc (b) từ hai người trừ thủ môn đứng chắn trước mặt. (a) luôn thấy; (b) theo tầm nhìn và thăng bằng. Đã quay về thì không quay lên lại ngay | (a) ≤ 10 đv, lệch ≥ 9 đv, giữ tới 20 đv; (b) trong 10 m, giữ tới 14 m; thấy 0,6 ± 0,008 mỗi điểm trên / dưới 50, tối đa 0,96 |
+| QD2 | **Quay về khoảng trống:** về sau, chéo vào trong, chéo ra ngoài hoặc ngang vào trong, chọn hướng thoáng nhất. Quay lưng với hậu vệ thì không bị ép vào pha tranh chấp trực diện. Bị vây kín thì không quay | 7 đv; cần ít nhất 3 m trống; 50–68 điểm |
+| QD3 | Lúc đó chuyền về hoặc ngang chắc chắn cho người trống được cộng; rê qua người và chuyền ép lên trên bị trừ. Tạt, căng ngược và đường tạo cơ hội thật không bị trừ. Không bị khoá vào pha đang dẫn | +14; −20; −12 |
+| QD4 | Không pha dẫn hay rê nào có đích vượt vạch cuối sân | Cách vạch ít nhất 2,5 đv |
+
+- Không áp dụng khi đang có đường vào vòng cấm (25.54) hoặc đường xuống biên còn trống (25.58 AF6).
+- File: `match-turn-back.util.ts` (`TURN_BACK_BALANCE`), `match-attacking-ai.util.ts` (`findBestCarryLane`, `applyTurnBack`), `match-tick-action.ts`. Test: `match-turn-back.test.js`.
+
+### 25.65 Nhịp thủ môn lao ra (2027-01-02)
+
+> Yêu cầu: bóng trông rất chậm mà thủ môn lao ra quá nhanh. Trước khi sửa: ra bắt bóng bổng tới 8,9 m/s, ra chặn đường chuyền sệt 10,7 m/s, và chạy 5,9 m/s tới quả bóng gần như đứng yên.
+
+| Mã | Luật | Số |
+|---|---|---|
+| TM1 | **Chỉ ra đón quả bóng kịp tới.** Quãng chạy phải vừa với thời gian bóng bay, trừ lúc phản xạ và tầm tay; không kịp thì ở lại khung thành. Người chuyền cũng tính như vậy | Phản xạ 0,2 s; tầm tay 1,2 m; bóng sệt tính 18 m/s |
+| TM2 | **Tốc độ chạy ra riêng cho thủ môn,** chậm hơn nước rút của cầu thủ khác: ôm bóng lăn, đuổi bóng không chủ, đấm bóng, phá bóng | 4 + 0,016 × tốc độ (m/s) |
+
+- File: `match-keeper-claim.util.ts` (`KEEPER_RUN_BALANCE`), `match-keeper.util.ts`, `match-pass-flight.util.ts`, `match-clearance-flight.util.ts`, `match-projection.util.ts`, `match-tick.ts`. Test: `match-keeper-run.test.js`.
+- Lao ra trước mặt tiền đạo (G6) và đổ người cản cú sút giữ luật riêng.
+
+Số đo trước và sau của 25.60–25.65: plan.md, "Nhật ký test và số đo".
 
 ## 26. Triển khai bóng, tiền vệ và vòng cấm đông người
 

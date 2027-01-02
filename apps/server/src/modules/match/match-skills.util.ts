@@ -372,7 +372,7 @@ export const SKILL_SHOT_USE = Object.freeze({
     [EPlayerSkill.KAISER_SHOT]: 0.5,
     [EPlayerSkill.CRESCENT_SHOT]: 1,
   } as Partial<Record<EPlayerSkill, number>>,
-  blockPerCoverage: 1.25,
+  blockPerCoverage: 1.1,
   maxBlockChance: 0.75,
   /** SK8 range factor: (fullMeters − distance) / fadeMeters within [min, 1]. */
   rangeFullMeters: 40,

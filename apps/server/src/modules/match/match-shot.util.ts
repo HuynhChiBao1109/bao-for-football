@@ -46,7 +46,7 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
   openGoalExponent: 0.6,
   /** D12: chance of hitting a defender per unit of goal he covers. */
   // logic.md 25.61 SB9: was 1.4; fewer balls change hands, so fewer attacks.
-  blockPerCoverage: 1.25,
+  blockPerCoverage: 1.1,
   /** Shooter-vs-keeper rating gap (points) that moves the chance by 100 %. */
   qualityScale: 120,
   /** logic.md 25.20 C5: sum of the shooter-quality weights (finish, dribbling, vision). */
@@ -70,7 +70,7 @@ export const SHOT_CONVERSION_BALANCE = Object.freeze({
    * was the value kept until 25.61.
    */
   // logic.md 25.61 SB9: was 4.2 (cap 5.5): with the ball kept better 46 % were on target.
-  heightErrorShare: 5,
+  heightErrorShare: 5.5,
   heightErrorFullMeters: 20,
   /** SB9: above 1 the extra error is for shots from range; close in it stays as it was. */
   heightErrorCurve: 1.25,

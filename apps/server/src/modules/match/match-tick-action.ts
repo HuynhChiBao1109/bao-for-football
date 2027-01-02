@@ -439,7 +439,9 @@ export function resolveCarryTick(tick: TickTempoState): MatchNextTickResult | un
         duelDefenderPosition &&
         distance(duelDefenderPosition, latestTick.ball) <= TAKE_ON_BALANCE.duelDistanceUnits &&
         (attackingDecision.selected.kind === "dribble" ||
+          // logic.md 25.64 QD2: turned away from him, he does not run into the duel.
           (attackingDecision.selected.kind === "carry_ball" &&
+            !attackingDecision.selected.carry?.isTurn &&
             (duelDefenderPosition.y - latestTick.ball.y) * attackDirection(possession) >= -1)),
     );
     // A ready dribble skill fires in a take-on or in a forced duel (plan.md 1.2).

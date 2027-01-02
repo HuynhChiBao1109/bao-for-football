@@ -89,6 +89,7 @@ import {
   getRestPressShare,
   getRestPressTarget,
 } from "./match-rest-press.util";
+import { getKeeperRunMps } from "./match-keeper-claim.util";
 import { findDropRunners, getOffBallPaceLimit } from "./match-off-ball-pace.util";
 
 function toPlayerAiState(assignment: DefensiveAssignment, role: string): PlayerAIState {
@@ -908,15 +909,27 @@ export function projectPlayers(input: {
     movementPlayer.involvedPace = pace;
     // NP1, NP2: nobody is faster than his own sprint; a run is below it, and
     // without a reason to run he jogs.
-    movementPlayer.paceLimitMps = inOpenPlay
-      ? getOffBallPaceLimit({
-          speed: player.raw.stats.speed,
-          races: Boolean(chaseOrder) || runsOntoPass,
-          runs: pace != null,
-        }) *
-        // NP1: what is seen: he covers his metres over the whole frame.
-        (input.frameSeconds / Math.max(0.05, input.actionDeltaSeconds))
-      : null;
+    // logic.md 25.65 TM2: a keeper coming out for a loose ball has a pace of his own.
+    const keeperComesOut =
+      input.matchStep === "play" &&
+      normalizeRole(player.role) === "GK" &&
+      !hasBall &&
+      !keeperAction &&
+      (Boolean(chaseOrder) || collectsBall);
+    const paceLimit = keeperComesOut
+      ? getKeeperRunMps(player.raw.stats.speed)
+      : inOpenPlay
+        ? getOffBallPaceLimit({
+            speed: player.raw.stats.speed,
+            races: Boolean(chaseOrder) || runsOntoPass,
+            runs: pace != null,
+          })
+        : null;
+    movementPlayer.paceLimitMps =
+      paceLimit == null
+        ? null
+        : // NP1: what is seen: he covers his metres over the whole frame.
+          paceLimit * (input.frameSeconds / Math.max(0.05, input.actionDeltaSeconds));
     // MS2c: nobody outruns the fast run in open play; a race for the ball
     // (25.21) keeps its own sprint.
     movementPlayer.fastRunLimit = inOpenPlay && !chaseOrder && !runsOntoPass;

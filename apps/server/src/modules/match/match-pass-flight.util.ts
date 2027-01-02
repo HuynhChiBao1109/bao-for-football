@@ -7,7 +7,12 @@ import {
   resolveAttackAwareness,
   resolveDefenseAwareness,
 } from "src/modules/player/player-stats.util";
-import { KEEPER_SWEEP_BALANCE } from "./match-keeper-claim.util";
+import {
+  canKeeperBeThere,
+  getKeeperRunMps,
+  KEEPER_RUN_BALANCE,
+  KEEPER_SWEEP_BALANCE,
+} from "./match-keeper-claim.util";
 import {
   BALL_TOUCH_BALANCE,
   getClearanceBounceKeep,
@@ -246,7 +251,9 @@ export function getPassBreakTiming(input: {
     getTouchRunSeconds({
       from,
       point: contact,
-      sprintSpeed: getSprintMetersPerSecond(defender.raw.stats.speed),
+      sprintSpeed: isKeeper
+        ? getKeeperRunMps(defender.raw.stats.speed)
+        : getSprintMetersPerSecond(defender.raw.stats.speed),
       bodyMeters,
     }),
     isControlled ? BALL_TOUCH_BALANCE.minIncomingSeconds : BALL_TOUCH_BALANCE.minDriftSeconds,
@@ -635,6 +642,16 @@ function resolveKeeperPassIntervention(input: {
   const landing = input.ballTarget;
   const keeperPosition = getPlayerPosition(input.previousPositionState, keeper);
   const isLofted = isLoftedPassStyle(input.passStyle);
+  // logic.md 25.65 TM1: he only comes for a ball he can be at in time.
+  const ballMeters = ballFlightMeters(input.ball, landing);
+  const keeperRun = {
+    meters: ballFlightMeters(keeperPosition, landing),
+    seconds: isLofted
+      ? getLoftedFlightSeconds(ballMeters, getLoftedFlightKind(input.passStyle, false))
+      : ballMeters / KEEPER_RUN_BALANCE.groundBallMps,
+    speed: keeper.raw.stats.speed,
+  };
+  if (!canKeeperBeThere(keeperRun)) return null;
   if (isLofted) {
     const crowd = [...input.defending, input.receiver].filter(
       (player) =>
@@ -647,6 +664,7 @@ function resolveKeeperPassIntervention(input: {
       landing,
       ownGoalY,
       crowd,
+      run: keeperRun,
       random: input.random,
     });
     // logic.md 8.2 IG7: with Iron Grip charged he holds the ball he comes for.

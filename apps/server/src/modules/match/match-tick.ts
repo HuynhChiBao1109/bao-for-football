@@ -2,6 +2,7 @@
  * generateNextMatchTick: advances the match by one tick (plan.md Phase 4.2).
  * The function only orchestrates ordered steps; each step returns a frame or undefined (go on).
  */
+import { getKeeperRunMps } from "./match-keeper-claim.util";
 import {
   getLoftedReceiveMeeting,
   getRollingReceiveMeeting,
@@ -443,7 +444,10 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
         landedPassStyle != null &&
         isLoftedPassStyle(landedPassStyle);
       const receiverPosition = getPlayerPosition(previousPositionState, winner);
-      const receiverSpeed = getSprintMetersPerSecond(winner.raw.stats.speed);
+      // logic.md 25.65 TM2.
+      const receiverSpeed = isKeeper
+        ? getKeeperRunMps(winner.raw.stats.speed)
+        : getSprintMetersPerSecond(winner.raw.stats.speed);
       const ballHeading = getLooseBallHeading(latestTick);
       const loftedMeeting =
         ballHeading && (latestTick.ball.loose?.rollSpeed != null || isLoftedLanding) && !isKeeper
@@ -502,7 +506,7 @@ function resolveLooseBallTick(tick: TickClockState): MatchNextTickResult | null 
                   ((rollingMeeting?.runSeconds ?? 0) + touchMeters / receiverSpeed) * 1000 + 50,
                 ),
                 400,
-                1_000,
+                isKeeper ? 1_400 : 1_000,
               ),
           }
         : null;

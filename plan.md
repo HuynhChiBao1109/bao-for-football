@@ -1736,6 +1736,127 @@ Mỗi nhánh làm trên một bản sao riêng ngoài repo và có danh sách fi
 | 66.7 | Âm thanh theo tình huống, mục Âm thanh trong Cài đặt, tôn trọng chế độ im lặng | TD21–TD25 | code ✅, **chưa nghe thử** |
 | 66.8 | Xem và nghe trên điện thoại thật | TD21–TD25 | chưa làm |
 
+## Phase 67 – Nhịp chạy không bóng và Tank Tackle (2027-01-02)
+
+> Nguồn: issue.md 30-12-2026. Luật: logic.md 25.60 (NP1–NP3), 8.5 TT3.
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 67.1 | Giới hạn tốc độ không bóng theo lý do chạy, tính theo m/s nhìn thấy trên màn hình | NP1, NP2 | ✅ |
+| 67.2 | Bóng bổng đang bay: mỗi đội chỉ khoảng hai người chạy tới chỗ rơi | NP3 | ✅ |
+| 67.3 | Tank lao vào cướp bóng, người cầm bóng không còn chạy tới đưa bóng | TT3 | ✅ |
+
+## Phase 68 – Kiểm soát bóng ở phần sân nhà (2027-01-02)
+
+> Nguồn: yêu cầu người dùng "mất banh ở 1/3 sân nhà hơi nhiều". Luật: logic.md 25.61 (SB1–SB9).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 68.1 | Người dẫn bóng thấy người tới chặn thì dừng bóng trước | SB1 | ✅ |
+| 68.2 | Bớt rê, bớt dẫn vào người, bớt bật tường và chọc khe khi có đường an toàn | SB2–SB4 | ✅ |
+| 68.3 | Nhả bóng sớm khi thấy người áp sát; bỏ "khoá" dẫn bóng; không chuyền cho người bị kèm | SB5–SB7 | ✅ |
+| 68.4 | Ưu tiên chuyền sệt an toàn lên trên; bù số cú sút | SB8, SB9 | ✅ |
+
+## Phase 69 – Bớt phạm lỗi, chỉ xoạc khi nguy hiểm (2027-01-02)
+
+> Luật: logic.md 25.62 (KF1–KF4). Mục tiêu số lỗi đổi từ 4–6 xuống 2–4 mỗi trận theo yêu cầu người dùng.
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 69.1 | Tranh chấp 1 đối 1 đứng mà không lấy được bóng thì thôi, hiếm khi thành lỗi | KF1 | ✅ |
+| 69.2 | Không xoạc khi độ nguy hiểm dưới 0,6 | KF2 | ✅ |
+| 69.3 | Xoạc từ sau lưng: dễ lỗi hơn, nặng hơn, gần như luôn có thẻ | KF3 | ✅ |
+| 69.4 | App vẽ lỗi đứng là tì người, không phải lao người | KF4 | ✅ code, chưa xem trên máy |
+
+## Phase 70 – Chiều cao và tranh bóng bổng (2027-01-02)
+
+> Luật: logic.md 25.63 (JR1, AD18, AD19). Xong phần chiều cao của suggest.md E13 (thể hình chưa làm).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 70.1 | Chiều cao từ bảng `players` vào trận và cộng vào sức bật | JR1 | ✅ |
+| 70.2 | Bóng lên phía trước: tiền đạo quay lưng, hậu vệ đối mặt bóng nên có lợi thế | AD18 | ✅ |
+| 70.3 | Người chuyền cân nhắc khả năng thua trên không trước khi chuyền bổng | AD19 | ✅ |
+
+## Phase 71 – Biết quay đầu (2027-01-02)
+
+> Nguồn: yêu cầu người dùng. Luật: logic.md 25.64 (QD1–QD4).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 71.1 | Đo hai tình huống: sát biên cuối, và bị 2–3 người chặn trước mặt | – | ✅ |
+| 71.2 | Nhận ra hết đường lên; quay người về khoảng trống; chuyền về / ngang an toàn được cộng điểm; không dẫn bóng qua vạch | QD1–QD4 | ✅ |
+| 71.3 | Quay lưng lại hậu vệ thì không bị ép vào pha tranh chấp trực diện | QD2 | ✅ |
+
+## Phase 72 – Nhịp thủ môn lao ra (2027-01-02)
+
+> Nguồn: yêu cầu người dùng "trái banh bay rất chậm và thủ môn lao ra quá nhanh". Luật: logic.md 25.65 (TM1, TM2).
+
+| Bước | Nội dung | Luật | Trạng thái |
+|---|---|---|---|
+| 72.1 | Đo tốc độ thủ môn và bóng ở các pha lao ra | – | ✅ |
+| 72.2 | Chỉ ra đón quả bóng kịp tới; không kịp thì ở lại | TM1 | ✅ |
+| 72.3 | Chạy ra 4,3–5,6 m/s theo chỉ số tốc độ, kể cả với bóng lăn chậm | TM2 | ✅ |
+
+## Nhật ký test và số đo
+
+> Xem bảng này **trước khi chạy lại**. Mỗi dòng ghi mã engine (`npm run sim:hash` trong `apps/server`). Mã hiện tại trùng với mã trong dòng thì kết quả còn đúng, không cần chạy lại để xác nhận.
+
+**Cân bằng** (200 trận mỗi seed, `node scripts/sim-batch.js --matches 200 --seed S --no-compare`; hai số là seed 20261216 / 20261217):
+
+| Mã engine | Nội dung | Bàn | Sút/đội | Trúng đích | Chuyền | Lỗi | Vàng | Đỏ | Việt vị | Hoà |
+|---|---|---|---|---|---|---|---|---|---|---|
+| (trước Phase 67) | Phase 63 + 64 | 2,33 / 2,23 | 5,69 / – | 0,450 / 0,450 | 0,843 / 0,843 | 5,41 / 5,50 | 1,54 / 1,44 | 0,135 / 0,085 | 0,73 / 0,64 | 0,26 / 0,305 |
+| (giữa Phase 68) | SB1–SB7, chưa bù cú sút | 2,25 / 2,11 | 5,20 / 5,18 | 0,476 / 0,456 | 0,858 / 0,857 | 4,48 / 4,46 | 1,23 / 1,32 | 0,11 / 0,115 | 0,57 / 0,62 | 0,24 / 0,305 |
+| (giữa Phase 68) | SB1–SB9 | 2,21 / 2,34 | 5,36 / 5,59 | 0,447 / 0,435 | 0,857 / 0,858 | 4,61 / 4,73 | 1,24 / 1,32 | 0,11 / 0,115 | 0,74 / 0,59 | 0,275 / 0,25 |
+| (sau Phase 70) | chắn sút 1,25, lệch cao 5 | 2,24 / 2,10 | 5,45 / 5,54 | 0,453 / 0,435 | 0,855 / 0,855 | 2,80 / 2,96 | 0,83 / 0,91 | 0,155 / 0,085 | 0,76 / 0,59 | 0,27 / 0,30 |
+| 8862bb302705 | Phase 70, chắn sút 1,1, lệch cao 5,5 | 2,15 / 2,22 | 5,38 / 5,51 | 0,435 / 0,445 | 0,857 / 0,854 | 2,69 / 3,00 | 0,81 / 0,91 | 0,115 / 0,11 | 0,83 / 0,59 | 0,27 / 0,255 |
+
+**Đo riêng từng phần:**
+
+| Đo | Số trận | Trước | Sau |
+|---|---|---|---|
+| NP: khung có bóng chọc khe bổng, tỉ lệ cầu thủ chạy ≥ 5,5 m/s | 24 | 32,1 % | 6,2 % |
+| NP: … một đội có từ 5 người chạy nhanh | 24 | 26,7 % | 0 % |
+| TT3: quãng Tank tự chạy (trung vị); bóng đi trước khi chạm | 24 | khoảng 2 m; bóng lăn tới chân Tank | 5,4 m; ≤ 1,1 m |
+| SB: mất bóng khi đang ở 1/3 sân nhà, mỗi trận | 60 | 5,6 | 4,7 |
+| SB: … đối phương có bóng ngay trong 1/3 đó | 60 | 2,6 | 2,2 |
+| SB: đối phương giành được bóng ở giữa sân, mỗi trận | 60 | 16,2 | 13,0 |
+| SB: lượt bóng từ phần sân nhà tới 1/3 cuối | 60 | 36,2 % | 39,4 % |
+| KF: lỗi mỗi trận (khung phạm lỗi) | 60 | khoảng 4,5 | 2,7 |
+| KF: tắc đứng từ phía trước thành lỗi | 60 | 15 % | 7 % |
+| KF: lỗi xoạc từ sau lưng nhận thẻ vàng / đỏ | 60 | 25 / 25 % | 63 / 25 % (mẫu nhỏ) |
+| AD18: bóng lên trước, tiền đạo thắng trên không | 54 | 50 % | 33 % |
+| AD19: số pha tranh bóng bổng mỗi trận | 54 | 6,8 | 3,7 |
+| QD: sát biên cuối (1 lần mỗi trận), mất bóng trong 3 khung | 48 | 33 % | 15 % (mẫu nhỏ) |
+| QD: có từ 2 người chặn trước mặt (36–39 lần mỗi trận), mất bóng trong 3 khung | 48 | 19 % | 15 % |
+| QD: … dẫn bóng về hoặc ngang | 48 | 0 % | 17 % (mất 9 %) |
+| QD: … dẫn bóng thẳng lên | 48 | 2 % (mất 56 %) | 1 % (mất 33 %) |
+| TM: thủ môn ra bắt bóng bổng (G4), tốc độ trung vị / cao nhất 10 % | 54 | 5,4 / 8,9 m/s | 3,9 / 6,2 m/s |
+| TM: … số lần mỗi trận chạy trên 2,5 m để bắt | 54 | 0,26 | 0,07 |
+| TM: ra ôm bóng lăn (G5), trong lúc bóng chỉ 0–4 m/s | 54 | 5,9 m/s | 4,1 m/s |
+| TM: ra ôm đường chuyền sệt (G5) | 54 | 10,7 m/s (1 lần) | không còn lần nào |
+| TM: đấm bóng (A6), chạy tới điểm chạm | 54 | 7,7–8,1 m/s | 5,7 m/s (1 lần) |
+
+QD đo ở mã ce03e9b7263d, TM đo ở mã 9e75d72e93d5; "trước" của cả hai là 8862bb302705.
+
+Bốn dòng SB đo ở bản SB1–SB7, trước SB8, SB9 và các phase sau. "Trước" là bản trước Phase 67, nên dòng AD19 gồm cả tác dụng của NP1–NP3 và SB.
+
+**Đã thử và bỏ:**
+
+- Vùng cẩn thận chỉ tới 0,55 sân thay vì 2/3: mất bóng ở giữa sân tăng 13,8 → 15,1, cú sút không tăng (60 và 200 trận).
+- Cơ hội sút thử xG 0,008 nâng từ 0,09 lên 0,17: trái luật BL11 (cú sút vô vọng gần như không được chọn).
+- Tắt giới hạn nhịp chạy để lấy lại cú sút: không đổi (10,74 so với 10,76 cú, 200 trận). Giữ bóng chắc hơn mới là lý do cú sút giảm.
+
+**Bộ test server** (4 phần song song, `TS_NODE_TRANSPILE_ONLY=true node --test --test-concurrency=1 --test-shard=i/4 test/*.test.js`, khoảng 8 phút):
+
+| Ngày | Lúc | Kết quả |
+|---|---|---|
+| 2027-01-02 | trước Phase 67 | 1207 test, 1206 đạt |
+| 2027-01-02 | sau SB1–SB9, trước Phase 69 | 1167 test, 11 lỗi: 1 lỗi cũ, 3 file không nạp được vì vòng import `match-movement` ↔ `match-constants` (đã sửa), 7 ca còn lại ở Phase 67–68 |
+
+- Lỗi cũ đã biết, không do các phase này: `snapshot, event and completed socket packets carry the snapshot simulation run` (`campaignCompletion` của null ở `match.service.ts`).
+
 ## 8. Lộ trình đề xuất
 
 | Sprint (1–2 tuần) | Nội dung |

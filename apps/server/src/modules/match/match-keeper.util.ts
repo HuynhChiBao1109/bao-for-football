@@ -2,7 +2,7 @@
  * Goalkeeper: hold positioning, aerial claim, handling, catch chance and reaction frames.
  * Split out of match-simulation.util.ts (plan.md Phase 4.2); that file re-exports the public names.
  */
-import { getKeeperAerialClaimChance, KEEPER_CLAIM_BALANCE } from "./match-keeper-claim.util";
+import { getKeeperAerialClaimChance, KEEPER_CLAIM_BALANCE, type KeeperRun } from "./match-keeper-claim.util";
 import { metersBetween as ballFlightMeters, stepAlong } from "./match-ball-flight.util";
 import { TrajectoryPoint } from "./match-skills.util";
 import { evaluateAttackingStructure } from "./match-attacking-structure.util";
@@ -100,6 +100,8 @@ export function resolveKeeperAerialClaim(input: {
   landing: TrajectoryPoint;
   ownGoalY: number;
   crowd: number;
+  /** logic.md 25.65 TM1. */
+  run?: KeeperRun;
   random: () => number;
 }): { caught: boolean; target: TrajectoryPoint; outcome: MatchOutcomeCode } | null {
   const balance = KEEPER_CLAIM_BALANCE;
@@ -114,6 +116,7 @@ export function resolveKeeperAerialClaim(input: {
     depth,
     lateral: Math.abs(input.landing.x - 50),
     crowd: input.crowd,
+    run: input.run,
   });
   if (input.random() >= chance) return null;
   const punches = input.random() < balance.punchShare + Math.max(0, input.crowd - 2) * 0.06;

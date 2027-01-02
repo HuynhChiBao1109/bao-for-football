@@ -29,7 +29,8 @@
     "test:determinism": "node --test test/match-determinism.test.js",
     "test:match": "node --test test/match-*.test.js",
     "sim:batch": "node scripts/sim-batch.js",
-    "sim:baseline": "node scripts/sim-batch.js --save-baseline"
+    "sim:baseline": "node scripts/sim-batch.js --save-baseline",
+    "sim:hash": "node scripts/engine-hash.js"
   },
   "dependencies": {
     "@nestjs/common": "^10.0.0",

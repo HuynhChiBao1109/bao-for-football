@@ -3,6 +3,7 @@
  * out how long it takes, how fast it goes, how it rolls on and who meets it
  * where, for open play, duels in the air, corners and free kicks.
  */
+import { getKeeperRunMps } from "./match-keeper-claim.util";
 import { getJumpReach } from "./match-jump-reach.util";
 import {
   BALL_TOUCH_BALANCE,
@@ -18,7 +19,7 @@ import {
 } from "./match-ball-flight.util";
 import { isOutOfPlayBall } from "./match-ball.util";
 import { FRAMES_PER_ACTION } from "./match-constants";
-import { clamp, getPlayerPosition } from "./match-geometry.util";
+import { clamp, getPlayerPosition, normalizeRole } from "./match-geometry.util";
 import { createDeterministicSkillRandom } from "./match-random.util";
 import { buildReboundPath } from "./match-rebound.util";
 import type { TrajectoryPoint } from "./match-skills.util";
@@ -32,6 +33,13 @@ const JUMP_TOUCH_SECONDS = 0.09;
 const KNOCK_DOWN_METERS_PER_SECOND = 5;
 
 export type AwayFlight = { durationMs: number; rollSpeed: number; ballTouch: BallTouch };
+
+/** logic.md 25.65 TM2: a keeper coming out is slower than an outfield player at a sprint. */
+function getRunMps(player: InternalLineupPlayer) {
+  return normalizeRole(player.role) === "GK"
+    ? getKeeperRunMps(player.raw.stats.speed)
+    : getSprintMetersPerSecond(player.raw.stats.speed);
+}
 
 /** logic.md 25.23 BF2: 0–1 strength in the air (heading, jumping). */
 export function getAerialQuality(player: InternalLineupPlayer) {
@@ -112,7 +120,7 @@ export function planAwayAtDrop(input: {
     : planTouchAtBall({
         ball: input.ball,
         from,
-        sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
+        sprintSpeed: getRunMps(input.by),
         bodyMeters: getBodyMeters(isPunch),
       });
   return planAway({
@@ -143,7 +151,7 @@ export function planAwayOnDelivery(input: {
       getTouchRunSeconds({
         from,
         point: input.contact,
-        sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
+        sprintSpeed: getRunMps(input.by),
       }),
     ),
     target: input.target,
@@ -165,7 +173,7 @@ export function planKnockDown(input: {
     : planTouchAtBall({
         ball: input.ball,
         from: getPlayerPosition(input.positions, input.by),
-        sprintSpeed: getSprintMetersPerSecond(input.by.raw.stats.speed),
+        sprintSpeed: getRunMps(input.by),
       });
   const seconds =
     touch.seconds + metersBetween(touch.point, input.target) / KNOCK_DOWN_METERS_PER_SECOND;

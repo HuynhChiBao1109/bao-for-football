@@ -115,6 +115,16 @@ import {
   getShieldBonus,
 } from "./match-ball-keeping.util";
 import {
+  findTurnLane,
+  getShutWay,
+  getShutWayPassShift,
+  getShutWaySeenChance,
+  getTurnScore,
+  keepInsideGoalLines,
+  type ShutWay,
+  TURN_BACK_BALANCE,
+} from "./match-turn-back.util";
+import {
   breaksCommitment,
   getBuildUpThird,
   getEarlyQuickPassPenalty,
@@ -477,6 +487,9 @@ export type CarryOptionMetrics = {
   facingGoalBonus: number;
   roleCarryBias: number;
   directBlockerDistance: number;
+  /** logic.md 25.64 QD2: he turns back or across, with this much room (0–1). */
+  isTurn?: boolean;
+  turnRoom?: number;
 };
 
 export type DribbleOptionMetrics = {
@@ -1131,6 +1144,30 @@ function applyBylineAttack(situation: AttackingSituation, scored: AttackingOptio
   });
 }
 
+/** logic.md 25.64 QD2–QD3: with no way forward he turns, and looks for the man behind or beside him. */
+function applyTurnBack(situation: AttackingSituation, scored: AttackingOption[]): void {
+  const carry = scored.find((option) => option.kind === "carry_ball" && option.carry);
+  const goesOn = !carry?.carry?.isTurn && (getBoxDrive(situation).target || getBylineDrive(situation));
+  if (goesOn || !getSeenShutWay(situation)) return;
+  scored.forEach((option) => {
+    let shift = 0;
+    if (option === carry && option.carry?.isTurn) {
+      option.baseScore = Math.max(option.baseScore, getTurnScore(option.carry.turnRoom ?? 0));
+    } else if (option.kind === "dribble") {
+      shift = -TURN_BACK_BALANCE.takeOnPoints;
+    } else if (option.kind === "pass" && option.pass) {
+      shift = getShutWayPassShift({
+        progression: option.pass.progression,
+        deliveryChance: option.pass.deliveryChance ?? option.pass.completionProbability,
+        receiverGap: option.pass.receiverGap ?? 99,
+        expectedChanceXg: option.pass.expectedChanceXg,
+        isDelivery: option.passStyle === "cross" || option.passStyle === "cut_back",
+      });
+    }
+    option.baseScore = Math.max(0, option.baseScore + shift);
+  });
+}
+
 /** logic.md 25.58 AF4: playing it first time, he looks for the free man next to him. */
 function applyOneTouchPass(situation: AttackingSituation, scored: AttackingOption[]): void {
   if (!situation.isFirstTouch) return;
@@ -1403,6 +1440,15 @@ function estimateKeeperRisk(
     ? getKeeperAerialClaimChance({
         reach: WING_PLAY_BALANCE.assumedKeeperReach,
         travel: distance(keeper.position, target),
+        // logic.md 25.65 TM1.
+        run: {
+          meters: metersBetween(keeper.position, target),
+          seconds: getLoftedFlightSeconds(
+            metersBetween(situation.carrier.position, target),
+            style === "cross" ? "cross" : "lofted",
+          ),
+          speed: keeper.stats.speed,
+        },
         depth,
         lateral,
         crowd: [...situation.opponents, receiver].filter(
@@ -1644,6 +1690,8 @@ export function scoreAttackingOptions(
   applyOneTouchPass(situation, scored);
   // logic.md 25.58 AF6–AF7.
   applyBylineAttack(situation, scored);
+  // logic.md 25.64 QD2–QD3.
+  applyTurnBack(situation, scored);
   // logic.md 25.58 AF9.
   scored.forEach((option) => {
     if (option.kind !== "shoot" || !option.shot) return;
@@ -2427,15 +2475,18 @@ export function selectAttackingAction(
     situation.closePressure < ATTACKING_AI_BALANCE.strongPressureThreshold,
   );
   // logic.md 25.61 SB6: outside the final third a clearly better pass ends the carry.
+  // logic.md 25.64 QD3: so does anything better once he has seen the way is shut.
+  const isShutIn = ranked.some((option) => option.carry?.isTurn);
   const letsGo =
     currentOption != null &&
     currentOption.kind !== "pass" &&
-    ranked[0].kind === "pass" &&
-    breaksCommitment({
-      third: getBuildUpThird(situation.side, situation.carrier.position),
-      currentScore: currentOption.finalScore,
-      passScore: ranked[0].finalScore,
-    });
+    (isShutIn ||
+      (ranked[0].kind === "pass" &&
+        breaksCommitment({
+          third: getBuildUpThird(situation.side, situation.carrier.position),
+          currentScore: currentOption.finalScore,
+          passScore: ranked[0].finalScore,
+        })));
   if (insideMinimumCommit && currentOption && !letsGo) return currentOption;
   const insideDecisionCooldown = Boolean(
     memory?.currentAction &&
@@ -3305,6 +3356,8 @@ function createCarryBallOption(situation: AttackingSituation): AttackingOption {
       facingGoalBonus,
       roleCarryBias,
       directBlockerDistance: carryLane.directBlockerDistance,
+      isTurn: carryLane.isTurn,
+      turnRoom: carryLane.turnRoom,
     },
   };
 }
@@ -3472,11 +3525,10 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
           4,
           96,
         ),
-        y: clamp(
+        // logic.md 25.64 QD4: past him, never over the line.
+        y: keepInsideGoalLines(
           opponentPosition.y +
             situation.direction * (balance.pastDepth + balance.pastDepthAcceleration * acceleration),
-          3,
-          97,
         ),
       }
     : {
@@ -3485,11 +3537,9 @@ function createDribbleOption(situation: AttackingSituation): AttackingOption {
           4,
           96,
         ),
-        y: clamp(
+        y: keepInsideGoalLines(
           situation.carrier.position.y +
             situation.direction * (4 + situation.tactics.carryDirectness * 4),
-          3,
-          97,
         ),
       };
   const defenderQuality = closestOpponent
@@ -5031,7 +5081,27 @@ function getBylineDrive(situation: AttackingSituation): AttackingPoint | null {
   return roll < chance ? target : null;
 }
 
+/** logic.md 25.64 QD1: the way forward is shut, and he has seen it. */
+function getSeenShutWay(situation: AttackingSituation): ShutWay | null {
+  const carrier = situation.carrier;
+  if (normalizeRole(carrier.role) === "GK") return null;
+  const way = getShutWay({
+    carrier: carrier.position,
+    velocity: carrier.velocity,
+    goalLineY: PITCH.attackingGoalLineY[situation.side],
+    direction: situation.direction,
+    opponents: getOutfieldOpponents(situation).map((opponent) => opponent.position),
+  });
+  if (!way) return null;
+  // In the box two men in front are the rule: there he shoots or plays it.
+  if (way === "wall" && isInPenaltyArea(carrier.position, situation.side)) return null;
+  const roll = createDeterministicSkillRandom(situation.tick * 67 + 41, carrier.id)();
+  return roll < getShutWaySeenChance(way, carrier.stats.vision, getComposure(carrier)) ? way : null;
+}
+
 function findBestCarryLane(situation: AttackingSituation): {
+  isTurn?: boolean;
+  turnRoom?: number;
   target: AttackingPoint;
   forwardSpace: number;
   corridorSafety: number;
@@ -5076,6 +5146,28 @@ function findBestCarryLane(situation: AttackingSituation): {
       isBoxDrive: true,
     });
   }
+  // logic.md 25.64 QD2: no way on: he turns to where there is room.
+  const turn =
+    !boxEntry && !byline && getSeenShutWay(situation)
+      ? findTurnLane({
+          carrier: current,
+          direction: situation.direction,
+          opponents: getOutfieldOpponents(situation).map((opponent) => opponent.position),
+        })
+      : null;
+  if (turn) {
+    return {
+      isTurn: true,
+      turnRoom: turn.room,
+      target: turn.target,
+      forwardSpace: 0,
+      corridorSafety: clamp01(0.4 + 0.6 * turn.room),
+      progressionValue: 0,
+      dangerProgression: 0,
+      turnoverRisk: clamp01(situation.pressure * 0.4 * (1 - turn.room)),
+      directBlockerDistance: turn.nearestMeters,
+    };
+  }
   // Q4: in the final third a winger can cut inside toward the edge of the box,
   // best when that brings the ball onto his stronger foot.
   const cutsInside =
@@ -5097,7 +5189,8 @@ function findBestCarryLane(situation: AttackingSituation): {
       const isCutInside = !isBoxDrive && cutsInside && forward < runLength;
       const target = {
         x: clamp(current.x + lateralOffset, 4, 96),
-        y: clamp(current.y + situation.direction * forward, 3, 97),
+        // QD4: never over the line.
+        y: keepInsideGoalLines(current.y + situation.direction * forward),
       };
       let nearestCorridorGap = 99;
       let directBlockerDistance = 99;
